@@ -1,0 +1,17 @@
+[package]
+name = "ecdlp-core"
+version = "1.0.0"
+edition = "2021"
+description = "Cryptographic core for ecdlp.live: 8-curve NUMS keygen, verification, and batched Montgomery Pollard's rho"
+
+[dependencies]
+sha2 = "0.10"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+k256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdsa", "sha256", "alloc"] }
+p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdsa", "sha256", "alloc"] }
+p384 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdsa", "sha384", "alloc"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc", "fast"] }
+curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "precomputed-tables"] }
+num-bigint = "0.4"
+num-traits = "0.2"

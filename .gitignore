@@ -1,0 +1,7 @@
+node_modules/
+dist/
+target/
+.wrangler/
+.DS_Store
+*.log
+.dev.vars

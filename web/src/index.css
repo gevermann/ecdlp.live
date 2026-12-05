@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-obsidian: #070809;
+  --color-surface: #0d100f;
+  --color-elevated: #141917;
+  --color-hover: #1b221f;
+  --color-hairline: #232b27;
+  --color-strong: #36423c;
+  --color-ink: #eef2ed;
+  --color-ink-secondary: #9ca9a0;
+  --color-ink-muted: #69776e;
+  --color-lime: #b8ff00;
+  --color-amber: #f5a623;
+  --color-crimson: #ff3b3b;
+  --color-cyan: #38bdf8;
+}
+
+:root {
+  --bg-obsidian: #070809;
+  --bg-surface: #0d100f;
+  --bg-elevated: #141917;
+  --bg-hover: #1b221f;
+  --border-hairline: #232b27;
+  --border-strong: #36423c;
+  --ink-primary: #eef2ed;
+  --ink-secondary: #9ca9a0;
+  --ink-muted: #69776e;
+  --signal-lime: #b8ff00;
+  --signal-amber: #f5a623;
+  --signal-crimson: #ff3b3b;
+  --signal-cyan: #38bdf8;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: var(--bg-obsidian);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: var(--signal-lime);
+  color: var(--bg-obsidian);
+}
+
+input,
+textarea {
+  caret-color: var(--signal-lime);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal-lime);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.pressable {
+  transition: transform 140ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@keyframes subtle-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-reveal {
+  animation: subtle-enter 220ms var(--ease-out) both;
+}
+
+/* Custom dark scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b3530 #070809;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #070809;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #2b3530;
+  border-radius: 2px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #3d4b44;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
