@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { Play, Square, Zap, CheckCircle2 } from "lucide-react";
+import { Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCompactOps, formatDurationMs } from "@/lib/format";
 import type { RhoWorkerOutbound } from "@/workers/rho.worker";
 
-interface RhoCanvasProps {
-  curveId: "ecdlp-36";
+export interface RhoSolvedPayload {
+  scalarHex: string;
+  signatureHex: string;
+  ops: number;
+  elapsedMs: number;
+  opsPerSec: number;
+}
+
+export interface RhoCanvasProps {
+  curveId: "ecdlp-36" | "ecdlp-52";
   round: number;
   randomnessHex: string;
   handle: string;
-  onSolved: (result: {
-    scalarHex: string;
-    signatureHex: string;
-    ops: number;
-    elapsedMs: number;
-    opsPerSec: number;
-  }) => void;
+  buttonLabel?: string;
+  compact?: boolean;
+  onSolved: (result: RhoSolvedPayload) => void;
 }
 
 export function RhoCanvas({
@@ -23,8 +27,15 @@ export function RhoCanvas({
   round,
   randomnessHex,
   handle,
+  buttonLabel,
+  compact = false,
   onSolved,
 }: RhoCanvasProps) {
+  const defaultLabel =
+    curveId === "ecdlp-36"
+      ? "Run 36-bit Pollard's rho"
+      : "Run 52-bit Pollard's rho (~1–2m)";
+  const resolvedLabel = buttonLabel ?? defaultLabel;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const trailRef = useRef<[number, number, number][]>([]);
@@ -38,7 +49,6 @@ export function RhoCanvas({
   const [solvedScalar, setSolvedScalar] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Reset state when target round changes
   useEffect(() => {
     stopSolver();
     setOps(0);
@@ -81,12 +91,12 @@ export function RhoCanvas({
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Obsidian field plane
-    ctx.fillStyle = "#070809";
+    // Warm archival rag paper ground
+    ctx.fillStyle = "#FAF7F1";
     ctx.fillRect(0, 0, w, h);
 
-    // Precision coordinate ticks (representing F_p x F_p plane)
-    ctx.strokeStyle = "#161C19";
+    // Subtle botanical / drafting hairline grid
+    ctx.strokeStyle = "rgba(27, 20, 20, 0.065)";
     ctx.lineWidth = 1;
     const cols = 8;
     const rows = 4;
@@ -105,41 +115,46 @@ export function RhoCanvas({
       ctx.stroke();
     }
 
-    // Idle baseline label when empty
     if (points.length === 0 && !collision) {
-      ctx.fillStyle = "#526057";
-      ctx.font = '11px "JetBrains Mono", monospace';
-      ctx.fillText("F_p × F_p  ·  32 parallel Montgomery walks ready", 12, h - 12);
+      ctx.fillStyle = "#84736D";
+      ctx.font = '11px "IBM Plex Mono", monospace';
+      ctx.fillText(
+        "Waiting for walk · 32 parallel Pollard's rho trails in Rust/WASM",
+        12,
+        h - 12
+      );
       ctx.restore();
       return;
     }
 
-    const pad = 10;
+    const pad = 12;
     const plotW = w - pad * 2;
     const plotH = h - pad * 2;
 
-    // Draw walk trajectory dots & distinguished points
+    // Fine ink dots for the pseudorandom walk, ochre ink for distinguished points
     const len = points.length;
     for (let i = 0; i < len; i++) {
       const [xn, yn, isDp] = points[i];
       const px = pad + xn * plotW;
       const py = pad + (1 - yn) * plotH;
-      const ageAlpha = 0.2 + 0.8 * (i / Math.max(1, len));
+      const ageAlpha = 0.16 + 0.72 * (i / Math.max(1, len));
       if (isDp > 0.5) {
-        ctx.fillStyle = `rgba(245, 166, 35, ${Math.min(1, ageAlpha + 0.15)})`;
-        ctx.fillRect(px - 2, py - 2, 4, 4);
+        ctx.fillStyle = `rgba(138, 90, 25, ${Math.min(0.95, ageAlpha + 0.15)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+        ctx.fill();
       } else {
-        ctx.fillStyle = `rgba(156, 169, 160, ${ageAlpha * 0.45})`;
+        ctx.fillStyle = `rgba(27, 20, 20, ${ageAlpha * 0.34})`;
         ctx.fillRect(px - 1, py - 1, 2, 2);
       }
     }
 
-    // Draw birthday collision crosshair
+    // Oxblood ink collision crosshair
     if (collision) {
       const cx = pad + collision[0] * plotW;
       const cy = pad + (1 - collision[1]) * plotH;
 
-      ctx.strokeStyle = "rgba(184, 255, 0, 0.45)";
+      ctx.strokeStyle = "rgba(109, 34, 34, 0.38)";
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -150,33 +165,33 @@ export function RhoCanvas({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = "#B8FF00";
+      ctx.strokeStyle = "#6D2222";
       ctx.lineWidth = 1.75;
       ctx.beginPath();
-      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = "#B8FF00";
+      ctx.fillStyle = "#6D2222";
       ctx.beginPath();
-      ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.font = '600 11px "JetBrains Mono", monospace';
-      const label = "DP COLLISION LOCKED";
-      const labelW = 142;
+      ctx.font = '500 10.5px "IBM Plex Mono", monospace';
+      const label = "COLLISION FOUND";
+      const labelW = 114;
       const labelH = 18;
-      let textX = cx + 14 + labelW < w - 8 ? cx + 14 : Math.max(8, cx - labelW - 14);
+      const textX =
+        cx + 14 + labelW < w - 8 ? cx + 14 : Math.max(8, cx - labelW - 14);
       let textY = cy - 12 > 34 ? cy - 12 : Math.min(h - 10, cy + 24);
-      // Avoid top-right legend pill (top 28px, right 175px)
-      if (textX + labelW > w - 180 && textY < 42) {
+      if (textX + labelW > w - 165 && textY < 42) {
         textY = 44;
       }
-      ctx.fillStyle = "rgba(7, 8, 9, 0.92)";
+      ctx.fillStyle = "rgba(250, 247, 241, 0.94)";
       ctx.fillRect(textX - 4, textY - 13, labelW + 4, labelH);
-      ctx.strokeStyle = "rgba(184, 255, 0, 0.55)";
+      ctx.strokeStyle = "rgba(109, 34, 34, 0.45)";
       ctx.lineWidth = 1;
       ctx.strokeRect(textX - 4, textY - 13, labelW + 4, labelH);
-      ctx.fillStyle = "#B8FF00";
+      ctx.fillStyle = "#6D2222";
       ctx.fillText(label, textX, textY);
     }
 
@@ -260,102 +275,74 @@ export function RhoCanvas({
       curveId,
       round,
       randomnessHex,
-      handle: handle.trim() || "browser_anon",
+      handle: handle.trim() || "anon_solver",
       seed,
     });
   }
 
   return (
-    <div className="rounded-[4px] border border-[#232B27] bg-[#070809] p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-[#B8FF00] shrink-0" />
-            <h3 className="text-sm font-semibold text-[#EEF2ED]">
-              In-Browser Pollard&apos;s Rho (Rust / WASM)
-            </h3>
-          </div>
-          <p className="text-xs text-[#9CA9A0] mt-0.5">
-            Recovers today&apos;s 36-bit private key locally via distinguished-point birthday collision, then signs your handle.
-          </p>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs text-[#5E504C] font-mono tabular">
+          {ops > 0 ? (
+            <>
+              <span>{formatCompactOps(ops)} steps</span>
+              <span className="mx-1.5 text-[#1B1414]/25">·</span>
+              <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
+              <span className="mx-1.5 text-[#1B1414]/25">·</span>
+              <span>{dpCount.toLocaleString("en-US")} landmarks</span>
+              {elapsedMs > 0 && (
+                <>
+                  <span className="mx-1.5 text-[#1B1414]/25">·</span>
+                  <span className="text-[#1B1414] font-medium">
+                    {formatDurationMs(elapsedMs)}
+                  </span>
+                </>
+              )}
+            </>
+          ) : (
+            <span>Runs locally in your browser · private key never leaves your device</span>
+          )}
         </div>
 
         {running ? (
           <Button variant="danger" size="sm" onClick={stopSolver}>
-            <Square className="h-3.5 w-3.5" />
+            <Square className="h-3 w-3" />
             <span>Stop</span>
           </Button>
         ) : (
-          <Button variant="primary" size="sm" onClick={startSolver}>
+          <Button variant="primary" size={compact ? "sm" : "md"} onClick={startSolver}>
             <Play className="h-3.5 w-3.5 fill-current" />
-            <span>{solvedScalar ? "Run again" : "Solve 36-bit in browser"}</span>
+            <span>{solvedScalar ? "Run again" : resolvedLabel}</span>
           </Button>
         )}
       </div>
 
-      {/* Live F_p x F_p random walk canvas */}
-      <div className="relative overflow-hidden rounded-[2px] border border-[#232B27]">
+      {/* Archival ink-on-cream random walk plane */}
+      <div className="relative overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
         <canvas
           ref={canvasRef}
-          className="block h-[168px] w-full"
+          className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
           aria-label="Live Pollard's rho distinguished-point random walk visualization"
         />
-        <div className="pointer-events-none absolute right-2 top-2 flex items-center gap-3 rounded-[2px] bg-[#070809]/90 border border-[#232B27] px-2 py-0.5 font-mono text-[10px] text-[#9CA9A0]">
+        <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 bg-[#FAF7F1]/90 px-2 py-0.5 font-mono text-[10px] text-[#5E504C]">
           <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#9CA9A0]/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#1B1414]/45" />
             walk
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 bg-[#F5A623]" />
-            DP
+            <span className="h-1.5 w-1.5 rounded-full bg-[#8A5A19]" />
+            landmark
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#B8FF00]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#6D2222]" />
             collision
           </span>
         </div>
       </div>
 
-      {/* Telemetry readout */}
-      <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-[#232B27] pt-2.5 font-mono text-xs tabular">
-        <div>
-          <div className="text-[10px] text-[#69776E]">GROUP OPS</div>
-          <div className="text-[#EEF2ED] font-medium">
-            {ops > 0 ? formatCompactOps(ops) : "0"}
-          </div>
-        </div>
-        <div>
-          <div className="text-[10px] text-[#69776E]">THROUGHPUT</div>
-          <div className="text-[#EEF2ED] font-medium">
-            {opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}
-          </div>
-        </div>
-        <div>
-          <div className="text-[10px] text-[#69776E]">DPs / TIME</div>
-          <div className="text-[#EEF2ED] font-medium">
-            {dpCount.toLocaleString("en-US")} · {elapsedMs > 0 ? formatDurationMs(elapsedMs) : "—"}
-          </div>
-        </div>
-      </div>
-
-      {solvedScalar && (
-        <div className="animate-reveal mt-3 flex items-start gap-2 rounded-[2px] border border-[#B8FF00]/40 bg-[#B8FF00]/10 px-3 py-2 text-xs">
-          <CheckCircle2 className="h-4 w-4 text-[#B8FF00] shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <div className="font-medium text-[#B8FF00]">
-              Discrete log recovered in {formatDurationMs(elapsedMs)} — signature populated below
-            </div>
-            <div className="mt-0.5 font-mono text-[11px] text-[#EEF2ED] break-all">
-              d = 0x{solvedScalar} <span className="text-[#9CA9A0]">(kept local; never transmitted)</span>
-            </div>
-          </div>
-        </div>
-      )}
-
       {error && (
-        <div className="mt-3 rounded-[2px] border border-[#FF3B3B]/50 bg-[#FF3B3B]/10 px-3 py-2 font-mono text-xs text-[#FF6B6B]">
-          {error}
-        </div>
+        <p className="font-mono text-xs text-[#A61C1C]">{error}</p>
       )}
     </div>
   );

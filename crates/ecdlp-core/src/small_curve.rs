@@ -1,4 +1,7 @@
 use crate::curves::CurveId;
+use crate::rfc6979::{bits2int, Rfc6979Sha256};
+use num_bigint::BigUint;
+use num_traits::ToPrimitive;
 use sha2::{Digest, Sha256};
 
 /// Verified NUMS prime-order short Weierstrass curves (y^2 = x^3 + a*x + b mod p)
@@ -284,44 +287,28 @@ impl SmallCurve {
         SmallPoint::Affine(self.gx, self.gy)
     }
 
-    /// z = int_from_be_bytes(SHA-256(msg)) mod n
+    /// FIPS 186-4 / RFC 6979 §2.3.2 `bits2int(SHA-256(msg), qlen) mod n`
     pub fn hash_to_scalar(&self, msg: &[u8]) -> u64 {
         let digest = Sha256::digest(msg);
-        // Reduce 256-bit big-endian integer mod n cleanly via Horner's method in u128
-        let mut acc = 0u128;
-        let n128 = self.n as u128;
-        for chunk in digest.chunks(8) {
-            let word = u64::from_be_bytes(chunk.try_into().unwrap()) as u128;
-            // Multiply acc by 2^64 mod n cleanly using 32-bit shifts to avoid u128 overflow
-            acc = ((acc << 32) % n128) << 32;
-            acc = (acc + word) % n128;
-        }
-        acc as u64
+        let qlen = (64 - self.n.leading_zeros()) as usize;
+        let z = bits2int(&digest, qlen) % BigUint::from(self.n);
+        z.to_u64().unwrap()
     }
 
-    /// Deterministic ECDSA-SHA256 signing using private scalar d (1 <= d < n)
+    /// Deterministic IETF RFC 6979 (HMAC-SHA256) ECDSA signing with canonical low-s (`1 <= s <= floor(n/2)`)
     pub fn sign(&self, d: u64, msg: &[u8]) -> Result<(u64, u64), String> {
         if d == 0 || d >= self.n {
             return Err("private scalar out of range [1, n-1]".to_string());
         }
+        let h1: [u8; 32] = Sha256::digest(msg).into();
         let z = self.hash_to_scalar(msg);
-        for nonce_ctr in 0u32..1024 {
-            let mut hasher = Sha256::new();
-            hasher.update(b"ecdlp.live:v1:nonce:");
-            hasher.update(self.id.as_str().as_bytes());
-            hasher.update(d.to_be_bytes());
-            hasher.update(msg);
-            hasher.update(nonce_ctr.to_be_bytes());
-            let h = hasher.finalize();
-            let mut k = 0u128;
-            let n128 = self.n as u128;
-            for chunk in h.chunks(8) {
-                let word = u64::from_be_bytes(chunk.try_into().unwrap()) as u128;
-                k = ((k << 32) % n128) << 32;
-                k = (k + word) % n128;
-            }
-            let k = k as u64;
-            if k == 0 {
+        let n_big = BigUint::from(self.n);
+        let d_big = BigUint::from(d);
+        let mut drbg = Rfc6979Sha256::new(&n_big, &d_big, &h1);
+
+        for _ in 0..1024 {
+            let k = drbg.next_k().to_u64().unwrap_or(0);
+            if k == 0 || k >= self.n {
                 continue;
             }
             let r_pt = self.scalar_mul(self.generator(), k);
@@ -337,21 +324,25 @@ impl SmallCurve {
                 None => continue,
             };
             let rd = mul_mod(rx, d, self.n);
-            let s = mul_mod(k_inv, add_mod(z, rd, self.n), self.n);
+            let mut s = mul_mod(k_inv, add_mod(z, rd, self.n), self.n);
             if s == 0 {
                 continue;
             }
+            // Enforce canonical low-s to prevent (r, s) <-> (r, n - s) malleability
+            if s > self.n / 2 {
+                s = self.n - s;
+            }
             return Ok((rx, s));
         }
-        Err("failed to find valid ECDSA nonce".to_string())
+        Err("failed to find valid RFC 6979 ECDSA nonce".to_string())
     }
 
-    /// Standard ECDSA-SHA256 verification against public key Q = (qx, qy)
+    /// Strict canonical low-s ECDSA-SHA256 verification against public key Q = (qx, qy)
     pub fn verify(&self, qx: u64, qy: u64, msg: &[u8], r: u64, s: u64) -> bool {
         if !self.is_on_curve(qx, qy) {
             return false;
         }
-        if r == 0 || r >= self.n || s == 0 || s >= self.n {
+        if r == 0 || r >= self.n || s == 0 || s > self.n / 2 {
             return false;
         }
         let z = self.hash_to_scalar(msg);
@@ -422,7 +413,10 @@ mod tests {
             };
             let msg = b"ecdlp.live|v1|test|34541812|alice";
             let (r, s) = c.sign(d, msg).unwrap();
+            assert!(s <= c.n / 2, "must emit canonical low-s");
             assert!(c.verify(qx, qy, msg, r, s));
+            // Malleated high-s counterpart (r, n - s) must be rejected
+            assert!(!c.verify(qx, qy, msg, r, c.n - s));
             assert!(!c.verify(qx, qy, b"ecdlp.live|v1|test|34541812|bob", r, s));
         }
     }

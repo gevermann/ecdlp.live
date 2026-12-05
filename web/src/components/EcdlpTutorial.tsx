@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Play, RotateCcw, Shuffle, Square, StepForward, Zap } from "lucide-react";
+import { ArrowRight, Play, RotateCcw, Shuffle, Square, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/format";
 
@@ -47,7 +47,7 @@ function buildRealSteps(maxK: number): RealStep[] {
 // ---------- 2. Prime-order Finite-Field Curve over F_97 ----------
 // y^2 ≡ x^3 - 3x + 6 (mod 97), exact prime order n = 107, G = (0, 43)
 const F_P = 97;
-const F_A = 94; // -3 mod 97
+const F_A = 94;
 const F_B = 6;
 const F_N = 107;
 const F_G: [number, number] = [0, 43];
@@ -126,7 +126,6 @@ interface RhoStepResult {
 
 function runToyPollardRho(targetD: number, seedOffset: number): RhoStepResult {
   const q = fMul(F_G, targetD)!;
-  // 8 deterministic r-adding branches M_i = alpha_i*G + beta_i*Q
   const branches: { pt: [number, number]; alpha: number; beta: number }[] = [];
   for (let i = 0; i < 8; i++) {
     const alpha = fMod(7 * i + 5 + seedOffset * 3, F_N - 1) + 1;
@@ -186,12 +185,10 @@ interface EcdlpTutorialProps {
 export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
   const [stage, setStage] = useState<"real" | "field" | "rho">("real");
 
-  // Stage 1 state
   const realSteps = useMemo(() => buildRealSteps(6), []);
   const [realK, setRealK] = useState<number>(2);
   const realCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Stage 2 state
   const allF97Points = useMemo(() => enumerateF97Points(), []);
   const f97Sequence = useMemo(() => {
     const seq: [number, number][] = [];
@@ -206,7 +203,6 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
   const [playingField, setPlayingField] = useState<boolean>(false);
   const fieldCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Stage 3 state
   const [rhoTargetD, setRhoTargetD] = useState<number>(61);
   const [rhoSeed, setRhoSeed] = useState<number>(1);
   const rhoData = useMemo(() => runToyPollardRho(rhoTargetD, rhoSeed), [rhoTargetD, rhoSeed]);
@@ -214,13 +210,11 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
   const [playingRho, setPlayingRho] = useState<boolean>(false);
   const rhoCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Keep cursor synced when target changes
   useEffect(() => {
     setRhoStepCursor(rhoData.trail.length - 1);
     setPlayingRho(false);
   }, [rhoData]);
 
-  // Auto-step timer for Stage 2
   useEffect(() => {
     if (!playingField || stage !== "field") return;
     const id = window.setInterval(() => {
@@ -229,7 +223,6 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     return () => window.clearInterval(id);
   }, [playingField, stage]);
 
-  // Auto-step timer for Stage 3
   useEffect(() => {
     if (!playingRho || stage !== "rho") return;
     const id = window.setInterval(() => {
@@ -244,7 +237,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     return () => window.clearInterval(id);
   }, [playingRho, stage, rhoData.trail.length]);
 
-  // Draw Stage 1: Real curve chord-and-tangent
+  // Stage 1: Real curve chord-and-tangent on warm archival rag paper
   useEffect(() => {
     if (stage !== "real") return;
     const canvas = realCanvasRef.current;
@@ -263,7 +256,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#070809";
+    ctx.fillStyle = "#FAF7F1";
     ctx.fillRect(0, 0, w, h);
 
     const xMin = -2.6;
@@ -273,8 +266,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     const toX = (x: number) => ((x - xMin) / (xMax - xMin)) * w;
     const toY = (y: number) => h - ((y - yMin) / (yMax - yMin)) * h;
 
-    // Subtle coordinate grid
-    ctx.strokeStyle = "#141A17";
+    ctx.strokeStyle = "rgba(27, 20, 20, 0.065)";
     ctx.lineWidth = 1;
     for (let gx = -2; gx <= 4; gx++) {
       const px = Math.round(toX(gx)) + 0.5;
@@ -291,8 +283,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       ctx.stroke();
     }
 
-    // Principal axes
-    ctx.strokeStyle = "#2A342F";
+    ctx.strokeStyle = "rgba(27, 20, 20, 0.18)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, Math.round(toY(0)) + 0.5);
@@ -301,9 +292,8 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     ctx.lineTo(Math.round(toX(0)) + 0.5, h);
     ctx.stroke();
 
-    // Curve y^2 = x^3 - 3x + 4 (real root around x = -2.1958)
     const rootX = -2.195823345;
-    ctx.strokeStyle = "#9CA9A0";
+    ctx.strokeStyle = "#1B1414";
     ctx.lineWidth = 1.75;
     for (const sign of [1, -1]) {
       ctx.beginPath();
@@ -327,22 +317,20 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
 
     const active = realSteps[realK - 1];
 
-    // Draw tangent/secant line & vertical reflection for k >= 2
     if (active.prev && active.negPoint && active.slope !== null) {
       const [px1, py1] = active.prev;
       const m = active.slope;
       const yAtMin = py1 + m * (xMin - px1);
       const yAtMax = py1 + m * (xMax - px1);
 
-      ctx.strokeStyle = "rgba(245, 166, 35, 0.85)";
+      ctx.strokeStyle = "rgba(138, 90, 25, 0.85)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(toX(xMin), toY(yAtMin));
       ctx.lineTo(toX(xMax), toY(yAtMax));
       ctx.stroke();
 
-      // Dashed reflection line from -(kG) to kG
-      ctx.strokeStyle = "rgba(184, 255, 0, 0.7)";
+      ctx.strokeStyle = "rgba(109, 34, 34, 0.72)";
       ctx.lineWidth = 1.25;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -351,17 +339,16 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Draw hollow ring at third intersection -(kG)
-      ctx.strokeStyle = "#F5A623";
-      ctx.fillStyle = "#070809";
+      ctx.strokeStyle = "#8A5A19";
+      ctx.fillStyle = "#FAF7F1";
       ctx.lineWidth = 1.75;
       ctx.beginPath();
       ctx.arc(toX(active.negPoint[0]), toY(active.negPoint[1]), 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#F5A623";
-      ctx.font = '500 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = "#8A5A19";
+      ctx.font = '500 11px "IBM Plex Mono", monospace';
       ctx.fillText(
         `-${active.k}G`,
         toX(active.negPoint[0]) + 8,
@@ -369,20 +356,19 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       );
     }
 
-    // Draw earlier trail points 1G .. (k-1)G
     for (let i = 0; i < realK - 1; i++) {
       const s = realSteps[i];
       const cx = toX(s.point[0]);
       const cy = toY(s.point[1]);
       const isG = s.k === 1;
       const isPrev = s.k === realK - 1;
-      ctx.fillStyle = isG ? "#38BDF8" : isPrev ? "#F5A623" : "#69776E";
+      ctx.fillStyle = isG ? "#27543E" : isPrev ? "#8A5A19" : "#84736D";
       ctx.beginPath();
       ctx.arc(cx, cy, isG || isPrev ? 4.5 : 3, 0, Math.PI * 2);
       ctx.fill();
 
       if (isG || isPrev) {
-        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.font = '500 11px "IBM Plex Mono", monospace';
         ctx.fillText(
           isG ? "G" : `${s.k}G`,
           cx + 8,
@@ -391,31 +377,30 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       }
     }
 
-    // Highlight active result Q = kG
     const [ax, ay] = active.point;
     const acx = toX(ax);
     const acy = toY(ay);
-    ctx.strokeStyle = "#B8FF00";
+    ctx.strokeStyle = "#6D2222";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(acx, acy, 9, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = "#B8FF00";
+    ctx.fillStyle = "#6D2222";
     ctx.beginPath();
     ctx.arc(acx, acy, 4, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = '600 12px "JetBrains Mono", monospace';
+    ctx.font = '500 12px "IBM Plex Mono", monospace';
     const label = active.k === 1 ? "G (k=1)" : `${active.k}G`;
-    const lx = acx + 12 + 42 < w ? acx + 12 : acx - 42;
+    const lx = acx + 12 + 48 < w ? acx + 12 : acx - 48;
     const ly = acy + (ay >= 0 ? -10 : 18);
     ctx.fillText(label, lx, ly);
 
     ctx.restore();
   }, [stage, realK, realSteps]);
 
-  // Draw Stage 2: Finite-Field F_97 Scramble
+  // Stage 2: Finite-Field F_97 Scramble
   useEffect(() => {
     if (stage !== "field") return;
     const canvas = fieldCanvasRef.current;
@@ -434,7 +419,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#070809";
+    ctx.fillStyle = "#FAF7F1";
     ctx.fillRect(0, 0, w, h);
 
     const pad = 24;
@@ -443,8 +428,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     const toX = (x: number) => pad + (x / (F_P - 1)) * pw;
     const toY = (y: number) => pad + (1 - y / (F_P - 1)) * ph;
 
-    // Grid border & horizontal symmetry axis y = p/2
-    ctx.strokeStyle = "#1A221E";
+    ctx.strokeStyle = "rgba(27, 20, 20, 0.14)";
     ctx.lineWidth = 1;
     ctx.strokeRect(pad + 0.5, pad + 0.5, pw, ph);
     ctx.setLineDash([3, 3]);
@@ -454,72 +438,67 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // All 106 curve points in F_97
-    ctx.fillStyle = "#2E3A34";
+    ctx.fillStyle = "rgba(27, 20, 20, 0.2)";
     for (const [x, y] of allF97Points) {
       ctx.fillRect(toX(x) - 1.5, toY(y) - 1.5, 3, 3);
     }
 
-    // Recent jump trail (last 6 steps) to show chaotic wrapping across torus
     const startIdx = Math.max(0, fieldD - 7);
     for (let i = startIdx; i < fieldD - 1; i++) {
       const [x1, y1] = f97Sequence[i];
       const [x2, y2] = f97Sequence[i + 1];
-      const alpha = 0.18 + 0.62 * ((i - startIdx + 1) / Math.max(1, fieldD - startIdx));
-      ctx.strokeStyle = `rgba(245, 166, 35, ${alpha})`;
-      ctx.lineWidth = 1.25;
+      const alpha = 0.2 + 0.65 * ((i - startIdx + 1) / Math.max(1, fieldD - startIdx));
+      ctx.strokeStyle = `rgba(138, 90, 25, ${alpha})`;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.moveTo(toX(x1), toY(y1));
       ctx.lineTo(toX(x2), toY(y2));
       ctx.stroke();
 
-      ctx.fillStyle = `rgba(245, 166, 35, ${alpha})`;
+      ctx.fillStyle = `rgba(138, 90, 25, ${alpha})`;
       ctx.beginPath();
       ctx.arc(toX(x1), toY(y1), 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Generator G
-    ctx.fillStyle = "#38BDF8";
+    ctx.fillStyle = "#27543E";
     ctx.beginPath();
     ctx.arc(toX(F_G[0]), toY(F_G[1]), 4.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.font = '500 11px "IBM Plex Mono", monospace';
     ctx.fillText("G", toX(F_G[0]) + 8, toY(F_G[1]) + 4);
 
-    // Target Q = [d]G
     const [qx, qy] = f97Sequence[fieldD - 1];
     const qcx = toX(qx);
     const qcy = toY(qy);
-    ctx.strokeStyle = "#B8FF00";
+    ctx.strokeStyle = "#6D2222";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(qcx, qcy, 8.5, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = "#B8FF00";
+    ctx.fillStyle = "#6D2222";
     ctx.beginPath();
     ctx.arc(qcx, qcy, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
     const lbl = `[${fieldD}]G=(${qx},${qy})`;
-    const lx = qcx + 12 + 108 < w - 8 ? qcx + 12 : Math.max(8, qcx - 118);
+    const lx = qcx + 12 + 112 < w - 8 ? qcx + 12 : Math.max(8, qcx - 120);
     const ly = qcy - 10 > 18 ? qcy - 10 : qcy + 20;
-    ctx.fillStyle = "rgba(7,8,9,0.9)";
-    ctx.fillRect(lx - 3, ly - 11, 112, 16);
-    ctx.fillStyle = "#B8FF00";
+    ctx.fillStyle = "rgba(250, 247, 241, 0.94)";
+    ctx.fillRect(lx - 3, ly - 11, 116, 16);
+    ctx.fillStyle = "#6D2222";
     ctx.fillText(lbl, lx, ly);
 
-    // Axis markers
-    ctx.fillStyle = "#69776E";
-    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.fillStyle = "#84736D";
+    ctx.font = '10px "IBM Plex Mono", monospace';
     ctx.fillText("0", pad - 12, h - pad + 4);
-    ctx.fillText("x ∈ F_97 (96)", w - pad - 76, h - 7);
+    ctx.fillText("x ∈ F_97 (96)", w - pad - 78, h - 7);
     ctx.fillText("y = 96", pad + 4, pad - 7);
 
     ctx.restore();
   }, [stage, fieldD, allF97Points, f97Sequence]);
 
-  // Draw Stage 3: Pollard's Rho Birthday Collision on F_97
+  // Stage 3: Pollard's Rho Birthday Collision on F_97
   useEffect(() => {
     if (stage !== "rho") return;
     const canvas = rhoCanvasRef.current;
@@ -538,7 +517,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#070809";
+    ctx.fillStyle = "#FAF7F1";
     ctx.fillRect(0, 0, w, h);
 
     const pad = 24;
@@ -547,12 +526,11 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     const toX = (x: number) => pad + (x / (F_P - 1)) * pw;
     const toY = (y: number) => pad + (1 - y / (F_P - 1)) * ph;
 
-    ctx.strokeStyle = "#1A221E";
+    ctx.strokeStyle = "rgba(27, 20, 20, 0.14)";
     ctx.lineWidth = 1;
     ctx.strokeRect(pad + 0.5, pad + 0.5, pw, ph);
 
-    // Background curve points
-    ctx.fillStyle = "#232C27";
+    ctx.fillStyle = "rgba(27, 20, 20, 0.16)";
     for (const [x, y] of allF97Points) {
       ctx.fillRect(toX(x) - 1.5, toY(y) - 1.5, 3, 3);
     }
@@ -560,14 +538,13 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     const visible = rhoData.trail.slice(0, rhoStepCursor + 1);
     const collided = rhoStepCursor >= rhoData.trail.length - 1;
 
-    // Draw walk segments
     for (let i = 0; i < visible.length - 1; i++) {
       const [x1, y1] = visible[i].pt;
       const [x2, y2] = visible[i + 1].pt;
       const inCycle = i >= rhoData.collisionA.step;
       ctx.strokeStyle = inCycle
-        ? "rgba(245, 166, 35, 0.85)"
-        : "rgba(56, 189, 248, 0.65)";
+        ? "rgba(138, 90, 25, 0.85)"
+        : "rgba(39, 84, 62, 0.65)";
       ctx.lineWidth = inCycle ? 1.75 : 1.25;
       ctx.beginPath();
       ctx.moveTo(toX(x1), toY(y1));
@@ -575,22 +552,20 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       ctx.stroke();
     }
 
-    // Draw walk nodes
     for (let i = 0; i < visible.length; i++) {
       const [x, y] = visible[i].pt;
       const inCycle = i >= rhoData.collisionA.step;
-      ctx.fillStyle = inCycle ? "#F5A623" : "#38BDF8";
+      ctx.fillStyle = inCycle ? "#8A5A19" : "#27543E";
       ctx.beginPath();
       ctx.arc(toX(x), toY(y), i === 0 ? 4 : 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Highlight collision point when reached
     if (collided) {
       const [cx, cy] = rhoData.collisionB.pt;
       const px = toX(cx);
       const py = toY(cy);
-      ctx.strokeStyle = "rgba(184, 255, 0, 0.45)";
+      ctx.strokeStyle = "rgba(109, 34, 34, 0.42)";
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -601,31 +576,31 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = "#B8FF00";
+      ctx.strokeStyle = "#6D2222";
       ctx.lineWidth = 1.75;
       ctx.beginPath();
       ctx.arc(px, py, 9, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "#B8FF00";
+      ctx.fillStyle = "#6D2222";
       ctx.beginPath();
       ctx.arc(px, py, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
       const lbl = `COLLISION @ STEP ${rhoData.collisionB.step}`;
-      const lx = px + 12 + 135 < w - 8 ? px + 12 : Math.max(8, px - 142);
+      const lx = px + 12 + 142 < w - 8 ? px + 12 : Math.max(8, px - 148);
       const ly = py - 10 > 26 ? py - 10 : py + 22;
-      ctx.fillStyle = "rgba(7,8,9,0.92)";
-      ctx.fillRect(lx - 4, ly - 12, 138, 17);
-      ctx.strokeStyle = "rgba(184,255,0,0.5)";
-      ctx.strokeRect(lx - 4, ly - 12, 138, 17);
-      ctx.fillStyle = "#B8FF00";
-      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = "rgba(250, 247, 241, 0.94)";
+      ctx.fillRect(lx - 4, ly - 12, 144, 17);
+      ctx.strokeStyle = "rgba(109, 34, 34, 0.45)";
+      ctx.strokeRect(lx - 4, ly - 12, 144, 17);
+      ctx.fillStyle = "#6D2222";
+      ctx.font = '500 10.5px "IBM Plex Mono", monospace';
       ctx.fillText(lbl, lx, ly);
     }
 
-    ctx.fillStyle = "#69776E";
-    ctx.font = '10px "JetBrains Mono", monospace';
-    ctx.fillText("blue = ρ tail · amber = ρ loop · lime = collision", pad + 2, h - 7);
+    ctx.fillStyle = "#84736D";
+    ctx.font = '10px "IBM Plex Mono", monospace';
+    ctx.fillText("moss = tail · ochre = loop · oxblood = collision", pad + 2, h - 7);
     ctx.restore();
   }, [stage, rhoData, rhoStepCursor, allF97Points]);
 
@@ -634,35 +609,27 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
   const rhoReachedCollision = rhoStepCursor >= rhoData.trail.length - 1;
 
   return (
-    <section
-      id="ecdlp-tutorial"
-      className="rounded-[4px] border border-[#232B27] bg-[#0D100F] overflow-hidden"
-    >
-      {/* Header + 3-stage interactive selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232B27] px-5 py-4">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold tracking-[-0.015em] text-[#EEF2ED]">
-            Interactive Visual Tutorial: The Elliptic Curve Discrete Logarithm Problem
+    <section id="ecdlp-tutorial" className="space-y-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#1B1414]/20 pb-3">
+        <div>
+          <h2 className="font-display text-2xl font-semibold uppercase tracking-[0.02em] text-[#1B1414]">
+            Interactive visual guide: the one-way curve
           </h2>
-          <p className="mt-0.5 text-xs text-[#9CA9A0]">
-            Given generator <code className="font-mono text-[#EEF2ED]">G</code> and target{" "}
-            <code className="font-mono text-[#EEF2ED]">Q = [d]G</code>, multiplying forward takes{" "}
-            <code className="font-mono text-[#EEF2ED]">O(log n)</code> steps — recovering{" "}
-            <code className="font-mono text-[#EEF2ED]">d</code> takes{" "}
-            <code className="font-mono text-[#B8FF00]">O(√n)</code>.
+          <p className="mt-1 text-xs text-[#5E504C]">
+            Going forward (<code className="font-mono text-[#1B1414]">Q = [d]G</code>) takes microseconds. Going backward takes <code className="font-mono text-[#6D2222]">O(√n)</code> work.
           </p>
         </div>
 
         <div
           role="tablist"
           aria-label="ECDLP tutorial stages"
-          className="inline-flex flex-wrap rounded-[4px] border border-[#232B27] bg-[#070809] p-0.5 gap-0.5"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs"
         >
           {(
             [
-              ["real", "1. Chord & Tangent (ℝ)"],
-              ["field", "2. Finite-Field Scramble (𝔽₉₇)"],
-              ["rho", "3. Pollard's Rho (√n)"],
+              ["real", "1. Bouncing a point (ℝ)"],
+              ["field", "2. Scrambling on a grid (𝔽₉₇)"],
+              ["rho", "3. Cracking via collision (ρ)"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -676,10 +643,10 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                 setPlayingRho(false);
               }}
               className={cn(
-                "px-2.5 py-1.5 text-xs font-medium rounded-[2px] cursor-pointer whitespace-nowrap",
+                "cursor-pointer transition-colors whitespace-nowrap",
                 stage === id
-                  ? "bg-[#1A221E] text-[#B8FF00]"
-                  : "text-[#9CA9A0] hover:text-[#EEF2ED]"
+                  ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
+                  : "text-[#84736D] hover:text-[#1B1414]"
               )}
             >
               {label}
@@ -688,32 +655,31 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
         </div>
       </div>
 
-      {/* Stage body */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 divide-y lg:divide-y-0 lg:divide-x divide-[#232B27]">
-        {/* Interactive Canvas Column */}
-        <div className="lg:col-span-7 p-4 sm:p-5 bg-[#070809] space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Canvas */}
+        <div className="lg:col-span-7 space-y-3">
           {stage === "real" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#9CA9A0]">
-                  E(ℝ): y² = x³ − 3x + 4 · G = (−1.50, 2.26)
+                <span className="font-mono text-xs text-[#84736D]">
+                  y² = x³ − 3x + 4 · G = (−1.50, 2.26)
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => setRealK((k) => (k >= 6 ? 1 : k + 1))}
                   >
                     <StepForward className="h-3.5 w-3.5" />
-                    <span>{realK >= 6 ? "Wrap to 1G" : `Step to ${realK + 1}G`}</span>
+                    <span>{realK >= 6 ? "Reset to 1G" : `Step to ${realK + 1}G`}</span>
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setRealK(1)}>
+                  <Button variant="outline" size="sm" onClick={() => setRealK(1)} aria-label="Reset">
                     <RotateCcw className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[2px] border border-[#232B27]">
+              <div className="overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
                 <canvas
                   ref={realCanvasRef}
                   className="block h-[290px] w-full"
@@ -722,11 +688,8 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
               </div>
 
               <div className="flex items-center gap-3 pt-1">
-                <label
-                  htmlFor="real-k-slider"
-                  className="font-mono text-xs text-[#9CA9A0] whitespace-nowrap tabular"
-                >
-                  Scalar k = <span className="text-[#B8FF00]">{realK}</span>
+                <label htmlFor="real-k-slider" className="font-mono text-xs text-[#5E504C] tabular">
+                  Scalar k = <span className="text-[#6D2222] font-medium">{realK}</span>
                 </label>
                 <input
                   id="real-k-slider"
@@ -735,7 +698,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                   max={6}
                   value={realK}
                   onChange={(e) => setRealK(Number(e.target.value))}
-                  className="flex-1 accent-[#B8FF00] cursor-pointer"
+                  className="flex-1 accent-[#6D2222] cursor-pointer"
                 />
               </div>
             </>
@@ -744,10 +707,10 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "field" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#9CA9A0]">
-                  E(𝔽₉₇): y² ≡ x³ − 3x + 6 (mod 97) · prime order n = 107
+                <span className="font-mono text-xs text-[#84736D]">
+                  y² ≡ x³ − 3x + 6 (mod 97) · order n = 107
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <Button
                     variant={playingField ? "danger" : "primary"}
                     size="sm"
@@ -785,12 +748,12 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                     }}
                   >
                     <Shuffle className="h-3.5 w-3.5" />
-                    <span>Random d</span>
+                    <span>Random</span>
                   </Button>
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[2px] border border-[#232B27]">
+              <div className="overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
                 <canvas
                   ref={fieldCanvasRef}
                   className="block h-[290px] w-full"
@@ -799,11 +762,8 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
               </div>
 
               <div className="flex items-center gap-3 pt-1">
-                <label
-                  htmlFor="field-d-slider"
-                  className="font-mono text-xs text-[#9CA9A0] whitespace-nowrap tabular"
-                >
-                  Secret d = <span className="text-[#B8FF00]">{fieldD}</span> / 106
+                <label htmlFor="field-d-slider" className="font-mono text-xs text-[#5E504C] tabular">
+                  Secret d = <span className="text-[#6D2222] font-medium">{fieldD}</span> / 106
                 </label>
                 <input
                   id="field-d-slider"
@@ -815,7 +775,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                     setPlayingField(false);
                     setFieldD(Number(e.target.value));
                   }}
-                  className="flex-1 accent-[#B8FF00] cursor-pointer"
+                  className="flex-1 accent-[#6D2222] cursor-pointer"
                 />
               </div>
             </>
@@ -824,10 +784,10 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "rho" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#9CA9A0]">
-                  Target Q = [{rhoTargetD}]G on E(𝔽₉₇) · n = 107 · √(πn/2) ≈ 13 ops
+                <span className="font-mono text-xs text-[#84736D]">
+                  Target Q = [{rhoTargetD}]G on 𝔽₉₇ · √(πn/2) ≈ 13 steps
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <Button
                     variant={playingRho ? "danger" : "primary"}
                     size="sm"
@@ -861,12 +821,12 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                     }}
                   >
                     <Shuffle className="h-3.5 w-3.5" />
-                    <span>New secret Q</span>
+                    <span>New secret</span>
                   </Button>
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[2px] border border-[#232B27]">
+              <div className="overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
                 <canvas
                   ref={rhoCanvasRef}
                   className="block h-[290px] w-full"
@@ -875,11 +835,8 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
               </div>
 
               <div className="flex items-center gap-3 pt-1">
-                <label
-                  htmlFor="rho-step-slider"
-                  className="font-mono text-xs text-[#9CA9A0] whitespace-nowrap tabular"
-                >
-                  Walk step <span className="text-[#B8FF00]">{rhoStepCursor}</span> /{" "}
+                <label htmlFor="rho-step-slider" className="font-mono text-xs text-[#5E504C] tabular">
+                  Step <span className="text-[#6D2222] font-medium">{rhoStepCursor}</span> /{" "}
                   {rhoData.trail.length - 1}
                 </label>
                 <input
@@ -892,161 +849,129 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                     setPlayingRho(false);
                     setRhoStepCursor(Number(e.target.value));
                   }}
-                  className="flex-1 accent-[#B8FF00] cursor-pointer"
+                  className="flex-1 accent-[#6D2222] cursor-pointer"
                 />
               </div>
             </>
           )}
         </div>
 
-        {/* Mathematical Explanation & Live Telemetry Column */}
-        <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-4">
+        {/* Plain-English + Math Explanation */}
+        <div className="lg:col-span-5 flex flex-col justify-between gap-6">
           {stage === "real" && (
             <div className="space-y-3.5">
-              <h3 className="text-sm font-semibold text-[#EEF2ED]">
-                Forward Direction: Group Addition &amp; Double-and-Add
+              <h3 className="text-base font-medium text-[#1B1414]">
+                Step 1: Drawing lines to bounce a point
               </h3>
-              <p className="text-xs leading-relaxed text-[#9CA9A0]">
-                Elliptic curve points form an abelian group under the chord-and-tangent rule. To compute{" "}
-                <code className="font-mono text-[#EEF2ED]">P + G</code>, draw the line through{" "}
-                <code className="font-mono text-[#EEF2ED]">P</code> and{" "}
-                <code className="font-mono text-[#EEF2ED]">G</code> (or the tangent line when{" "}
-                <code className="font-mono text-[#EEF2ED]">P = G</code>), locate its third intersection{" "}
-                <code className="font-mono text-[#F5A623]">−(P + G)</code>, and reflect across the{" "}
-                <code className="font-mono text-[#EEF2ED]">x</code>-axis.
+              <p className="text-sm leading-relaxed text-[#5E504C]">
+                Start at a known base point <code className="font-mono text-xs text-[#1B1414]">G</code>. Draw a straight line through two points on the curve, find the third spot it hits, and flip vertically across the center line. Repeat <code className="font-mono text-xs text-[#1B1414]">d</code> times to reach <code className="font-mono text-xs text-[#6D2222]">Q = [d]G</code>.
               </p>
 
-              <div className="rounded-[2px] border border-[#232B27] bg-[#070809] p-3 font-mono text-xs space-y-1.5 tabular">
-                <div className="text-[#69776E] text-[10px]">
+              <div className="border-t border-b border-[#1B1414]/12 py-3 font-mono text-xs space-y-1 tabular">
+                <div className="text-[#84736D] text-[11px]">
                   {activeReal.k === 1
-                    ? "BASE POINT"
+                    ? "Base point"
                     : activeReal.isDoubling
-                      ? "TANGENT DOUBLING (G + G)"
-                      : `SECANT ADDITION (${activeReal.k - 1}G + G)`}
+                      ? "Tangent doubling (G + G)"
+                      : `Secant addition (${activeReal.k - 1}G + G)`}
                 </div>
                 {activeReal.slope !== null && (
-                  <div className="text-[#F5A623]">
-                    λ = {activeReal.slope.toFixed(4)}
-                  </div>
+                  <div className="text-[#8A5A19]">λ = {activeReal.slope.toFixed(4)}</div>
                 )}
-                <div className="text-[#B8FF00]">
-                  {activeReal.k}G = ({activeReal.point[0].toFixed(3)},{" "}
-                  {activeReal.point[1].toFixed(3)})
+                <div className="text-[#6D2222] font-medium">
+                  {activeReal.k}G = ({activeReal.point[0].toFixed(3)}, {activeReal.point[1].toFixed(3)})
                 </div>
               </div>
 
-              <p className="text-xs leading-relaxed text-[#9CA9A0]">
-                Using binary double-and-add, computing{" "}
-                <code className="font-mono text-[#EEF2ED]">Q = [d]G</code> takes at most{" "}
-                <code className="font-mono text-[#EEF2ED]">2·log₂(d)</code> point operations — even for a 256-bit secret key, forward multiplication finishes in microseconds.
+              <p className="text-xs leading-relaxed text-[#5E504C]">
+                Using binary doubling, even a 256-bit secret scalar <code className="font-mono text-[#1B1414]">d</code> reaches <code className="font-mono text-[#1B1414]">Q</code> in under 512 hops—taking microseconds.
               </p>
             </div>
           )}
 
           {stage === "field" && (
             <div className="space-y-3.5">
-              <h3 className="text-sm font-semibold text-[#EEF2ED]">
-                Reverse Direction: Modular Wrap Destroys Geometry
+              <h3 className="text-base font-medium text-[#1B1414]">
+                Step 2: Wrapping onto a finite grid erases the trail
               </h3>
-              <p className="text-xs leading-relaxed text-[#9CA9A0]">
-                Cryptographic curves replace real numbers with a finite prime field{" "}
-                <code className="font-mono text-[#EEF2ED]">𝔽_p</code>. The exact same algebraic formulas for{" "}
-                <code className="font-mono text-[#EEF2ED]">λ</code>,{" "}
-                <code className="font-mono text-[#EEF2ED]">x₃</code>, and{" "}
-                <code className="font-mono text-[#EEF2ED]">y₃</code> apply modulo{" "}
-                <code className="font-mono text-[#EEF2ED]">p</code> — except lines wrap around the torus and scatter consecutive multiples pseudorandomly across the grid.
+              <p className="text-sm leading-relaxed text-[#5E504C]">
+                Real cryptography does the exact same arithmetic modulo a prime <code className="font-mono text-xs text-[#1B1414]">p</code>. Every line wraps around the edges like an arcade screen, scattering consecutive points unpredictably across the grid.
               </p>
 
-              <div className="rounded-[2px] border border-[#232B27] bg-[#070809] p-3 font-mono text-xs space-y-1.5 tabular">
+              <dl className="border-t border-b border-[#1B1414]/12 py-3 font-mono text-xs space-y-1.5 tabular">
                 <div className="flex justify-between">
-                  <span className="text-[#69776E]">TARGET POINT Q</span>
-                  <span className="text-[#B8FF00]">
+                  <dt className="text-[#84736D]">Target point Q</dt>
+                  <dd className="text-[#6D2222] font-medium">
                     ({activeFieldPt[0]}, {activeFieldPt[1]}) mod 97
-                  </span>
+                  </dd>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#69776E]">SECRET SCALAR d</span>
-                  <span className="text-[#EEF2ED]">
+                  <dt className="text-[#84736D]">Secret scalar d</dt>
+                  <dd className="text-[#1B1414]">
                     {fieldD} (binary {fieldD.toString(2)})
-                  </span>
+                  </dd>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#69776E]">FORWARD COST</span>
-                  <span className="text-[#38BDF8]">
+                  <dt className="text-[#84736D]">Forward cost</dt>
+                  <dd className="text-[#27543E]">
                     {fieldD.toString(2).length - 1} dbl +{" "}
                     {fieldD.toString(2).replace(/0/g, "").length - 1} add
-                  </span>
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <p className="text-xs leading-relaxed text-[#9CA9A0]">
-                Notice that moving from <code className="font-mono text-[#EEF2ED]">[{fieldD}]G</code> to{" "}
-                <code className="font-mono text-[#EEF2ED]">[{fieldD === 106 ? 1 : fieldD + 1}]G</code> gives no directional hint. Finding{" "}
-                <code className="font-mono text-[#EEF2ED]">d</code> from{" "}
-                <code className="font-mono text-[#EEF2ED]">Q</code> is the{" "}
-                <strong className="text-[#EEF2ED]">Elliptic Curve Discrete Logarithm Problem (ECDLP)</strong>.
+              <p className="text-xs leading-relaxed text-[#5E504C]">
+                Given only <code className="font-mono text-[#1B1414]">G</code> and <code className="font-mono text-[#1B1414]">Q</code>, finding how many hops <code className="font-mono text-[#1B1414]">d</code> it took is the <strong className="text-[#1B1414]">Elliptic Curve Discrete Logarithm Problem (ECDLP)</strong>.
               </p>
             </div>
           )}
 
           {stage === "rho" && (
             <div className="space-y-3.5">
-              <h3 className="text-sm font-semibold text-[#EEF2ED]">
-                Pollard&apos;s Rho: Solving ECDLP via Birthday Collisions
+              <h3 className="text-base font-medium text-[#1B1414]">
+                Step 3: Cracking it via birthday collisions
               </h3>
-              <p className="text-xs leading-relaxed text-[#9CA9A0]">
-                Instead of testing every <code className="font-mono text-[#EEF2ED]">d</code> linearly in{" "}
-                <code className="font-mono text-[#EEF2ED]">O(n)</code>, Pollard&apos;s rho defines a deterministic walk{" "}
-                <code className="font-mono text-[#EEF2ED]">Pᵢ = aᵢG + bᵢQ</code> where the next step depends only on{" "}
-                <code className="font-mono text-[#EEF2ED]">Pᵢ.x</code>. By the birthday paradox, two distinct paths collide after{" "}
-                <code className="font-mono text-[#B8FF00]">≈ √(πn / 2)</code> steps.
+              <p className="text-sm leading-relaxed text-[#5E504C]">
+                Pollard&apos;s rho takes a pseudorandom walk <code className="font-mono text-xs text-[#1B1414]">Pᵢ = aᵢG + bᵢQ</code>. By the birthday paradox, the path crosses itself after roughly <code className="font-mono text-xs text-[#6D2222]">√(πn / 2)</code> steps—letting simple modular division solve for <code className="font-mono text-xs text-[#1B1414]">d</code>.
               </p>
 
-              <div className="rounded-[2px] border border-[#232B27] bg-[#070809] p-3 font-mono text-[11px] space-y-1.5 tabular">
+              <div className="border-t border-b border-[#1B1414]/12 py-3 font-mono text-[11px] space-y-1 tabular">
                 {rhoReachedCollision ? (
                   <>
-                    <div className="text-[#B8FF00] font-semibold">
-                      COLLISION SOLVED IN {rhoData.collisionB.step} STEPS (n = {F_N})
+                    <div className="text-[#27543E] font-medium">
+                      Collision solved in {rhoData.collisionB.step} steps (n = {F_N})
                     </div>
-                    <div className="text-[#9CA9A0]">
+                    <div className="text-[#5E504C]">
                       P[{rhoData.collisionA.step}] = {rhoData.collisionA.a}G + {rhoData.collisionA.b}Q
                     </div>
-                    <div className="text-[#9CA9A0]">
+                    <div className="text-[#5E504C]">
                       P[{rhoData.collisionB.step}] = {rhoData.collisionB.a}G + {rhoData.collisionB.b}Q
                     </div>
-                    <div className="border-t border-[#232B27] pt-1.5 text-[#EEF2ED]">
-                      d ≡ ({rhoData.collisionB.a} − {rhoData.collisionA.a}) · (
-                      {rhoData.collisionA.b} − {rhoData.collisionB.b})⁻¹ mod 107
-                    </div>
-                    <div className="text-[#B8FF00] font-semibold">
+                    <div className="pt-1 text-[#6D2222] font-medium">
                       d ≡ {rhoData.aDiff} · {rhoData.bDiff}⁻¹ ≡ {rhoData.recoveredD} (mod 107) ✓
                     </div>
                   </>
                 ) : (
-                  <div className="text-[#F5A623]">
-                    Walking… step {rhoStepCursor}: P = {rhoData.trail[rhoStepCursor].a}G +{" "}
+                  <div className="text-[#8A5A19]">
+                    Step {rhoStepCursor}: P = {rhoData.trail[rhoStepCursor].a}G +{" "}
                     {rhoData.trail[rhoStepCursor].b}Q = (
                     {rhoData.trail[rhoStepCursor].pt[0]}, {rhoData.trail[rhoStepCursor].pt[1]})
                   </div>
                 )}
               </div>
 
-              <p className="text-xs leading-relaxed text-[#9CA9A0]">
-                In <code className="font-mono text-[#EEF2ED]">ecdlp.live</code>, both our browser WASM worker and multi-threaded Rust CLI store only{" "}
-                <strong className="text-[#EEF2ED]">Distinguished Points</strong> (points whose x-coordinate ends in{" "}
-                <code className="font-mono text-[#EEF2ED]">k</code> zero bits) across parallel Montgomery-batched walks, enabling linear multi-core speedup with tiny memory overhead.
+              <p className="text-xs leading-relaxed text-[#5E504C]">
+                On a 36-bit curve, √n is ~2¹⁸ steps—under a second in your browser. On Bitcoin&apos;s 256-bit curve, √n is ~2¹²⁸—far beyond all computers on Earth.
               </p>
             </div>
           )}
 
-          {/* Bottom scale callout */}
-          <div className="border-t border-[#232B27] pt-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="font-mono text-[11px] text-[#69776E] tabular">
-              F_97: ~13 ops → 36b: 3.3×10⁵ → 52b: 8.4×10⁷ → 256b: 2¹²⁸
-            </div>
+          <div className="border-t border-[#1B1414]/12 pt-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="font-mono text-[11px] text-[#84736D] tabular">
+              𝔽₉₇ (~2⁴) → 36b (~2¹⁸) → 256b (~2¹²⁸)
+            </span>
             <Button variant="primary" size="sm" onClick={onJumpToArena36}>
-              <Zap className="h-3.5 w-3.5" />
-              <span>Run live 36-bit WASM rho</span>
+              <span>Crack today&apos;s 36-bit lock</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </div>

@@ -1,63 +1,74 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Oswald", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Archivo", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-obsidian: #070809;
-  --color-surface: #0d100f;
-  --color-elevated: #141917;
-  --color-hover: #1b221f;
-  --color-hairline: #232b27;
-  --color-strong: #36423c;
-  --color-ink: #eef2ed;
-  --color-ink-secondary: #9ca9a0;
-  --color-ink-muted: #69776e;
-  --color-lime: #b8ff00;
-  --color-amber: #f5a623;
-  --color-crimson: #ff3b3b;
-  --color-cyan: #38bdf8;
+  --color-paper: #f4efe6;
+  --color-paper-lift: #faf7f1;
+  --color-linen: #ebe3d5;
+  --color-ink: #1b1414;
+  --color-ink-secondary: #5e504c;
+  --color-ink-muted: #84736d;
+  --color-oxblood: #6d2222;
+  --color-oxblood-deep: #4f1818;
+  --color-oxblood-lift: #7f2929;
+  --color-moss: #27543e;
+  --color-ochre: #8a5a19;
+  --color-crimson: #a61c1c;
 }
 
 :root {
-  --bg-obsidian: #070809;
-  --bg-surface: #0d100f;
-  --bg-elevated: #141917;
-  --bg-hover: #1b221f;
-  --border-hairline: #232b27;
-  --border-strong: #36423c;
-  --ink-primary: #eef2ed;
-  --ink-secondary: #9ca9a0;
-  --ink-muted: #69776e;
-  --signal-lime: #b8ff00;
-  --signal-amber: #f5a623;
-  --signal-crimson: #ff3b3b;
-  --signal-cyan: #38bdf8;
+  --bg-paper: #f4efe6;
+  --bg-paper-lift: #faf7f1;
+  --bg-linen: #ebe3d5;
+  --ink-primary: #1b1414;
+  --ink-secondary: #5e504c;
+  --ink-muted: #84736d;
+  --rule-hairline: rgba(27, 20, 20, 0.12);
+  --rule-strong: rgba(27, 20, 20, 0.28);
+  --accent-oxblood: #6d2222;
+  --accent-oxblood-deep: #4f1818;
+  --accent-moss: #27543e;
+  --accent-ochre: #8a5a19;
+  --accent-crimson: #a61c1c;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html,
 body {
-  background-color: var(--bg-obsidian);
+  background-color: var(--bg-paper);
+  background-image: radial-gradient(
+    110% 75% at 50% 18%,
+    #faf7f1 0%,
+    #f4efe6 55%,
+    #ece4d7 100%
+  );
+  background-attachment: fixed;
   color: var(--ink-primary);
   font-family: var(--font-sans);
   overflow-x: clip;
+  min-height: 100%;
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 ::selection {
-  background-color: var(--signal-lime);
-  color: var(--bg-obsidian);
+  background-color: var(--accent-oxblood);
+  color: var(--bg-paper);
 }
 
 input,
 textarea {
-  caret-color: var(--signal-lime);
+  caret-color: var(--accent-oxblood);
 }
 
 :focus-visible {
-  outline: 2px solid var(--signal-lime);
+  outline: 2px solid var(--accent-oxblood);
   outline-offset: 2px;
 }
 
@@ -66,50 +77,83 @@ textarea {
 }
 
 .pressable {
-  transition: transform 140ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 180ms ease;
 }
 
 .pressable:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.985);
+}
+
+.editorial-link {
+  text-decoration: underline;
+  text-decoration-color: rgba(27, 20, 20, 0.28);
+  text-underline-offset: 0.28em;
+  text-decoration-thickness: 1px;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+
+.editorial-link:hover {
+  color: var(--accent-oxblood);
+  text-decoration-color: var(--accent-oxblood);
 }
 
 @keyframes subtle-enter {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0);
   }
 }
 
 .animate-reveal {
-  animation: subtle-enter 220ms var(--ease-out) both;
+  animation: subtle-enter 280ms var(--ease-out) both;
 }
 
-/* Custom dark scrollbars */
+@keyframes draw-ink {
+  from {
+    stroke-dashoffset: 340;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-draw-ink {
+  stroke-dasharray: 340;
+  stroke-dashoffset: 0;
+  animation: draw-ink 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Quiet archival scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2b3530 #070809;
+  scrollbar-color: rgba(27, 20, 20, 0.2) transparent;
 }
 
 *::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 *::-webkit-scrollbar-track {
-  background: #070809;
+  background: transparent;
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #2b3530;
-  border-radius: 2px;
+  background: rgba(27, 20, 20, 0.2);
+  border-radius: 999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: #3d4b44;
+  background: rgba(109, 34, 34, 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

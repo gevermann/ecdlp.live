@@ -1,3 +1,4 @@
+use crate::rfc6979::{bits2int, is_low_s, normalize_low_s, Rfc6979Sha256};
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 use sha2::{Digest, Sha256};
@@ -156,24 +157,18 @@ impl Secp112r1 {
 
     pub fn hash_to_scalar(&self, msg: &[u8]) -> BigUint {
         let digest = Sha256::digest(msg);
-        BigUint::from_bytes_be(&digest) % &self.n
+        bits2int(&digest, self.n.bits() as usize) % &self.n
     }
 
     pub fn sign(&self, d: &BigUint, msg: &[u8]) -> Result<(BigUint, BigUint), String> {
         if d.is_zero() || d >= &self.n {
             return Err("private scalar out of range".to_string());
         }
+        let h1: [u8; 32] = Sha256::digest(msg).into();
         let z = self.hash_to_scalar(msg);
-        for ctr in 0u32..1024 {
-            let mut hasher = Sha256::new();
-            hasher.update(b"ecdlp.live:v1:nonce:secp112r1:");
-            hasher.update(d.to_bytes_be());
-            hasher.update(msg);
-            hasher.update(ctr.to_be_bytes());
-            let k = BigUint::from_bytes_be(&hasher.finalize()) % &self.n;
-            if k.is_zero() {
-                continue;
-            }
+        let mut drbg = Rfc6979Sha256::new(&self.n, d, &h1);
+        for _ in 0..1024 {
+            let k = drbg.next_k();
             let Point112::Affine(rx, _) = self.scalar_mul(&self.generator(), &k) else {
                 continue;
             };
@@ -189,16 +184,16 @@ impl Secp112r1 {
             if s.is_zero() {
                 continue;
             }
-            return Ok((r, s));
+            return Ok((r, normalize_low_s(s, &self.n)));
         }
-        Err("nonce search exhausted".to_string())
+        Err("RFC 6979 nonce search exhausted".to_string())
     }
 
     pub fn verify(&self, qx: &BigUint, qy: &BigUint, msg: &[u8], r: &BigUint, s: &BigUint) -> bool {
         if !self.is_on_curve(qx, qy) {
             return false;
         }
-        if r.is_zero() || r >= &self.n || s.is_zero() || s >= &self.n {
+        if r.is_zero() || r >= &self.n || !is_low_s(s, &self.n) {
             return false;
         }
         let z = self.hash_to_scalar(msg);
@@ -240,7 +235,9 @@ mod tests {
         };
         let msg = b"ecdlp.live|v1|secp112r1|34541812|alice";
         let (r, s) = c.sign(&d, msg).unwrap();
+        assert!(is_low_s(&s, &c.n));
         assert!(c.verify(&qx, &qy, msg, &r, &s));
+        assert!(!c.verify(&qx, &qy, msg, &r, &(&c.n - &s)));
         assert!(!c.verify(&qx, &qy, b"wrong", &r, &s));
     }
 }

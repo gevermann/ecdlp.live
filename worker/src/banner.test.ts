@@ -1,0 +1,695 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createSqliteTestD1 } from "./testD1";
+import { ed25519 } from "@noble/curves/ed25519";
+import { p256 } from "@noble/curves/p256";
+import { p384 } from "@noble/curves/p384";
+import { secp256k1 } from "@noble/curves/secp256k1";
+import { sha256 } from "@noble/hashes/sha256";
+import { sha384 } from "@noble/hashes/sha512";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import {
+  ALL_CURVES,
+  DIFFICULTY_ORDER,
+  PRODUCTION_CURVE_IDS,
+  SMALL_AND_112_PARAMS,
+  canonicalMessage,
+  isBelowProductionLine,
+  type CurveId,
+  type WeierstrassBigIntParams,
+} from "./curves";
+import {
+  bigIntToBytes,
+  derivePublicKey,
+  verifySignatureWithPublicKey,
+  type DerivedPublicKey,
+} from "./crypto";
+import { createApp } from "./index";
+import { CanaryBreachedBanner } from "../../web/src/components/CanaryBreachedBanner";
+import { CanaryMatrix } from "../../web/src/components/CanaryMatrix";
+import {
+  initSync,
+  sign_with_scalar_hex,
+} from "../../web/src/wasm/ecdlp_wasm.js";
+
+const wasmBytes = fs.readFileSync(
+  path.resolve(__dirname, "../../web/src/wasm/ecdlp_wasm_bg.wasm")
+);
+initSync({ module: wasmBytes });
+
+const LIVE_BEACON = {
+  round: 34541812,
+  utcDate: "2026-12-05",
+  beaconTimeSec: 1796428800,
+  randomnessHex:
+    "19eea97251b48b310fa7895c4940c17507d52c0b3a5a03f99a0627fe9a10de1e",
+  signatureHex:
+    "b46ce4d926e628e81aba6772c633bf011ba6046e4bec609302141b8cd3906764b44ab0e212fa56e900baf021256b2e14",
+};
+
+// Known non-trivial test private scalars (ONLY used inside automated verification tests)
+const TEST_SCALARS: Record<CurveId, string> = {
+  "ecdlp-36": "05a7b3c91d",
+  "ecdlp-52": "003b7f2c91a45e",
+  "ecdlp-64": "1f3a9b7c4d2e6f01",
+  secp112r1: "4b7d9a1c3e5f708291a3b5c7d9e1",
+  p160: "aa374ffc3ce144e6b073307972cb6d57b2a4e982",
+  p192: "1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f70819",
+  ed25519: "0c1d2e3f4a5b6c7d8e9f0123456789abcdef0123456789abcdef0123456789ab",
+  secp256k1: "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+  p256: "223344556677889900aabbccddeeff11223344556677889900aabbccddeeff11",
+  p384: "3344556677889900aabbccddeeff11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff1122",
+};
+
+const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes: number }> = {
+  "ecdlp-36": { n: SMALL_AND_112_PARAMS["ecdlp-36"].n, scalarBytes: 5 },
+  "ecdlp-52": { n: SMALL_AND_112_PARAMS["ecdlp-52"].n, scalarBytes: 7 },
+  "ecdlp-64": { n: SMALL_AND_112_PARAMS["ecdlp-64"].n, scalarBytes: 8 },
+  secp112r1: { n: SMALL_AND_112_PARAMS.secp112r1.n, scalarBytes: 14 },
+  p160: { n: SMALL_AND_112_PARAMS.p160.n, scalarBytes: 21 },
+  p192: { n: SMALL_AND_112_PARAMS.p192.n, scalarBytes: 24 },
+  secp256k1: {
+    n: 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
+    scalarBytes: 32,
+  },
+  p256: {
+    n: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
+    scalarBytes: 32,
+  },
+  p384: {
+    n: 0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973n,
+    scalarBytes: 48,
+  },
+};
+
+function mod(a: bigint, m: bigint): bigint {
+  const r = a % m;
+  return r >= 0n ? r : r + m;
+}
+
+function modInv(a: bigint, m: bigint): bigint {
+  let t = 0n;
+  let newt = 1n;
+  let r = m;
+  let newr = mod(a, m);
+  while (newr !== 0n) {
+    const q = r / newr;
+    [t, newt] = [newt, t - q * newt];
+    [r, newr] = [newr, r - q * newr];
+  }
+  return t < 0n ? t + m : t;
+}
+
+type Pt = { inf: true } | { inf: false; x: bigint; y: bigint };
+
+function ecAdd(c: WeierstrassBigIntParams, p1: Pt, p2: Pt): Pt {
+  if (p1.inf) return p2;
+  if (p2.inf) return p1;
+  if (p1.x === p2.x) {
+    if (mod(p1.y + p2.y, c.p) === 0n) return { inf: true };
+    const lam = mod((3n * p1.x * p1.x + c.a) * modInv(2n * p1.y, c.p), c.p);
+    const x3 = mod(lam * lam - p1.x - p2.x, c.p);
+    const y3 = mod(lam * (p1.x - x3) - p1.y, c.p);
+    return { inf: false, x: x3, y: y3 };
+  }
+  const lam = mod((p2.y - p1.y) * modInv(p2.x - p1.x, c.p), c.p);
+  const x3 = mod(lam * lam - p1.x - p2.x, c.p);
+  const y3 = mod(lam * (p1.x - x3) - p1.y, c.p);
+  return { inf: false, x: x3, y: y3 };
+}
+
+function ecMul(c: WeierstrassBigIntParams, k: bigint): { x: bigint; y: bigint } {
+  let rem = mod(k, c.n);
+  let acc: Pt = { inf: true };
+  let cur: Pt = { inf: false, x: c.gx, y: c.gy };
+  while (rem > 0n) {
+    if ((rem & 1n) === 1n) acc = ecAdd(c, acc, cur);
+    cur = ecAdd(c, cur, cur);
+    rem >>= 1n;
+  }
+  if (acc.inf) throw new Error("point at infinity");
+  return { x: acc.x, y: acc.y };
+}
+
+/** Derive public key Q = [d]G for a known test scalar d on any of the 10 curves. */
+function testPublicKeyForScalar(
+  curveId: CurveId,
+  round: number,
+  scalarHex: string
+): DerivedPublicKey {
+  if (
+    curveId === "ecdlp-36" ||
+    curveId === "ecdlp-52" ||
+    curveId === "ecdlp-64" ||
+    curveId === "secp112r1" ||
+    curveId === "p160" ||
+    curveId === "p192"
+  ) {
+    const c = SMALL_AND_112_PARAMS[curveId];
+    const { x, y } = ecMul(c, BigInt("0x" + scalarHex));
+    const xb = bigIntToBytes(x, c.coordBytes);
+    const yb = bigIntToBytes(y, c.coordBytes);
+    const prefix = (y & 1n) === 0n ? "02" : "03";
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: prefix + bytesToHex(xb),
+      uncompressedHex: "04" + bytesToHex(xb) + bytesToHex(yb),
+      xHex: bytesToHex(xb),
+      yHex: bytesToHex(yb),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "secp256k1") {
+    const pt = secp256k1.ProjectivePoint.BASE.multiply(BigInt("0x" + scalarHex));
+    const uncomp = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: pt.toHex(true),
+      uncompressedHex: uncomp,
+      xHex: uncomp.slice(2, 66),
+      yHex: uncomp.slice(66, 130),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "p256") {
+    const pt = p256.ProjectivePoint.BASE.multiply(BigInt("0x" + scalarHex));
+    const uncomp = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: pt.toHex(true),
+      uncompressedHex: uncomp,
+      xHex: uncomp.slice(2, 66),
+      yHex: uncomp.slice(66, 130),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "p384") {
+    const pt = p384.ProjectivePoint.BASE.multiply(BigInt("0x" + scalarHex));
+    const uncomp = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: pt.toHex(true),
+      uncompressedHex: uncomp,
+      xHex: uncomp.slice(2, 98),
+      yHex: uncomp.slice(98, 194),
+      x25519UHex: null,
+    };
+  }
+
+  // Ed25519: Rust sign_with_scalar interprets raw scalar_hex as big-endian scalar mod L
+  const L = 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
+  const a = BigInt("0x" + scalarHex) % L;
+  const pt = ed25519.ExtendedPoint.BASE.multiply(a);
+  const compHex = pt.toHex();
+  return {
+    curveId,
+    round,
+    counter: 0,
+    compressedHex: compHex,
+    uncompressedHex: null,
+    xHex: compHex,
+    yHex: compHex,
+    x25519UHex: compHex,
+  };
+}
+
+/**
+ * Real in-memory SQLite database wrapped in the Cloudflare D1 interface,
+ * initialized with all production SQL migrations (0001..0006).
+ */
+function createTestD1(): D1Database {
+  const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+
+  // Seed the live verified 2026-12-05 drand quicknet beacon
+  rawDb
+    .prepare(
+      `INSERT INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      LIVE_BEACON.round,
+      LIVE_BEACON.utcDate,
+      LIVE_BEACON.beaconTimeSec,
+      LIVE_BEACON.randomnessHex,
+      LIVE_BEACON.signatureHex,
+      LIVE_BEACON.beaconTimeSec * 1000
+    );
+
+  return d1;
+}
+
+describe("Difficulty sorting & Production Use Line invariants", () => {
+  it("orders all 10 curves strictly by ascending bit difficulty with 6 above and 4 below the production line", () => {
+    expect(ALL_CURVES.map((c) => c.id)).toEqual([
+      "ecdlp-36",
+      "ecdlp-52",
+      "ecdlp-64",
+      "secp112r1",
+      "p160",
+      "p192",
+      "ed25519",
+      "secp256k1",
+      "p256",
+      "p384",
+    ]);
+    expect(DIFFICULTY_ORDER).toEqual(ALL_CURVES.map((c) => c.id));
+
+    for (let i = 1; i < ALL_CURVES.length; i++) {
+      expect(ALL_CURVES[i].bits).toBeGreaterThanOrEqual(ALL_CURVES[i - 1].bits);
+    }
+
+    const above = ALL_CURVES.filter((c) => !c.belowProductionLine).map((c) => c.id);
+    const below = ALL_CURVES.filter((c) => c.belowProductionLine).map((c) => c.id);
+    expect(above).toEqual(["ecdlp-36", "ecdlp-52", "ecdlp-64", "secp112r1", "p160", "p192"]);
+    expect(below).toEqual(["ed25519", "secp256k1", "p256", "p384"]);
+    expect(PRODUCTION_CURVE_IDS).toEqual(["ed25519", "secp256k1", "p256", "p384"]);
+
+    for (const id of above) expect(isBelowProductionLine(id)).toBe(false);
+    for (const id of below) expect(isBelowProductionLine(id)).toBe(true);
+  });
+
+  it("renders CanaryMatrix curve-name first, difficulty-sorted, with production line between P-192 and Ed25519 and zero 'Intact' labels", () => {
+    const mockCurves = ALL_CURVES.map((meta) => ({
+      ...meta,
+      publicKey: derivePublicKey(meta.id, LIVE_BEACON.round, LIVE_BEACON.randomnessHex),
+      dailySolveCount: 0,
+      dailyFastestMs: null,
+      dailyFirstBlood: null,
+      allTimeRecord: null,
+    }));
+
+    const html = renderToStaticMarkup(
+      React.createElement(CanaryMatrix, {
+        curves: mockCurves,
+        onOpenCurve: () => {},
+      })
+    );
+
+    expect(html).not.toContain("Intact");
+    expect(html).toContain('data-testid="production-use-line"');
+    expect(html).toContain('data-testid="production-line-canary"');
+    expect(html).toContain("Production use line");
+
+    // Verify exact visual ordering: ECDLP-36 < ... < P-192 < Production use line < Ed25519 < secp256k1 < P-256 < P-384
+    const pos36 = html.indexOf('data-curve-id="ecdlp-36"');
+    const pos160 = html.indexOf('data-curve-id="p160"');
+    const pos192 = html.indexOf('data-curve-id="p192"');
+    const posLine = html.indexOf('data-testid="production-use-line"');
+    const posEd = html.indexOf('data-curve-id="ed25519"');
+    const posK1 = html.indexOf('data-curve-id="secp256k1"');
+    const pos256 = html.indexOf('data-curve-id="p256"');
+    const pos384 = html.indexOf('data-curve-id="p384"');
+
+    expect(pos36).toBeGreaterThan(-1);
+    expect(pos36).toBeLessThan(pos160);
+    expect(pos160).toBeLessThan(pos192);
+    expect(pos192).toBeLessThan(posLine);
+    expect(posLine).toBeLessThan(posEd);
+    expect(posEd).toBeLessThan(posK1);
+    expect(posK1).toBeLessThan(pos256);
+    expect(pos256).toBeLessThan(pos384);
+  });
+});
+
+describe("Real cryptographic verification test vectors across all 10 curves", () => {
+  it.each(ALL_CURVES.map((c) => c.id))(
+    "accepts canonical RFC 6979/8032 signature and rejects forged/malleated signatures on %s",
+    async (curveId) => {
+      const scalarHex = TEST_SCALARS[curveId];
+      const pk = testPublicKeyForScalar(curveId, LIVE_BEACON.round, scalarHex);
+      const sigHex = sign_with_scalar_hex(
+        curveId,
+        BigInt(LIVE_BEACON.round),
+        "verifier_one",
+        scalarHex
+      );
+
+      // 1. Canonical signature verifies cleanly
+      const ok = await verifySignatureWithPublicKey(
+        curveId,
+        LIVE_BEACON.round,
+        pk,
+        "verifier_one",
+        sigHex
+      );
+      expect(ok.valid).toBe(true);
+      expect(ok.error).toBeUndefined();
+
+      // 2. Front-running with different handle is rejected
+      const wrongHandle = await verifySignatureWithPublicKey(
+        curveId,
+        LIVE_BEACON.round,
+        pk,
+        "front_runner",
+        sigHex
+      );
+      expect(wrongHandle.valid).toBe(false);
+
+      // 3. Anti-malleability: ECDSA high-s (n - s) rejected; Ed25519 S >= L rejected
+      if (curveId === "ed25519") {
+        const nonCanonicalEd = sigHex.slice(0, 64) + "ff".repeat(32);
+        const badEd = await verifySignatureWithPublicKey(
+          curveId,
+          LIVE_BEACON.round,
+          pk,
+          "verifier_one",
+          nonCanonicalEd
+        );
+        expect(badEd.valid).toBe(false);
+        expect(badEd.error).toMatch(/S >= L/i);
+      } else {
+        const { n, scalarBytes } = CURVE_ORDERS[curveId];
+        const hexChars = scalarBytes * 2;
+        expect(sigHex.length).toBe(hexChars * 2);
+        const rHex = sigHex.slice(0, hexChars);
+        const sVal = BigInt("0x" + sigHex.slice(hexChars));
+        expect(sVal <= (n >> 1n)).toBe(true);
+        const highSHex = (n - sVal).toString(16).padStart(hexChars, "0");
+        const malleated = await verifySignatureWithPublicKey(
+          curveId,
+          LIVE_BEACON.round,
+          pk,
+          "verifier_one",
+          rHex + highSHex
+        );
+        expect(malleated.valid).toBe(false);
+        expect(malleated.error).toMatch(/high-s/i);
+      }
+
+      // 4. ASN.1 DER rejected on standard 256/384-bit ECDSA curves
+      if (curveId === "secp256k1" || curveId === "p256" || curveId === "p384") {
+        const msgBytes = new TextEncoder().encode(
+          canonicalMessage(curveId, LIVE_BEACON.round, "verifier_one")
+        );
+        const sk = hexToBytes(scalarHex);
+        const derHex =
+          curveId === "secp256k1"
+            ? bytesToHex(secp256k1.sign(sha256(msgBytes), sk).toDERRawBytes())
+            : curveId === "p256"
+              ? bytesToHex(p256.sign(sha256(msgBytes), sk).toDERRawBytes())
+              : bytesToHex(p384.sign(sha384(msgBytes), sk).toDERRawBytes());
+        const derRes = await verifySignatureWithPublicKey(
+          curveId,
+          LIVE_BEACON.round,
+          pk,
+          "verifier_one",
+          derHex
+        );
+        expect(derRes.valid).toBe(false);
+        expect(derRes.error).toMatch(/P1363|DER disallowed/i);
+      }
+    }
+  );
+});
+
+describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-end tests", () => {
+  function createWiredTestHarness() {
+    const DB = createTestD1();
+    const app = createApp({
+      derivePublicKeyFn: (curveId, round) =>
+        testPublicKeyForScalar(curveId, round, TEST_SCALARS[curveId]),
+    });
+
+    const postSubmission = async (
+      curveId: CurveId,
+      handle: string,
+      signatureHex: string
+    ) => {
+      const req = new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: curveId,
+          round: LIVE_BEACON.round,
+          handle,
+          signature_hex: signatureHex,
+        }),
+      });
+      return app.fetch(req, { DB });
+    };
+
+    const getJson = async <T>(urlPath: string): Promise<{ status: number; body: T }> => {
+      const resp = await app.fetch(new Request(`https://ecdlp.live${urlPath}`), { DB });
+      return { status: resp.status, body: (await resp.json()) as T };
+    };
+
+    return { app, DB, postSubmission, getJson };
+  }
+
+  it("keeps banner OFF when validated signatures are submitted for ALL 6 curves above the production line", async () => {
+    const { postSubmission, getJson } = createWiredTestHarness();
+    const aboveLineCurves: CurveId[] = [
+      "ecdlp-36",
+      "ecdlp-52",
+      "ecdlp-64",
+      "secp112r1",
+      "p160",
+      "p192",
+    ];
+
+    for (const curveId of aboveLineCurves) {
+      const sig = sign_with_scalar_hex(
+        curveId,
+        BigInt(LIVE_BEACON.round),
+        "speed_runner",
+        TEST_SCALARS[curveId]
+      );
+      const resp = await postSubmission(curveId, "speed_runner", sig);
+      expect(resp.status).toBe(201);
+      const created = (await resp.json()) as { ok: true; submission: { id: number } };
+
+      const bundle = await getJson<{ isProductionCanaryBreach: boolean }>(
+        `/api/proof/${created.submission.id}/bundle`
+      );
+      expect(bundle.status).toBe(200);
+      expect(bundle.body.isProductionCanaryBreach).toBe(false);
+    }
+
+    const overview = await getJson<{
+      totalVerifiedBreaks: number;
+      breachedCanaries: unknown[];
+    }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
+    expect(overview.status).toBe(200);
+    expect(overview.body.totalVerifiedBreaks).toBe(6);
+    expect(overview.body.breachedCanaries).toEqual([]);
+
+    const history = await getJson<{ breachedCanaries: unknown[] }>(
+      `/api/history?end=${LIVE_BEACON.utcDate}&days=1`
+    );
+    expect(history.body.breachedCanaries).toEqual([]);
+
+    const hof = await getJson<{ breachedCanaries: unknown[] }>("/api/hall-of-fame");
+    expect(hof.body.breachedCanaries).toEqual([]);
+
+    // Banner component MUST render nothing when breachedCanaries is empty
+    const bannerHtml = renderToStaticMarkup(
+      React.createElement(CanaryBreachedBanner, {
+        breaches: [],
+        onOpenCurve: () => {},
+      })
+    );
+    expect(bannerHtml).toBe("");
+  });
+
+  it("keeps banner OFF when invalid or malleated signatures are attempted below the production line", async () => {
+    const { postSubmission, getJson } = createWiredTestHarness();
+
+    for (const curveId of PRODUCTION_CURVE_IDS) {
+      // 1. Bogus signature
+      const badResp = await postSubmission(curveId, "attacker", "11".repeat(curveId === "p384" ? 96 : 64));
+      expect(badResp.status).toBe(422);
+
+      // 2. Real signature with wrong handle
+      const validSig = sign_with_scalar_hex(
+        curveId,
+        BigInt(LIVE_BEACON.round),
+        "real_owner",
+        TEST_SCALARS[curveId]
+      );
+      const stolenResp = await postSubmission(curveId, "impostor", validSig);
+      expect(stolenResp.status).toBe(422);
+
+      // 3. Malleated high-s signature on ECDSA production curves
+      if (curveId !== "ed25519") {
+        const { n, scalarBytes } = CURVE_ORDERS[curveId];
+        const hexChars = scalarBytes * 2;
+        const sVal = BigInt("0x" + validSig.slice(hexChars));
+        const highSSig =
+          validSig.slice(0, hexChars) + (n - sVal).toString(16).padStart(hexChars, "0");
+        const malResp = await postSubmission(curveId, "real_owner", highSSig);
+        expect(malResp.status).toBe(422);
+      }
+    }
+
+    const overview = await getJson<{
+      totalVerifiedBreaks: number;
+      breachedCanaries: unknown[];
+    }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
+    expect(overview.body.totalVerifiedBreaks).toBe(0);
+    expect(overview.body.breachedCanaries).toEqual([]);
+  });
+
+  it.each(PRODUCTION_CURVE_IDS)(
+    "raises the global banner immediately on the FIRST validated signature for production curve %s",
+    async (curveId) => {
+      const { postSubmission, getJson } = createWiredTestHarness();
+
+      // Before submission: banner MUST be down
+      const before = await getJson<{ breachedCanaries: unknown[] }>(
+        `/api/overview?date=${LIVE_BEACON.utcDate}`
+      );
+      expect(before.body.breachedCanaries).toEqual([]);
+
+      // Submit genuine cryptographically validated signature below the production line
+      const sigHex = sign_with_scalar_hex(
+        curveId,
+        BigInt(LIVE_BEACON.round),
+        "first_breaker",
+        TEST_SCALARS[curveId]
+      );
+      const resp = await postSubmission(curveId, "first_breaker", sigHex);
+      expect(resp.status).toBe(201);
+      const created = (await resp.json()) as {
+        ok: true;
+        submission: { id: number; curveId: CurveId; handle: string; round: number };
+      };
+      expect(created.submission.curveId).toBe(curveId);
+
+      // Immediately after: EVERY public read endpoint reports the breach
+      type BreachAlert = {
+        id: number;
+        curveId: CurveId;
+        displayName: string;
+        handle: string;
+        round: number;
+        utcDate: string;
+        solveMs: number;
+        verifiedAtMs: number;
+      };
+
+      const [overview, curveDetail, history, hof, bundle] = await Promise.all([
+        getJson<{ breachedCanaries: BreachAlert[] }>(
+          `/api/overview?date=${LIVE_BEACON.utcDate}`
+        ),
+        getJson<{ breachedCanaries: BreachAlert[] }>(
+          `/api/curve/${curveId}?date=${LIVE_BEACON.utcDate}`
+        ),
+        getJson<{ breachedCanaries: BreachAlert[] }>(
+          `/api/history?end=${LIVE_BEACON.utcDate}&days=1`
+        ),
+        getJson<{ breachedCanaries: BreachAlert[] }>("/api/hall-of-fame"),
+        getJson<{ isProductionCanaryBreach: boolean }>(
+          `/api/proof/${created.submission.id}/bundle`
+        ),
+      ]);
+
+      for (const endpoint of [overview, curveDetail, history, hof]) {
+        expect(endpoint.status).toBe(200);
+        expect(endpoint.body.breachedCanaries).toHaveLength(1);
+        expect(endpoint.body.breachedCanaries[0].curveId).toBe(curveId);
+        expect(endpoint.body.breachedCanaries[0].handle).toBe("first_breaker");
+        expect(endpoint.body.breachedCanaries[0].round).toBe(LIVE_BEACON.round);
+        expect(endpoint.body.breachedCanaries[0].utcDate).toBe(LIVE_BEACON.utcDate);
+      }
+      expect(bundle.body.isProductionCanaryBreach).toBe(true);
+
+      // Verify the actual React banner component renders the live alert markup
+      const bannerHtml = renderToStaticMarkup(
+        React.createElement(CanaryBreachedBanner, {
+          breaches: overview.body.breachedCanaries,
+          onOpenCurve: () => {},
+        })
+      );
+      expect(bannerHtml).toContain('role="alert"');
+      expect(bannerHtml).toContain('data-testid="production-breach-banner"');
+      expect(bannerHtml).toContain("Production curve breached");
+      expect(bannerHtml).toContain(overview.body.breachedCanaries[0].displayName);
+      expect(bannerHtml).toContain("first_breaker");
+      expect(bannerHtml).toContain(`/api/proof/${created.submission.id}/bundle`);
+    }
+  );
+
+  it("preserves the FIRST validated break on a production curve when a second solver submits, and aggregates multiple breached production curves", async () => {
+    const { postSubmission, getJson } = createWiredTestHarness();
+
+    // 1st break on secp256k1
+    const sig1 = sign_with_scalar_hex(
+      "secp256k1",
+      BigInt(LIVE_BEACON.round),
+      "first_k1",
+      TEST_SCALARS.secp256k1
+    );
+    expect((await postSubmission("secp256k1", "first_k1", sig1)).status).toBe(201);
+
+    // 2nd break on secp256k1
+    const sig2 = sign_with_scalar_hex(
+      "secp256k1",
+      BigInt(LIVE_BEACON.round),
+      "second_k1",
+      TEST_SCALARS.secp256k1
+    );
+    expect((await postSubmission("secp256k1", "second_k1", sig2)).status).toBe(201);
+
+    type BreachAlert = {
+      id: number;
+      curveId: CurveId;
+      displayName: string;
+      handle: string;
+      round: number;
+      utcDate: string;
+      solveMs: number;
+      verifiedAtMs: number;
+    };
+
+    const afterTwo = await getJson<{ breachedCanaries: BreachAlert[] }>(
+      `/api/overview?date=${LIVE_BEACON.utcDate}`
+    );
+    expect(afterTwo.body.breachedCanaries).toHaveLength(1);
+    expect(afterTwo.body.breachedCanaries[0].curveId).toBe("secp256k1");
+    expect(afterTwo.body.breachedCanaries[0].handle).toBe("first_k1");
+
+    // Now break a second curve below the line (p256)
+    const sigP256 = sign_with_scalar_hex(
+      "p256",
+      BigInt(LIVE_BEACON.round),
+      "p256_breaker",
+      TEST_SCALARS.p256
+    );
+    expect((await postSubmission("p256", "p256_breaker", sigP256)).status).toBe(201);
+
+    const afterMulti = await getJson<{ breachedCanaries: BreachAlert[] }>(
+      `/api/overview?date=${LIVE_BEACON.utcDate}`
+    );
+    expect(afterMulti.body.breachedCanaries.map((b) => b.curveId)).toEqual([
+      "secp256k1",
+      "p256",
+    ]);
+    expect(afterMulti.body.breachedCanaries.map((b) => b.handle)).toEqual([
+      "first_k1",
+      "p256_breaker",
+    ]);
+
+    const bannerHtml = renderToStaticMarkup(
+      React.createElement(CanaryBreachedBanner, {
+        breaches: afterMulti.body.breachedCanaries,
+        onOpenCurve: () => {},
+      })
+    );
+    expect(bannerHtml).toContain("secp256k1");
+    expect(bannerHtml).toContain("+1 other production curve");
+  });
+});

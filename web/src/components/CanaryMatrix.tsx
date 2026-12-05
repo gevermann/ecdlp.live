@@ -1,222 +1,209 @@
-import { ShieldCheck, ShieldAlert, Zap, ChevronRight, Trophy } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn, formatDurationMs, formatSolveCount } from "@/lib/format";
+import { ArrowRight } from "lucide-react";
+import { WatchfulCanary } from "@/components/WatchfulCanary";
+import { formatDurationMs } from "@/lib/format";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import type { CurveOverviewItem } from "@/lib/api";
-import type { CurveId } from "@worker/curves";
+import { DIFFICULTY_ORDER, type CurveId } from "@worker/curves";
 
 interface CanaryMatrixProps {
   curves: CurveOverviewItem[];
   onOpenCurve: (curveId: CurveId) => void;
-  onFocusQuickSolve: () => void;
-  utcDate: string;
 }
 
-export function CanaryMatrix({
-  curves,
-  onOpenCurve,
-  onFocusQuickSolve,
-  utcDate,
-}: CanaryMatrixProps) {
-  const dailyCurves = curves.filter((c) => c.tier === "daily");
-  const canaryCurves = curves.filter((c) => c.tier !== "daily");
-
-  const renderGroup = (title: string, subtitle: string, items: CurveOverviewItem[]) => (
-    <section className="rounded-[4px] border border-[#232B27] bg-[#0D100F] overflow-hidden">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#232B27] px-4 py-3">
-        <h2 className="text-sm font-semibold tracking-[-0.01em] text-[#EEF2ED]">{title}</h2>
-        <span className="text-xs text-[#69776E]">{subtitle}</span>
-      </div>
-
-      {/* Desktop column header */}
-      <div className="hidden md:grid md:grid-cols-[minmax(0,1.75fr)_minmax(0,0.85fr)_minmax(0,1.25fr)_minmax(0,1.25fr)_84px] items-center gap-3 border-b border-[#232B27] bg-[#0A0C0B] px-4 py-2 font-mono text-[11px] text-[#69776E]">
-        <span>CURVE</span>
-        <span>EXPECTED WORK</span>
-        <span>DAILY ({utcDate})</span>
-        <span>ALL-TIME RECORD</span>
-        <span className="text-right">ACTION</span>
-      </div>
-
-      <div className="divide-y divide-[#1D2420]">
-        {items.map((curve) => {
-          const isCanary = curve.tier === "canary";
-          const isSteppingStone = curve.tier === "stepping";
-          const brokenToday = curve.dailySolveCount > 0;
-          const brokenEver = curve.allTimeRecord !== null;
-
-          return (
-            <div
-              key={curve.id}
-              role="link"
-              tabIndex={0}
-              onClick={() => onOpenCurve(curve.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onOpenCurve(curve.id);
-                }
-              }}
-              className="grid grid-cols-1 md:grid-cols-[minmax(0,1.75fr)_minmax(0,0.85fr)_minmax(0,1.25fr)_minmax(0,1.25fr)_84px] items-center gap-3 px-4 py-3.5 cursor-pointer transition-colors duration-100 hover:bg-[#131815]"
-            >
-              {/* Curve identity */}
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {isCanary ? (
-                    brokenEver ? (
-                      <ShieldAlert className="h-4 w-4 text-[#FF3B3B] shrink-0" />
-                    ) : (
-                      <ShieldCheck className="h-4 w-4 text-[#B8FF00] shrink-0" />
-                    )
-                  ) : (
-                    <span
-                      className={cn(
-                        "h-2 w-2 rounded-full shrink-0",
-                        brokenToday
-                          ? "bg-[#B8FF00]"
-                          : isSteppingStone
-                            ? "bg-[#38BDF8]"
-                            : "bg-[#F5A623]"
-                      )}
-                    />
-                  )}
-                  <a
-                    href={`/curve/${curve.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onOpenCurve(curve.id);
-                    }}
-                    className="font-mono text-sm font-semibold text-[#EEF2ED] hover:text-[#B8FF00] truncate"
-                  >
-                    {curve.displayName}
-                  </a>
-                  <span className="rounded-[2px] border border-[#232B27] bg-[#070809] px-1.5 py-0.5 font-mono text-[10px] text-[#9CA9A0] tabular whitespace-nowrap shrink-0">
-                    {curve.bits}b
-                  </span>
-                  {curve.webcryptoNative && (
-                    <span className="rounded-[2px] border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#38BDF8] whitespace-nowrap shrink-0">
-                      WebCrypto
-                    </span>
-                  )}
-                </div>
-                <div className="mt-1 text-xs text-[#9CA9A0] truncate" title={curve.usageNote}>
-                  {curve.usageNote}
-                </div>
-              </div>
-
-              {/* Expected Rho work */}
-              <div className="flex items-center justify-between md:block min-w-0">
-                <span className="font-mono text-[11px] text-[#69776E] md:hidden">WORK</span>
-                <div className="font-mono text-xs text-[#EEF2ED] tabular">
-                  {curve.expectedRhoOps}
-                </div>
-                <div className="hidden md:block font-mono text-[11px] text-[#69776E] mt-0.5">
-                  {curve.sigScheme}
-                </div>
-              </div>
-
-              {/* Daily status — solve duration on line 1, handle + count cleanly on line 2 */}
-              <div className="flex items-center justify-between md:block min-w-0">
-                <span className="font-mono text-[11px] text-[#69776E] md:hidden">DAILY</span>
-                {brokenToday && curve.dailyFirstBlood ? (
-                  <div className="min-w-0 text-right md:text-left">
-                    <div
-                      className={cn(
-                        "font-mono text-xs font-semibold tabular whitespace-nowrap",
-                        isCanary ? "text-[#FF3B3B]" : "text-[#B8FF00]"
-                      )}
-                    >
-                      {formatDurationMs(curve.dailyFirstBlood.solveMs)}
-                    </div>
-                    <div
-                      className="font-mono text-[11px] text-[#9CA9A0] mt-0.5 flex items-center gap-1 justify-end md:justify-start min-w-0"
-                      title={`1st: ${curve.dailyFirstBlood.handle} · ${formatSolveCount(curve.dailySolveCount)}`}
-                    >
-                      <span className="truncate">1st: {curve.dailyFirstBlood.handle}</span>
-                      <span className="text-[#69776E] shrink-0 whitespace-nowrap">
-                        · {formatSolveCount(curve.dailySolveCount)}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <span className="inline-flex items-center rounded-[2px] border border-[#232B27] bg-[#070809] px-2 py-0.5 font-mono text-[11px] text-[#9CA9A0] whitespace-nowrap shrink-0">
-                    UNBROKEN
-                  </span>
-                )}
-              </div>
-
-              {/* All-time record */}
-              <div className="flex items-center justify-between md:block min-w-0">
-                <span className="font-mono text-[11px] text-[#69776E] md:hidden">ALL-TIME</span>
-                {curve.allTimeRecord ? (
-                  <div className="min-w-0 text-right md:text-left">
-                    <div className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[#EEF2ED] tabular whitespace-nowrap">
-                      <Trophy className="h-3 w-3 text-[#F5A623] shrink-0" />
-                      {formatDurationMs(curve.allTimeRecord.solveMs)}
-                    </div>
-                    <div
-                      className="font-mono text-[11px] text-[#69776E] mt-0.5 flex items-center gap-1 justify-end md:justify-start min-w-0"
-                      title={`${curve.allTimeRecord.handle} (${curve.allTimeRecord.utcDate})`}
-                    >
-                      <span className="truncate">{curve.allTimeRecord.handle}</span>
-                      <span className="shrink-0 tabular whitespace-nowrap">
-                        · {curve.allTimeRecord.utcDate.slice(5)}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <span className="font-mono text-xs text-[#69776E] whitespace-nowrap">
-                    Unbroken
-                  </span>
-                )}
-              </div>
-
-              {/* Action */}
-              <div className="flex justify-end">
-                {curve.browserSolvable ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onFocusQuickSolve();
-                    }}
-                  >
-                    <Zap className="h-3 w-3" />
-                    <span>Solve</span>
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenCurve(curve.id);
-                    }}
-                  >
-                    <span>View</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
+export function CanaryMatrix({ curves, onOpenCurve }: CanaryMatrixProps) {
+  const byId = new Map<CurveId, CurveOverviewItem>(curves.map((c) => [c.id, c]));
+  const sortedCurves = DIFFICULTY_ORDER.map((id) => byId.get(id)).filter(
+    (c): c is CurveOverviewItem => Boolean(c)
   );
 
+  const aboveLine = sortedCurves.filter((c) => !c.belowProductionLine);
+  const belowLine = sortedCurves.filter((c) => c.belowProductionLine);
+  const anyProductionBreached = belowLine.some((c) => c.allTimeRecord !== null);
+
+  const renderRow = (curve: CurveOverviewItem) => {
+    const p = CURVE_PRESENTATION[curve.id];
+    const solvedToday = curve.dailySolveCount > 0 && curve.dailyFirstBlood !== null;
+    const best = curve.allTimeRecord;
+    const isBreachedProduction = curve.belowProductionLine && best !== null;
+
+    return (
+      <li
+        key={curve.id}
+        data-curve-id={curve.id}
+        data-production={curve.belowProductionLine ? "true" : "false"}
+      >
+        <a
+          href={`/curve/${curve.id}`}
+          onClick={(e) => {
+            e.preventDefault();
+            onOpenCurve(curve.id);
+          }}
+          style={{
+            backgroundColor: p.rowBg,
+            borderColor: p.rowBorder,
+            borderLeftColor: p.accent,
+          }}
+          className="group grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_168px_176px] items-center gap-x-4 gap-y-1 rounded-[3px] border border-l-[6px] py-3 pl-3.5 pr-3 transition-all duration-150 hover:brightness-[0.97]"
+        >
+          {/* Curve Name FIRST + bold colored bit block + secondary use case */}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-mono text-[15.5px] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
+                {p.curveName}
+              </span>
+              <span
+                style={{ backgroundColor: p.accent }}
+                className="inline-flex items-center rounded-[2px] px-1.5 py-[1.5px] font-mono text-[11px] font-semibold text-[#FAF7F1] tabular"
+              >
+                {curve.bits}b
+              </span>
+              {p.specAlias && (
+                <span className="hidden md:inline font-mono text-[11px] text-[#5E504C]">
+                  {p.specAlias}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[12.5px] text-[#3F3431] truncate">
+              {p.useCase}
+            </p>
+          </div>
+
+          {/* Bold Difficulty Spectrum Bar */}
+          <div className="hidden sm:flex flex-col items-start gap-1">
+            <div className="w-full h-2.5 rounded-[2px] bg-[#1B1414]/12 overflow-hidden">
+              <div
+                className="h-full rounded-[1px] transition-all duration-300"
+                style={{
+                  width: `${p.difficultyPct}%`,
+                  backgroundColor: p.accent,
+                }}
+              />
+            </div>
+            <div className="flex w-full items-baseline justify-between gap-2 font-mono text-[10.5px] tabular">
+              <span style={{ color: p.accent }} className="font-semibold uppercase tracking-[0.04em]">
+                {p.bandLabel}
+              </span>
+              <span className="text-[#5E504C]">{p.rhoShort}</span>
+            </div>
+          </div>
+
+          {/* Speed / Fastest confirmed break */}
+          <div className="flex items-center justify-end gap-2.5 shrink-0 text-right">
+            <div className="min-w-0">
+              {isBreachedProduction && best ? (
+                <>
+                  <div className="font-mono text-xs font-semibold text-[#A61C24] tabular whitespace-nowrap">
+                    BREACHED · {formatDurationMs(best.solveMs)}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#3F3431] whitespace-nowrap">
+                    {best.handle} · {best.utcDate}
+                  </div>
+                </>
+              ) : solvedToday && curve.dailyFirstBlood ? (
+                <>
+                  <div className="inline-flex items-center justify-end gap-1.5 font-mono text-[14px] font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: p.accent }}
+                    />
+                    <span>{formatDurationMs(curve.dailyFirstBlood.solveMs)}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-[#3F3431] whitespace-nowrap tabular">
+                    {curve.dailyFirstBlood.handle}
+                    {best && best.solveMs < curve.dailyFirstBlood.solveMs
+                      ? ` · best ${formatDurationMs(best.solveMs)}`
+                      : " · best"}
+                  </div>
+                </>
+              ) : best ? (
+                <>
+                  <div className="font-mono text-[13px] font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                    {formatDurationMs(best.solveMs)}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#5E504C] whitespace-nowrap">
+                    best · {best.handle}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="font-mono text-sm font-medium text-[#5E504C] tabular">—</div>
+                  <div className="font-mono text-[10.5px] text-[#5E504C]/80 whitespace-nowrap">
+                    No break yet
+                  </div>
+                </>
+              )}
+            </div>
+            <ArrowRight
+              style={{ color: p.accent }}
+              className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 shrink-0"
+            />
+          </div>
+        </a>
+      </li>
+    );
+  };
+
   return (
-    <div className="space-y-5">
-      {renderGroup(
-        "Daily Playable Ladder",
-        "Click any curve for dedicated Daily & All-Time leaderboards + historical charts",
-        dailyCurves
-      )}
-      {renderGroup(
-        "Standardized Stepping Stones & Production Canaries",
-        "secp112r1, NIST P-192, Bitcoin, TLS & SSH · Historical daily proofs accepted",
-        canaryCurves
-      )}
-    </div>
+    <section aria-labelledby="speedrun-ladder-heading" className="space-y-2">
+      {/* Column Header */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_168px_176px] items-baseline gap-x-4 px-1 pb-1 text-[11px] uppercase tracking-[0.05em] text-[#5E504C]">
+        <h2 id="speedrun-ladder-heading" className="font-medium">
+          Curve · sorted by difficulty (easiest → hardest)
+        </h2>
+        <span className="hidden sm:inline text-[#84736D]">Difficulty</span>
+        <span className="text-right text-[#84736D] pr-6">Fastest break</span>
+      </div>
+
+      {/* Above Production Use Line: Warm-up, Daily Sprints, Legacy Benchmarks */}
+      <ul className="space-y-1.5">{aboveLine.map(renderRow)}</ul>
+
+      {/* THE PRODUCTION USE LINE — with the Watchful Canary perched directly on the divide */}
+      <div
+        role="separator"
+        aria-label="Production use threshold"
+        data-testid="production-use-line"
+        className="relative pt-3 pb-1.5"
+      >
+        <div className="relative flex items-end justify-between gap-3">
+          <div className="flex items-end bg-[#F4EFE6] pr-2.5 pb-1.5 z-10">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-[2px] px-2 py-0.5 font-display text-[11px] font-semibold uppercase tracking-[0.09em] text-[#FAF7F1]"
+              style={{ backgroundColor: anyProductionBreached ? "#A61C24" : "#7F1226" }}
+            >
+              <span>Production use line</span>
+            </span>
+          </div>
+
+          {/* Canary literally perched on the dividing line */}
+          <div
+            data-testid="production-line-canary"
+            className="relative z-10 -mb-[2px] px-1 shrink-0"
+          >
+            <WatchfulCanary breached={anyProductionBreached} perchedOnLine />
+          </div>
+
+          <span className="hidden sm:inline bg-[#F4EFE6] pl-3 pb-1.5 font-mono text-[11px] font-medium text-[#5E504C] z-10 leading-none">
+            {anyProductionBreached
+              ? "ALERT: validated signature recorded below this line"
+              : "Load-bearing curves below · 1st validated break raises alert"}
+          </span>
+
+          {/* Continuous bold crimson dividing line running directly beneath the canary's feet */}
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 border-b-[2.5px] border-dashed"
+            style={{ borderColor: anyProductionBreached ? "#A61C24" : "#7F1226" }}
+          />
+        </div>
+
+        <p className="mt-1.5 sm:hidden font-mono text-[10.5px] text-[#5E504C]">
+          {anyProductionBreached
+            ? "ALERT: validated signature recorded below this line"
+            : "Load-bearing curves below · 1st validated break raises alert"}
+        </p>
+      </div>
+
+      {/* Below Production Use Line: Live Internet Cryptography */}
+      <ul className="space-y-1.5 pt-0.5">{belowLine.map(renderRow)}</ul>
+    </section>
   );
 }

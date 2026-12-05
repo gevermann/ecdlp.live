@@ -4,11 +4,43 @@
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-12-05",
   "compatibility_flags": ["nodejs_compat"],
+  "cache": {
+    "enabled": true
+  },
   "observability": {
     "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
     "traces": {
-      "enabled": true
+      "enabled": true,
+      "head_sampling_rate": 0.1
     }
+  },
+  "triggers": {
+    "crons": ["0 0 * * *"]
+  },
+  "ratelimits": [
+    {
+      "name": "SUBMIT_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    },
+    {
+      "name": "ADMIN_RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    }
+  ],
+  "secrets": {
+    "required": ["ADMIN_TOKEN"]
   },
   "routes": [
     {

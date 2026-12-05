@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeft,
-  Calendar,
   Check,
   CheckCircle2,
-  Clock,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChallengeBench } from "@/components/ChallengeBench";
@@ -31,6 +27,7 @@ import {
   formatSolveCount,
   middleTruncate,
 } from "@/lib/format";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { ALL_CURVES, DRAND_QUICKNET, type CurveId } from "@worker/curves";
 
 interface CurveDetailPageProps {
@@ -46,63 +43,43 @@ interface CurveDetailPageProps {
 function HistoricalTrendChart({
   history,
   curveName,
-  expectedRhoOps,
+  accent,
 }: {
   history: CurveHistoryPoint[];
   curveName: string;
-  expectedRhoOps: string;
+  accent: string;
 }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  if (history.length === 0) {
-    return (
-      <section className="rounded-[4px] border border-[#232B27] bg-[#0D100F] p-5 space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#EEF2ED]">
-            Historical Daily Break Times
-          </h2>
-          <span className="font-mono text-[11px] text-[#69776E]">
-            Expected Pollard&apos;s rho work: {expectedRhoOps}
-          </span>
-        </div>
-        <div className="rounded-[2px] border border-[#1E2521] bg-[#070809] px-4 py-8 text-center space-y-1">
-          <div className="font-mono text-xs text-[#9CA9A0]">
-            {curveName} has zero confirmed breaks across all historical drand rounds.
-          </div>
-          <p className="text-xs text-[#69776E]">
-            The first verified proof submitted for any daily anchor round will initialize this curve&apos;s historical timeline.
-          </p>
-        </div>
-      </section>
-    );
+  // Only render multi-day history chart once >= 2 days of breaks exist
+  if (history.length < 2) {
+    return null;
   }
 
   const maxSolveMs = Math.max(...history.map((h) => h.fastestSolveMs), 1);
   const w = 680;
-  const h = 180;
-  const padL = 56;
+  const h = 165;
+  const padL = 82;
   const padR = 16;
-  const padT = 18;
-  const padB = 28;
+  const padT = 16;
+  const padB = 26;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
   const barStep = plotW / Math.max(history.length, 1);
-  const barW = Math.min(34, Math.max(8, barStep * 0.56));
+  const barW = Math.min(32, Math.max(8, barStep * 0.5));
   const activePoint = hoveredIdx !== null ? history[hoveredIdx] : history[history.length - 1];
 
   return (
-    <section className="rounded-[4px] border border-[#232B27] bg-[#0D100F] p-4 sm:p-5 space-y-3">
+    <section className="space-y-3 border-b border-[#1B1414]/12 pb-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-[#EEF2ED]">
-          Historical Daily Fastest Break ({history.length}{" "}
-          {history.length === 1 ? "day" : "days"})
+        <h2 className="text-xs font-medium uppercase tracking-[0.04em] text-[#5E504C]">
+          Daily fastest breaks ({history.length} days)
         </h2>
         {activePoint && (
-          <div className="font-mono text-[11px] text-[#9CA9A0] tabular">
-            <span className="text-[#EEF2ED]">{activePoint.utcDate}</span> · #
-            {activePoint.round} ·{" "}
-            <span className="text-[#B8FF00]">
+          <div className="font-mono text-xs text-[#5E504C] tabular">
+            <span className="text-[#1B1414]">{activePoint.utcDate}</span> ·{" "}
+            <span className="text-[#6D2222] font-medium">
               {formatDurationMs(activePoint.fastestSolveMs)}
             </span>{" "}
             ({formatSolveCount(activePoint.solveCount)}
@@ -111,14 +88,13 @@ function HistoricalTrendChart({
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-[2px] border border-[#232B27] bg-[#070809] p-2">
+      <div className="overflow-x-auto border-y border-[#1B1414]/10 bg-[#FAF7F1] py-2">
         <svg
           viewBox={`0 0 ${w} ${h}`}
-          className="w-full h-[170px] min-w-[340px]"
+          className="w-full h-[156px] min-w-[340px]"
           role="img"
           aria-label={`Historical fastest break times for ${curveName}`}
         >
-          {/* Horizontal gridlines */}
           {[0, 0.5, 1].map((frac) => {
             const y = padT + (1 - frac) * plotH;
             return (
@@ -128,16 +104,17 @@ function HistoricalTrendChart({
                   y1={y}
                   x2={w - padR}
                   y2={y}
-                  stroke="#18201C"
+                  stroke="#1B1414"
+                  strokeOpacity="0.09"
                   strokeWidth={1}
                 />
                 <text
                   x={padL - 8}
                   y={y + 3.5}
                   textAnchor="end"
-                  fill="#69776E"
+                  fill="#84736D"
                   fontSize="9.5"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="IBM Plex Mono, monospace"
                 >
                   {formatDurationMs(Math.round(maxSolveMs * frac))}
                 </text>
@@ -145,7 +122,6 @@ function HistoricalTrendChart({
             );
           })}
 
-          {/* Bars + line */}
           {history.map((pt, i) => {
             const cx = padL + barStep * i + barStep / 2;
             const norm = pt.fastestSolveMs / maxSolveMs;
@@ -166,16 +142,16 @@ function HistoricalTrendChart({
                   width={barW}
                   height={bh}
                   rx={1.5}
-                  fill={isHovered ? "#D4FF66" : "#B8FF00"}
-                  fillOpacity={isHovered ? 0.95 : 0.72}
+                  fill={accent}
+                  fillOpacity={isHovered ? 0.96 : 0.72}
                 />
                 <text
                   x={cx}
-                  y={h - 10}
+                  y={h - 8}
                   textAnchor="middle"
-                  fill={isHovered ? "#EEF2ED" : "#69776E"}
+                  fill={isHovered ? "#1B1414" : "#84736D"}
                   fontSize="9.5"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="IBM Plex Mono, monospace"
                 >
                   {pt.utcDate.slice(5)}
                 </text>
@@ -214,7 +190,7 @@ export function CurveDetailPage({
       const res = await fetchCurveDetail(curveId, utcDate);
       setDetail(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load curve data");
+      setError(err instanceof Error ? err.message : "Failed to load curve dossier");
     } finally {
       setLoading(false);
     }
@@ -265,74 +241,122 @@ export function CurveDetailPage({
   }
 
   const isHistorical = utcDate !== todayDate;
+
+  function shiftUtcDate(daysDelta: number) {
+    const [y, m, d] = utcDate.split("-").map(Number);
+    if (!y || !m || !d) return;
+    const next = new Date(Date.UTC(y, m - 1, d + daysDelta))
+      .toISOString()
+      .slice(0, 10);
+    if (next < DRAND_QUICKNET.minContestDate || next > todayDate) return;
+    onDateChange(next);
+  }
+
   const activeEntries =
     tab === "daily" ? (detail?.dailyEntries ?? []) : (detail?.allTimeEntries ?? []);
+  const hasAnyComputeMs = activeEntries.some((e) => e.computeMs !== null);
+  const pres = CURVE_PRESENTATION[curveId];
+  const aboveLineCurves = ALL_CURVES.filter((c) => !c.belowProductionLine);
+  const belowLineCurves = ALL_CURVES.filter((c) => c.belowProductionLine);
 
   return (
-    <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 sm:px-6 lg:px-8 space-y-6">
-      {/* Top Curve Navigation + Date Toolbar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232B27] pb-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={onNavigateArena}>
+    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-6 sm:px-8 space-y-7">
+      {/* BAND 1 — Quiet Wayfinding & Date Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1B1414]/12 pb-3.5 text-xs">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onNavigateArena}
+            className="inline-flex items-center gap-1.5 text-[#5E504C] hover:text-[#6D2222] transition-colors cursor-pointer"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>All Curves</span>
-          </Button>
-          <div className="flex flex-wrap items-center gap-1">
-            {ALL_CURVES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onSelectCurveRoute(c.id)}
-                className={cn(
-                  "px-2 py-1 rounded-[2px] font-mono text-[11px] border cursor-pointer whitespace-nowrap",
-                  c.id === curveId
-                    ? "border-[#B8FF00]/60 bg-[#B8FF00]/12 text-[#B8FF00]"
-                    : "border-[#232B27] bg-[#0D100F] text-[#9CA9A0] hover:text-[#EEF2ED]"
-                )}
-              >
-                {c.displayName.split(" ")[0]}
-              </button>
-            ))}
-          </div>
+            <span>Leaderboard</span>
+          </button>
+
+          <span className="text-[#1B1414]/20" aria-hidden="true">
+            /
+          </span>
+
+          <select
+            aria-label="Switch curve"
+            value={curveId}
+            onChange={(e) => onSelectCurveRoute(e.target.value as CurveId)}
+            className="bg-transparent border-b border-[#1B1414]/25 pb-0.5 pr-1 font-mono text-xs font-medium text-[#1B1414] focus:border-[#6D2222] outline-none cursor-pointer"
+          >
+            <optgroup label="Daily & Legacy (above production line)">
+              {aboveLineCurves.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {CURVE_PRESENTATION[c.id].curveName} ({c.bits}b)
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Load-Bearing Production Canaries">
+              {belowLineCurves.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {CURVE_PRESENTATION[c.id].curveName} ({c.bits}b)
+                </option>
+              ))}
+            </optgroup>
+          </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#232B27] bg-[#0D100F] px-2.5 h-8 text-xs text-[#9CA9A0] focus-within:border-[#B8FF00]">
-            <Calendar className="h-3.5 w-3.5 shrink-0" />
-            <span className="sr-only">Challenge UTC date</span>
-            <input
-              type="date"
-              value={utcDate}
-              min={DRAND_QUICKNET.minContestDate}
-              max={todayDate}
-              onChange={(e) => {
-                if (e.target.value) onDateChange(e.target.value);
-              }}
-              className="bg-transparent font-mono text-xs text-[#EEF2ED] outline-none tabular cursor-pointer"
-            />
-            {isHistorical && (
-              <span className="rounded-[2px] bg-[#38BDF8]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#38BDF8]">
-                HIST
+        <div className="flex flex-wrap items-center gap-1.5 text-[#5E504C]">
+          <button
+            type="button"
+            onClick={() => shiftUtcDate(-1)}
+            disabled={utcDate <= DRAND_QUICKNET.minContestDate}
+            aria-label="Previous day's challenge"
+            title="Previous day's challenge"
+            className="inline-flex h-6 w-6 items-center justify-center text-[#5E504C] hover:text-[#6D2222] disabled:opacity-30 cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <input
+            type="date"
+            aria-label="Challenge UTC date"
+            value={utcDate}
+            min={DRAND_QUICKNET.minContestDate}
+            max={todayDate}
+            onChange={(e) => {
+              if (e.target.value) onDateChange(e.target.value);
+            }}
+            className="bg-transparent border-b border-[#1B1414]/20 pb-0.5 font-mono text-xs text-[#1B1414] outline-none focus:border-[#6D2222] cursor-pointer"
+          />
+
+          <button
+            type="button"
+            onClick={() => shiftUtcDate(1)}
+            disabled={utcDate >= todayDate}
+            aria-label="Next day's challenge"
+            title="Next day's challenge"
+            className="inline-flex h-6 w-6 items-center justify-center text-[#5E504C] hover:text-[#6D2222] disabled:opacity-30 cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+
+          {isHistorical ? (
+            <button
+              type="button"
+              onClick={() => onDateChange(todayDate)}
+              className="editorial-link ml-2 text-[#6D2222] cursor-pointer whitespace-nowrap"
+            >
+              Today
+            </button>
+          ) : (
+            detail && (
+              <span className="ml-2 font-mono text-[#84736D] tabular whitespace-nowrap">
+                Next drop {formatCountdownSec(countdownSec)}
               </span>
-            )}
-          </label>
-          {!isHistorical && detail && (
-            <div className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#232B27] bg-[#0D100F] px-2.5 h-8 font-mono text-xs text-[#9CA9A0] tabular whitespace-nowrap">
-              <Clock className="h-3.5 w-3.5 shrink-0" />
-              <span>next drop</span>
-              <span className="text-[#EEF2ED]">{formatCountdownSec(countdownSec)}</span>
-            </div>
+            )
           )}
         </div>
-      </section>
+      </div>
 
       {error && (
-        <div className="rounded-[4px] border border-[#FF3B3B]/50 bg-[#FF3B3B]/10 p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm text-[#FF8A8A]">
-            <AlertTriangle className="h-4 w-4 text-[#FF3B3B]" />
-            <span>{error}</span>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => void loadDetail()}>
+        <div className="border-y border-[#A61C1C]/30 py-3.5 flex items-center justify-between gap-3 text-sm text-[#A61C1C]">
+          <span>{error}</span>
+          <Button variant="outline" size="sm" onClick={() => void loadDetail()}>
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
           </Button>
@@ -340,278 +364,295 @@ export function CurveDetailPage({
       )}
 
       {loading && !detail ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          <div className="xl:col-span-7 h-[480px] rounded-[4px] border border-[#232B27] bg-[#0D100F] animate-pulse" />
-          <div className="xl:col-span-5 h-[480px] rounded-[4px] border border-[#232B27] bg-[#0D100F] animate-pulse" />
+        <div className="space-y-5">
+          <div className="h-24 bg-[#EBE3D5]/40 animate-pulse" />
+          <div className="h-32 bg-[#EBE3D5]/40 animate-pulse" />
         </div>
       ) : detail ? (
         <>
-          {/* Curve Hero Strip */}
-          <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-[#232B27] pb-5">
-            <div className="space-y-1.5 min-w-0">
+          {/* BAND 2 — Curve Identity, Status & One-Line Pollard's Rho + Real-World Time */}
+          <section
+            style={{
+              backgroundColor: pres.rowBg,
+              borderColor: pres.rowBorder,
+              borderLeftColor: pres.accent,
+            }}
+            className="rounded-[3px] border border-l-[6px] px-4 py-4 space-y-2.5"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
-                {detail.curve.tier === "canary" ? (
-                  detail.curve.allTimeRecord ? (
-                    <ShieldAlert className="h-5 w-5 text-[#FF3B3B] shrink-0" />
-                  ) : (
-                    <ShieldCheck className="h-5 w-5 text-[#B8FF00] shrink-0" />
-                  )
-                ) : null}
-                <h1 className="font-mono text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-[#EEF2ED]">
-                  {detail.curve.displayName}
+                <h1 className="font-mono text-2xl sm:text-[30px] font-semibold tracking-[-0.02em] text-[#1B1414]">
+                  {pres.curveName}
                 </h1>
-                <span className="rounded-[2px] border border-[#36423C] bg-[#141917] px-2 py-0.5 font-mono text-xs text-[#EEF2ED] tabular">
+                <span
+                  style={{ backgroundColor: pres.accent }}
+                  className="inline-flex items-center rounded-[2px] px-2 py-0.5 font-mono text-xs font-semibold text-[#FAF7F1] tabular"
+                >
                   {detail.curve.bits}-bit
                 </span>
-                <span
-                  className={cn(
-                    "rounded-[2px] px-2 py-0.5 font-mono text-xs",
-                    detail.curve.webcryptoNative
-                      ? "border border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#38BDF8]"
-                      : "border border-[#232B27] bg-[#0D100F] text-[#9CA9A0]"
-                  )}
-                >
-                  {detail.curve.sigScheme} ·{" "}
-                  {detail.curve.webcryptoNative ? "WebCrypto Native" : "Rust / WASM"}
-                </span>
+                {pres.specAlias && (
+                  <span className="font-mono text-xs text-[#5E504C]">
+                    {pres.specAlias}
+                  </span>
+                )}
               </div>
-              <p className="text-sm text-[#9CA9A0]">
-                {detail.curve.alias} — {detail.curve.usageNote}. Expected Pollard&apos;s rho work:{" "}
-                <code className="font-mono text-xs text-[#EEF2ED]">
-                  {detail.curve.expectedRhoOps}
-                </code>
-                .
-              </p>
-            </div>
 
-            <div className="grid grid-cols-3 gap-2.5 shrink-0">
-              <div className="rounded-[4px] border border-[#232B27] bg-[#0D100F] px-3.5 py-2.5">
-                <div className="font-mono text-[10px] text-[#69776E]">TODAY ({utcDate.slice(5)})</div>
-                <div className="mt-1 font-mono text-sm font-semibold tabular text-[#EEF2ED]">
-                  {detail.curve.dailyFirstBlood ? (
-                    <span className="text-[#B8FF00]">
-                      {formatDurationMs(detail.curve.dailyFirstBlood.solveMs)}
-                    </span>
-                  ) : (
-                    "UNBROKEN"
-                  )}
-                </div>
-              </div>
-              <div className="rounded-[4px] border border-[#232B27] bg-[#0D100F] px-3.5 py-2.5">
-                <div className="font-mono text-[10px] text-[#69776E]">ALL-TIME RECORD</div>
-                <div className="mt-1 font-mono text-sm font-semibold tabular text-[#EEF2ED]">
-                  {detail.curve.allTimeRecord ? (
-                    <span className="text-[#F5A623]">
-                      {formatDurationMs(detail.curve.allTimeRecord.solveMs)}
-                    </span>
-                  ) : (
-                    "UNBROKEN"
-                  )}
-                </div>
-              </div>
-              <div className="rounded-[4px] border border-[#232B27] bg-[#0D100F] px-3.5 py-2.5">
-                <div className="font-mono text-[10px] text-[#69776E]">TOTAL BREAKS</div>
-                <div className="mt-1 font-mono text-sm font-semibold tabular text-[#EEF2ED]">
-                  {detail.curve.totalCurveSolves.toLocaleString("en-US")}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Main Split: Historical Chart + Full Per-Curve Leaderboard (Left) & Active Challenge Bench (Right) */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div className="xl:col-span-7 space-y-6 min-w-0">
-              <HistoricalTrendChart
-                history={detail.history}
-                curveName={detail.curve.displayName}
-                expectedRhoOps={detail.curve.expectedRhoOps}
-              />
-
-              {/* Dedicated Per-Curve Leaderboard */}
-              <section className="rounded-[4px] border border-[#232B27] bg-[#0D100F] overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232B27] px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-sm font-semibold text-[#EEF2ED]">
-                      {detail.curve.displayName} Leaderboard
-                    </h2>
-                    <div
-                      role="tablist"
-                      aria-label="Curve leaderboard scope"
-                      className="inline-flex rounded-[4px] border border-[#232B27] bg-[#070809] p-0.5"
+              {detail.curve.totalCurveSolves > 0 ? (
+                <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2 shrink-0 text-right">
+                  <div>
+                    <dt className="text-[10.5px] uppercase tracking-[0.04em] text-[#84736D]">
+                      Today
+                    </dt>
+                    <dd
+                      className="font-mono text-sm font-semibold tabular"
+                      style={{ color: detail.curve.dailyFirstBlood ? pres.accent : "#84736D" }}
                     >
-                      <button
-                        role="tab"
-                        type="button"
-                        aria-selected={tab === "daily"}
-                        onClick={() => setTab("daily")}
-                        className={cn(
-                          "px-2.5 py-1 text-xs font-medium rounded-[2px] cursor-pointer whitespace-nowrap",
-                          tab === "daily"
-                            ? "bg-[#1A221E] text-[#EEF2ED]"
-                            : "text-[#9CA9A0] hover:text-[#EEF2ED]"
-                        )}
-                      >
-                        Daily ({detail.dailyEntries.length})
-                      </button>
-                      <button
-                        role="tab"
-                        type="button"
-                        aria-selected={tab === "alltime"}
-                        onClick={() => setTab("alltime")}
-                        className={cn(
-                          "px-2.5 py-1 text-xs font-medium rounded-[2px] cursor-pointer whitespace-nowrap",
-                          tab === "alltime"
-                            ? "bg-[#1A221E] text-[#EEF2ED]"
-                            : "text-[#9CA9A0] hover:text-[#EEF2ED]"
-                        )}
-                      >
-                        All-Time ({detail.allTimeEntries.length})
-                      </button>
-                    </div>
+                      {detail.curve.dailyFirstBlood
+                        ? formatDurationMs(detail.curve.dailyFirstBlood.solveMs)
+                        : "—"}
+                    </dd>
                   </div>
-                  <span className="font-mono text-[11px] text-[#69776E]">
-                    Ranked by elapsed time from 00:00 UTC drop
+                  <div>
+                    <dt className="text-[10.5px] uppercase tracking-[0.04em] text-[#84736D]">
+                      All-time best
+                    </dt>
+                    <dd className="font-mono text-sm font-semibold tabular text-[#6D2222]">
+                      {detail.curve.allTimeRecord
+                        ? formatDurationMs(detail.curve.allTimeRecord.solveMs)
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10.5px] uppercase tracking-[0.04em] text-[#84736D]">
+                      Proofs
+                    </dt>
+                    <dd className="font-mono text-sm font-medium tabular text-[#1B1414]">
+                      {detail.curve.totalCurveSolves.toLocaleString("en-US")}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <div className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.06em] text-[#84736D] shrink-0">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: pres.accent }}
+                  />
+                  <span>
+                    {detail.curve.belowProductionLine
+                      ? "Unbroken · Production canary"
+                      : "No break recorded"}
                   </span>
                 </div>
+              )}
+            </div>
 
-                {activeEntries.length === 0 ? (
-                  <div className="px-4 py-10 text-center space-y-1">
-                    <div className="text-sm font-medium text-[#EEF2ED]">
-                      No verified breaks recorded for {detail.curve.displayName}
-                      {tab === "daily" ? ` on ${utcDate}` : ""}.
-                    </div>
-                    <p className="text-xs text-[#9CA9A0]">
-                      Submit a valid signature using the bench on the right to claim First Blood.
-                    </p>
+            <p className="text-sm text-[#5E504C]">
+              {pres.useCase}{" "}
+              <span className="text-[#84736D]">· {detail.curve.sigScheme}</span>
+            </p>
+
+            {/* Single crisp line: Expected strength (power of 2) + concrete wall-clock time */}
+            <p className="font-mono text-xs text-[#5E504C] leading-relaxed">
+              <span className="text-[#84736D]">Expected strength:</span>{" "}
+              <span className="text-[#1B1414] font-semibold">
+                {detail.curve.expectedRhoOps}
+              </span>{" "}
+              <span className="text-[#84736D]">—</span>{" "}
+              <span style={{ color: pres.accent }} className="font-medium">
+                {pres.rhoTimeEstimate}
+              </span>
+            </p>
+          </section>
+
+          {/* BAND 3 & 4 — Hero Public Key Q + Tier-Adaptive Action Surface */}
+          <ChallengeBench
+            curve={detail.curve}
+            round={detail.beacon.round}
+            utcDate={detail.beacon.utcDate}
+            todayDate={todayDate}
+            beaconTimeSec={detail.beacon.beaconTimeSec}
+            randomnessHex={detail.beacon.randomnessHex}
+            onSubmitted={() => {
+              void loadDetail();
+              onGlobalDataChanged();
+            }}
+          />
+
+          {/* BAND 5 — Conditional Multi-Day Trend Chart + Verified Proofs Ledger */}
+          <HistoricalTrendChart
+            history={detail.history}
+            curveName={detail.curve.displayName}
+            accent={pres.accent}
+          />
+
+          {detail.curve.totalCurveSolves === 0 ? (
+            <section className="flex flex-wrap items-baseline justify-between gap-2 pb-4 text-xs">
+              <h2 className="font-medium uppercase tracking-[0.04em] text-[#5E504C]">
+                Verified proofs
+              </h2>
+              <span className="text-[#84736D]">
+                No verified breaks recorded yet — first valid signature enters the Hall of Fame.
+              </span>
+            </section>
+          ) : (
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#1B1414]/20 pb-2.5">
+                <div className="flex items-baseline gap-5">
+                  <h2 className="text-xs font-medium uppercase tracking-[0.04em] text-[#5E504C]">
+                    Verified proofs
+                  </h2>
+                  <div role="tablist" aria-label="Leaderboard scope" className="flex items-center gap-4 text-xs">
+                    <button
+                      role="tab"
+                      type="button"
+                      aria-selected={tab === "daily"}
+                      onClick={() => setTab("daily")}
+                      className={cn(
+                        "cursor-pointer transition-colors",
+                        tab === "daily"
+                          ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
+                          : "text-[#84736D] hover:text-[#1B1414]"
+                      )}
+                    >
+                      Daily ({detail.dailyEntries.length})
+                    </button>
+                    <button
+                      role="tab"
+                      type="button"
+                      aria-selected={tab === "alltime"}
+                      onClick={() => setTab("alltime")}
+                      className={cn(
+                        "cursor-pointer transition-colors",
+                        tab === "alltime"
+                          ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
+                          : "text-[#84736D] hover:text-[#1B1414]"
+                      )}
+                    >
+                      All-time ({detail.allTimeEntries.length})
+                    </button>
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-[#232B27] bg-[#0A0C0B] font-mono text-[11px] text-[#69776E]">
-                          <th className="py-2.5 pl-4 pr-2 font-medium">RANK</th>
-                          <th className="py-2.5 px-3 font-medium">HANDLE</th>
-                          <th className="py-2.5 px-3 font-medium">ELAPSED (UTC)</th>
+                </div>
+                <span className="text-[11px] text-[#84736D]">
+                  Ranked by elapsed time from 00:00 UTC drop
+                </span>
+              </div>
+
+              {activeEntries.length === 0 ? (
+                <p className="py-4 text-sm text-[#84736D]">
+                  No verified breaks recorded for {pres.curveName} on {utcDate}.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#84736D]">
+                        <th className="py-2 pr-3 font-normal">#</th>
+                        <th className="py-2 px-3 font-normal">Handle</th>
+                        <th className="py-2 px-3 font-normal">Elapsed (UTC)</th>
+                        {hasAnyComputeMs && (
                           <th
-                            className="py-2.5 px-3 font-medium"
-                            title="Optional self-reported local solver compute time (unverified)"
+                            className="py-2 px-3 font-normal"
+                            title="Optional self-reported local compute duration"
                           >
-                            COMPUTE (SELF)
+                            Compute (self)
                           </th>
-                          <th className="py-2.5 px-3 font-medium">PROOF</th>
-                          <th className="py-2.5 pl-3 pr-4 text-right font-medium">AUDIT</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#1D2420]">
-                        {activeEntries.map((entry) => {
-                          const audit = auditState[entry.id];
-                          return (
-                            <tr key={entry.id} className="hover:bg-[#131815]">
-                              <td className="py-3 pl-4 pr-2 font-mono tabular whitespace-nowrap">
-                                {entry.rank === 1 ? (
-                                  <span className="inline-flex items-center gap-1 rounded-[2px] border border-[#B8FF00]/45 bg-[#B8FF00]/10 px-1.5 py-0.5 text-[11px] font-semibold text-[#B8FF00]">
-                                    <Trophy className="h-3 w-3 shrink-0" />
-                                    #1
-                                  </span>
-                                ) : (
-                                  <span className="text-[#9CA9A0]">#{entry.rank}</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-3 max-w-[160px]">
-                                <div className="font-mono font-medium text-[#EEF2ED] truncate">
-                                  {entry.handle}
-                                </div>
-                                <div className="font-mono text-[10px] text-[#69776E] tabular">
+                        )}
+                        <th className="py-2 px-3 font-normal">Proof</th>
+                        <th className="py-2 pl-3 text-right font-normal">Audit</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1B1414]/10">
+                      {activeEntries.map((entry) => {
+                        const audit = auditState[entry.id];
+                        return (
+                          <tr key={entry.id} className="hover:bg-[#EBE3D5]/40">
+                            <td className="py-3 pr-3 font-mono tabular text-[#6D2222] font-medium">
+                              {entry.rank}
+                            </td>
+                            <td className="py-3 px-3 max-w-[180px]">
+                              <div className="font-mono font-medium text-[#1B1414] truncate">
+                                {entry.handle}
+                              </div>
+                              {tab === "alltime" && (
+                                <div className="font-mono text-[10px] text-[#84736D] tabular">
                                   {entry.utcDate} · #{entry.round}
                                 </div>
-                              </td>
-                              <td className="py-3 px-3 font-mono font-semibold text-[#B8FF00] tabular whitespace-nowrap">
-                                {formatDurationMs(entry.solveMs)}
-                              </td>
-                              <td className="py-3 px-3 font-mono text-[#9CA9A0] tabular whitespace-nowrap">
+                              )}
+                            </td>
+                            <td className="py-3 px-3 font-mono font-medium text-[#1B1414] tabular whitespace-nowrap">
+                              {formatDurationMs(entry.solveMs)}
+                            </td>
+                            {hasAnyComputeMs && (
+                              <td className="py-3 px-3 font-mono text-[#5E504C] tabular whitespace-nowrap">
                                 {entry.computeMs !== null ? formatDurationMs(entry.computeMs) : "—"}
                               </td>
-                              <td className="py-3 px-3 font-mono text-[#9CA9A0] whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1">
-                                  <span title={entry.signatureHex}>
-                                    {middleTruncate(entry.signatureHex, 6, 6)}
+                            )}
+                            <td className="py-3 px-3 font-mono text-[#5E504C] whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1">
+                                <span title={entry.signatureHex}>
+                                  {middleTruncate(entry.signatureHex, 6, 6)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => copySig(entry)}
+                                  aria-label="Copy signature hex"
+                                  className="p-0.5 text-[#84736D] hover:text-[#1B1414] cursor-pointer"
+                                >
+                                  {copiedId === entry.id ? (
+                                    <Check className="h-3 w-3 text-[#27543E]" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </button>
+                              </span>
+                            </td>
+                            <td className="py-3 pl-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-2.5">
+                                {audit?.status === "valid" ? (
+                                  <span
+                                    title={audit.label}
+                                    className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Verified
                                   </span>
+                                ) : audit?.status === "invalid" ? (
+                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A61C1C]">
+                                    <AlertCircle className="h-3.5 w-3.5" />
+                                    Mismatch
+                                  </span>
+                                ) : (
                                   <button
                                     type="button"
-                                    onClick={() => copySig(entry)}
-                                    aria-label="Copy signature hex"
-                                    className="p-1 text-[#69776E] hover:text-[#EEF2ED] cursor-pointer"
+                                    disabled={
+                                      audit?.status === "checking" || !entry.beaconRandomnessHex
+                                    }
+                                    onClick={() => void reverifyRow(entry)}
+                                    className="editorial-link text-xs text-[#5E504C] cursor-pointer disabled:opacity-40"
                                   >
-                                    {copiedId === entry.id ? (
-                                      <Check className="h-3 w-3 text-[#B8FF00]" />
-                                    ) : (
-                                      <Copy className="h-3 w-3" />
-                                    )}
+                                    {audit?.status === "checking" ? "Checking…" : "Verify"}
                                   </button>
-                                </div>
-                              </td>
-                              <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
-                                  {audit?.status === "valid" ? (
-                                    <span
-                                      title={audit.label}
-                                      className="inline-flex items-center gap-1 font-mono text-[11px] text-[#B8FF00]"
-                                    >
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      Verified
-                                    </span>
-                                  ) : audit?.status === "invalid" ? (
-                                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#FF3B3B]">
-                                      <AlertCircle className="h-3.5 w-3.5" />
-                                      Mismatch
-                                    </span>
-                                  ) : (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={
-                                        audit?.status === "checking" || !entry.beaconRandomnessHex
-                                      }
-                                      onClick={() => void reverifyRow(entry)}
-                                    >
-                                      <ShieldCheck className="h-3.5 w-3.5" />
-                                      <span>{audit?.status === "checking" ? "…" : "Verify"}</span>
-                                    </Button>
-                                  )}
-                                  <a
-                                    href={proofBundleUrl(entry.id)}
-                                    download
-                                    title="Download self-contained offline verification bundle (.json)"
-                                    className="pressable inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#232B27] bg-[#070809] text-[#9CA9A0] hover:border-[#36423C] hover:text-[#EEF2ED]"
-                                  >
-                                    <Download className="h-3.5 w-3.5" />
-                                  </a>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </div>
-
-            <div className="xl:col-span-5 min-w-0 xl:sticky xl:top-4">
-              <ChallengeBench
-                curve={detail.curve}
-                round={detail.beacon.round}
-                utcDate={utcDate}
-                randomnessHex={detail.beacon.randomnessHex}
-                onSelectCurve={onSelectCurveRoute}
-                onSubmitted={() => {
-                  void loadDetail();
-                  onGlobalDataChanged();
-                }}
-              />
-            </div>
-          </div>
+                                )}
+                                <a
+                                  href={proofBundleUrl(entry.id)}
+                                  download
+                                  title="Download self-contained offline verification bundle (.json)"
+                                  aria-label={`Download offline verification bundle for proof #${entry.id}`}
+                                  className="text-[#84736D] hover:text-[#6D2222] transition-colors"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </>
       ) : null}
     </main>

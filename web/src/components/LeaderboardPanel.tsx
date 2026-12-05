@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Check, CheckCircle2, Copy, Download, ShieldCheck, AlertCircle, Trophy } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AlertCircle, Check, CheckCircle2, Copy, Download } from "lucide-react";
 import { cn, formatDurationMs, middleTruncate } from "@/lib/format";
 import { checkSignatureInBrowser } from "@/lib/crypto";
 import { proofBundleUrl, type LeaderboardEntry } from "@/lib/api";
@@ -64,62 +63,51 @@ export function LeaderboardPanel({
   }
 
   return (
-    <section className="rounded-[4px] border border-[#232B27] bg-[#0D100F] overflow-hidden">
-      {/* Header + Scope Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232B27] px-4 py-3">
-        <div className="flex items-center gap-3">
-          <h2 className="text-sm font-semibold text-[#EEF2ED]">
-            Verified Proof Ledger
-          </h2>
-          <div
-            role="tablist"
-            aria-label="Leaderboard scope"
-            className="inline-flex rounded-[4px] border border-[#232B27] bg-[#070809] p-0.5"
+    <section className="space-y-4 border-t border-[#1B1414]/15 pt-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div role="tablist" aria-label="Leaderboard scope" className="flex items-center gap-4 text-xs">
+          <button
+            role="tab"
+            type="button"
+            aria-selected={scope === "daily"}
+            onClick={() => onScopeChange("daily")}
+            className={cn(
+              "cursor-pointer transition-colors",
+              scope === "daily"
+                ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
+                : "text-[#84736D] hover:text-[#1B1414]"
+            )}
           >
-            <button
-              role="tab"
-              type="button"
-              aria-selected={scope === "daily"}
-              onClick={() => onScopeChange("daily")}
-              className={cn(
-                "px-2.5 py-1 text-xs font-medium rounded-[2px] cursor-pointer whitespace-nowrap",
-                scope === "daily"
-                  ? "bg-[#1A221E] text-[#EEF2ED]"
-                  : "text-[#9CA9A0] hover:text-[#EEF2ED]"
-              )}
-            >
-              Daily ({utcDate})
-            </button>
-            <button
-              role="tab"
-              type="button"
-              aria-selected={scope === "alltime"}
-              onClick={() => onScopeChange("alltime")}
-              className={cn(
-                "px-2.5 py-1 text-xs font-medium rounded-[2px] cursor-pointer whitespace-nowrap",
-                scope === "alltime"
-                  ? "bg-[#1A221E] text-[#EEF2ED]"
-                  : "text-[#9CA9A0] hover:text-[#EEF2ED]"
-              )}
-            >
-              All-Time Fastest
-            </button>
-          </div>
+            Daily ({utcDate})
+          </button>
+          <button
+            role="tab"
+            type="button"
+            aria-selected={scope === "alltime"}
+            onClick={() => onScopeChange("alltime")}
+            className={cn(
+              "cursor-pointer transition-colors",
+              scope === "alltime"
+                ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
+                : "text-[#84736D] hover:text-[#1B1414]"
+            )}
+          >
+            All-time fastest
+          </button>
         </div>
 
-        {/* Curve filter bar */}
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
           <button
             type="button"
             onClick={() => onCurveFilterChange("all")}
             className={cn(
-              "px-2 py-1 rounded-[2px] font-mono text-[11px] border cursor-pointer whitespace-nowrap",
+              "cursor-pointer",
               curveFilter === "all"
-                ? "border-[#B8FF00]/50 bg-[#B8FF00]/10 text-[#B8FF00]"
-                : "border-[#232B27] bg-[#070809] text-[#9CA9A0] hover:text-[#EEF2ED]"
+                ? "text-[#6D2222] font-medium underline underline-offset-4"
+                : "text-[#84736D] hover:text-[#1B1414]"
             )}
           >
-            All
+            all
           </button>
           {ALL_CURVES.map((c) => (
             <button
@@ -127,10 +115,10 @@ export function LeaderboardPanel({
               type="button"
               onClick={() => onCurveFilterChange(c.id)}
               className={cn(
-                "px-2 py-1 rounded-[2px] font-mono text-[11px] border cursor-pointer whitespace-nowrap",
+                "cursor-pointer whitespace-nowrap",
                 curveFilter === c.id
-                  ? "border-[#B8FF00]/50 bg-[#B8FF00]/10 text-[#B8FF00]"
-                  : "border-[#232B27] bg-[#070809] text-[#9CA9A0] hover:text-[#EEF2ED]"
+                  ? "text-[#6D2222] font-medium underline underline-offset-4"
+                  : "text-[#84736D] hover:text-[#1B1414]"
               )}
             >
               {c.displayName.split(" ")[0]}
@@ -139,74 +127,41 @@ export function LeaderboardPanel({
         </div>
       </div>
 
-      {/* Table body */}
       {loading ? (
-        <div className="px-4 py-10 text-center font-mono text-xs text-[#9CA9A0]">
-          Loading verified proofs…
-        </div>
+        <p className="py-6 text-xs text-[#84736D]">Loading verified proofs…</p>
       ) : entries.length === 0 ? (
-        <div className="px-4 py-10 text-center space-y-1">
-          <div className="text-sm font-medium text-[#EEF2ED]">
-            No confirmed breaks yet for this filter.
-          </div>
-          <p className="text-xs text-[#9CA9A0]">
-            Run the in-browser 36-bit Pollard&apos;s rho solver or submit a signed proof via CLI to claim First Blood.
-          </p>
-        </div>
+        <p className="py-6 text-sm text-[#84736D]">
+          No confirmed breaks recorded for this filter.
+        </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#232B27] bg-[#0A0C0B] font-mono text-[11px] text-[#69776E]">
-                <th className="py-2.5 pl-4 pr-3 font-medium">RANK</th>
-                <th className="py-2.5 px-3 font-medium">HANDLE</th>
-                <th className="py-2.5 px-3 font-medium">CURVE</th>
-                <th className="py-2.5 px-3 font-medium">ELAPSED (UTC)</th>
-                <th
-                  className="py-2.5 px-3 font-medium"
-                  title="Optional self-reported local solver compute time (unverified)"
-                >
-                  COMPUTE (SELF)
-                </th>
-                <th className="py-2.5 px-3 font-medium">ROUND / DATE</th>
-                <th className="py-2.5 px-3 font-medium">SIGNATURE PROOF</th>
-                <th className="py-2.5 pl-3 pr-4 text-right font-medium">AUDIT / BUNDLE</th>
+              <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#84736D]">
+                <th className="py-2 pr-3 font-normal">#</th>
+                <th className="py-2 px-3 font-normal">Handle</th>
+                <th className="py-2 px-3 font-normal">Curve</th>
+                <th className="py-2 px-3 font-normal">Elapsed (UTC)</th>
+                <th className="py-2 px-3 font-normal">Compute (self)</th>
+                <th className="py-2 px-3 font-normal">Proof</th>
+                <th className="py-2 pl-3 text-right font-normal">Audit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2420] text-xs">
+            <tbody className="divide-y divide-[#1B1414]/10">
               {entries.map((entry) => {
                 const audit = auditState[entry.id];
-                const isFirst = entry.rank === 1;
                 return (
-                  <tr
-                    key={entry.id}
-                    className="hover:bg-[#131815] transition-colors duration-100"
-                  >
-                    <td className="py-3 pl-4 pr-3 font-mono tabular whitespace-nowrap">
-                      {isFirst ? (
-                        <span className="inline-flex items-center gap-1 rounded-[2px] border border-[#B8FF00]/45 bg-[#B8FF00]/10 px-1.5 py-0.5 text-[11px] font-semibold text-[#B8FF00]">
-                          <Trophy className="h-3 w-3 shrink-0" />
-                          #1
-                        </span>
-                      ) : (
-                        <span className="text-[#9CA9A0]">#{entry.rank}</span>
-                      )}
+                  <tr key={entry.id} className="hover:bg-[#EBE3D5]/40">
+                    <td className="py-3 pr-3 font-mono tabular text-[#6D2222] font-medium">
+                      {entry.rank}
                     </td>
-                    <td className="py-3 px-3 max-w-[180px]">
-                      <div
-                        className="font-mono font-medium text-[#EEF2ED] truncate"
-                        title={entry.handle}
-                      >
+                    <td className="py-3 px-3 max-w-[160px]">
+                      <div className="font-mono font-medium text-[#1B1414] truncate">
                         {entry.handle}
                       </div>
-                      {entry.clientMeta && (
-                        <div
-                          className="text-[11px] text-[#69776E] truncate mt-0.5"
-                          title={entry.clientMeta}
-                        >
-                          {entry.clientMeta}
-                        </div>
-                      )}
+                      <div className="font-mono text-[10px] text-[#84736D]">
+                        {entry.utcDate} · #{entry.round}
+                      </div>
                     </td>
                     <td className="py-3 px-3 font-mono whitespace-nowrap">
                       {onOpenCurve ? (
@@ -216,76 +171,70 @@ export function LeaderboardPanel({
                             e.preventDefault();
                             onOpenCurve(entry.curveId);
                           }}
-                          className="rounded-[2px] border border-[#232B27] bg-[#070809] px-1.5 py-0.5 text-[#EEF2ED] hover:border-[#B8FF00]/50 hover:text-[#B8FF00]"
+                          className="editorial-link text-[#1B1414]"
                         >
                           {entry.curveId}
                         </a>
                       ) : (
-                        <span className="rounded-[2px] border border-[#232B27] bg-[#070809] px-1.5 py-0.5 text-[#EEF2ED]">
-                          {entry.curveId}
-                        </span>
+                        <span>{entry.curveId}</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 font-mono font-semibold text-[#B8FF00] tabular whitespace-nowrap">
+                    <td className="py-3 px-3 font-mono font-medium text-[#1B1414] tabular whitespace-nowrap">
                       {formatDurationMs(entry.solveMs)}
                     </td>
-                    <td className="py-3 px-3 font-mono text-[#9CA9A0] tabular whitespace-nowrap">
+                    <td className="py-3 px-3 font-mono text-[#5E504C] tabular whitespace-nowrap">
                       {entry.computeMs !== null ? formatDurationMs(entry.computeMs) : "—"}
                     </td>
-                    <td className="py-3 px-3 font-mono text-[#9CA9A0] tabular whitespace-nowrap">
-                      #{entry.round} · {entry.utcDate}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-[#9CA9A0] whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="py-3 px-3 font-mono text-[#5E504C] whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1">
                         <span title={entry.signatureHex}>
-                          {middleTruncate(entry.signatureHex, 8, 8)}
+                          {middleTruncate(entry.signatureHex, 7, 7)}
                         </span>
                         <button
                           type="button"
                           onClick={() => copySig(entry)}
                           aria-label="Copy signature hex"
-                          className="p-1 text-[#69776E] hover:text-[#EEF2ED] cursor-pointer"
+                          className="p-0.5 text-[#84736D] hover:text-[#1B1414] cursor-pointer"
                         >
                           {copiedId === entry.id ? (
-                            <Check className="h-3.5 w-3.5 text-[#B8FF00]" />
+                            <Check className="h-3 w-3 text-[#27543E]" />
                           ) : (
-                            <Copy className="h-3.5 w-3.5" />
+                            <Copy className="h-3 w-3" />
                           )}
                         </button>
-                      </div>
+                      </span>
                     </td>
-                    <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2.5">
                         {audit?.status === "valid" ? (
                           <span
                             title={audit.label}
-                            className="inline-flex items-center gap-1 font-mono text-[11px] text-[#B8FF00]"
+                            className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            <CheckCircle2 className="h-3.5 w-3.5" />
                             Verified
                           </span>
                         ) : audit?.status === "invalid" ? (
-                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#FF3B3B]">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A61C1C]">
+                            <AlertCircle className="h-3.5 w-3.5" />
                             Mismatch
                           </span>
                         ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
+                          <button
+                            type="button"
                             disabled={audit?.status === "checking" || !entry.beaconRandomnessHex}
                             onClick={() => void reverifyEntry(entry)}
+                            className="editorial-link text-xs text-[#5E504C] cursor-pointer disabled:opacity-40"
                           >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            <span>{audit?.status === "checking" ? "Checking…" : "Re-verify"}</span>
-                          </Button>
+                            {audit?.status === "checking" ? "Checking…" : "Verify"}
+                          </button>
                         )}
                         <a
                           href={proofBundleUrl(entry.id)}
                           download
                           title="Download self-contained offline verification bundle (.json)"
                           aria-label={`Download offline verification bundle for proof #${entry.id}`}
-                          className="pressable inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#232B27] bg-[#070809] text-[#9CA9A0] hover:border-[#36423C] hover:text-[#EEF2ED]"
+                          className="text-[#84736D] hover:text-[#6D2222] transition-colors"
                         >
                           <Download className="h-3.5 w-3.5" />
                         </a>

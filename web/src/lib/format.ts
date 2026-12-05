@@ -17,19 +17,15 @@ export function formatDurationMs(ms: number): string {
   }
   const totalSec = Math.floor(ms / 1000);
   const remMs = Math.floor(ms % 1000);
-  const days = Math.floor(totalSec / 86400);
-  const hours = Math.floor((totalSec % 86400) / 3600);
+  const totalHours = Math.floor(totalSec / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
   const secs = totalSec % 60;
 
   const pad2 = (n: number) => String(n).padStart(2, "0");
   const pad3 = (n: number) => String(n).padStart(3, "0");
 
-  if (days > 0) {
-    return `${days}d ${pad2(hours)}h ${pad2(mins)}m ${pad2(secs)}s`;
-  }
-  if (hours > 0) {
-    return `${hours}h ${pad2(mins)}m ${pad2(secs)}s`;
+  if (totalHours > 0) {
+    return `${totalHours.toLocaleString("en-US")}h ${pad2(mins)}m ${pad2(secs)}s`;
   }
   if (mins > 0) {
     return `${mins}m ${pad2(secs)}.${pad3(remMs)}s`;

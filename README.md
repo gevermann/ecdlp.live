@@ -3,7 +3,7 @@
 **Daily Elliptic Curve Discrete Logarithm Arena & Cryptographic Canary**  
 Live site: **[https://ecdlp.live](https://ecdlp.live)** · Built with **[cryptography.consulting](https://cryptography.consulting)**
 
-`ecdlp.live` tracks the fastest confirmed discrete-logarithm breaks across production elliptic curves (`secp256k1`, `P-256`, `Ed25519 / X25519`, `P-384`), standardized stepping stones (`secp112r1`), and a daily playable ladder (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`).
+`ecdlp.live` tracks the fastest confirmed discrete-logarithm breaks across production elliptic curves (`secp256k1`, `P-256`, `Ed25519 / X25519`, `P-384`), standardized stepping stones (`secp112r1`, `P-160`, `P-192`), and a daily playable ladder (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`).
 
 ## How It Works
 
@@ -18,20 +18,37 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · Built with **[cryptog
 
 ## Architecture
 
-- **`crates/ecdlp-core`**: Pure-Rust 8-curve crypto engine, NUMS keygen, ECDSA/Ed25519 sign & verify, and Montgomery-batched Pollard's rho.
-- **`crates/ecdlp-wasm`**: WebAssembly browser module for verification and interactive 36-bit Pollard's rho telemetry.
+- **`crates/ecdlp-core`**: Pure-Rust 10-curve crypto engine, NUMS hash-to-curve keygen, IETF RFC 6979 / RFC 8032 deterministic non-malleable sign & verify, and Montgomery-batched Pollard's rho.
+- **`crates/ecdlp-wasm`**: WebAssembly browser module for verification and interactive 36-bit / 52-bit Pollard's rho telemetry.
 - **`crates/ecdlp-solver`**: Multi-threaded native CLI solver (`ecdlp-solver solve --curve ecdlp-52 --handle <you> --submit https://ecdlp.live`).
-- **`worker/`**: Cloudflare Worker (Hono + Static Assets + D1 SQLite) with authoritative server-side BLS12-381 and 8-curve verification.
-- **`web/`**: Vite + React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui cyber-noir interface.
+- **`worker/`**: Cloudflare Worker (Hono + Static Assets + D1 SQLite) with authoritative server-side BLS12-381, 10-curve anti-malleable verification, and `/api/history` daily `drand` + `h2c` archive.
+- **`web/`**: Vite + React 19 + TypeScript + Tailwind CSS v4 archival-minimalist interface (`/`, `/curve/:id`, `/history`, `/how-it-works`, `/algorithms`, `/hall-of-fame`).
 - **`.agents/skills/` & `DESIGN.md`**: Customized `impeccable`, `emil-craft`, and `taste-skill` design skills aligned with the `encryptyourthoughts` aesthetic.
 
 ## Quickstart
 
+### Install & run the native Rust solver CLI
+
 ```bash
+# 1. Install Rust (if you don't have cargo yet): https://rustup.rs
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# 2. Install ecdlp-solver once from GitHub
+cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver
+
+# 3. Solve today's 52-bit (or 36-bit / 64-bit) challenge and submit
+ecdlp-solver solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
+```
+
+### Build from source & local development
+
+```bash
+git clone https://github.com/grittygrease/ecdlp.live.git && cd ecdlp.live
+
 # Run Rust cryptographic tests
 cargo test --release
 
-# Solve today's 52-bit curve with the Rust CLI solver
+# Solve today's 52-bit curve directly from the repo
 cargo run --release -p ecdlp-solver -- solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
 
 # Build WASM + frontend + test Worker crypto parity

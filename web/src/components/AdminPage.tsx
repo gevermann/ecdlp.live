@@ -8,7 +8,6 @@ import {
   ChevronUp,
   Copy,
   Download,
-  Globe,
   Lock,
   LogOut,
   RefreshCw,
@@ -154,34 +153,31 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
     URL.revokeObjectURL(url);
   }
 
-  // Unauthenticated lock gate
   if (!activeToken || (!data && !loading)) {
     return (
-      <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-8">
-        <div className="w-full max-w-md rounded-[4px] border border-[#232B27] bg-[#0D100F] p-6 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#232B27] bg-[#070809] text-[#B8FF00]">
-                <Lock className="h-4 w-4" />
-              </span>
-              <div>
-                <h1 className="text-base font-semibold text-[#EEF2ED]">
-                  Submissions Admin Console
-                </h1>
-                <p className="text-xs text-[#69776E]">
-                  Protected by Worker secret <code className="font-mono">ADMIN_TOKEN</code>
-                </p>
-              </div>
+      <main className="mx-auto flex w-full max-w-[1060px] flex-1 flex-col items-center justify-center px-5 py-16 sm:px-8">
+        <div className="w-full max-w-md border-t border-b border-[#1B1414]/15 py-8 space-y-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1 className="font-display text-2xl font-semibold uppercase tracking-[0.02em] text-[#1B1414]">
+                Submissions Admin
+              </h1>
+              <p className="mt-1 text-xs text-[#5E504C]">
+                Protected by Worker secret <code className="font-mono text-[#1B1414]">ADMIN_TOKEN</code>
+              </p>
             </div>
-            <Button variant="outline" size="sm" onClick={onNavigateArena}>
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Arena</span>
-            </Button>
+            <button
+              type="button"
+              onClick={onNavigateArena}
+              className="editorial-link text-xs text-[#5E504C] cursor-pointer"
+            >
+              Back
+            </button>
           </div>
 
-          <form onSubmit={handleUnlock} className="space-y-3">
-            <div className="space-y-1.5">
-              <label htmlFor="admin-token-input" className="text-xs font-medium text-[#9CA9A0]">
+          <form onSubmit={handleUnlock} className="space-y-3.5">
+            <div className="space-y-1">
+              <label htmlFor="admin-token-input" className="text-xs text-[#5E504C]">
                 Admin bearer token
               </label>
               <input
@@ -191,13 +187,13 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                 onChange={(e) => setTokenInput(e.target.value)}
                 placeholder="Enter ADMIN_TOKEN…"
                 autoComplete="current-password"
-                className="w-full h-10 rounded-[4px] border border-[#232B27] bg-[#070809] px-3 font-mono text-sm text-[#EEF2ED] placeholder:text-[#4F5B53] focus:border-[#B8FF00] outline-none"
+                className="w-full h-10 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] px-3 font-mono text-sm text-[#1B1414] placeholder:text-[#84736D] focus:border-[#6D2222] outline-none"
               />
             </div>
 
             {authError && (
-              <div className="rounded-[4px] border border-[#FF3B3B]/45 bg-[#FF3B3B]/10 px-3 py-2 text-xs text-[#FF8A8A] flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 text-[#FF3B3B] shrink-0 mt-0.5" />
+              <div className="text-xs text-[#A61C1C] flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{authError}</span>
               </div>
             )}
@@ -214,9 +210,8 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
             </Button>
           </form>
 
-          <p className="text-[11px] leading-relaxed text-[#69776E]">
-            Token is kept only in browser <code className="font-mono">sessionStorage</code> for this tab and verified server-side with constant-time SHA-256 comparison. Rotate anytime via{" "}
-            <code className="font-mono text-[#9CA9A0]">wrangler secret put ADMIN_TOKEN</code>.
+          <p className="text-[11px] leading-relaxed text-[#84736D]">
+            Stored only in <code className="font-mono">sessionStorage</code> for this tab and verified server-side via constant-time SHA-256 comparison.
           </p>
         </div>
       </main>
@@ -227,27 +222,28 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
   const rows = data?.submissions ?? [];
 
   return (
-    <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
-      {/* Admin Header */}
-      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232B27] pb-4">
-        <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={onNavigateArena}>
+    <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1B1414]/15 pb-5">
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={onNavigateArena}
+            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] cursor-pointer"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Arena</span>
-          </Button>
-          <div>
-            <h1 className="text-xl font-bold tracking-[-0.02em] text-[#EEF2ED]">
-              Submissions Admin Console
-            </h1>
-            <p className="text-xs text-[#9CA9A0]">
-              Full submitter telemetry: IP, geo, ASN, Cloudflare Ray ID, User-Agent, and raw proofs.
-            </p>
-          </div>
+            <span>Back to leaderboard</span>
+          </button>
+          <h1 className="font-display text-3xl font-semibold uppercase tracking-[0.02em] text-[#1B1414]">
+            Submissions Admin
+          </h1>
+          <p className="text-xs text-[#5E504C]">
+            Verified proof telemetry (IP, geo, ASN, CF-Ray, User-Agent) plus privacy-preserving numerical failure counts.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             disabled={loading}
             onClick={() => void loadSubmissions(activeToken, curveFilter, appliedQuery)}
@@ -255,7 +251,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
             <span>Refresh</span>
           </Button>
-          <Button variant="secondary" size="sm" disabled={!data} onClick={exportJson}>
+          <Button variant="outline" size="sm" disabled={!data} onClick={exportJson}>
             <Download className="h-3.5 w-3.5" />
             <span>Export JSON</span>
           </Button>
@@ -266,79 +262,65 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
         </div>
       </section>
 
-      {/* Summary Telemetry Strip */}
-      <section className="space-y-3">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      {/* Summary metrics */}
+      <section className="space-y-4">
+        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 border-b border-[#1B1414]/12 pb-6">
           {[
-            { label: "VERIFIED PROOFS", val: summary?.totalSubmissions ?? 0 },
-            { label: "UNIQUE HANDLES", val: summary?.uniqueHandles ?? 0 },
-            { label: "UNIQUE IPS", val: summary?.uniqueIps ?? 0 },
-            { label: "COUNTRIES", val: summary?.distinctCountries ?? 0 },
-            {
-              label: "CURVES BROKEN",
-              val: `${summary?.curvesBroken ?? 0}/${ALL_CURVES.length}`,
-            },
-            {
-              label: "FAILED ATTEMPTS",
-              val: summary?.totalFailedAttempts ?? 0,
-            },
+            { label: "Verified proofs", val: summary?.totalSubmissions ?? 0 },
+            { label: "Unique handles", val: summary?.uniqueHandles ?? 0 },
+            { label: "Unique IPs", val: summary?.uniqueIps ?? 0 },
+            { label: "Countries", val: summary?.distinctCountries ?? 0 },
+            { label: "Curves broken", val: `${summary?.curvesBroken ?? 0}/${ALL_CURVES.length}` },
+            { label: "Failed attempts", val: summary?.totalFailedAttempts ?? 0 },
           ].map((tile) => (
-            <div
-              key={tile.label}
-              className="rounded-[4px] border border-[#232B27] bg-[#0D100F] px-3.5 py-2.5"
-            >
-              <div className="font-mono text-[10px] text-[#69776E]">{tile.label}</div>
-              <div className="mt-1 font-mono text-lg font-semibold tabular text-[#EEF2ED]">
+            <div key={tile.label}>
+              <dt className="text-[11px] uppercase tracking-[0.04em] text-[#84736D]">
+                {tile.label}
+              </dt>
+              <dd className="mt-1 font-mono text-xl font-medium tabular text-[#1B1414]">
                 {tile.val}
-              </div>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
 
-        <div className="rounded-[4px] border border-[#232B27] bg-[#0D100F] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-[#9CA9A0]">
-            Failed attempts store{" "}
-            <strong className="text-[#EEF2ED]">numerical counts only</strong> — zero failed IPs, headers, or rejected payloads are persisted.
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E504C]">
+          <span>
+            Failed attempts record <strong className="font-medium text-[#1B1414]">numerical counts only</strong> — zero failed IPs or rejected payloads are persisted.
           </span>
-          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             {summary && Object.keys(summary.failedByReason).length > 0 ? (
               Object.entries(summary.failedByReason).map(([reason, count]) => (
-                <span
-                  key={reason}
-                  className="rounded-[2px] border border-[#232B27] bg-[#070809] px-2 py-0.5 text-[#9CA9A0] tabular"
-                >
-                  {reason}: <span className="text-[#EEF2ED]">{count}</span>
+                <span key={reason} className="text-[#5E504C] tabular">
+                  {reason}: <strong className="text-[#1B1414]">{count}</strong>
                 </span>
               ))
             ) : (
-              <span className="text-[#69776E]">0 rejected attempts recorded</span>
+              <span className="text-[#84736D]">0 rejected attempts</span>
             )}
           </div>
         </div>
       </section>
 
       {authError && (
-        <div className="rounded-[4px] border border-[#FF3B3B]/45 bg-[#FF3B3B]/10 px-3.5 py-2.5 text-xs text-[#FF8A8A] flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-[#FF3B3B] shrink-0" />
-          <span>{authError}</span>
-        </div>
+        <p className="text-xs text-[#A61C1C]">{authError}</p>
       )}
 
-      {/* Filter + Search Bar */}
-      <section className="rounded-[4px] border border-[#232B27] bg-[#0D100F] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232B27] px-4 py-3">
-          <div className="flex flex-wrap items-center gap-1">
+      {/* Filter & Table */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1B1414]/15 pb-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs">
             <button
               type="button"
               onClick={() => setCurveFilter("all")}
               className={cn(
-                "px-2 py-1 rounded-[2px] font-mono text-[11px] border cursor-pointer whitespace-nowrap",
+                "cursor-pointer",
                 curveFilter === "all"
-                  ? "border-[#B8FF00]/50 bg-[#B8FF00]/10 text-[#B8FF00]"
-                  : "border-[#232B27] bg-[#070809] text-[#9CA9A0] hover:text-[#EEF2ED]"
+                  ? "text-[#6D2222] font-medium underline underline-offset-4"
+                  : "text-[#84736D] hover:text-[#1B1414]"
               )}
             >
-              All
+              all
             </button>
             {ALL_CURVES.map((c) => (
               <button
@@ -346,10 +328,10 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                 type="button"
                 onClick={() => setCurveFilter(c.id)}
                 className={cn(
-                  "px-2 py-1 rounded-[2px] font-mono text-[11px] border cursor-pointer whitespace-nowrap",
+                  "cursor-pointer whitespace-nowrap",
                   curveFilter === c.id
-                    ? "border-[#B8FF00]/50 bg-[#B8FF00]/10 text-[#B8FF00]"
-                    : "border-[#232B27] bg-[#070809] text-[#9CA9A0] hover:text-[#EEF2ED]"
+                    ? "text-[#6D2222] font-medium underline underline-offset-4"
+                    : "text-[#84736D] hover:text-[#1B1414]"
                 )}
               >
                 {c.displayName.split(" ")[0]}
@@ -362,61 +344,54 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
               e.preventDefault();
               setAppliedQuery(searchQuery);
             }}
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-2"
           >
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-[#69776E] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-[#84736D] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search handle, IP, country, ASN, Ray…"
-                className="h-8 w-64 rounded-[4px] border border-[#232B27] bg-[#070809] pl-8 pr-2.5 font-mono text-xs text-[#EEF2ED] placeholder:text-[#4F5B53] focus:border-[#B8FF00] outline-none"
+                placeholder="Search handle, IP, country, ASN…"
+                className="h-8 w-56 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] pl-8 pr-2.5 font-mono text-xs text-[#1B1414] placeholder:text-[#84736D] focus:border-[#6D2222] outline-none"
               />
             </div>
             <Button type="submit" variant="secondary" size="sm">
               Filter
             </Button>
             {appliedQuery && (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
                 onClick={() => {
                   setSearchQuery("");
                   setAppliedQuery("");
                 }}
+                className="editorial-link text-xs text-[#5E504C] cursor-pointer"
               >
                 Clear
-              </Button>
+              </button>
             )}
           </form>
         </div>
 
-        {/* Submissions Table */}
         {loading && !data ? (
-          <div className="px-4 py-12 text-center font-mono text-xs text-[#9CA9A0]">
-            Loading submissions telemetry…
-          </div>
+          <p className="py-8 text-xs text-[#84736D]">Loading submissions…</p>
         ) : rows.length === 0 ? (
-          <div className="px-4 py-12 text-center font-mono text-xs text-[#9CA9A0]">
-            No matching submissions recorded.
-          </div>
+          <p className="py-8 text-sm text-[#84736D]">No matching submissions recorded.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#232B27] bg-[#0A0C0B] font-mono text-[11px] text-[#69776E]">
-                  <th className="py-2.5 pl-4 pr-2 font-medium">ID</th>
-                  <th className="py-2.5 px-3 font-medium">HANDLE / CURVE</th>
-                  <th className="py-2.5 px-3 font-medium">SUBMITTED (UTC)</th>
-                  <th className="py-2.5 px-3 font-medium">IP &amp; LOCATION</th>
-                  <th className="py-2.5 px-3 font-medium">NETWORK / EDGE</th>
-                  <th className="py-2.5 px-3 font-medium">CLIENT / UA</th>
-                  <th className="py-2.5 pl-3 pr-4 text-right font-medium">ACTIONS</th>
+                <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#84736D]">
+                  <th className="py-2 pr-2 font-normal">ID</th>
+                  <th className="py-2 px-3 font-normal">Handle / Curve</th>
+                  <th className="py-2 px-3 font-normal">Submitted (UTC)</th>
+                  <th className="py-2 px-3 font-normal">IP &amp; Geo</th>
+                  <th className="py-2 px-3 font-normal">Network</th>
+                  <th className="py-2 pl-3 text-right font-normal">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1D2420]">
+              <tbody className="divide-y divide-[#1B1414]/10">
                 {rows.map((row) => {
                   const isExpanded = expandedId === row.id;
                   const audit = auditState[row.id];
@@ -426,229 +401,179 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                   const submittedIso = new Date(row.verifiedAtMs)
                     .toISOString()
                     .replace("T", " ")
-                    .slice(0, 23);
+                    .slice(0, 19);
 
                   return (
                     <Fragment key={row.id}>
-                      <tr className={cn("hover:bg-[#131815]", isExpanded && "bg-[#151C18]")}>
-                        <td className="py-3 pl-4 pr-2 font-mono text-[#69776E] tabular whitespace-nowrap">
-                          #{row.id}
-                        </td>
+                      <tr className={cn("hover:bg-[#EBE3D5]/40", isExpanded && "bg-[#EBE3D5]/50")}>
+                        <td className="py-3 pr-2 font-mono text-[#84736D] tabular">#{row.id}</td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-mono font-semibold text-[#EEF2ED]">{row.handle}</div>
-                          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[#9CA9A0]">
-                            <span className="rounded-[2px] border border-[#232B27] bg-[#070809] px-1 py-0.5 text-[#B8FF00]">
-                              {row.curveId}
-                            </span>
-                            <span className="tabular">#{row.round}</span>
+                          <div className="font-mono font-medium text-[#1B1414]">{row.handle}</div>
+                          <div className="font-mono text-[11px] text-[#6D2222]">
+                            {row.curveId} · #{row.round}
                           </div>
                         </td>
                         <td className="py-3 px-3 font-mono whitespace-nowrap tabular">
-                          <div className="text-[#EEF2ED]">{submittedIso}</div>
-                          <div className="text-[11px] text-[#B8FF00] mt-0.5">
-                            +{formatDurationMs(row.solveMs)} from drop
+                          <div className="text-[#1B1414]">{submittedIso}</div>
+                          <div className="text-[11px] text-[#27543E]">
+                            +{formatDurationMs(row.solveMs)}
                           </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-mono text-[#EEF2ED]">
-                            {row.submitter.ip ?? (
-                              <span className="text-[#69776E]">pre-v1.2 (not captured)</span>
-                            )}
+                          <div className="font-mono text-[#1B1414]">
+                            {row.submitter.ip ?? <span className="text-[#84736D]">pre-v1.2</span>}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-[#9CA9A0]">
-                            <Globe className="h-3 w-3 shrink-0 text-[#69776E]" />
-                            <span>{geo || "—"}</span>
-                          </div>
+                          <div className="text-[11px] text-[#5E504C]">{geo || "—"}</div>
                         </td>
-                        <td className="py-3 px-3 max-w-[210px]">
-                          <div
-                            className="font-mono text-[#EEF2ED] truncate"
-                            title={row.submitter.asOrg ?? undefined}
-                          >
+                        <td className="py-3 px-3 max-w-[200px]">
+                          <div className="font-mono text-[#1B1414] truncate">
                             {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
                             {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                           </div>
-                          <div className="mt-0.5 font-mono text-[11px] text-[#69776E] truncate">
+                          <div className="font-mono text-[11px] text-[#84736D] truncate">
                             {row.submitter.colo ? `colo ${row.submitter.colo}` : "—"}
-                            {row.submitter.tls ? ` · ${row.submitter.tls}` : ""}
                           </div>
                         </td>
-                        <td className="py-3 px-3 max-w-[230px]">
-                          <div
-                            className="font-mono text-[11px] text-[#EEF2ED] truncate"
-                            title={row.clientMeta ?? undefined}
-                          >
-                            {row.clientMeta ?? "—"}
-                          </div>
-                          <div
-                            className="mt-0.5 font-mono text-[11px] text-[#69776E] truncate"
-                            title={row.submitter.userAgent ?? undefined}
-                          >
-                            {row.submitter.userAgent ?? "—"}
-                          </div>
-                        </td>
-                        <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              variant="outline"
-                              size="sm"
+                        <td className="py-3 pl-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
                               onClick={() => setExpandedId(isExpanded ? null : row.id)}
+                              className="inline-flex items-center gap-1 editorial-link text-xs text-[#5E504C] cursor-pointer"
                             >
-                              {isExpanded ? (
-                                <ChevronUp className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronDown className="h-3.5 w-3.5" />
-                              )}
                               <span>Details</span>
-                            </Button>
+                              {isExpanded ? (
+                                <ChevronUp className="h-3 w-3" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3" />
+                              )}
+                            </button>
 
                             {audit === "valid" ? (
-                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#B8FF00] px-1.5">
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]">
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 OK
                               </span>
                             ) : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              <button
+                                type="button"
                                 disabled={audit === "checking" || !row.beaconRandomnessHex}
                                 onClick={() => void handleReverify(row)}
-                                title="Re-verify cryptographic proof in browser"
+                                title="Re-verify proof in browser"
+                                className="text-[#84736D] hover:text-[#27543E] cursor-pointer"
                               >
                                 <ShieldCheck className="h-3.5 w-3.5" />
-                              </Button>
+                              </button>
                             )}
 
                             {confirmDeleteId === row.id ? (
-                              <div className="inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1.5">
                                 <Button
                                   variant="danger"
                                   size="sm"
                                   disabled={deletingId === row.id}
                                   onClick={() => void handleDelete(row.id)}
                                 >
-                                  {deletingId === row.id ? "…" : "Confirm"}
+                                  {deletingId === row.id ? "…" : "Delete"}
                                 </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
+                                <button
+                                  type="button"
                                   onClick={() => setConfirmDeleteId(null)}
+                                  className="text-xs text-[#84736D] hover:text-[#1B1414] cursor-pointer"
                                 >
                                   Cancel
-                                </Button>
-                              </div>
+                                </button>
+                              </span>
                             ) : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              <button
+                                type="button"
                                 onClick={() => setConfirmDeleteId(row.id)}
                                 title="Delete submission"
+                                className="text-[#84736D] hover:text-[#A61C1C] cursor-pointer"
                               >
-                                <Trash2 className="h-3.5 w-3.5 text-[#FF6B6B]" />
-                              </Button>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             )}
                           </div>
                         </td>
                       </tr>
 
                       {isExpanded && (
-                        <tr className="bg-[#070809]">
-                          <td colSpan={7} className="px-4 py-4 border-t border-[#1D2420]">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-                              <div className="rounded-[4px] border border-[#232B27] bg-[#0D100F] p-3.5 space-y-2">
-                                <div className="font-mono text-[10px] font-semibold text-[#B8FF00]">
-                                  SUBMITTER REQUEST TELEMETRY
-                                </div>
-                                <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
-                                  <dt className="text-[#69776E]">Client IP</dt>
-                                  <dd className="text-[#EEF2ED] flex items-center gap-2">
-                                    <span>{row.submitter.ip ?? "—"}</span>
-                                    {row.submitter.ip && (
-                                      <button
-                                        type="button"
-                                        onClick={() => copyText(`ip-${row.id}`, row.submitter.ip!)}
-                                        className="text-[#9CA9A0] hover:text-[#B8FF00] cursor-pointer"
-                                      >
-                                        {copiedKey === `ip-${row.id}` ? (
-                                          <Check className="h-3 w-3 text-[#B8FF00]" />
-                                        ) : (
-                                          <Copy className="h-3 w-3" />
-                                        )}
-                                      </button>
-                                    )}
-                                  </dd>
-                                  <dt className="text-[#69776E]">Location</dt>
-                                  <dd className="text-[#EEF2ED]">{geo || "—"}</dd>
-                                  <dt className="text-[#69776E]">ASN / Org</dt>
-                                  <dd className="text-[#EEF2ED]">
-                                    {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
-                                    {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
-                                  </dd>
-                                  <dt className="text-[#69776E]">Edge / TLS</dt>
-                                  <dd className="text-[#EEF2ED]">
-                                    {row.submitter.colo ?? "—"} · {row.submitter.tls ?? "—"}
-                                  </dd>
-                                  <dt className="text-[#69776E]">CF-Ray</dt>
-                                  <dd className="text-[#EEF2ED] [overflow-wrap:anywhere]">
-                                    {row.submitter.rayId ?? "—"}
-                                  </dd>
-                                  <dt className="text-[#69776E]">Origin / Referer</dt>
-                                  <dd className="text-[#EEF2ED] [overflow-wrap:anywhere]">
-                                    {row.submitter.origin ?? "—"}
-                                  </dd>
-                                  <dt className="text-[#69776E]">User-Agent</dt>
-                                  <dd className="text-[#9CA9A0] [overflow-wrap:anywhere]">
-                                    {row.submitter.userAgent ?? "—"}
-                                  </dd>
-                                  <dt className="text-[#69776E]">Client Meta</dt>
-                                  <dd className="text-[#9CA9A0] [overflow-wrap:anywhere]">
-                                    {row.clientMeta ?? "—"}
-                                  </dd>
-                                </dl>
-                              </div>
-
-                              <div className="rounded-[4px] border border-[#232B27] bg-[#0D100F] p-3.5 space-y-2">
-                                <div className="font-mono text-[10px] font-semibold text-[#38BDF8]">
-                                  CRYPTOGRAPHIC PROOF RECORD
-                                </div>
-                                <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
-                                  <dt className="text-[#69776E]">Handle / Curve</dt>
-                                  <dd className="text-[#EEF2ED]">
-                                    {row.handle} · {row.curveId} (round #{row.round})
-                                  </dd>
-                                  <dt className="text-[#69776E]">Verified By</dt>
-                                  <dd className="text-[#EEF2ED]">{row.verifiedBy ?? "server"}</dd>
-                                  <dt className="text-[#69776E]">Verified At</dt>
-                                  <dd className="text-[#EEF2ED] tabular">
-                                    {new Date(row.verifiedAtMs).toISOString()} ({row.verifiedAtMs})
-                                  </dd>
-                                  <dt className="text-[#69776E]">Solve Elapsed</dt>
-                                  <dd className="text-[#B8FF00] tabular">
-                                    {formatDurationMs(row.solveMs)} ({row.solveMs} ms)
-                                  </dd>
-                                  <dt className="text-[#69776E]">Compute (Self)</dt>
-                                  <dd className="text-[#EEF2ED] tabular">
-                                    {row.computeMs !== null
-                                      ? `${formatDurationMs(row.computeMs)} (${row.computeMs} ms)`
-                                      : "—"}
-                                  </dd>
-                                  <dt className="text-[#69776E]">Public Key Q</dt>
-                                  <dd className="text-[#9CA9A0] [overflow-wrap:anywhere]">
-                                    {row.publicKeyHex}
-                                  </dd>
-                                  <dt className="text-[#69776E]">Signature Hex</dt>
-                                  <dd className="text-[#EEF2ED] [overflow-wrap:anywhere]">
-                                    <span>{middleTruncate(row.signatureHex, 24, 16)}</span>
+                        <tr className="bg-[#FAF7F1]">
+                          <td colSpan={6} className="px-4 py-4 border-t border-[#1B1414]/10">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+                              <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
+                                <dt className="text-[#84736D]">Client IP</dt>
+                                <dd className="text-[#1B1414] flex items-center gap-2">
+                                  <span>{row.submitter.ip ?? "—"}</span>
+                                  {row.submitter.ip && (
                                     <button
                                       type="button"
-                                      onClick={() => copyText(`sig-${row.id}`, row.signatureHex)}
-                                      className="ml-2 text-[#B8FF00] hover:underline cursor-pointer"
+                                      onClick={() => copyText(`ip-${row.id}`, row.submitter.ip!)}
+                                      className="text-[#84736D] hover:text-[#6D2222] cursor-pointer"
                                     >
-                                      {copiedKey === `sig-${row.id}` ? "Copied" : "Copy full"}
+                                      {copiedKey === `ip-${row.id}` ? (
+                                        <Check className="h-3 w-3 text-[#27543E]" />
+                                      ) : (
+                                        <Copy className="h-3 w-3" />
+                                      )}
                                     </button>
-                                  </dd>
-                                </dl>
-                              </div>
+                                  )}
+                                </dd>
+                                <dt className="text-[#84736D]">Location</dt>
+                                <dd className="text-[#1B1414]">{geo || "—"}</dd>
+                                <dt className="text-[#84736D]">ASN / Org</dt>
+                                <dd className="text-[#1B1414]">
+                                  {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
+                                  {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
+                                </dd>
+                                <dt className="text-[#84736D]">Edge / TLS</dt>
+                                <dd className="text-[#1B1414]">
+                                  {row.submitter.colo ?? "—"} · {row.submitter.tls ?? "—"}
+                                </dd>
+                                <dt className="text-[#84736D]">CF-Ray</dt>
+                                <dd className="text-[#1B1414] [overflow-wrap:anywhere]">
+                                  {row.submitter.rayId ?? "—"}
+                                </dd>
+                                <dt className="text-[#84736D]">User-Agent</dt>
+                                <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
+                                  {row.submitter.userAgent ?? "—"}
+                                </dd>
+                              </dl>
+
+                              <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
+                                <dt className="text-[#84736D]">Verified By</dt>
+                                <dd className="text-[#1B1414]">{row.verifiedBy ?? "server"}</dd>
+                                <dt className="text-[#84736D]">Elapsed (UTC)</dt>
+                                <dd className="text-[#27543E] tabular">
+                                  {formatDurationMs(row.solveMs)} ({row.solveMs} ms)
+                                </dd>
+                                <dt className="text-[#84736D]">Compute (Self)</dt>
+                                <dd className="text-[#1B1414] tabular">
+                                  {row.computeMs !== null
+                                    ? `${formatDurationMs(row.computeMs)} (${row.computeMs} ms)`
+                                    : "—"}
+                                </dd>
+                                <dt className="text-[#84736D]">Client Meta</dt>
+                                <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
+                                  {row.clientMeta ?? "—"}
+                                </dd>
+                                <dt className="text-[#84736D]">Public Key Q</dt>
+                                <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
+                                  {row.publicKeyHex}
+                                </dd>
+                                <dt className="text-[#84736D]">Signature Hex</dt>
+                                <dd className="text-[#1B1414] [overflow-wrap:anywhere]">
+                                  <span>{middleTruncate(row.signatureHex, 20, 14)}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyText(`sig-${row.id}`, row.signatureHex)}
+                                    className="ml-2 editorial-link text-[#6D2222] cursor-pointer"
+                                  >
+                                    {copiedKey === `sig-${row.id}` ? "Copied" : "Copy"}
+                                  </button>
+                                </dd>
+                              </dl>
                             </div>
                           </td>
                         </tr>

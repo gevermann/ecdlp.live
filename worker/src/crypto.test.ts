@@ -9,6 +9,7 @@ import { sha384 } from "@noble/hashes/sha512";
 import { bytesToHex } from "@noble/hashes/utils";
 import {
   ALL_CURVES,
+  SMALL_AND_112_PARAMS,
   dailyAnchorForDate,
   roundToUtcDateAnchor,
   validateHandle,
@@ -21,6 +22,7 @@ import {
 import {
   initSync,
   derive_pubkey_json,
+  sign_with_scalar_hex,
   verify_signature_json,
   WasmRhoSession,
 } from "../../web/src/wasm/ecdlp_wasm.js";
@@ -47,6 +49,12 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
     const reverse = roundToUtcDateAnchor(34541812);
     expect(reverse).toEqual({ utcDate: "2026-12-05", beaconTimeSec: 1796428800 });
     expect(roundToUtcDateAnchor(34541813)).toBeNull();
+
+    // Any previous day since drand quicknet genesis (2023-08-24+) must be valid
+    const prevDay = dailyAnchorForDate("2026-12-04");
+    expect(roundToUtcDateAnchor(prevDay.round)?.utcDate).toBe("2026-12-04");
+    const earlierYear = dailyAnchorForDate("2024-01-01");
+    expect(roundToUtcDateAnchor(earlierYear.round)?.utcDate).toBe("2024-01-01");
   });
 
   it("cryptographically verifies live drand quicknet BLS12-381 beacon", () => {
@@ -76,9 +84,10 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker 9-curve parity", () => {
-  it("derives byte-for-byte identical NUMS public keys on all 9 curves (including NIST P-192)", () => {
-    expect(ALL_CURVES.length).toBe(9);
+describe("Rust WASM <-> TypeScript Worker 10-curve parity", () => {
+  it("derives byte-for-byte identical NUMS public keys on all 10 curves (including SEC 2 P-160 and NIST P-192)", () => {
+    expect(ALL_CURVES.length).toBe(10);
+    expect(ALL_CURVES.some((c) => c.id === "p160")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p192")).toBe(true);
     for (const c of ALL_CURVES) {
       const tsPk = derivePublicKey(
@@ -120,6 +129,9 @@ describe("Rust WASM <-> TypeScript Worker 9-curve parity", () => {
     expect(scalarHex).toBeTruthy();
 
     const sigHex = sess.sign_solution("parity_tester", scalarHex!);
+    // RFC 6979 determinism: signing twice must emit byte-for-byte identical canonical signature
+    const sigHex2 = sess.sign_solution("parity_tester", scalarHex!);
+    expect(sigHex2).toBe(sigHex);
     sess.free();
 
     const wasmVerify = JSON.parse(
@@ -142,6 +154,36 @@ describe("Rust WASM <-> TypeScript Worker 9-curve parity", () => {
     );
     expect(tsVerify.valid).toBe(true);
 
+    // Anti-malleability: flipping s -> n - s (high-s) MUST be rejected in both WASM and Worker TS!
+    const n36 = SMALL_AND_112_PARAMS["ecdlp-36"].n;
+    const rHex = sigHex.slice(0, 10);
+    const sVal = BigInt("0x" + sigHex.slice(10));
+    expect(sVal <= (n36 >> 1n)).toBe(true);
+    const highSHex = (n36 - sVal).toString(16).padStart(10, "0");
+    const malleatedSig = rHex + highSHex;
+
+    const wasmHighS = JSON.parse(
+      verify_signature_json(
+        "ecdlp-36",
+        BigInt(LIVE_BEACON_2026_12_05.round),
+        LIVE_BEACON_2026_12_05.randomnessHex,
+        "parity_tester",
+        malleatedSig
+      )
+    );
+    expect(wasmHighS.valid).toBe(false);
+    expect(wasmHighS.error).toMatch(/high-s/i);
+
+    const tsHighS = await verifyChallengeSignature(
+      "ecdlp-36",
+      LIVE_BEACON_2026_12_05.round,
+      LIVE_BEACON_2026_12_05.randomnessHex,
+      "parity_tester",
+      malleatedSig
+    );
+    expect(tsHighS.valid).toBe(false);
+    expect(tsHighS.error).toMatch(/high-s/i);
+
     // Wrong handle must fail
     const wrongHandle = await verifyChallengeSignature(
       "ecdlp-36",
@@ -153,7 +195,7 @@ describe("Rust WASM <-> TypeScript Worker 9-curve parity", () => {
     expect(wrongHandle.valid).toBe(false);
   });
 
-  it("rejects random garbage signatures on all 9 curves", async () => {
+  it("rejects random garbage signatures on all 10 curves and enforces 42-byte low-s P-160", async () => {
     for (const c of ALL_CURVES) {
       const bogusSig = "11".repeat(c.sigBytes);
       const res = await verifyChallengeSignature(
@@ -165,6 +207,37 @@ describe("Rust WASM <-> TypeScript Worker 9-curve parity", () => {
       );
       expect(res.valid).toBe(false);
     }
+
+    // P-160: 161-bit order n requires 42-byte (84 hex char) RFC 6979 low-s P1363 signature
+    const p160Sig = sign_with_scalar_hex(
+      "p160",
+      BigInt(LIVE_BEACON_2026_12_05.round),
+      "alice",
+      "aa374ffc3ce144e6b073307972cb6d57b2a4e982"
+    );
+    expect(p160Sig.length).toBe(84);
+    expect(
+      sign_with_scalar_hex(
+        "p160",
+        BigInt(LIVE_BEACON_2026_12_05.round),
+        "alice",
+        "aa374ffc3ce144e6b073307972cb6d57b2a4e982"
+      )
+    ).toBe(p160Sig);
+
+    const n160 = SMALL_AND_112_PARAMS.p160.n;
+    const s160 = BigInt("0x" + p160Sig.slice(42));
+    expect(s160 <= (n160 >> 1n)).toBe(true);
+    const highSP160 = p160Sig.slice(0, 42) + (n160 - s160).toString(16).padStart(42, "0");
+    const highSRes = await verifyChallengeSignature(
+      "p160",
+      LIVE_BEACON_2026_12_05.round,
+      LIVE_BEACON_2026_12_05.randomnessHex,
+      "alice",
+      highSP160
+    );
+    expect(highSRes.valid).toBe(false);
+    expect(highSRes.error).toMatch(/high-s/i);
   });
 
   it("enforces Twitter/X handle rules ([A-Za-z0-9_]{1,15}) to prevent injection", () => {
@@ -190,10 +263,34 @@ describe("Rust WASM <-> TypeScript Worker 9-curve parity", () => {
     }
   });
 
-  it("sanity checks DER parsing compatibility on secp256k1, P-256, and P-384", () => {
+  it("rejects malleable ASN.1 DER signatures and non-canonical Ed25519 S >= L", async () => {
     const sk256 = secp256k1.utils.randomPrivateKey();
-    const sig = secp256k1.sign(sha256(new TextEncoder().encode("test")), sk256);
-    expect(bytesToHex(sig.toDERRawBytes()).startsWith("30")).toBe(true);
+    const derHex = bytesToHex(
+      secp256k1.sign(sha256(new TextEncoder().encode("test")), sk256).toDERRawBytes()
+    );
+    const derRes = await verifyChallengeSignature(
+      "secp256k1",
+      LIVE_BEACON_2026_12_05.round,
+      LIVE_BEACON_2026_12_05.randomnessHex,
+      "alice",
+      derHex
+    );
+    expect(derRes.valid).toBe(false);
+    expect(derRes.error).toMatch(/P1363|DER disallowed/i);
+
+    // Non-canonical Ed25519 signature with S = L (all 0xff in high bytes) must be rejected
+    const badEdSig = "00".repeat(32) + "ff".repeat(32);
+    const edRes = await verifyChallengeSignature(
+      "ed25519",
+      LIVE_BEACON_2026_12_05.round,
+      LIVE_BEACON_2026_12_05.randomnessHex,
+      "alice",
+      badEdSig
+    );
+    expect(edRes.valid).toBe(false);
+    expect(edRes.error).toMatch(/S >= L/i);
+
+    // Keep P-256 and P-384 compact lengths checked
     const p256sig = p256.sign(
       sha256(new TextEncoder().encode("test")),
       p256.utils.randomPrivateKey()

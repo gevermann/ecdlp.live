@@ -1,4 +1,5 @@
 use crate::curves::CurveId;
+use crate::p160::Secp160r1;
 use crate::p192::Secp192r1;
 use crate::secp112::Secp112r1;
 use crate::small_curve::{add_mod, get_small_curve, mul_mod};
@@ -140,6 +141,52 @@ pub fn derive_public_key(
                 });
             }
             Err("failed to derive secp112r1 public key".to_string())
+        }
+        CurveId::P160 => {
+            let c = Secp160r1::params();
+            for counter in 0u32..10_000 {
+                let digest = sha512_candidate(curve_id, round, randomness, counter);
+                let x = BigUint::from_bytes_be(&digest[..20]);
+                if x >= c.p {
+                    continue;
+                }
+                let x2 = Secp160r1::mul_mod(&x, &x, &c.p);
+                let x3 = Secp160r1::mul_mod(&x2, &x, &c.p);
+                let ax = Secp160r1::mul_mod(&c.a, &x, &c.p);
+                let rhs = Secp160r1::add_mod(&Secp160r1::add_mod(&x3, &ax, &c.p), &c.b, &c.p);
+                let Some(mut y) = c.sqrt_mod_p(&rhs) else {
+                    continue;
+                };
+                if y.is_zero() {
+                    continue;
+                }
+                if y.bit(0) {
+                    y = &c.p - y;
+                }
+                if x == c.gx && y == c.gy {
+                    continue;
+                }
+                let xb = Secp160r1::encode_coord(&x);
+                let yb = Secp160r1::encode_coord(&y);
+                let mut comp = Vec::with_capacity(21);
+                comp.push(0x02);
+                comp.extend_from_slice(&xb);
+                let mut uncomp = Vec::with_capacity(41);
+                uncomp.push(0x04);
+                uncomp.extend_from_slice(&xb);
+                uncomp.extend_from_slice(&yb);
+                return Ok(DerivedPublicKey {
+                    curve_id,
+                    round,
+                    counter,
+                    compressed_hex: hex::encode(&comp),
+                    uncompressed_hex: Some(hex::encode(&uncomp)),
+                    x_hex: hex::encode(&xb),
+                    y_hex: Some(hex::encode(&yb)),
+                    x25519_u_hex: None,
+                });
+            }
+            Err("failed to derive P-160 public key".to_string())
         }
         CurveId::P192 => {
             let c = Secp192r1::params();

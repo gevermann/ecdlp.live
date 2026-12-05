@@ -85,6 +85,74 @@ export interface CurveDetailResponse {
   history: CurveHistoryPoint[];
 }
 
+export interface HallOfFameCurveRecord {
+  curveId: CurveId;
+  displayName: string;
+  alias: string;
+  tier: "daily" | "stepping" | "canary";
+  bits: number;
+  totalSolves: number;
+  fastestRecord: LeaderboardEntry | null;
+  firstEverBreak: LeaderboardEntry | null;
+}
+
+export interface HallOfFameSolver {
+  rank: number;
+  handle: string;
+  dailyWins: number;
+  totalSolves: number;
+  curvesBroken: CurveId[];
+  fastestSolveMs: number;
+  firstSeenUtcDate: string;
+}
+
+export interface HallOfFameResponse {
+  serverNowMs: number;
+  breachedCanaries: BreachedCanaryAlert[];
+  totals: {
+    totalVerifiedBreaks: number;
+    uniqueSolvers: number;
+    curvesEverBroken: number;
+    totalCurves: number;
+  };
+  curveRecords: HallOfFameCurveRecord[];
+  topSolvers: HallOfFameSolver[];
+}
+
+export interface HistoryChallengeItem {
+  curveId: CurveId;
+  displayName: string;
+  alias: string;
+  tier: "daily" | "stepping" | "canary";
+  bits: number;
+  publicKey: DerivedPublicKey;
+  solveCount: number;
+  fastestSolveMs: number | null;
+  firstBloodHandle: string | null;
+}
+
+export interface HistoryDayItem {
+  utcDate: string;
+  isAnnouncementDay: boolean;
+  isPreAnnouncement: boolean;
+  beacon: VerifiedBeacon;
+  totalBreaks: number;
+  challenges: HistoryChallengeItem[];
+}
+
+export interface DrandHistoryResponse {
+  announcementDate: string;
+  minContestDate: string;
+  todayDate: string;
+  chainHash: string;
+  groupPublicKeyHex: string;
+  serverNowMs: number;
+  breachedCanaries: BreachedCanaryAlert[];
+  days: HistoryDayItem[];
+  nextEndDate: string | null;
+  hasMore: boolean;
+}
+
 export interface SubmitResponse {
   ok: true;
   submission: {
@@ -172,6 +240,31 @@ export async function fetchCurveDetail(
   const qs = utcDate ? `?date=${encodeURIComponent(utcDate)}` : "";
   const resp = await fetch(`/api/curve/${encodeURIComponent(curveId)}${qs}`);
   const data = (await resp.json()) as CurveDetailResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export async function fetchHallOfFame(): Promise<HallOfFameResponse> {
+  const resp = await fetch("/api/hall-of-fame");
+  const data = (await resp.json()) as HallOfFameResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export async function fetchDrandHistory(params?: {
+  end?: string;
+  days?: number;
+}): Promise<DrandHistoryResponse> {
+  const qs = new URLSearchParams();
+  if (params?.end) qs.set("end", params.end);
+  if (params?.days) qs.set("days", String(params.days));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/history${suffix}`);
+  const data = (await resp.json()) as DrandHistoryResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
   }

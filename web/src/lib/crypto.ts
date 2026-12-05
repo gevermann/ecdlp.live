@@ -12,6 +12,7 @@ import {
 } from "@worker/crypto";
 import initWasm, {
   derive_pubkey_json,
+  sign_with_scalar_hex,
   verify_signature_json,
 } from "../wasm/ecdlp_wasm";
 
@@ -134,6 +135,19 @@ export async function derivePubkeyInBrowser(
     }
   }
   return derivePublicKeyTs(curveId, round, randomnessHex);
+}
+
+export async function signWithScalarInBrowser(
+  curveId: CurveId,
+  round: number,
+  handle: string,
+  scalarHex: string
+): Promise<string> {
+  const wasmOk = await ensureWasmReady();
+  if (!wasmOk) {
+    throw new Error("Rust/WASM signer is unavailable in this browser");
+  }
+  return sign_with_scalar_hex(curveId, BigInt(round), handle, scalarHex);
 }
 
 export interface BrowserCheckResult extends VerificationResult {

@@ -1,6 +1,8 @@
 pub mod curves;
+pub mod rfc6979;
 pub mod small_curve;
 pub mod secp112;
+pub mod p160;
 pub mod p192;
 pub mod keygen;
 pub mod verify;

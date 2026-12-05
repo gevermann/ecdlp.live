@@ -1,80 +1,112 @@
-import { ExternalLink } from "lucide-react";
+import { cn } from "@/lib/format";
 
 interface FooterProps {
-  onOpenArchitecture?: () => void;
-  onOpenAdmin?: () => void;
+  wide?: boolean;
+  onOpenHowItWorks?: () => void;
+  onOpenAlgorithms?: () => void;
+  onOpenHistory?: () => void;
+  onOpenHallOfFame?: () => void;
+  onOpenProtocol?: () => void;
 }
 
-export function Footer({ onOpenArchitecture, onOpenAdmin }: FooterProps) {
+export function Footer({
+  wide = false,
+  onOpenHowItWorks,
+  onOpenAlgorithms,
+  onOpenHistory,
+  onOpenHallOfFame,
+  onOpenProtocol,
+}: FooterProps) {
   return (
-    <footer className="mt-10 border-t border-[#232B27] bg-[#070809]">
-      <div className="mx-auto flex max-w-[1360px] flex-col gap-3 px-4 py-6 text-xs text-[#9CA9A0] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-        <div className="space-y-1">
-          <div className="text-[#EEF2ED] font-medium">
-            Built &amp; maintained with{" "}
+    <footer className="mt-20">
+      <div
+        className={cn(
+          "mx-auto border-t border-[#1B1414]/12 px-5 py-8 sm:px-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between text-xs text-[#84736D]",
+          wide ? "max-w-[1060px]" : "max-w-[920px]"
+        )}
+      >
+        <div className="space-y-1.5">
+          <div className="text-[#5E504C]">
+            An experiment with{" "}
             <a
               href="https://cryptography.consulting"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[#B8FF00] underline underline-offset-4 hover:text-[#D4FF66]"
+              className="editorial-link text-[#6D2222] font-medium"
             >
               cryptography.consulting
-              <ExternalLink className="h-3 w-3" />
             </a>
           </div>
-          <p className="text-[11px] text-[#69776E]">
-            Zero private keys generated · Public keys derived via NUMS SHA-512 from League of Entropy drand quicknet · Browser WebCrypto + Rust/WASM verification.
+          <p className="text-[11px] leading-relaxed text-[#84736D]">
+            No private key is ever generated. Daily public keys derive deterministically from public drand randomness.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
           <a
-            href="/architecture"
+            href="/how-it-works"
             onClick={(e) => {
-              if (onOpenArchitecture) {
+              if (onOpenHowItWorks) {
                 e.preventDefault();
-                onOpenArchitecture();
+                onOpenHowItWorks();
               }
             }}
-            className="text-[#EEF2ED] hover:text-[#B8FF00] transition-colors"
+            className="hover:text-[#1B1414] transition-colors"
           >
-            Architecture &amp; ECDLP
+            How it works
           </a>
           <a
-            href="https://cryptography.consulting"
-            target="_blank"
-            rel="noreferrer"
-            className="text-[#9CA9A0] hover:text-[#EEF2ED] transition-colors"
+            href="/algorithms"
+            onClick={(e) => {
+              if (onOpenAlgorithms) {
+                e.preventDefault();
+                onOpenAlgorithms();
+              }
+            }}
+            className="hover:text-[#1B1414] transition-colors"
           >
-            cryptography.consulting
+            Algorithms
           </a>
+          <a
+            href="/history"
+            onClick={(e) => {
+              if (onOpenHistory) {
+                e.preventDefault();
+                onOpenHistory();
+              }
+            }}
+            className="hover:text-[#1B1414] transition-colors"
+          >
+            drand History
+          </a>
+          <a
+            href="/hall-of-fame"
+            onClick={(e) => {
+              if (onOpenHallOfFame) {
+                e.preventDefault();
+                onOpenHallOfFame();
+              }
+            }}
+            className="hover:text-[#1B1414] transition-colors"
+          >
+            Hall of Fame
+          </a>
+          {onOpenProtocol && (
+            <button
+              type="button"
+              onClick={onOpenProtocol}
+              className="hover:text-[#1B1414] transition-colors cursor-pointer"
+            >
+              Protocol
+            </button>
+          )}
           <a
             href="https://github.com/grittygrease/ecdlp.live"
             target="_blank"
             rel="noreferrer"
-            className="text-[#9CA9A0] hover:text-[#EEF2ED] transition-colors"
+            className="hover:text-[#1B1414] transition-colors"
           >
-            github.com/grittygrease/ecdlp.live
-          </a>
-          <a
-            href="https://drand.love"
-            target="_blank"
-            rel="noreferrer"
-            className="text-[#9CA9A0] hover:text-[#EEF2ED] transition-colors"
-          >
-            drand quicknet
-          </a>
-          <a
-            href="/admin"
-            onClick={(e) => {
-              if (onOpenAdmin) {
-                e.preventDefault();
-                onOpenAdmin();
-              }
-            }}
-            className="text-[#69776E] hover:text-[#9CA9A0] transition-colors"
-          >
-            Admin
+            GitHub
           </a>
         </div>
       </div>
