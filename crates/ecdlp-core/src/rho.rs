@@ -1,3 +1,4 @@
+use crate::curves::CurveId;
 use crate::small_curve::{
     add_mod, crandall_mul, inv_mod, mul_mod, neg_mod, sub_mod, SmallCurve, SmallPoint,
 };
@@ -282,11 +283,13 @@ fn batch_step<const B: usize>(
     walks: &mut [Walk; B],
     rng: &mut SplitMix64,
 ) {
-    match curve.bits {
-        36 => batch_step_crandall::<B, 36, 5>(curve, q, table, walks, rng),
-        52 => batch_step_crandall::<B, 52, 173>(curve, q, table, walks, rng),
-        64 => batch_step_crandall::<B, 64, 189>(curve, q, table, walks, rng),
-        _ => unreachable!("unsupported small curve bits"),
+    match curve.id {
+        CurveId::Ecdlp36 => batch_step_crandall::<B, 36, 5>(curve, q, table, walks, rng),
+        CurveId::Ecdlp52 => batch_step_crandall::<B, 52, 173>(curve, q, table, walks, rng),
+        CurveId::Ecdlp64 => batch_step_crandall::<B, 64, 189>(curve, q, table, walks, rng),
+        CurveId::Ss36 => batch_step_crandall::<B, 38, 3213>(curve, q, table, walks, rng),
+        CurveId::Ss52 => batch_step_crandall::<B, 54, 1341>(curve, q, table, walks, rng),
+        _ => unreachable!("unsupported small curve id"),
     }
 }
 

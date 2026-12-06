@@ -140,7 +140,9 @@ export function ProofDetailPage() {
   function handleCopyShareText() {
     if (!bundle) return;
     const pres = CURVE_PRESENTATION[bundle.curve.id];
-    const canonical = `https://ecdlp.live/proof/${bundle.proof.id}`;
+    const siteOrigin =
+      typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
+    const canonical = `${siteOrigin}/proof/${bundle.proof.id}`;
     const text = [
       `${bundle.proof.handle} solved ${pres.curveName} (${pres.bandLabel} · ${bundle.drand.utcDate} UTC)`,
       `Solve time: ${formatDurationMs(bundle.proof.solveMs)}`,
@@ -152,7 +154,9 @@ export function ProofDetailPage() {
   const pres = bundle ? CURVE_PRESENTATION[bundle.curve.id] : null;
   const h2c = bundle ? RFC9380_SPECS[bundle.curve.id] : null;
   const enc = bundle ? getPublicKeyEncodingSpec(bundle.curve.id) : null;
-  const canonicalUrl = validId ? `https://ecdlp.live/proof/${proofId}` : "https://ecdlp.live/";
+  const siteOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
+  const canonicalUrl = validId ? `${siteOrigin}/proof/${proofId}` : `${siteOrigin}/`;
 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-6 sm:px-8 space-y-7">

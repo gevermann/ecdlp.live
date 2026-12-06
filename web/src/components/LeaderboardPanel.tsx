@@ -5,7 +5,10 @@ import {
   ALL_CURVES,
   getCurveMeta,
   isLedgerFastestOnlyCurve,
+  PAIRING_CURVES,
+  PRIME_CURVES,
   type CurveId,
+  type CurveTrack,
 } from "@worker/curves";
 
 interface LeaderboardPanelProps {
@@ -13,6 +16,7 @@ interface LeaderboardPanelProps {
   onScopeChange: (scope: "daily" | "alltime") => void;
   curveFilter: CurveId | "all";
   onCurveFilterChange: (curve: CurveId | "all") => void;
+  track?: CurveTrack;
   onOpenCurve?: (curveId: CurveId) => void;
   utcDate: string;
   entries: LeaderboardEntry[];
@@ -24,11 +28,19 @@ export function LeaderboardPanel({
   onScopeChange,
   curveFilter,
   onCurveFilterChange,
+  track,
   onOpenCurve,
   utcDate,
   entries,
   loading,
 }: LeaderboardPanelProps) {
+  const curvesForTrack =
+    track === "pairing"
+      ? PAIRING_CURVES
+      : track === "prime"
+        ? PRIME_CURVES
+        : ALL_CURVES;
+
   return (
     <section className="space-y-4 border-t border-[#1B1414]/15 pt-5">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -76,7 +88,7 @@ export function LeaderboardPanel({
           >
             all
           </button>
-          {ALL_CURVES.map((c) => (
+          {curvesForTrack.map((c) => (
             <button
               key={c.id}
               type="button"
@@ -96,7 +108,11 @@ export function LeaderboardPanel({
 
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[11.5px] text-[#6D5D57]">
         {curveFilter === "all" ? (
-          <span>Fastest proof only for ≤64-bit curves · all verified proofs for 112-bit and larger.</span>
+          <span>
+            {track === "pairing"
+              ? "Fastest proof only for SS-36/52 · all verified proofs for SS-128 and larger."
+              : "Fastest proof only for ≤64-bit curves · all verified proofs for 80-bit and larger."}
+          </span>
         ) : isLedgerFastestOnlyCurve(curveFilter) ? (
           <>
             <span>Fastest verified proof only for {getCurveMeta(curveFilter).displayName}.</span>

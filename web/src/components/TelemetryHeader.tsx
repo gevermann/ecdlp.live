@@ -79,12 +79,15 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
   const normalized = pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const isLeaderboardSection =
     normalized === "/" ||
+    normalized === "/pairings" ||
+    normalized === "/pairing-friendly" ||
+    normalized === "/bls12-381" ||
     normalized.startsWith("/curve/") ||
     normalized.startsWith("/proof/");
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "inline-flex items-center py-1.5 transition-colors whitespace-nowrap",
+      "inline-flex items-center py-1 sm:py-1.5 transition-colors whitespace-nowrap",
       isActive
         ? "text-[#1B1414] font-semibold underline underline-offset-[5px] decoration-[1.5px] decoration-[#6D2222]"
         : "text-[#524541] hover:text-[#1B1414]"
@@ -92,7 +95,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 w-full bg-[#F4EFE6]/95 backdrop-blur-sm border-b border-[#1B1414]/12">
-      <div className="mx-auto max-w-[920px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 sm:py-0 sm:h-15 px-5 sm:px-8">
+      <div className="mx-auto max-w-[920px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 md:py-0 md:h-15 px-5 sm:px-8">
         <Link
           to="/"
           aria-label="ecdlp.live home"
@@ -252,7 +255,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
         <nav
           aria-label="Primary"
-          className="flex items-center gap-x-3 sm:gap-x-5 overflow-x-auto text-[12px] sm:text-[13.5px] max-w-full"
+          className="flex flex-nowrap items-center justify-between w-full sm:w-auto sm:justify-start gap-x-2.5 sm:gap-x-4 md:gap-x-5 text-[12px] sm:text-[13.5px] max-w-full"
         >
           <Link
             to="/"

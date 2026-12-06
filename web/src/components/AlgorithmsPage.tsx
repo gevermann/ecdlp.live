@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { EcdlpTutorial } from "@/components/EcdlpTutorial";
-import { ALL_CURVES, RFC9380_SPECS, SMALL_AND_112_PARAMS } from "@worker/curves";
+import { ALL_CURVES, getWeierstrassBigIntParams, RFC9380_SPECS } from "@worker/curves";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 
 const REPO_BLOB = "https://github.com/grittygrease/ecdlp.live/blob/main";
@@ -81,8 +81,11 @@ export function AlgorithmsPage() {
               Algorithms
             </a>
             <a href="#parameters" className="hover:text-[#1B1414]">
-              10-curve parameters
+              {ALL_CURVES.length}-curve parameters
             </a>
+            <Link to="/pairings" className="hover:text-[#6D2222]">
+              Pairing-friendly curves →
+            </Link>
           </div>
         </div>
 
@@ -101,7 +104,13 @@ export function AlgorithmsPage() {
             Existing algorithms for solving ECDLP
           </h2>
           <p className="text-sm text-[#5E504C]">
-            In the prime-order elliptic-curve subgroups used here, no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all ten curves, and the GLV automorphism on secp256k1).
+            In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
+          </p>
+          <p className="text-xs text-[#574A45]">
+            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in F_(p^k)*:{" "}
+            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+              open the parallel pairing-friendly challenge ladder &amp; live MOV bench →
+            </Link>
           </p>
         </div>
 
@@ -162,11 +171,11 @@ export function AlgorithmsPage() {
         </div>
       </section>
 
-      {/* Complete 10-Curve Ladder & Parameters */}
+      {/* Complete Curve Ladder & Parameters */}
       <section id="parameters" className="space-y-4 border-t border-[#1B1414]/15 pt-10">
         <div className="border-b border-[#1B1414]/20 pb-2.5">
           <h2 className="text-sm font-semibold text-[#1B1414]">
-            10-curve parameters &amp; standards
+            {ALL_CURVES.length}-curve parameters &amp; standards
           </h2>
         </div>
 
@@ -183,15 +192,7 @@ export function AlgorithmsPage() {
             </thead>
             <tbody className="divide-y divide-[#1B1414]/10">
               {ALL_CURVES.map((c) => {
-                const custom =
-                  c.id === "ecdlp-36" ||
-                  c.id === "ecdlp-52" ||
-                  c.id === "ecdlp-64" ||
-                  c.id === "secp112r1" ||
-                  c.id === "p160" ||
-                  c.id === "p192"
-                    ? SMALL_AND_112_PARAMS[c.id]
-                    : null;
+                const custom = getWeierstrassBigIntParams(c.id);
                 return (
                   <tr
                     key={c.id}
@@ -222,8 +223,10 @@ export function AlgorithmsPage() {
                       {custom ? (
                         <div>
                           <div>
-                            p=0x{custom.p.toString(16)}, a=p−3, b=0x{custom.b.toString(16)}, n=0x
-                            {custom.n.toString(16)}
+                            p=0x{custom.p.toString(16)}, a=
+                            {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
+                            {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
+                            {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
                           </div>
                           <div className="text-[10.5px] text-[#6D5D57]">
                             {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +11,13 @@ import {
 } from "@/lib/api";
 import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
-import { DIFFICULTY_ORDER, isBelowProductionLine, type CurveId } from "@worker/curves";
+import {
+  isBelowProductionLine,
+  PAIRING_CURVES,
+  PRIME_CURVES,
+  type CurveId,
+  type CurveTrack,
+} from "@worker/curves";
 
 interface HallOfFamePageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
@@ -23,6 +29,10 @@ function shortColumnName(curveId: CurveId): string {
 }
 
 export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTrack: CurveTrack =
+    searchParams.get("track")?.toLowerCase() === "pairing" ? "pairing" : "prime";
+
   const [data, setData] = useState<HallOfFameResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,11 +62,23 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
     return () => controller.abort();
   }, [load]);
 
+  function selectTrack(next: CurveTrack) {
+    if (next === "pairing") {
+      setSearchParams({ track: "pairing" }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  }
+
   const byId = new Map<CurveId, HallOfFameCurveRecord>(
     (data?.curveRecords ?? []).map((r) => [r.curveId, r])
   );
 
-  const columns = DIFFICULTY_ORDER.map((id) => {
+  const trackCurveIds: readonly CurveId[] = (
+    activeTrack === "pairing" ? PAIRING_CURVES : PRIME_CURVES
+  ).map((c) => c.id);
+
+  const columns = trackCurveIds.map((id) => {
     const rec = byId.get(id);
     const records: LeaderboardEntry[] =
       rec?.topRecords && rec.topRecords.length > 0
@@ -76,10 +98,10 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
   const rowIndices = Array.from({ length: rowCount }, (_, i) => i);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-8 sm:px-8 space-y-7">
-      <section className="space-y-2 border-b border-[#1B1414]/12 pb-6">
+    <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-8 sm:px-8 space-y-6">
+      <section className="space-y-2 border-b border-[#1B1414]/12 pb-5">
         <Link
-          to="/"
+          to={activeTrack === "pairing" ? "/pairings" : "/"}
           className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -92,6 +114,56 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
           Fastest verified breaks per curve, ranked by elapsed time since challenge published.
         </p>
       </section>
+
+      {/* Track Switcher so Prime (12) and Pairing-friendly (6) never cram into 18 narrow columns */}
+      <div
+        role="tablist"
+        aria-label="Hall of Fame track"
+        className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#1B1414]/14"
+      >
+        <div className="flex items-center gap-5 -mb-px">
+          <button
+            type="button"
+            role="tab"
+            data-testid="hof-tab-prime"
+            aria-selected={activeTrack === "prime"}
+            onClick={() => selectTrack("prime")}
+            className={cn(
+              "inline-flex items-baseline gap-1.5 pb-2 text-[13.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap",
+              activeTrack === "prime"
+                ? "border-[#6D2222] text-[#1B1414] font-semibold"
+                : "border-transparent text-[#524541] hover:text-[#1B1414]"
+            )}
+          >
+            <span>Prime curves</span>
+            <span className="font-mono text-[11px] text-[#574A45] tabular">
+              ({PRIME_CURVES.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="hof-tab-pairing"
+            aria-selected={activeTrack === "pairing"}
+            onClick={() => selectTrack("pairing")}
+            className={cn(
+              "inline-flex items-baseline gap-1.5 pb-2 text-[13.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap",
+              activeTrack === "pairing"
+                ? "border-[#6D2222] text-[#1B1414] font-semibold"
+                : "border-transparent text-[#524541] hover:text-[#1B1414]"
+            )}
+          >
+            <span>Pairing-friendly</span>
+            <span className="font-mono text-[11px] text-[#574A45] tabular">
+              ({PAIRING_CURVES.length})
+            </span>
+          </button>
+        </div>
+
+        <span className="hidden sm:inline pb-2 font-mono text-[11px] text-[#574A45]">
+          Dashed crimson divider marks the Production Use Line
+        </span>
+      </div>
 
       {error && (
         <div className="border-y border-[#A61C1C]/30 py-3.5 flex items-center justify-between gap-3 text-sm text-[#A61C1C]">
@@ -108,12 +180,17 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
       ) : data ? (
         <section className="space-y-3">
           <div className="overflow-x-auto rounded-[3px] border border-[#1B1414]/14 bg-[#FAF7F1]">
-            <table className="w-full min-w-[920px] border-collapse text-left">
+            <table
+              className={cn(
+                "w-full border-collapse text-left",
+                activeTrack === "pairing" ? "min-w-[640px]" : "min-w-[1100px]"
+              )}
+            >
               <thead>
                 <tr className="border-b border-[#1B1414]/14">
                   <th
                     scope="col"
-                    className="sticky left-0 z-10 w-8 bg-[#FAF7F1] px-2 py-2.5 text-center font-mono text-[11px] font-medium text-[#6D5D57] border-r border-[#1B1414]/12"
+                    className="sticky left-0 z-10 w-7 bg-[#FAF7F1] px-1.5 py-2.5 text-center font-mono text-[11px] font-medium text-[#6D5D57] border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)]"
                   >
                     #
                   </th>
@@ -139,14 +216,17 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                           to={`/curve/${col.curveId}`}
                           className="block group"
                         >
-                          <div className="font-mono text-[11.5px] font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors whitespace-nowrap">
+                          <div className="font-mono text-[11px] font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors whitespace-nowrap">
                             {shortColumnName(col.curveId)}
                           </div>
                           <div
                             style={{ color: col.pres.accent }}
-                            className="mt-0.5 font-mono text-[11px] font-medium tabular"
+                            className="mt-0.5 font-mono text-[10.5px] font-medium tabular"
                           >
                             {col.pres.rhoShort}
+                            {col.pres.embeddingDegree !== undefined
+                              ? ` · k=${col.pres.embeddingDegree}`
+                              : ""}
                           </div>
                         </Link>
                       </th>
@@ -158,7 +238,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
               <tbody className="divide-y divide-[#1B1414]/10">
                 {rowIndices.map((rowIdx) => (
                   <tr key={rowIdx}>
-                    <td className="sticky left-0 z-10 bg-[#FAF7F1] px-2 py-3 text-center font-mono text-xs font-medium text-[#6D5D57] tabular border-r border-[#1B1414]/12 align-top">
+                    <td className="sticky left-0 z-10 bg-[#FAF7F1] px-1.5 py-2.5 text-center font-mono text-xs font-medium text-[#6D5D57] tabular border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)] align-top">
                       {rowIdx + 1}
                     </td>
                     {columns.map((col, idx) => {
@@ -173,7 +253,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                             ...(isProdBoundary ? { borderLeftStyle: "dashed" as const } : {}),
                           }}
                           className={cn(
-                            "px-2 py-3 align-top border-r border-[#1B1414]/10 last:border-r-0",
+                            "px-2 py-2.5 align-top border-r border-[#1B1414]/10 last:border-r-0",
                             isProdBoundary && "border-l-[2px] border-l-[#7F1226]"
                           )}
                         >
@@ -183,13 +263,13 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                               title={`Inspect & verify proof #${entry.id} (${entry.handle}, ${entry.utcDate} UTC)`}
                               className="block space-y-0.5 group"
                             >
-                              <div className="font-mono text-[11.5px] font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular whitespace-nowrap">
+                              <div className="font-mono text-[11px] font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular whitespace-nowrap">
                                 {formatDurationMs(entry.solveMs)}
                               </div>
-                              <div className="text-[11.5px] font-medium text-[#3F3431] truncate max-w-[100px]">
+                              <div className="text-[11px] font-medium text-[#3F3431] truncate max-w-[96px]">
                                 {entry.handle}
                               </div>
-                              <div className="text-[11px] text-[#574A45] whitespace-nowrap">
+                              <div className="text-[10.5px] text-[#574A45] whitespace-nowrap">
                                 {formatReadableUtcDate(entry.utcDate)}
                               </div>
                             </Link>

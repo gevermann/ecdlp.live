@@ -1,5 +1,5 @@
 import { isBelowProductionLine, isCurveId, type CurveId } from "../curves";
-import type { AdminSubmissionRow, DbClient } from "./types";
+import { CURVE_BITMASK, type AdminSubmissionRow, type DbClient } from "./types";
 
 export interface AdminListOptions {
   curve: "all" | CurveId;
@@ -155,6 +155,9 @@ export interface DeletedSubmissionInfo {
  * Recomputes a single handle's `solver_stats` row from authoritative `submissions` + `daily_winners`.
  */
 function buildRecomputeHandleSql(db: DbClient, handle: string): D1PreparedStatement[] {
+  const caseWhenClauses = (Object.entries(CURVE_BITMASK) as Array<[CurveId, number]>)
+    .map(([cid, bit]) => `WHEN '${cid}' THEN ${bit}`)
+    .join("\n               ");
   return [
     db.prepare("DELETE FROM solver_stats WHERE handle = ?").bind(handle),
     db
@@ -166,18 +169,7 @@ function buildRecomputeHandleSql(db: DbClient, handle: string): D1PreparedStatem
          WITH curve_bits AS (
            SELECT
              CASE curve_id
-               WHEN 'ecdlp-36'  THEN 1
-               WHEN 'ecdlp-52'  THEN 2
-               WHEN 'ecdlp-64'  THEN 4
-               WHEN 'secp112r1' THEN 8
-               WHEN 'p160'      THEN 16
-               WHEN 'p192'      THEN 32
-               WHEN 'ed25519'   THEN 64
-               WHEN 'secp256k1' THEN 128
-               WHEN 'p256'      THEN 256
-               WHEN 'p384'      THEN 512
-               WHEN 'ecdlp-80'  THEN 1024
-               WHEN 'ecdlp-96'  THEN 2048
+               ${caseWhenClauses}
                ELSE 0
              END AS bit_val
            FROM submissions
@@ -250,7 +242,7 @@ export async function deleteSubmissionAtomically(
          FROM submissions
          WHERE id = ?`
       )
-      .bind(actorHint, now, id),
+      .bind(actorHint ?? null, now, id),
 
     // [1] Release FK pointers in rollup tables before deleting parent row
     db

@@ -36,7 +36,13 @@ export async function ensureWasmReady(): Promise<boolean> {
 }
 
 function isSmallCurve(curveId: CurveId): boolean {
-  return curveId === "ecdlp-36" || curveId === "ecdlp-52" || curveId === "ecdlp-64";
+  return (
+    curveId === "ecdlp-36" ||
+    curveId === "ecdlp-52" ||
+    curveId === "ecdlp-64" ||
+    curveId === "ss-36" ||
+    curveId === "ss-52"
+  );
 }
 
 export async function derivePubkeyInBrowser(

@@ -39,9 +39,11 @@ export function RustCliQuickstart({
     setSourceOpen(false);
   }, [curveId, round]);
 
+  const siteOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
   const effectiveHandle = handle.trim() || "your_handle";
-  const solveCmd = `ecdlp-solver solve --curve ${curveId} --round ${round} --handle ${effectiveHandle} --submit https://ecdlp.live`;
-  const sourceCmd = `git clone ${REPO_GIT_URL} && cd ecdlp.live\ncargo run --release -p ecdlp-solver -- solve --curve ${curveId} --round ${round} --handle ${effectiveHandle} --submit https://ecdlp.live`;
+  const solveCmd = `ecdlp-solver solve --curve ${curveId} --round ${round} --handle ${effectiveHandle} --submit ${siteOrigin}`;
+  const sourceCmd = `git clone ${REPO_GIT_URL} && cd ecdlp.live\ncargo run --release -p ecdlp-solver -- solve --curve ${curveId} --round ${round} --handle ${effectiveHandle} --submit ${siteOrigin}`;
 
   return (
     <div data-testid="rust-cli-panel">
@@ -102,7 +104,7 @@ export function RustCliQuickstart({
               </pre>
               <p className="text-[11.5px] text-[#6D5D57]">
                 Verifies drand via BLS12-381 (RFC 9380), solves locally, signs per RFC 6979, and submits. Omit{" "}
-                <code className="font-mono text-[#5E504C]">--submit https://ecdlp.live</code>{" "}
+                <code className="font-mono text-[#5E504C]">--submit {siteOrigin}</code>{" "}
                 for a local dry run.
               </p>
             </div>

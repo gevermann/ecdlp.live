@@ -1,4 +1,5 @@
 import {
+  ALL_CURVES,
   DRAND_QUICKNET,
   getCurveMeta,
   isCurveId,
@@ -15,6 +16,12 @@ export interface RouteMetaTags {
   robots?: string;
   heading?: string;
   imageAlt?: string;
+  envMeta?: "staging" | "production";
+}
+
+export interface ResolveMetaOptions {
+  publicOrigin?: string;
+  isStaging?: boolean;
 }
 
 function formatDurationCompact(ms: number): string {
@@ -29,11 +36,23 @@ function formatDurationCompact(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
+function applyEnvironmentMeta(meta: RouteMetaTags, opts?: ResolveMetaOptions): RouteMetaTags {
+  if (!opts?.isStaging) return meta;
+  return {
+    ...meta,
+    title: meta.title.startsWith("[STAGING]") ? meta.title : `[STAGING] ${meta.title}`,
+    robots: "noindex, nofollow",
+    envMeta: "staging",
+  };
+}
+
 export async function resolveRouteMetaTags(
   url: URL,
-  db?: DbClient
+  db?: DbClient,
+  opts?: ResolveMetaOptions
 ): Promise<RouteMetaTags | null> {
   const pathname = url.pathname.replace(/\/+$/, "").toLowerCase() || "/";
+  const origin = (opts?.publicOrigin || "https://ecdlp.live").replace(/\/+$/, "");
 
   // 1. Canonical verified proof certificate: /proof/:id
   const proofMatch = pathname.match(/^\/proof\/(\d+)$/);
@@ -45,14 +64,17 @@ export async function resolveRouteMetaTags(
         const sub = record.submission;
         const meta = getCurveMeta(sub.curve_id as Parameters<typeof getCurveMeta>[0]);
         const elapsed = formatDurationCompact(sub.solve_ms);
-        return {
-          title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) — ecdlp.live`,
-          description: `Verified proof #${sub.id}: ${sub.handle} broke ${meta.displayName} in ${elapsed} (${sub.utc_date} UTC, elapsed since challenge published). Inspect the signature or download the offline verification bundle.`,
-          canonicalUrl: `https://ecdlp.live/proof/${sub.id}`,
-          ogType: "article",
-          heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
-          imageAlt: `Verified ${meta.displayName} proof #${sub.id} by ${sub.handle} on ${sub.utc_date} UTC — ${elapsed} solve time.`,
-        };
+        return applyEnvironmentMeta(
+          {
+            title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) | ecdlp.live`,
+            description: `Verified proof #${sub.id}: ${sub.handle} broke ${meta.displayName} in ${elapsed} (${sub.utc_date} UTC, elapsed since challenge published). Inspect the signature or download the offline verification bundle.`,
+            canonicalUrl: `${origin}/proof/${sub.id}`,
+            ogType: "article",
+            heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
+            imageAlt: `Verified ${meta.displayName} proof #${sub.id} by ${sub.handle} on ${sub.utc_date} UTC (${elapsed} solve time).`,
+          },
+          opts
+        );
       }
     }
   }
@@ -76,64 +98,110 @@ export async function resolveRouteMetaTags(
     const description =
       curveId === "ecdlp-36"
         ? `Crack the 36-bit ECDLP-36 challenge (~${meta.expectedRhoOps}) right in your browser, or race with your own solver.`
-        : `${meta.displayName} (${meta.bits}-bit, ~${meta.expectedRhoOps}) daily challenge: a fresh public key nobody knows the private key to. Solve locally or inspect verified proofs.`;
-    return {
-      title: `${meta.displayName}${dateSuffix} — ecdlp.live`,
-      description,
-      canonicalUrl: `https://ecdlp.live/curve/${curveId}${qs}`,
-      heading: `${meta.displayName}${dateSuffix} Challenge`,
-      imageAlt: `${meta.displayName} daily elliptic-curve discrete logarithm challenge on ecdlp.live.`,
-    };
+        : `${meta.displayName} (${meta.bits}-bit, ~${meta.expectedRhoOps}) daily challenge: a fresh public key derived deterministically from drand. Solve locally or inspect verified proofs.`;
+    return applyEnvironmentMeta(
+      {
+        title: `${meta.displayName}${dateSuffix} | ecdlp.live`,
+        description,
+        canonicalUrl: `${origin}/curve/${curveId}${qs}`,
+        heading: `${meta.displayName}${dateSuffix} Challenge`,
+        imageAlt: `${meta.displayName} daily elliptic-curve discrete logarithm challenge on ecdlp.live.`,
+      },
+      opts
+    );
   }
 
   if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
-    return {
-      title: "Hall of Fame — ecdlp.live",
-      description:
-        "Fastest verified elliptic-curve breaks across all 10 curves, ranked by elapsed time since challenge published.",
-      canonicalUrl: "https://ecdlp.live/hall-of-fame",
-      heading: "Hall of Fame — Fastest Verified Breaks",
-    };
+    return applyEnvironmentMeta(
+      {
+        title: "Hall of Fame | ecdlp.live",
+        description: `Fastest verified elliptic-curve breaks across all ${ALL_CURVES.length} curves, ranked by elapsed time since challenge published.`,
+        canonicalUrl: `${origin}/hall-of-fame`,
+        heading: "Hall of Fame: Fastest Verified Breaks",
+      },
+      opts
+    );
   }
 
   if (pathname === "/how-it-works" || pathname === "/protocol") {
-    return {
-      title: "How ecdlp.live works",
-      description:
-        "How daily elliptic-curve challenges are generated without anyone knowing the private key, why we track real-world breaking times, and the REST API.",
-      canonicalUrl: "https://ecdlp.live/how-it-works",
-      heading: "How the daily elliptic-curve challenge works",
-    };
+    return applyEnvironmentMeta(
+      {
+        title: "How ecdlp.live works",
+        description:
+          "How daily elliptic-curve challenges are generated from drand via RFC 9380 without precomputation, wire formats, and the REST API.",
+        canonicalUrl: `${origin}/how-it-works`,
+        heading: "How the daily elliptic-curve challenge works",
+      },
+      opts
+    );
   }
 
   if (pathname === "/algorithms" || pathname === "/algo") {
-    return {
-      title: "ECDLP Algorithms & Visual Deep Dive — ecdlp.live",
-      description:
-        "Interactive walkthrough of elliptic-curve math and Pollard's rho, plus a comparison of classical and quantum ECDLP algorithms.",
-      canonicalUrl: "https://ecdlp.live/algorithms",
-      heading: "ECDLP Algorithms & Pollard's Rho Explorer",
-    };
+    return applyEnvironmentMeta(
+      {
+        title: "ECDLP Algorithms & Visual Deep Dive | ecdlp.live",
+        description:
+          "Interactive walkthrough of elliptic-curve math and Pollard's rho, plus a comparison of classical and quantum ECDLP algorithms.",
+        canonicalUrl: `${origin}/algorithms`,
+        heading: "ECDLP Algorithms & Pollard's Rho Explorer",
+      },
+      opts
+    );
+  }
+
+  if (
+    pathname === "/pairings" ||
+    pathname === "/pairing-friendly" ||
+    pathname === "/bls12-381"
+  ) {
+    return applyEnvironmentMeta(
+      {
+        title: "Pairing-Friendly Curves | ecdlp.live",
+        description:
+          "Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (SS-36, SS-52, SS-128, BN-128) to BN254 and BLS12-381 canaries on two-front min(rho, exTNFS) security.",
+        canonicalUrl: `${origin}/pairings`,
+        heading: "Pairing-Friendly Elliptic Curves",
+      },
+      opts
+    );
   }
 
   if (pathname === "/history" || pathname === "/drand") {
-    return {
-      title: "Daily Challenge History — ecdlp.live",
-      description:
-        "Archive of past daily challenges, public keys across all 10 curves, and verifiable drand randomness beacons.",
-      canonicalUrl: "https://ecdlp.live/history",
-      heading: "Daily Challenge & drand Beacon History",
-    };
+    return applyEnvironmentMeta(
+      {
+        title: "Daily Challenge History | ecdlp.live",
+        description: `Archive of past daily challenges, public keys across all ${ALL_CURVES.length} curves, and verifiable drand randomness beacons.`,
+        canonicalUrl: `${origin}/history`,
+        heading: "Daily Challenge & drand Beacon History",
+      },
+      opts
+    );
   }
 
   if (pathname === "/admin") {
-    return {
-      title: "Admin — ecdlp.live",
-      description: "Administrative moderation console for ecdlp.live.",
-      canonicalUrl: "https://ecdlp.live/admin",
-      robots: "noindex, nofollow",
-      heading: "Admin Console",
-    };
+    return applyEnvironmentMeta(
+      {
+        title: "Admin | ecdlp.live",
+        description: "Administrative moderation console for ecdlp.live.",
+        canonicalUrl: `${origin}/admin`,
+        robots: "noindex, nofollow",
+        heading: "Admin Console",
+      },
+      opts
+    );
+  }
+
+  if (opts?.isStaging) {
+    return applyEnvironmentMeta(
+      {
+        title: "ecdlp.live: Can you break elliptic-curve cryptography today?",
+        description:
+          "Staging environment for ecdlp.live (separate D1 database, not indexed for search).",
+        canonicalUrl: `${origin}${pathname === "/" ? "/" : pathname}`,
+        robots: "noindex, nofollow",
+      },
+      opts
+    );
   }
 
   return null;
@@ -149,7 +217,7 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
     return response;
   }
 
-  const rewriter = new HTMLRewriter()
+  let rewriter = new HTMLRewriter()
     .on("title", {
       element(el) {
         el.setInnerContent(meta.title);
@@ -220,6 +288,15 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
         el.setInnerContent(meta.description);
       },
     });
+
+  if (meta.envMeta) {
+    const envVal = meta.envMeta;
+    rewriter = rewriter.on("head", {
+      element(el) {
+        el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
+      },
+    });
+  }
 
   return rewriter.transform(response);
 }

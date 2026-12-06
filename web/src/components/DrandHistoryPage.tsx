@@ -26,17 +26,21 @@ import { cn, formatDurationMs, formatSolveCount, middleTruncate } from "@/lib/fo
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
-  DIFFICULTY_ORDER,
+  ALL_CURVES,
   DRAND_QUICKNET,
+  getCurveMeta,
   isBelowProductionLine,
+  PAIRING_CURVES,
+  PRIME_CURVES,
   type CurveId,
+  type CurveTrack,
 } from "@worker/curves";
 
 interface DrandHistoryPageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
 }
 
-const DISPLAY_ORDER: readonly CurveId[] = DIFFICULTY_ORDER;
+const DISPLAY_ORDER: readonly CurveId[] = ALL_CURVES.map((c) => c.id);
 
 export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) {
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
@@ -45,6 +49,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [trackFilter, setTrackFilter] = useState<"all" | CurveTrack>("all");
   const [curveFilter, setCurveFilter] = useState<CurveId | "all">("all");
   const { copiedKey, copy } = useCopyFeedback(1500);
   const [blsChecks, setBlsChecks] = useState<
@@ -204,11 +209,30 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
     (d) => blsChecks[d.beacon.round]?.status === "valid"
   ).length;
 
+  const visibleCurveIds: readonly CurveId[] = (
+    trackFilter === "prime"
+      ? PRIME_CURVES
+      : trackFilter === "pairing"
+        ? PAIRING_CURVES
+        : ALL_CURVES
+  ).map((c) => c.id);
+
+  function selectTrackFilter(next: "all" | CurveTrack) {
+    setTrackFilter(next);
+    if (
+      curveFilter !== "all" &&
+      next !== "all" &&
+      getCurveMeta(curveFilter).track !== next
+    ) {
+      setCurveFilter("all");
+    }
+  }
+
   function orderedChallenges(items: HistoryChallengeItem[]): HistoryChallengeItem[] {
     const byId = new Map(items.map((c) => [c.curveId, c]));
-    const ordered = DISPLAY_ORDER.map((id) => byId.get(id)).filter(
-      (c): c is HistoryChallengeItem => Boolean(c)
-    );
+    const ordered = visibleCurveIds
+      .map((id) => byId.get(id))
+      .filter((c): c is HistoryChallengeItem => Boolean(c));
     if (curveFilter === "all") return ordered;
     return ordered.filter((c) => c.curveId === curveFilter);
   }
@@ -229,7 +253,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
             drand History
           </h1>
           <p className="text-sm leading-relaxed text-[#5E504C]">
-            Daily 00:00 UTC drand seeds and derived public keys across all ten curves.
+            Daily 00:00 UTC drand seeds and derived public keys across all {DISPLAY_ORDER.length} curves.
           </p>
         </div>
 
@@ -262,12 +286,42 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
         </div>
       </section>
 
-      {/* Curve filter tabs */}
-      <section>
+      {/* Track + Curve filter tabs */}
+      <section className="space-y-2.5 border-b border-[#1B1414]/15 pb-3">
+        <div
+          role="tablist"
+          aria-label="Filter challenges by track"
+          className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs"
+        >
+          {(
+            [
+              { id: "all", label: `All tracks (${ALL_CURVES.length})` },
+              { id: "prime", label: `Prime curves (${PRIME_CURVES.length})` },
+              { id: "pairing", label: `Pairing-friendly (${PAIRING_CURVES.length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={trackFilter === t.id}
+              onClick={() => selectTrackFilter(t.id)}
+              className={cn(
+                "pb-0.5 transition-colors cursor-pointer",
+                trackFilter === t.id
+                  ? "font-semibold text-[#1B1414] underline underline-offset-4 decoration-[#6D2222]"
+                  : "text-[#5E504C] hover:text-[#1B1414]"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
         <div
           role="tablist"
           aria-label="Filter challenges by curve"
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#1B1414]/15 pb-3 text-xs"
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs"
         >
           <button
             type="button"
@@ -281,9 +335,9 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                 : "text-[#5E504C] hover:text-[#1B1414]"
             )}
           >
-            All 10 curves
+            All ({visibleCurveIds.length})
           </button>
-          {DISPLAY_ORDER.map((id) => (
+          {visibleCurveIds.map((id) => (
             <button
               key={id}
               type="button"
@@ -471,6 +525,8 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                             const showProdDivider =
                               curveFilter === "all" &&
                               idx > 0 &&
+                              getCurveMeta(ch.curveId).track ===
+                                getCurveMeta(filtered[idx - 1].curveId).track &&
                               isBelowProductionLine(ch.curveId) &&
                               !isBelowProductionLine(filtered[idx - 1].curveId);
                             return (

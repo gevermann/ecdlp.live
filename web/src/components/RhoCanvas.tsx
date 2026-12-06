@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Play, Square } from "lucide-react";
+import { CheckCircle2, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatCompactOps, formatDurationMs } from "@/lib/format";
-import type { RhoWorkerOutbound } from "@/workers/rho.worker";
+import { cn, formatCompactOps, formatDurationMs } from "@/lib/format";
+import type {
+  MovTransferTelemetry,
+  RhoWorkerOutbound,
+  SolverMode,
+} from "@/workers/rho.worker";
+
+export type BrowserSolvableCurveId = "ecdlp-36" | "ecdlp-52" | "ss-36" | "ss-52";
 
 export interface RhoSolvedPayload {
   scalarHex: string;
@@ -10,10 +16,12 @@ export interface RhoSolvedPayload {
   ops: number;
   elapsedMs: number;
   opsPerSec: number;
+  mode: SolverMode;
+  transferInfo?: MovTransferTelemetry | null;
 }
 
 export interface RhoCanvasProps {
-  curveId: "ecdlp-36" | "ecdlp-52";
+  curveId: BrowserSolvableCurveId;
   round: number;
   randomnessHex: string;
   handle: string;
@@ -33,11 +41,19 @@ export function RhoCanvas({
   leadingControl,
   onSolved,
 }: RhoCanvasProps) {
+  const supportsMov = curveId === "ss-36" || curveId === "ss-52";
+  const [mode, setMode] = useState<SolverMode>(supportsMov ? "mov" : "rho");
+
   const defaultLabel =
-    curveId === "ecdlp-36"
-      ? "Run Pollard's rho"
-      : "Run Pollard's rho (~1–2m)";
+    mode === "mov"
+      ? curveId === "ss-36"
+        ? "Transfer via Tate pairing & solve in G_T"
+        : "Run MOV solver in G_T (~1–2m)"
+      : curveId === "ecdlp-36" || curveId === "ss-36"
+        ? "Run Pollard's rho"
+        : "Run Pollard's rho (~1–2m)";
   const resolvedLabel = buttonLabel ?? defaultLabel;
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const trailRef = useRef<[number, number, number][]>([]);
@@ -48,10 +64,15 @@ export function RhoCanvas({
   const [dpCount, setDpCount] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [opsPerSec, setOpsPerSec] = useState(0);
+  const [transferInfo, setTransferInfo] = useState<MovTransferTelemetry | null>(null);
   const [solvedScalar, setSolvedScalar] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const showCanvas = running || ops > 0 || solvedScalar !== null;
+
+  useEffect(() => {
+    setMode(supportsMov ? "mov" : "rho");
+  }, [curveId, supportsMov]);
 
   useEffect(() => {
     stopSolver();
@@ -59,19 +80,20 @@ export function RhoCanvas({
     setDpCount(0);
     setElapsedMs(0);
     setOpsPerSec(0);
+    setTransferInfo(null);
     setSolvedScalar(null);
     setError(null);
     trailRef.current = [];
     collisionRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round, randomnessHex]);
+  }, [curveId, round, randomnessHex]);
 
   useEffect(() => {
     if (showCanvas) {
       drawCanvas(trailRef.current, collisionRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCanvas]);
+  }, [showCanvas, mode]);
 
   useEffect(() => {
     return () => {
@@ -79,6 +101,21 @@ export function RhoCanvas({
       workerRef.current = null;
     };
   }, []);
+
+  function switchMode(nextMode: SolverMode) {
+    if (nextMode === mode) return;
+    stopSolver();
+    setMode(nextMode);
+    setOps(0);
+    setDpCount(0);
+    setElapsedMs(0);
+    setOpsPerSec(0);
+    setTransferInfo(null);
+    setSolvedScalar(null);
+    setError(null);
+    trailRef.current = [];
+    collisionRef.current = null;
+  }
 
   function drawCanvas(
     points: [number, number, number][],
@@ -129,7 +166,9 @@ export function RhoCanvas({
       ctx.fillStyle = "#6D5D57";
       ctx.font = '11px "IBM Plex Mono", monospace';
       ctx.fillText(
-        "Waiting for walk · 128 parallel Pollard's rho trails in Rust/WASM",
+        mode === "mov"
+          ? "Evaluating Tate pairing e(Q, G1) -> F_(p^2)* and starting 64 GT trails in Rust/WASM"
+          : "Waiting for walk · 128 parallel Pollard's rho trails in Rust/WASM",
         12,
         h - 12
       );
@@ -226,11 +265,13 @@ export function RhoCanvas({
     setDpCount(0);
     setElapsedMs(0);
     setOpsPerSec(0);
+    setTransferInfo(null);
     trailRef.current = [];
     collisionRef.current = null;
     drawCanvas([], null);
     setRunning(true);
 
+    const activeMode = supportsMov ? mode : "rho";
     const worker = new Worker(new URL("../workers/rho.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -242,6 +283,10 @@ export function RhoCanvas({
         setError(data.error || "WASM solver error");
         stopSolver();
         return;
+      }
+
+      if (data.transferInfo) {
+        setTransferInfo(data.transferInfo);
       }
 
       setOps(data.ops);
@@ -267,6 +312,8 @@ export function RhoCanvas({
           ops: data.ops,
           elapsedMs: data.elapsedMs,
           opsPerSec: data.opsPerSec,
+          mode: data.mode ?? activeMode,
+          transferInfo: data.transferInfo ?? null,
         });
         return;
       }
@@ -287,11 +334,52 @@ export function RhoCanvas({
       randomnessHex,
       handle: handle.trim() || `anon_${seed.toString(16).padStart(8, "0")}`,
       seed,
+      mode: activeMode,
     });
   }
 
   return (
     <div className="space-y-3">
+      {/* Supersingular MOV vs G1 Rho mode switcher */}
+      {supportsMov && (
+        <div
+          role="tablist"
+          aria-label="In-browser attack front"
+          className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-[#1B1414]/12 pb-2 text-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            data-testid="solver-mode-mov"
+            aria-selected={mode === "mov"}
+            onClick={() => switchMode("mov")}
+            className={cn(
+              "pb-1 -mb-[9px] border-b-2 transition-colors cursor-pointer",
+              mode === "mov"
+                ? "border-[#6D2222] text-[#1B1414] font-semibold"
+                : "border-transparent text-[#574A45] hover:text-[#1B1414]"
+            )}
+          >
+            Front 2: MOV attack in G_T (Tate pairing → F_(p²)*)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="solver-mode-rho"
+            aria-selected={mode === "rho"}
+            onClick={() => switchMode("rho")}
+            className={cn(
+              "pb-1 -mb-[9px] border-b-2 transition-colors cursor-pointer",
+              mode === "rho"
+                ? "border-[#6D2222] text-[#1B1414] font-semibold"
+                : "border-transparent text-[#574A45] hover:text-[#1B1414]"
+            )}
+          >
+            Front 1: G₁ Pollard&apos;s rho
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <div>{leadingControl}</div>
 
@@ -301,16 +389,54 @@ export function RhoCanvas({
             <span>Stop</span>
           </Button>
         ) : (
-          <Button variant="primary" size={compact ? "sm" : "md"} onClick={startSolver}>
+          <Button
+            variant="primary"
+            size={compact ? "sm" : "md"}
+            data-testid="run-browser-solver"
+            onClick={startSolver}
+          >
             <Play className="h-3.5 w-3.5 fill-current" />
             <span>{solvedScalar ? "Run again" : resolvedLabel}</span>
           </Button>
         )}
       </div>
 
+      {/* Live Tate pairing transfer readout when running MOV mode */}
+      {mode === "mov" && transferInfo && (
+        <div
+          data-testid="mov-transfer-readout"
+          className="animate-reveal rounded-[3px] border border-[#1B1414]/14 bg-[#FAF7F1] px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-[#4C3F3B] tabular"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1B1414]/10 font-sans text-xs">
+            <span className="font-medium text-[#1B1414]">
+              Tate pairing transfer into G_T = μ_r ⊂ F_(p²)*
+            </span>
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]">
+              <CheckCircle2 className="h-3 w-3" />
+              {transferInfo.bilinearityOk ? "μ_r order verified" : "transferred"} ·{" "}
+              {transferInfo.transferMs}ms
+            </span>
+          </div>
+          <div className="truncate">
+            <span className="text-[#574A45]">g = e(G₁, G₁) = </span>
+            <span className="text-[#1B1414]">
+              0x{transferInfo.gReHex} + 0x{transferInfo.gImHex}·i
+            </span>
+          </div>
+          <div className="truncate">
+            <span className="text-[#574A45]">h = e(Q, G₁) = g^d = </span>
+            <span className="text-[#6D2222]">
+              0x{transferInfo.hReHex} + 0x{transferInfo.hImHex}·i
+            </span>
+          </div>
+        </div>
+      )}
+
       {ops > 0 && (
         <div className="text-xs text-[#5E504C] font-mono tabular">
-          <span>{formatCompactOps(ops)} steps</span>
+          <span>
+            {formatCompactOps(ops)} {mode === "mov" ? "F_(p²) steps" : "steps"}
+          </span>
           <span className="mx-1.5 text-[#1B1414]/25">·</span>
           <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
           <span className="mx-1.5 text-[#1B1414]/25">·</span>
@@ -334,7 +460,11 @@ export function RhoCanvas({
               ref={canvasRef}
               role="img"
               className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
-              aria-label="Live Pollard's rho distinguished-point random walk visualization"
+              aria-label={
+                mode === "mov"
+                  ? "Live MOV target-group G_T distinguished-point random walk visualization"
+                  : "Live Pollard's rho distinguished-point random walk visualization"
+              }
             />
             <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-[#1B1414]/10 bg-[#FAF7F1]/95 px-2 py-0.5 font-mono text-[11px] text-[#524541]">
               <span className="inline-flex items-center gap-1">
@@ -352,7 +482,22 @@ export function RhoCanvas({
             </div>
           </div>
           <p className="text-[11.5px] text-[#574A45]">
-            Live plot of normalized curve coordinates <code className="font-mono text-[#1B1414]">(x/p, y/p)</code> sampled directly from your browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
+            {mode === "mov" ? (
+              <>
+                Live plot of normalized target-field coordinates{" "}
+                <code className="font-mono text-[#1B1414]">(Re/p, Im/p)</code> inside{" "}
+                <code className="font-mono text-[#1B1414]">G_T = μ_r ⊂ F_(p²)*</code> from your
+                browser&apos;s Rust/WASM conjugation-map rho walk (64 parallel trails, zero modular
+                inversions), recovering <code className="font-mono text-[#1B1414]">d</code> to sign
+                a valid G₁ ECDSA proof.
+              </>
+            ) : (
+              <>
+                Live plot of normalized curve coordinates{" "}
+                <code className="font-mono text-[#1B1414]">(x/p, y/p)</code> sampled directly from
+                your browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
+              </>
+            )}
           </p>
         </div>
       )}

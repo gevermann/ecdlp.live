@@ -1,7 +1,8 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { TelemetryHeader } from "@/components/TelemetryHeader";
 import { CanaryBreachedBanner } from "@/components/CanaryBreachedBanner";
+import { StagingBanner, isStagingEnvironment } from "@/components/StagingBanner";
 import { Footer } from "@/components/Footer";
 import { HomePage } from "@/components/HomePage";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
@@ -55,6 +56,9 @@ export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [breachedCanaries, setBreachedCanaries] = useState<BreachedCanaryAlert[]>([]);
+  const prevPathRef = useRef<string>("");
+
+  const isStaging = isStagingEnvironment();
 
   const pathname = location.pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const pageWidth: PageWidth =
@@ -66,39 +70,50 @@ export function App() {
 
   // Sync document title & scroll position cleanly on route transitions
   useEffect(() => {
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = pathname;
+
+    const prefix = isStaging ? "[STAGING] " : "";
     if (pathname === "/protocol") {
-      document.title = "Protocol & REST API — ecdlp.live";
+      document.title = `${prefix}Protocol & REST API | ecdlp.live`;
       window.setTimeout(() => {
         document.getElementById("protocol")?.scrollIntoView({ behavior: "smooth" });
       }, 120);
       return;
     }
 
-    window.scrollTo({ top: 0 });
+    const isTrackToggle =
+      (prevPath === "/" && pathname === "/pairings") ||
+      (prevPath === "/pairings" && pathname === "/");
+    if (!(isTrackToggle && window.scrollY < 160)) {
+      window.scrollTo({ top: 0 });
+    }
 
     if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
-      document.title = "How the challenge works — ecdlp.live";
+      document.title = `${prefix}How the challenge works | ecdlp.live`;
     } else if (pathname === "/algorithms") {
-      document.title = "ECDLP Algorithms & Visual Deep Dive — ecdlp.live";
+      document.title = `${prefix}ECDLP Algorithms & Visual Deep Dive | ecdlp.live`;
+    } else if (pathname === "/pairings" || pathname === "/pairing-friendly" || pathname === "/bls12-381") {
+      document.title = `${prefix}Pairing-Friendly Curves Ladder & BLS12-381 | ecdlp.live`;
     } else if (pathname === "/history" || pathname === "/drand") {
-      document.title = "drand History & Daily Challenges — ecdlp.live";
+      document.title = `${prefix}drand History & Daily Challenges | ecdlp.live`;
     } else if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
-      document.title = "Hall of Fame — ecdlp.live";
+      document.title = `${prefix}Hall of Fame | ecdlp.live`;
     } else if (pathname === "/admin") {
-      document.title = "Admin — ecdlp.live";
+      document.title = `${prefix}Admin | ecdlp.live`;
     } else if (pathname.startsWith("/proof/")) {
       const seg = pathname.slice("/proof/".length);
-      document.title = `Verified Proof #${seg} — ecdlp.live`;
+      document.title = `${prefix}Verified Proof #${seg} | ecdlp.live`;
     } else if (pathname.startsWith("/curve/")) {
       const seg = pathname.slice("/curve/".length);
       const label = isCurveId(seg)
         ? (ALL_CURVES.find((c) => c.id === seg)?.displayName ?? seg)
         : seg;
-      document.title = `${label} — ecdlp.live`;
+      document.title = `${prefix}${label} | ecdlp.live`;
     } else {
-      document.title = "ecdlp.live — Elliptic Curve Speedrun Leaderboard";
+      document.title = `${prefix}ecdlp.live | Elliptic Curve Speedrun Leaderboard`;
     }
-  }, [pathname]);
+  }, [pathname, isStaging]);
 
   function openCurveFromBanner(curveId: CurveId, targetDate?: string) {
     const today = todayUtcDate();
@@ -109,8 +124,10 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col text-[#1B1414]">
+      {isStaging && <StagingBanner />}
       <CanaryBreachedBanner
         breaches={breachedCanaries}
+        isStaging={isStaging}
         onOpenCurve={openCurveFromBanner}
       />
 
@@ -119,7 +136,12 @@ export function App() {
       <RouteErrorBoundary resetKey={location.pathname + location.search}>
         <Suspense fallback={<RouteLoadingFallback width={pageWidth} />}>
           <Routes>
-            <Route path="/" element={<HomePage onBreachedCanaries={setBreachedCanaries} />} />
+            <Route
+              path="/"
+              element={
+                <HomePage activeTrack="prime" onBreachedCanaries={setBreachedCanaries} />
+              }
+            />
             <Route
               path="/curve/:curveId"
               element={<CurveDetailPage onBreachedCanaries={setBreachedCanaries} />}
@@ -130,6 +152,14 @@ export function App() {
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
+            <Route
+              path="/pairings"
+              element={
+                <HomePage activeTrack="pairing" onBreachedCanaries={setBreachedCanaries} />
+              }
+            />
+            <Route path="/pairing-friendly" element={<Navigate to="/pairings" replace />} />
+            <Route path="/bls12-381" element={<Navigate to="/pairings" replace />} />
             <Route
               path="/history"
               element={<DrandHistoryPage onBreachedCanaries={setBreachedCanaries} />}

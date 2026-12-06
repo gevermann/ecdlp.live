@@ -1,11 +1,7 @@
+#[cfg(feature = "full-curves")]
+use crate::big_weierstrass::BigWeierstrassCurve;
 use crate::curves::{canonical_message, validate_handle, CurveId};
 use crate::keygen::{derive_public_key, DerivedPublicKey};
-#[cfg(feature = "full-curves")]
-use crate::p160::Secp160r1;
-#[cfg(feature = "full-curves")]
-use crate::p192::Secp192r1;
-#[cfg(feature = "full-curves")]
-use crate::secp112::Secp112r1;
 use crate::small_curve::get_small_curve;
 #[cfg(feature = "full-curves")]
 use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
@@ -119,157 +115,71 @@ pub fn verify_signature(
     }
 
     #[cfg(feature = "full-curves")]
+    if let Some(c) = BigWeierstrassCurve::for_curve(curve_id) {
+        let expected_sig_bytes = c.scalar_bytes * 2;
+        if sig_bytes.len() != expected_sig_bytes {
+            let err_msg = if curve_id == CurveId::P160 {
+                format!(
+                    "expected canonical 42-byte P1363 r||s signature (21B r || 21B s for 161-bit order n, 84 hex chars), got {}",
+                    sig_bytes.len()
+                )
+            } else {
+                format!(
+                    "expected {} bytes ({} hex chars), got {}",
+                    expected_sig_bytes,
+                    expected_sig_bytes * 2,
+                    sig_bytes.len()
+                )
+            };
+            return Ok(VerifyResult {
+                valid: false,
+                curve_id,
+                round,
+                handle: handle.to_string(),
+                message: msg,
+                normalized_signature_hex: hex::encode(&sig_bytes),
+                public_key: pk,
+                error: Some(err_msg),
+            });
+        }
+        let r = BigUint::from_bytes_be(&sig_bytes[..c.scalar_bytes]);
+        let s = BigUint::from_bytes_be(&sig_bytes[c.scalar_bytes..]);
+        if s > (&c.n >> 1) {
+            return Ok(VerifyResult {
+                valid: false,
+                curve_id,
+                round,
+                handle: handle.to_string(),
+                message: msg,
+                normalized_signature_hex: hex::encode(&sig_bytes),
+                public_key: pk,
+                error: Some(
+                    "Non-canonical high-s signature rejected (malleability protection requires low-s: s <= floor(n/2))"
+                        .to_string(),
+                ),
+            });
+        }
+        let qx = BigUint::from_bytes_be(&hex::decode(&pk.x_hex).unwrap());
+        let qy = BigUint::from_bytes_be(&hex::decode(pk.y_hex.as_ref().unwrap()).unwrap());
+        let valid = c.verify(&qx, &qy, msg.as_bytes(), &r, &s);
+        return Ok(VerifyResult {
+            valid,
+            curve_id,
+            round,
+            handle: handle.to_string(),
+            message: msg,
+            normalized_signature_hex: hex::encode(&sig_bytes),
+            public_key: pk,
+            error: if valid {
+                None
+            } else {
+                Some(format!("{} ECDSA-SHA256 verification failed", curve_id.as_str()))
+            },
+        });
+    }
+
+    #[cfg(feature = "full-curves")]
     match curve_id {
-        CurveId::Secp112r1 => {
-            if sig_bytes.len() != 28 {
-                return Ok(VerifyResult {
-                    valid: false,
-                    curve_id,
-                    round,
-                    handle: handle.to_string(),
-                    message: msg,
-                    normalized_signature_hex: hex::encode(&sig_bytes),
-                    public_key: pk,
-                    error: Some(format!("expected 28 bytes (56 hex chars), got {}", sig_bytes.len())),
-                });
-            }
-            let c = Secp112r1::params();
-            let r = BigUint::from_bytes_be(&sig_bytes[..14]);
-            let s = BigUint::from_bytes_be(&sig_bytes[14..]);
-            if s > (&c.n >> 1) {
-                return Ok(VerifyResult {
-                    valid: false,
-                    curve_id,
-                    round,
-                    handle: handle.to_string(),
-                    message: msg,
-                    normalized_signature_hex: hex::encode(&sig_bytes),
-                    public_key: pk,
-                    error: Some(
-                        "Non-canonical high-s signature rejected (malleability protection requires low-s: s <= floor(n/2))"
-                            .to_string(),
-                    ),
-                });
-            }
-            let qx = BigUint::from_bytes_be(&hex::decode(&pk.x_hex).unwrap());
-            let qy = BigUint::from_bytes_be(&hex::decode(pk.y_hex.as_ref().unwrap()).unwrap());
-            let valid = c.verify(&qx, &qy, msg.as_bytes(), &r, &s);
-            Ok(VerifyResult {
-                valid,
-                curve_id,
-                round,
-                handle: handle.to_string(),
-                message: msg,
-                normalized_signature_hex: hex::encode(&sig_bytes),
-                public_key: pk,
-                error: if valid {
-                    None
-                } else {
-                    Some("secp112r1 ECDSA verification failed".to_string())
-                },
-            })
-        }
-        CurveId::P160 => {
-            if sig_bytes.len() != 42 {
-                return Ok(VerifyResult {
-                    valid: false,
-                    curve_id,
-                    round,
-                    handle: handle.to_string(),
-                    message: msg,
-                    normalized_signature_hex: hex::encode(&sig_bytes),
-                    public_key: pk,
-                    error: Some(format!(
-                        "expected canonical 42-byte P1363 r||s signature (21B r || 21B s for 161-bit order n, 84 hex chars), got {}",
-                        sig_bytes.len()
-                    )),
-                });
-            }
-            let c = Secp160r1::params();
-            let r = BigUint::from_bytes_be(&sig_bytes[..21]);
-            let s = BigUint::from_bytes_be(&sig_bytes[21..]);
-            if s > (&c.n >> 1) {
-                return Ok(VerifyResult {
-                    valid: false,
-                    curve_id,
-                    round,
-                    handle: handle.to_string(),
-                    message: msg,
-                    normalized_signature_hex: hex::encode(&sig_bytes),
-                    public_key: pk,
-                    error: Some(
-                        "Non-canonical high-s signature rejected (malleability protection requires low-s: s <= floor(n/2))"
-                            .to_string(),
-                    ),
-                });
-            }
-            let qx = BigUint::from_bytes_be(&hex::decode(&pk.x_hex).unwrap());
-            let qy = BigUint::from_bytes_be(&hex::decode(pk.y_hex.as_ref().unwrap()).unwrap());
-            let valid = c.verify(&qx, &qy, msg.as_bytes(), &r, &s);
-            Ok(VerifyResult {
-                valid,
-                curve_id,
-                round,
-                handle: handle.to_string(),
-                message: msg,
-                normalized_signature_hex: hex::encode(&sig_bytes),
-                public_key: pk,
-                error: if valid {
-                    None
-                } else {
-                    Some("P-160 ECDSA-SHA256 verification failed".to_string())
-                },
-            })
-        }
-        CurveId::P192 => {
-            if sig_bytes.len() != 48 {
-                return Ok(VerifyResult {
-                    valid: false,
-                    curve_id,
-                    round,
-                    handle: handle.to_string(),
-                    message: msg,
-                    normalized_signature_hex: hex::encode(&sig_bytes),
-                    public_key: pk,
-                    error: Some(format!("expected 48 bytes (96 hex chars), got {}", sig_bytes.len())),
-                });
-            }
-            let c = Secp192r1::params();
-            let r = BigUint::from_bytes_be(&sig_bytes[..24]);
-            let s = BigUint::from_bytes_be(&sig_bytes[24..]);
-            if s > (&c.n >> 1) {
-                return Ok(VerifyResult {
-                    valid: false,
-                    curve_id,
-                    round,
-                    handle: handle.to_string(),
-                    message: msg,
-                    normalized_signature_hex: hex::encode(&sig_bytes),
-                    public_key: pk,
-                    error: Some(
-                        "Non-canonical high-s signature rejected (malleability protection requires low-s: s <= floor(n/2))"
-                            .to_string(),
-                    ),
-                });
-            }
-            let qx = BigUint::from_bytes_be(&hex::decode(&pk.x_hex).unwrap());
-            let qy = BigUint::from_bytes_be(&hex::decode(pk.y_hex.as_ref().unwrap()).unwrap());
-            let valid = c.verify(&qx, &qy, msg.as_bytes(), &r, &s);
-            Ok(VerifyResult {
-                valid,
-                curve_id,
-                round,
-                handle: handle.to_string(),
-                message: msg,
-                normalized_signature_hex: hex::encode(&sig_bytes),
-                public_key: pk,
-                error: if valid {
-                    None
-                } else {
-                    Some("P-192 ECDSA-SHA256 verification failed".to_string())
-                },
-            })
-        }
         CurveId::Secp256k1 => {
             use k256::ecdsa::signature::Verifier;
             use k256::ecdsa::{Signature, VerifyingKey};
@@ -538,34 +448,17 @@ pub fn sign_with_scalar(
     }
 
     #[cfg(feature = "full-curves")]
+    if let Some(c) = BigWeierstrassCurve::for_curve(curve_id) {
+        let d = BigUint::from_bytes_be(&raw);
+        let (r, s) = c.sign(&d, msg.as_bytes())?;
+        let mut out = Vec::with_capacity(c.scalar_bytes * 2);
+        out.extend_from_slice(&c.encode_scalar(&r));
+        out.extend_from_slice(&c.encode_scalar(&s));
+        return Ok(hex::encode(out));
+    }
+
+    #[cfg(feature = "full-curves")]
     match curve_id {
-        CurveId::Secp112r1 => {
-            let c = Secp112r1::params();
-            let d = BigUint::from_bytes_be(&raw);
-            let (r, s) = c.sign(&d, msg.as_bytes())?;
-            let mut out = Vec::with_capacity(28);
-            out.extend_from_slice(&Secp112r1::encode_coord(&r));
-            out.extend_from_slice(&Secp112r1::encode_coord(&s));
-            Ok(hex::encode(out))
-        }
-        CurveId::P160 => {
-            let c = Secp160r1::params();
-            let d = BigUint::from_bytes_be(&raw);
-            let (r, s) = c.sign(&d, msg.as_bytes())?;
-            let mut out = Vec::with_capacity(42);
-            out.extend_from_slice(&Secp160r1::encode_scalar(&r));
-            out.extend_from_slice(&Secp160r1::encode_scalar(&s));
-            Ok(hex::encode(out))
-        }
-        CurveId::P192 => {
-            let c = Secp192r1::params();
-            let d = BigUint::from_bytes_be(&raw);
-            let (r, s) = c.sign(&d, msg.as_bytes())?;
-            let mut out = Vec::with_capacity(48);
-            out.extend_from_slice(&Secp192r1::encode_coord(&r));
-            out.extend_from_slice(&Secp192r1::encode_coord(&s));
-            Ok(hex::encode(out))
-        }
         CurveId::Secp256k1 => {
             use k256::ecdsa::signature::Signer;
             use k256::ecdsa::{Signature, SigningKey};

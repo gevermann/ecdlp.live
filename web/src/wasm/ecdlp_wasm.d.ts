@@ -1,6 +1,20 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * Interactive MOV transfer solver for supersingular k=2 curves (`ss-36`, `ss-52`):
+ * evaluates the Tate pairing into G_T = mu_r subset F_{p^2}* and runs conjugation-map
+ * Pollard's rho in F_{p^2}* with zero per-step inversions.
+ */
+export class WasmMovSession {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(curve_id: string, round: bigint, randomness_hex: string, seed: bigint);
+    sign_solution(handle: string, scalar_hex: string): string;
+    step_json(rounds: number): string;
+    transfer_info_json(): string;
+}
+
 export class WasmRhoSession {
     free(): void;
     [Symbol.dispose](): void;
@@ -19,10 +33,15 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmmovsession_free: (a: number, b: number) => void;
     readonly __wbg_wasmrhosession_free: (a: number, b: number) => void;
     readonly derive_pubkey_json: (a: number, b: number, c: bigint, d: number, e: number) => [number, number, number, number];
     readonly sign_with_scalar_hex: (a: number, b: number, c: bigint, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly verify_signature_json: (a: number, b: number, c: bigint, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
+    readonly wasmmovsession_new: (a: number, b: number, c: bigint, d: number, e: number, f: bigint) => [number, number, number];
+    readonly wasmmovsession_sign_solution: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly wasmmovsession_step_json: (a: number, b: number) => [number, number];
+    readonly wasmmovsession_transfer_info_json: (a: number) => [number, number];
     readonly wasmrhosession_new: (a: number, b: number, c: bigint, d: number, e: number, f: bigint) => [number, number, number];
     readonly wasmrhosession_sign_solution: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly wasmrhosession_step_json: (a: number, b: number) => [number, number];

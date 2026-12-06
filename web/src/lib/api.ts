@@ -3,6 +3,7 @@ import {
   todayUtcDate,
   type CurveId,
   type CurveMetadata,
+  type CurveTrack,
   type PublicKeyEncodingSpec,
   type Rfc9380SuiteSpec,
 } from "@worker/curves";
@@ -97,8 +98,10 @@ export interface HallOfFameCurveRecord {
   curveId: CurveId;
   displayName: string;
   alias: string;
+  track?: CurveTrack;
   tier: "daily" | "stepping" | "canary";
   bits: number;
+  effectiveSecurityBits?: number;
   totalSolves: number;
   fastestRecord: LeaderboardEntry | null;
   firstEverBreak: LeaderboardEntry | null;
@@ -141,6 +144,7 @@ export interface HistoryChallengeItem {
   curveId: CurveId;
   displayName: string;
   alias?: string;
+  track?: CurveTrack;
   tier?: "daily" | "stepping" | "canary";
   bits: number;
   publicKey: HistoryPublicKeySummary;
@@ -316,7 +320,12 @@ export async function fetchDrandHistory(
 }
 
 export async function fetchLeaderboard(
-  params: { scope: "daily" | "alltime"; curve: CurveId | "all"; utcDate: string },
+  params: {
+    scope: "daily" | "alltime";
+    curve: CurveId | "all";
+    utcDate: string;
+    track?: CurveTrack;
+  },
   signal?: AbortSignal
 ): Promise<LeaderboardResponse> {
   const qs = new URLSearchParams({
@@ -324,6 +333,9 @@ export async function fetchLeaderboard(
     curve: params.curve,
     date: params.utcDate,
   });
+  if (params.track) {
+    qs.set("track", params.track);
+  }
   const resp = await fetch(`/api/leaderboard?${qs.toString()}`, { signal });
   const data = (await resp.json()) as LeaderboardResponse & { error?: string };
   if (!resp.ok) {

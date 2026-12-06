@@ -100,8 +100,7 @@ export interface PublicLeaderboardEntry {
 }
 
 /**
- * Deterministic 10-bit curve bitmask matching the CASE expression in
- * migration 0005_expand_storage_architecture.sql.
+ * Append-only curve bitmask (NEVER renumber existing bits 0..11 in persisted solver_stats rows).
  */
 export const CURVE_BITMASK: Readonly<Record<CurveId, number>> = {
   "ecdlp-36": 1,
@@ -114,6 +113,14 @@ export const CURVE_BITMASK: Readonly<Record<CurveId, number>> = {
   secp256k1: 128,
   p256: 256,
   p384: 512,
+  "ecdlp-80": 1024,
+  "ecdlp-96": 2048,
+  "ss-36": 4096,
+  "ss-52": 8192,
+  "ss-128": 16384,
+  "bn-128": 32768,
+  bn254: 65536,
+  "bls12-381": 131072,
 };
 
 export function curveBit(curveId: CurveId): number {

@@ -34,7 +34,7 @@ struct Cli {
 enum Commands {
     /// Fetch today's (or specified date/round) drand beacon, verify BLS12-381, solve ECDLP, sign handle, and optionally submit
     Solve {
-        /// Curve to attack: ecdlp-36, ecdlp-52, or ecdlp-64
+        /// Curve to attack: ecdlp-36, ecdlp-52, ecdlp-64, ss-36, or ss-52
         #[arg(long, default_value = "ecdlp-52")]
         curve: String,
 
@@ -342,7 +342,7 @@ fn main() {
                 .unwrap_or_else(|| die(&format!("Unknown curve: {}", curve)));
             let sc = get_small_curve(cid).unwrap_or_else(|| {
                 die(&format!(
-                    "ecdlp-solver targets 36/52/64-bit curves (got {})",
+                    "ecdlp-solver targets <=64-bit curves (ecdlp-36, ecdlp-52, ecdlp-64, ss-36, ss-52; got {})",
                     curve
                 ))
             });
