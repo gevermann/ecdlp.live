@@ -15,6 +15,7 @@ import {
   type CurveId,
 } from "./curves";
 import { resolveRouteMetaTags } from "./ogMeta";
+import { buildSolutionEmail } from "./notify";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically } from "./db/admin";
@@ -1408,5 +1409,114 @@ describe("Database preservation & non-destructive migration invariants", () => {
     );
     const j3 = (await r3.json()) as { handle: string };
     expect(j3.handle).not.toBe(j1a.handle);
+  });
+
+  it("emails on every verified submission with curve & record status in subject, without blocking 201 on send errors", async () => {
+    const { d1, rawDb } = createSqliteTestD1();
+    const utcDate = "2026-12-06";
+    const anchor = seedBeacon(rawDb, utcDate);
+
+    const kp = makeTestEcdlp36Keypair(0x55aa5n, anchor.round);
+    const app = createApp({
+      derivePublicKeyFn: (cid, round, rand) =>
+        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+    });
+
+    const sent: Array<{ from: unknown; to: unknown; subject: string; text?: string; html?: string }> = [];
+    const mockEmail = {
+      send: async (msg: { from: unknown; to: unknown; subject: string; text?: string; html?: string }) => {
+        sent.push(msg);
+        return { messageId: `msg-${sent.length}` };
+      },
+    } as unknown as SendEmail;
+
+    // 1. First solve => all-time record
+    const res1 = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-ipcountry": "US" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "record_setter",
+          signature_hex: kp.sign(anchor.round, "record_setter"),
+          compute_ms: 22,
+          client_meta: "<script>alert(1)</script>",
+        }),
+      }),
+      { DB: d1, NOTIFY_EMAIL: mockEmail }
+    );
+    expect(res1.status).toBe(201);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("alerts@example.com");
+    expect(sent[0].subject).toContain("ECDLP-36");
+    expect(sent[0].subject).toContain("NEW RECORD");
+    expect(sent[0].subject).toContain("record_setter");
+    expect(sent[0].html).not.toContain("<script>");
+    expect(sent[0].html).toContain("&lt;script&gt;");
+
+    // 2. Second solve (slower) => not record
+    const res2 = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "second_solver",
+          signature_hex: kp.sign(anchor.round, "second_solver"),
+        }),
+      }),
+      { DB: d1, NOTIFY_EMAIL: mockEmail }
+    );
+    expect(res2.status).toBe(201);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toHaveLength(2);
+    expect(sent[1].subject).toContain("ECDLP-36");
+    expect(sent[1].subject).toContain("not record");
+    expect(sent[1].subject).toContain("#2 today");
+
+    // 3. Production breach subject builder check
+    const breachMsg = buildSolutionEmail({
+      submissionId: 99,
+      curveId: "p256",
+      round: anchor.round,
+      utcDate,
+      handle: "shor_bot",
+      solveMs: 4200,
+      computeMs: 4000,
+      clientMeta: "quantum",
+      dailyRank: 1,
+      isFirstBlood: true,
+      isAllTimeRecord: true,
+      isProductionBreach: true,
+      country: "CH",
+      colo: "ZRH",
+    });
+    expect(breachMsg.subject).toContain("PRODUCTION BREACH");
+    expect(breachMsg.subject).toContain("P-256");
+    expect(breachMsg.subject).toContain("NEW RECORD");
+
+    // 4. Failing email transport must never fail POST /api/submissions
+    const failingEmail = {
+      send: async () => {
+        throw new Error("simulated SMTP failure");
+      },
+    } as unknown as SendEmail;
+    const res3 = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "resilient_user",
+          signature_hex: kp.sign(anchor.round, "resilient_user"),
+        }),
+      }),
+      { DB: d1, NOTIFY_EMAIL: failingEmail }
+    );
+    expect(res3.status).toBe(201);
   });
 });

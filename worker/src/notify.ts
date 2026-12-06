@@ -1,0 +1,182 @@
+import { getCurveMeta, type CurveId } from "./curves";
+
+export const NOTIFY_FROM = {
+  email: "alerts@ecdlp.live",
+  name: "ecdlp.live",
+} as const;
+
+export const NOTIFY_TO = "alerts@example.com" as const;
+
+export interface SolutionNotificationPayload {
+  submissionId: number;
+  curveId: CurveId;
+  round: number;
+  utcDate: string;
+  handle: string;
+  solveMs: number;
+  computeMs: number | null;
+  clientMeta: string | null;
+  dailyRank: number;
+  isFirstBlood: boolean;
+  isAllTimeRecord: boolean;
+  isProductionBreach: boolean;
+  country: string | null;
+  colo: string | null;
+}
+
+export function formatNotifyDurationMs(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "0ms";
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const totalSec = Math.floor(ms / 1000);
+  const remMs = Math.floor(ms % 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const pad3 = (n: number) => String(n).padStart(3, "0");
+  if (h > 0) return `${h}h ${pad2(m)}m ${pad2(s)}s`;
+  if (m > 0) return `${m}m ${pad2(s)}.${pad3(remMs)}s`;
+  return `${s}.${pad3(remMs)}s`;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function buildSolutionEmail(payload: SolutionNotificationPayload): {
+  subject: string;
+  text: string;
+  html: string;
+} {
+  const meta = getCurveMeta(payload.curveId);
+  const solveStr = formatNotifyDurationMs(payload.solveMs);
+  const computeStr =
+    payload.computeMs !== null ? formatNotifyDurationMs(payload.computeMs) : "not reported";
+
+  let subject: string;
+  if (payload.isProductionBreach) {
+    const recTag = payload.isAllTimeRecord ? " [NEW RECORD]" : "";
+    subject = `[ecdlp.live] PRODUCTION BREACH (${meta.displayName}): ${payload.handle} in ${solveStr}${recTag}`;
+  } else if (payload.isAllTimeRecord) {
+    subject = `[ecdlp.live] ${meta.displayName} NEW RECORD: ${payload.handle} in ${solveStr}`;
+  } else if (payload.isFirstBlood) {
+    subject = `[ecdlp.live] ${meta.displayName} (daily #1, not record): ${payload.handle} in ${solveStr}`;
+  } else {
+    subject = `[ecdlp.live] ${meta.displayName} (#${payload.dailyRank} today, not record): ${payload.handle} in ${solveStr}`;
+  }
+
+  const recordStatus = payload.isAllTimeRecord
+    ? "Yes (broke all-time curve record)"
+    : `No (daily rank #${payload.dailyRank}${payload.isFirstBlood ? ", daily first blood" : ""})`;
+
+  const location = [payload.country, payload.colo ? `colo ${payload.colo}` : null]
+    .filter(Boolean)
+    .join(" / ") || "unknown";
+
+  const proofUrl = `https://ecdlp.live/proof/${payload.submissionId}`;
+  const bundleUrl = `https://ecdlp.live/api/proof/${payload.submissionId}/bundle`;
+  const curveUrl = `https://ecdlp.live/curve/${payload.curveId}?date=${payload.utcDate}`;
+  const adminUrl = "https://ecdlp.live/admin";
+
+  const textLines = [
+    payload.isProductionBreach
+      ? `ALERT: PRODUCTION CURVE BREACHED (${meta.displayName})`
+      : `New verified solution on ecdlp.live (${meta.displayName})`,
+    "",
+    `Curve:          ${meta.displayName} (${payload.curveId}, ${meta.bits}-bit)`,
+    `Handle:         ${payload.handle}`,
+    `Record broken:  ${recordStatus}`,
+    `Solve time:     ${solveStr} (elapsed since challenge published)`,
+    `UTC date/round: ${payload.utcDate} UTC (drand round #${payload.round})`,
+    `Local compute:  ${computeStr}`,
+    `Client:         ${payload.clientMeta ?? "not reported"}`,
+    `Origin:         ${location}`,
+    "",
+    `Proof page:     ${proofUrl}`,
+    `Offline bundle: ${bundleUrl}`,
+    `Curve page:     ${curveUrl}`,
+    `Admin view:     ${adminUrl}`,
+  ];
+  const text = textLines.join("\n");
+
+  const accent = payload.isProductionBreach
+    ? "#A61C24"
+    : payload.isAllTimeRecord
+      ? "#6D2222"
+      : "#27543E";
+  const bannerLabel = payload.isProductionBreach
+    ? `PRODUCTION CURVE BREACHED: ${escapeHtml(meta.displayName)}`
+    : payload.isAllTimeRecord
+      ? `NEW ALL-TIME RECORD: ${escapeHtml(meta.displayName)}`
+      : `New verified solve: ${escapeHtml(meta.displayName)}`;
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#F4EFE6;color:#1B1414;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+    <div style="max-width:580px;margin:0 auto;background:#FAF7F1;border:1px solid rgba(27,20,20,0.14);border-top:4px solid ${accent};border-radius:3px;padding:20px 24px;">
+      <div style="font-size:12px;font-weight:600;color:${accent};margin-bottom:6px;">${bannerLabel}</div>
+      <h1 style="margin:0 0 16px;font-size:20px;line-height:1.25;color:#1B1414;">
+        <code>${escapeHtml(payload.handle)}</code> solved ${escapeHtml(meta.displayName)} in ${escapeHtml(solveStr)}
+      </h1>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;line-height:1.5;">
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Curve</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(meta.displayName)} (${escapeHtml(payload.curveId)}, ${meta.bits}-bit)</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Broke record?</td><td style="padding:5px 0;font-weight:600;color:${payload.isAllTimeRecord ? "#6D2222" : "#1B1414"};">${escapeHtml(recordStatus)}</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Solve time</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(solveStr)}</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">UTC date / round</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(payload.utcDate)} UTC (#${payload.round})</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Local compute</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(computeStr)}</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Client</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;word-break:break-word;">${escapeHtml(payload.clientMeta ?? "not reported")}</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Origin</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(location)}</td></tr>
+      </table>
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(27,20,20,0.12);font-size:13px;">
+        <a href="${proofUrl}" style="color:#6D2222;font-weight:600;margin-right:16px;">Inspect proof #${payload.submissionId}</a>
+        <a href="${curveUrl}" style="color:#524541;margin-right:16px;">Curve page</a>
+        <a href="${bundleUrl}" style="color:#524541;margin-right:16px;">JSON bundle</a>
+        <a href="${adminUrl}" style="color:#524541;">Admin</a>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
+export async function sendSolutionNotificationEmail(
+  emailBinding: SendEmail | undefined,
+  payload: SolutionNotificationPayload
+): Promise<void> {
+  if (!emailBinding) return;
+  const { subject, text, html } = buildSolutionEmail(payload);
+  try {
+    const res = await emailBinding.send({
+      from: NOTIFY_FROM,
+      to: NOTIFY_TO,
+      subject,
+      text,
+      html,
+    });
+    console.log(
+      JSON.stringify({
+        event: "notify_email_sent",
+        submissionId: payload.submissionId,
+        curveId: payload.curveId,
+        isAllTimeRecord: payload.isAllTimeRecord,
+        isProductionBreach: payload.isProductionBreach,
+        messageId: res?.messageId ?? null,
+      })
+    );
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "notify_email_error",
+        submissionId: payload.submissionId,
+        curveId: payload.curveId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+}

@@ -19,6 +19,7 @@ import {
   validateHandle,
 } from "./curves";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
+import { sendSolutionNotificationEmail } from "./notify";
 import {
   derivePublicKey,
   parsePublicKeyHex,
@@ -66,7 +67,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.0.7";
+const SERVICE_VERSION = "3.0.8";
 const PUBLIC_CORS = cors();
 
 /** Constant-time token comparison via SHA-256 + XOR accumulation (no length leak). */
@@ -1099,6 +1100,27 @@ export function createApp(options: AppOptions = {}) {
         round,
         isProductionBreach: writeResult.isProductionBreach,
       });
+
+      // 7. Fire-and-forget backend email notification via Cloudflare Email Service
+      safeWaitUntil(
+        c,
+        sendSolutionNotificationEmail(c.env.NOTIFY_EMAIL, {
+          submissionId: writeResult.id,
+          curveId: curveRaw,
+          round,
+          utcDate: anchor.utcDate,
+          handle,
+          solveMs,
+          computeMs,
+          clientMeta,
+          dailyRank: writeResult.dailyRank,
+          isFirstBlood: writeResult.isFirstBlood,
+          isAllTimeRecord: writeResult.isAllTimeRecord,
+          isProductionBreach: writeResult.isProductionBreach,
+          country: telemetry.country,
+          colo: telemetry.colo,
+        })
+      );
 
       return c.json(
         {

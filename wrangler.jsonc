@@ -60,6 +60,13 @@
       "/api/*"
     ]
   },
+  "send_email": [
+    {
+      "name": "NOTIFY_EMAIL",
+      "destination_address": "alerts@example.com",
+      "allowed_sender_addresses": ["alerts@ecdlp.live"]
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
