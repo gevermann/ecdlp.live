@@ -12,6 +12,7 @@ import {
   dailyAnchorForDate,
   H2C_DERIVATION_VERSION,
   SMALL_AND_112_PARAMS,
+  todayUtcDate,
   type CurveId,
 } from "./curves";
 import { resolveRouteMetaTags } from "./ogMeta";
@@ -616,9 +617,10 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
 
   it("sets Workers Cache headers, enforces edge rate limits (429), and synchronously purges tags on POST 201", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedBeacon(rawDb, todayUtcDate());
     rawDb
       .prepare(
-        `INSERT INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+        `INSERT OR IGNORE INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
          VALUES (?, ?, ?, ?, ?, ?)`
       )
       .run(
