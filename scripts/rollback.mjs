@@ -35,7 +35,11 @@ const TO_VERSION_OVERRIDE = getArgValue("--to-version", argv);
 const BOOKMARK_OVERRIDE = getArgValue("--bookmark", argv);
 
 function runInherit(cmd, args) {
-  execFileSync(cmd, args, { cwd: ROOT, stdio: "inherit" });
+  execFileSync(cmd, args, {
+    cwd: ROOT,
+    stdio: ["ignore", "inherit", "inherit"],
+    env: { ...process.env, CI: "true" },
+  });
 }
 
 function runJson(cmd, args) {
