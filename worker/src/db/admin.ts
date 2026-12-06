@@ -1,4 +1,4 @@
-import { isBelowProductionLine, type CurveId } from "../curves";
+import { isBelowProductionLine, isCurveId, type CurveId } from "../curves";
 import type { AdminSubmissionRow, DbClient } from "./types";
 
 export interface AdminListOptions {
@@ -176,6 +176,8 @@ function buildRecomputeHandleSql(db: DbClient, handle: string): D1PreparedStatem
                WHEN 'secp256k1' THEN 128
                WHEN 'p256'      THEN 256
                WHEN 'p384'      THEN 512
+               WHEN 'ecdlp-80'  THEN 1024
+               WHEN 'ecdlp-96'  THEN 2048
                ELSE 0
              END AS bit_val
            FROM submissions
@@ -224,7 +226,7 @@ export async function deleteSubmissionAtomically(
 
   if (!target) return null;
 
-  const isProd = isBelowProductionLine(target.curve_id);
+  const isProd = isCurveId(target.curve_id) && isBelowProductionLine(target.curve_id);
   const now = Date.now();
 
   const stmts: D1PreparedStatement[] = [

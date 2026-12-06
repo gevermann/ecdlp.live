@@ -150,7 +150,9 @@ export async function getOverviewData(
 
   let totalVerifiedBreaks = 0;
   for (const r of curveRecordRows) {
-    totalVerifiedBreaks += r.total_solves;
+    if (isCurveId(r.curve_id)) {
+      totalVerifiedBreaks += r.total_solves;
+    }
   }
 
   const curves = ALL_CURVES.map((meta) => {

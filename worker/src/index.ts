@@ -60,14 +60,20 @@ import {
 export type { BreachedCanaryAlert } from "./db/types";
 export { queryBreachedCanaries } from "./db/reads";
 
-export type Env = Pick<Cloudflare.Env, "DB"> & Partial<Omit<Cloudflare.Env, "DB">>;
+export type Env = Pick<Cloudflare.Env, "DB"> &
+  Partial<Omit<Cloudflare.Env, "DB">> & {
+    ENVIRONMENT?: string;
+    PUBLIC_ORIGIN?: string;
+    NOTIFY_EMAIL_ENABLED?: string;
+    ANON_HANDLE_SECRET?: string;
+  };
 
 export interface AppOptions {
   /** Override ONLY in automated verification tests to inject known test keypairs. */
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.0.8";
+const SERVICE_VERSION = "3.0.9";
 const PUBLIC_CORS = cors();
 
 /** Constant-time token comparison via SHA-256 + XOR accumulation (no length leak). */
@@ -240,6 +246,8 @@ export function createApp(options: AppOptions = {}) {
       ok: dbOk,
       service: "ecdlp.live",
       version: SERVICE_VERSION,
+      environment: c.env.ENVIRONMENT ?? "production",
+      curveCount: ALL_CURVES.length,
       utcDate: today,
       dailyRound: anchor.round,
       beaconTimeSec: anchor.beaconTimeSec,
@@ -250,7 +258,10 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/anon-handle", async (c) => {
     c.header("Cache-Control", "no-store, private");
     c.header("Vary", "CF-Connecting-IP");
-    const handle = await deriveAnonHandleForRequest(c.req.raw, c.env.ADMIN_TOKEN);
+    const handle = await deriveAnonHandleForRequest(
+      c.req.raw,
+      c.env.ANON_HANDLE_SECRET?.trim() || c.env.ADMIN_TOKEN
+    );
     return c.json({ handle });
   });
 
@@ -1196,6 +1207,27 @@ export function createApp(options: AppOptions = {}) {
     });
 
     return c.json({ ok: true, deletedId: id });
+  });
+
+  app.post("/api/admin/cache/purge", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    let purged = false;
+    try {
+      const cacheCtx = (c.executionCtx as ExecutionContext | undefined)?.cache;
+      if (cacheCtx) {
+        const res = await cacheCtx.purge({ purgeEverything: true });
+        purged = res ? res.success !== false : true;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.includes("no ExecutionContext")) {
+        console.error(JSON.stringify({ event: "admin_cache_purge_error", error: msg }));
+        return c.json({ ok: false, error: "Cache purge failed" }, 500);
+      }
+    }
+    return c.json({ ok: true, purged });
   });
 
   // Explicit JSON 404 for unknown /api/* routes (never fall through to 200 SPA HTML)

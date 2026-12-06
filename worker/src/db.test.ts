@@ -1519,4 +1519,41 @@ describe("Database preservation & non-destructive migration invariants", () => {
     );
     expect(res3.status).toBe(201);
   });
+
+  it("exposes environment & curveCount on /api/health and guards POST /api/admin/cache/purge", async () => {
+    const { d1 } = createSqliteTestD1();
+    const app = createApp();
+
+    const healthRes = await app.fetch(new Request("https://ecdlp.live/api/health"), {
+      DB: d1,
+      ENVIRONMENT: "production",
+    });
+    expect(healthRes.status).toBe(200);
+    const health = (await healthRes.json()) as {
+      ok: boolean;
+      version: string;
+      environment: string;
+      curveCount: number;
+    };
+    expect(health.ok).toBe(true);
+    expect(health.environment).toBe("production");
+    expect(health.curveCount).toBe(10);
+
+    const unauth = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
+      { DB: d1, ADMIN_TOKEN: "secret-admin-tok" }
+    );
+    expect(unauth.status).toBe(401);
+
+    const auth = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/cache/purge", {
+        method: "POST",
+        headers: { authorization: "Bearer secret-admin-tok" },
+      }),
+      { DB: d1, ADMIN_TOKEN: "secret-admin-tok" }
+    );
+    expect(auth.status).toBe(200);
+    const body = (await auth.json()) as { ok: boolean };
+    expect(body.ok).toBe(true);
+  });
 });
