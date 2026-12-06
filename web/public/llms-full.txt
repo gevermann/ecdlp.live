@@ -3,7 +3,7 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render image:** https://ecdlp.live/og-image.png?v=3
+**Social render image:** https://ecdlp.live/og-image.png?v=4
 
 ## Summary
 
