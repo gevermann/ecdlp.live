@@ -156,7 +156,7 @@ function TwoFrontSecurityDiagram() {
       {/* Desktop archival SVG diagram */}
       <div className="hidden sm:block">
         <svg
-          viewBox="0 0 880 276"
+          viewBox="0 0 888 276"
           className="w-full h-auto block"
           role="img"
           aria-label="Two-front classical security diagram for pairing-friendly curves: curve groups G1 and G2 attacked by Pollard's rho versus target field F_{p^k}* attacked by exTNFS, converging on min(rho, exTNFS)."
@@ -241,23 +241,23 @@ function TwoFrontSecurityDiagram() {
 
           {/* Branching arrows */}
           <path
-            d="M 212 122 C 244 122, 244 70, 276 70"
+            d="M 212 122 C 236 122, 236 70, 260 70"
             fill="none"
             stroke="#27543E"
             strokeWidth="1.5"
             markerEnd="url(#arrow-moss)"
           />
           <path
-            d="M 212 154 C 244 154, 244 206, 276 206"
+            d="M 212 154 C 236 154, 236 206, 260 206"
             fill="none"
             stroke="#6D2222"
             strokeWidth="1.5"
             markerEnd="url(#arrow-oxblood)"
           />
           <text
-            x="220"
+            x="215"
             y="224"
-            fontSize="10.5"
+            fontSize="10"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
             fill="#6D2222"
           >
@@ -266,23 +266,23 @@ function TwoFrontSecurityDiagram() {
 
           {/* Upper branch: Front 1 (G1 / G2) */}
           <rect
-            x="280"
+            x="264"
             y="22"
-            width="274"
+            width="308"
             height="98"
             rx="3"
             fill="rgba(39, 84, 62, 0.08)"
             stroke="rgba(39, 84, 62, 0.34)"
             strokeWidth="1.25"
           />
-          <text x="296" y="46" fontSize="12.5" fontWeight="600" fill="#27543E">
+          <text x="278" y="46" fontSize="12.5" fontWeight="600" fill="#27543E">
             Front 1: Curve groups G1, G2
           </text>
-          <text x="296" y="66" fontSize="11.5" fill="#1B1414">
+          <text x="278" y="66" fontSize="11.5" fill="#1B1414">
             Generic Pollard&apos;s rho (+ GLV on j = 0)
           </text>
           <text
-            x="296"
+            x="278"
             y="86"
             fontSize="11.5"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -291,9 +291,9 @@ function TwoFrontSecurityDiagram() {
             Work: O(sqrt(r)) ~ 2^(log2(r)/2)
           </text>
           <text
-            x="296"
+            x="278"
             y="105"
-            fontSize="10.5"
+            fontSize="10"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
             fill="#574A45"
           >
@@ -302,23 +302,23 @@ function TwoFrontSecurityDiagram() {
 
           {/* Lower branch: Front 2 (GT subset F_{p^k}*) */}
           <rect
-            x="280"
+            x="264"
             y="156"
-            width="274"
+            width="308"
             height="98"
             rx="3"
             fill="rgba(109, 34, 34, 0.08)"
             stroke="rgba(109, 34, 34, 0.36)"
             strokeWidth="1.25"
           />
-          <text x="296" y="180" fontSize="12.5" fontWeight="600" fill="#6D2222">
+          <text x="278" y="180" fontSize="12.5" fontWeight="600" fill="#6D2222">
             Front 2: Target field GT in F_(p^k)*
           </text>
-          <text x="296" y="200" fontSize="11.5" fill="#1B1414">
+          <text x="278" y="200" fontSize="11.5" fill="#1B1414">
             Sub-exponential exTNFS / SexTNFS
           </text>
           <text
-            x="296"
+            x="278"
             y="220"
             fontSize="11.5"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -327,18 +327,18 @@ function TwoFrontSecurityDiagram() {
             Work: L_(p^k)[1/3, c]
           </text>
           <text
-            x="296"
+            x="278"
             y="239"
-            fontSize="10.5"
+            fontSize="10"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
             fill="#574A45"
           >
-            BN254: ~100b (bottleneck) · BLS12: ~120-126b
+            BN254: ~100b (limit) · BLS12-381: ~120-126b
           </text>
 
           {/* Converging dashed crimson rules */}
           <path
-            d="M 554 70 C 588 70, 588 122, 622 122"
+            d="M 572 70 C 602 70, 602 122, 632 122"
             fill="none"
             stroke="#7F1226"
             strokeWidth="1.5"
@@ -346,7 +346,7 @@ function TwoFrontSecurityDiagram() {
             markerEnd="url(#arrow-crimson)"
           />
           <path
-            d="M 554 206 C 588 206, 588 154, 622 154"
+            d="M 572 206 C 602 206, 602 154, 632 154"
             fill="none"
             stroke="#7F1226"
             strokeWidth="1.5"
@@ -356,9 +356,9 @@ function TwoFrontSecurityDiagram() {
 
           {/* Right convergence gate */}
           <rect
-            x="626"
+            x="636"
             y="78"
-            width="238"
+            width="236"
             height="120"
             rx="3"
             fill="#F4EFE6"
@@ -366,13 +366,13 @@ function TwoFrontSecurityDiagram() {
             strokeWidth="1.5"
             strokeDasharray="6 4"
           />
-          <text x="642" y="106" fontSize="12.5" fontWeight="600" fill="#1B1414">
+          <text x="650" y="106" fontSize="12.5" fontWeight="600" fill="#1B1414">
             Effective classical security
           </text>
           <text
-            x="642"
+            x="650"
             y="132"
-            fontSize="12"
+            fontSize="11.5"
             fontWeight="600"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
             fill="#6D2222"
@@ -380,16 +380,16 @@ function TwoFrontSecurityDiagram() {
             min(rho in G1/G2,
           </text>
           <text
-            x="642"
+            x="650"
             y="150"
-            fontSize="12"
+            fontSize="11.5"
             fontWeight="600"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
             fill="#6D2222"
           >
             exTNFS in F_(p^k)*)
           </text>
-          <text x="642" y="178" fontSize="11" fill="#524541">
+          <text x="650" y="178" fontSize="10.5" fill="#524541">
             An attacker only breaks the weaker side.
           </text>
         </svg>
@@ -630,9 +630,10 @@ function ToyPairingInteractiveDemo() {
             <Button
               type="button"
               size="sm"
+              variant="primary"
               onClick={() => handleRunBenchmark()}
               data-testid="run-mov-benchmark"
-              className="h-8 text-xs bg-[#6D2222] hover:bg-[#561919] text-[#FAF7F1]"
+              className="h-8 text-xs"
             >
               <Play className="h-3 w-3 mr-1" />
               Transfer &amp; solve

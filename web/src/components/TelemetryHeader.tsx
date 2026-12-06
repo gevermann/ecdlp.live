@@ -84,7 +84,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "inline-flex items-center py-2 md:py-1.5 transition-colors whitespace-nowrap",
+      "inline-flex items-center py-1 sm:py-1.5 transition-colors whitespace-nowrap",
       isActive
         ? "text-[#1B1414] font-semibold underline underline-offset-[5px] decoration-[1.5px] decoration-[#6D2222]"
         : "text-[#524541] hover:text-[#1B1414]"
@@ -252,7 +252,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
         <nav
           aria-label="Primary"
-          className="flex items-center gap-x-2.5 sm:gap-x-4 md:gap-x-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-[12px] sm:text-[13.5px] max-w-full"
+          className="flex flex-wrap sm:flex-nowrap items-center gap-x-3.5 gap-y-0.5 sm:gap-x-4 md:gap-x-5 text-[12.5px] sm:text-[13.5px] max-w-full"
         >
           <Link
             to="/"

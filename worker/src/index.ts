@@ -74,7 +74,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.1.0-rc.1";
+const SERVICE_VERSION = "3.1.0-rc.2";
 const PUBLIC_CORS = cors();
 
 function isStagingEnv(env: Env, url?: URL): boolean {
