@@ -1154,7 +1154,8 @@ describe("Database preservation & non-destructive migration invariants", () => {
       d1
     );
     expect(proofMeta?.title).toContain("og_tester solved ECDLP-36");
-    expect(proofMeta?.description).toContain("19ms local compute");
+    expect(proofMeta?.description).toContain("elapsed since challenge published");
+    expect(proofMeta?.description).not.toContain("local compute");
     expect(proofMeta?.description).toContain(H2C_DERIVATION_VERSION);
     expect(proofMeta?.canonicalUrl).toBe(`https://ecdlp.live/proof/${created.submission.id}`);
 

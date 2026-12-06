@@ -3,7 +3,7 @@
 **Daily Elliptic Curve Discrete Logarithm Arena & Cryptographic Canary**  
 Live site: **[https://ecdlp.live](https://ecdlp.live)** · Built by **[cryptography.consulting](https://cryptography.consulting)**
 
-`ecdlp.live` tracks the fastest confirmed discrete-logarithm breaks across production elliptic curves (`secp256k1`, `P-256`, `Ed25519 / X25519`, `P-384`), standardized stepping stones (`secp112r1`, `P-160`, `P-192`), and a daily playable ladder (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`).
+`ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels — from a daily playable ladder (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`) and standardized stepping stones (`secp112r1`, `P-160`, `P-192`) to production curves (`Ed25519 / X25519`, `secp256k1`, `P-256`, `P-384`). It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
 
 ## How It Works
 

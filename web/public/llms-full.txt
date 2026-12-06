@@ -3,11 +3,13 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render image:** https://ecdlp.live/og-image.png
+**Social render image:** https://ecdlp.live/og-image.png?v=3
 
 ## Summary
 
-`ecdlp.live` is a daily, independently verifiable Elliptic Curve Discrete Logarithm Problem (ECDLP) speedrun leaderboard and live production-curve canary. At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives ten fresh elliptic-curve public keys `Q` via constant-time IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`). No private key is ever generated, known, or stored by anyone.
+`ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels. It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
+
+At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives ten fresh elliptic-curve public keys `Q` via constant-time IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`). No private key is ever generated, known, or stored by anyone.
 
 Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Any validated signature on a curve below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`) immediately triggers a site-wide canary breach banner.
 
@@ -30,8 +32,8 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ecdlp-36` | Browser warm-up | 36 | `2^18` ops | `ECDLP36_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 21B | -5 |
 | `ecdlp-52` | Daily sprint | 52 | `2^26` ops | `ECDLP52_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 23B | -3 |
 | `ecdlp-64` | Daily sprint | 64 | `2^32` ops | `ECDLP64_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 24B | 7 |
-| `secp112r1` | Legacy stepping stone | 112 | `2^56` ops | `SECP112R1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 14 |
-| `p160` | Legacy stepping stone | 160 | `2^80` ops | `P160_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 36B | 3 |
+| `secp112r1` | Legacy stepping stone | 112 | `2^56` ops | `secp112r1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 14 |
+| `p160` | Legacy stepping stone | 160 | `2^80` ops | `secp160r1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 36B | 3 |
 | `p192` | Legacy stepping stone | 192 | `2^96` ops | `P192_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 40B | -5 |
 | `ed25519` | Production canary | 255 | `2^126` ops | `edwards25519_XMD:SHA-512_ELL2_RO_` | RFC 9380 §8.5 | Elligator 2 + `[8]P` | 48B | 2 |
 | `secp256k1` | Production canary | 256 | `2^128` ops | `secp256k1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.7 | SSWU + 3-isogeny | 48B | -11 |
@@ -56,11 +58,14 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 ## Ranking & Metrics
 
 - **Official ranking metric:** Elapsed wall-clock time since challenge published (`solveMs`).
-- **Local compute (self-reported):** Optional solver-reported compute duration (`computeMs`), displayed distinctly from official elapsed time since release.
+- **Ledger scaling policy:** The cross-curve Verified Proof Ledger (`/api/leaderboard`) returns only the single fastest verified proof per curve for `<= 64`-bit curves (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`) and all verified breaks for `> 64`-bit curves (`secp112r1` through `p384`).
+- **Optional client telemetry:** `POST /api/submissions` accepts an optional self-reported `compute_ms` field stored only in API/offline bundle metadata (not used for ranking or shown on the main leaderboard).
 
 ## Public REST API
 
+- `GET /api/health` — Service version, current UTC date, and daily drand round.
 - `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 10 curves, verified drand beacon, and canary breach status.
+- `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&date=YYYY-MM-DD` — Tiered verified proof ledger (fastest only for `<= 64`-bit curves; all verified proofs for `> 64`-bit curves).
 - `GET /api/curve/:curveId?date=YYYY-MM-DD` — Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
 - `GET /api/history?end=YYYY-MM-DD&days=N` — Verifiable drand quicknet beacon + derived key archive.
 - `GET /api/hall-of-fame` — Fastest verified breaks per curve and top solvers.
@@ -73,5 +78,5 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 ```bash
 cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver
 ecdlp-solver solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
-ecdlp-solver verify --bundle ecdlp-proof-6-ecdlp-36-grittygrease.json
+ecdlp-solver verify --bundle ecdlp-proof-1-ecdlp-36-your_handle.json
 ```

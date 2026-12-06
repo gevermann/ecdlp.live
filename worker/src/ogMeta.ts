@@ -47,8 +47,6 @@ export async function resolveRouteMetaTags(
         const sub = record.submission;
         const meta = getCurveMeta(sub.curve_id as Parameters<typeof getCurveMeta>[0]);
         const elapsed = formatDurationCompact(sub.solve_ms);
-        const computePart =
-          sub.compute_ms !== null ? ` (${formatDurationCompact(sub.compute_ms)} local compute)` : "";
         const category = meta.belowProductionLine
           ? "Production canary"
           : meta.tier === "stepping"
@@ -58,7 +56,7 @@ export async function resolveRouteMetaTags(
               : "Daily sprint";
         return {
           title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) — ecdlp.live`,
-          description: `Verified ${category} proof #${sub.id} on ${meta.displayName}: ${elapsed} solve time on ${sub.utc_date} UTC${computePart}. Independently verifiable via drand round #${sub.round} and RFC 9380 (${H2C_DERIVATION_VERSION}).`,
+          description: `Verified ${category} proof #${sub.id} on ${meta.displayName}: ${elapsed} elapsed since challenge published (${sub.utc_date} UTC). Independently verifiable via drand round #${sub.round} and RFC 9380 (${H2C_DERIVATION_VERSION}).`,
           canonicalUrl: `https://ecdlp.live/proof/${sub.id}`,
           ogType: "article",
           heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
@@ -98,7 +96,7 @@ export async function resolveRouteMetaTags(
     return {
       title: "Hall of Fame — ecdlp.live",
       description:
-        "Fastest verified elliptic-curve breaks across all 10 curves, from 36-bit browser warm-ups to production canaries.",
+        "Fastest verified elliptic-curve breaks across all 10 curves, ranked by elapsed time since challenge published.",
       canonicalUrl: "https://ecdlp.live/hall-of-fame",
       heading: "Hall of Fame — Fastest Verified Breaks",
     };
@@ -108,7 +106,7 @@ export async function resolveRouteMetaTags(
     return {
       title: "How ecdlp.live works — drand BLS12-381 & RFC 9380",
       description:
-        "How ecdlp.live derives daily elliptic-curve public keys with no private keys using drand quicknet (BLS12-381) and full IETF RFC 9380 hash-to-curve.",
+        "Verifiable empirical upper bounds on breaking elliptic-curve cryptography using drand quicknet (BLS12-381) and IETF RFC 9380 hash-to-curve with zero private keys.",
       canonicalUrl: "https://ecdlp.live/how-it-works",
       heading: "How the daily elliptic-curve challenge works",
     };
@@ -118,7 +116,7 @@ export async function resolveRouteMetaTags(
     return {
       title: "ECDLP Algorithms & Interactive Pollard's Rho — ecdlp.live",
       description:
-        "Compare Baby-Step Giant-Step, Pollard's rho, distinguished points, Crandall batching, and Shor's quantum algorithm with an interactive Pollard's rho cycle explorer.",
+        "Compare Baby-Step Giant-Step, Pollard's rho, GLV endomorphism (secp256k1), distinguished points, and Shor's quantum algorithm with an interactive Pollard's rho explorer.",
       canonicalUrl: "https://ecdlp.live/algorithms",
       heading: "ECDLP Algorithms & Pollard's Rho Explorer",
     };
