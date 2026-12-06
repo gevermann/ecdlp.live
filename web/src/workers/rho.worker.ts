@@ -54,58 +54,92 @@ self.onmessage = async (event: MessageEvent<RhoWorkerInbound>) => {
       );
 
       const startMs = performance.now();
-      // 160 batched steps * 32 walks = 5,120 EC additions per UI frame (~15-30ms in WASM)
-      const batchRounds = 160;
+      // 32 batched steps * 128 walks = 4,096 EC additions per time-budgeted slice (~28ms/frame via MessageChannel)
+      const sliceRounds = 32;
+      const frameBudgetMs = 28;
+      const yieldChannel = new MessageChannel();
+
+      const cleanup = () => {
+        yieldChannel.port1.onmessage = null;
+        yieldChannel.port1.close();
+        yieldChannel.port2.close();
+        session.free();
+      };
 
       const loop = () => {
         if (cancelled) {
-          session.free();
+          cleanup();
           return;
         }
         try {
-          const tick = JSON.parse(session.step_json(batchRounds)) as {
+          const sliceStart = performance.now();
+          let lastTick: {
             ops: number;
             dp_count: number;
             found: boolean;
             scalar_hex: string | null;
             samples: [number, number, number][];
             collision_point: [number, number] | null;
-          };
-          const elapsedMs = Math.max(1, performance.now() - startMs);
-          const opsPerSec = Math.round((tick.ops / elapsedMs) * 1000);
+          } | null = null;
+          let allSamples: [number, number, number][] = [];
 
-          if (tick.found && tick.scalar_hex) {
-            const safeHandle = msg.handle.trim() || "browser_anon";
-            const signatureHex = session.sign_solution(safeHandle, tick.scalar_hex);
-            session.free();
-            const out: RhoWorkerOutbound = {
-              type: "solved",
-              ops: tick.ops,
-              dpCount: tick.dp_count,
-              elapsedMs: Math.round(elapsedMs),
-              opsPerSec,
-              samples: tick.samples,
-              collisionPoint: tick.collision_point,
-              scalarHex: tick.scalar_hex,
-              signatureHex,
+          do {
+            const tick = JSON.parse(session.step_json(sliceRounds)) as {
+              ops: number;
+              dp_count: number;
+              found: boolean;
+              scalar_hex: string | null;
+              samples: [number, number, number][];
+              collision_point: [number, number] | null;
             };
-            self.postMessage(out);
+            lastTick = tick;
+            if (allSamples.length < 96 && tick.samples.length > 0) {
+              allSamples = allSamples.concat(tick.samples.slice(0, 96 - allSamples.length));
+            }
+            if (tick.found && tick.scalar_hex) {
+              const elapsedMs = Math.max(1, performance.now() - startMs);
+              const opsPerSec = Math.round((tick.ops / elapsedMs) * 1000);
+              const safeHandle = msg.handle.trim() || "anon_solver";
+              const signatureHex = session.sign_solution(safeHandle, tick.scalar_hex);
+              cleanup();
+              const out: RhoWorkerOutbound = {
+                type: "solved",
+                ops: tick.ops,
+                dpCount: tick.dp_count,
+                elapsedMs: Math.round(elapsedMs),
+                opsPerSec,
+                samples: allSamples,
+                collisionPoint: tick.collision_point,
+                scalarHex: tick.scalar_hex,
+                signatureHex,
+              };
+              self.postMessage(out);
+              return;
+            }
+          } while (!cancelled && performance.now() - sliceStart < frameBudgetMs);
+
+          if (cancelled) {
+            cleanup();
             return;
           }
 
-          const out: RhoWorkerOutbound = {
-            type: "progress",
-            ops: tick.ops,
-            dpCount: tick.dp_count,
-            elapsedMs: Math.round(elapsedMs),
-            opsPerSec,
-            samples: tick.samples,
-            collisionPoint: null,
-          };
-          self.postMessage(out);
-          setTimeout(loop, 0);
+          if (lastTick) {
+            const elapsedMs = Math.max(1, performance.now() - startMs);
+            const opsPerSec = Math.round((lastTick.ops / elapsedMs) * 1000);
+            const out: RhoWorkerOutbound = {
+              type: "progress",
+              ops: lastTick.ops,
+              dpCount: lastTick.dp_count,
+              elapsedMs: Math.round(elapsedMs),
+              opsPerSec,
+              samples: allSamples,
+              collisionPoint: null,
+            };
+            self.postMessage(out);
+          }
+          yieldChannel.port2.postMessage(null);
         } catch (err) {
-          session.free();
+          cleanup();
           const out: RhoWorkerOutbound = {
             type: "error",
             ops: 0,
@@ -119,6 +153,7 @@ self.onmessage = async (event: MessageEvent<RhoWorkerInbound>) => {
         }
       };
 
+      yieldChannel.port1.onmessage = loop;
       loop();
     } catch (err) {
       const out: RhoWorkerOutbound = {

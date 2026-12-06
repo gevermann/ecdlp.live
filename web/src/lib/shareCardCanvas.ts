@@ -1,0 +1,192 @@
+import { formatDurationMs, formatReadableUtcDate, middleTruncate } from "@/lib/format";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import {
+  getPublicKeyEncodingSpec,
+  H2C_DERIVATION_VERSION,
+  RFC9380_SPECS,
+  type CurveId,
+} from "@worker/curves";
+
+export interface ShareCardInput {
+  proofId: number;
+  curveId: CurveId;
+  handle: string;
+  utcDate: string;
+  round: number;
+  solveMs: number;
+  computeMs: number | null;
+  publicKeyHex: string;
+  signatureHex: string;
+  derivationVersion?: string;
+  signatureVerified?: boolean;
+  randomnessVerified?: boolean;
+}
+
+/**
+ * Renders a crisp 1200x630 archival-editorial PNG share card combining:
+ * - Stripe Press warm cream frame & corner micro-metadata
+ * - Supabase structured technical proof panel
+ * - Unambiguous timing labels (Elapsed since 00:00 UTC vs Local compute)
+ */
+export function renderVerifiedResultShareCard(input: ShareCardInput): string {
+  const W = 1200;
+  const H = 630;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D context unavailable");
+
+  const pres = CURVE_PRESENTATION[input.curveId];
+  const h2c = RFC9380_SPECS[input.curveId];
+  const enc = getPublicKeyEncodingSpec(input.curveId);
+  const mapVersion = input.derivationVersion ?? H2C_DERIVATION_VERSION;
+
+  // 1. Warm archival cream canvas + subtle outer frame
+  ctx.fillStyle = "#F4EFE6";
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle top accent bar colored by curve difficulty band
+  ctx.fillStyle = pres.accent;
+  ctx.fillRect(0, 0, W, 10);
+
+  // Editorial inner hairline frame (Stripe Press inspired)
+  ctx.strokeStyle = "rgba(27, 20, 20, 0.16)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(36, 36, W - 72, H - 72);
+
+  // 2. Top Header Strip: Plus Jakarta Sans ECDLP + flat dark incandescent LIVE sign left + proof receipt right
+  ctx.fillStyle = "#1B1414";
+  ctx.font = '600 28px "Plus Jakarta Sans", "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText("ECDLP", 68, 86);
+
+  const ecdlpW = ctx.measureText("ECDLP").width;
+  const signX = Math.round(68 + ecdlpW + 10);
+  const signY = 61;
+  const signW = 76;
+  const signH = 29;
+  ctx.fillStyle = "#171412";
+  ctx.beginPath();
+  ctx.roundRect(signX, signY, signW, signH, 3);
+  ctx.fill();
+
+  // Warm incandescent LIVE lettering inside the flat dark sign face
+  ctx.fillStyle = "#FFE69F";
+  ctx.font = '700 18px "IBM Plex Mono", monospace';
+  ctx.fillText("LIVE", signX + 14, signY + 21);
+
+  ctx.fillStyle = "#574A45";
+  ctx.font = '500 15px "IBM Plex Mono", monospace';
+  const topRight = `[ PROOF #${input.proofId} · ${input.utcDate} UTC ]`;
+  const topRightW = ctx.measureText(topRight).width;
+  ctx.fillText(topRight, W - 68 - topRightW, 82);
+
+  // Hairline rule under header
+  ctx.strokeStyle = "rgba(27, 20, 20, 0.12)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(68, 108);
+  ctx.lineTo(W - 68, 108);
+  ctx.stroke();
+
+  // 3. Left Zone (Editorial Result Summary): x = 68..660
+  // Category & Curve pill
+  const catText = `${pres.bandLabel.toUpperCase()}  ·  ${pres.curveName}  ·  ${pres.rhoShort} OPS`;
+  ctx.fillStyle = pres.accent;
+  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  ctx.fillText(catText, 68, 154);
+
+  // Personal solver headline (Supabase-inspired human framing)
+  ctx.fillStyle = "#1B1414";
+  ctx.font = '700 44px "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText(input.handle, 68, 214);
+
+  ctx.fillStyle = "#524541";
+  ctx.font = '500 24px "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText(`solved ${pres.curveName} · ${formatReadableUtcDate(input.utcDate)}`, 68, 254);
+
+  // Dominant Official Elapsed Metric Box
+  ctx.fillStyle = "#FAF7F1";
+  ctx.fillRect(68, 286, 560, 126);
+  ctx.strokeStyle = pres.accent;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(68, 286, 560, 126);
+
+  ctx.fillStyle = "#574A45";
+  ctx.font = '500 14px "IBM Plex Mono", monospace';
+  ctx.fillText("SOLVE TIME", 90, 326);
+
+  ctx.fillStyle = "#1B1414";
+  ctx.font = '700 50px "IBM Plex Mono", monospace';
+  ctx.fillText(formatDurationMs(input.solveMs), 90, 388);
+
+  // Verification status pills (specific & attached to claim)
+  const badgeY = 456;
+  ctx.fillStyle = "#27543E";
+  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  const sigBadge = input.signatureVerified === false ? "● Signature unverified" : "✓ Signature verified";
+  const randBadge =
+    input.randomnessVerified === false
+      ? "● drand beacon unchecked"
+      : "✓ Randomness verified (BLS12-381)";
+  ctx.fillText(sigBadge, 68, badgeY);
+  ctx.fillText(randBadge, 68, badgeY + 28);
+
+  // 4. Right Zone (Structured Technical Proof Receipt, Supabase/Frontrun inspired): x = 668..1132
+  const rx = 668;
+  const ry = 136;
+  const rw = 464;
+  const rh = 368;
+  ctx.fillStyle = "#1B1414";
+  ctx.fillRect(rx, ry, rw, rh);
+
+  // Receipt top header
+  ctx.fillStyle = "#F4C76B";
+  ctx.font = '600 13px "IBM Plex Mono", monospace';
+  ctx.fillText("CRYPTOGRAPHIC PROOF RECEIPT", rx + 24, ry + 34);
+
+  ctx.strokeStyle = "rgba(244, 239, 230, 0.16)";
+  ctx.beginPath();
+  ctx.moveTo(rx + 24, ry + 50);
+  ctx.lineTo(rx + rw - 24, ry + 50);
+  ctx.stroke();
+
+  const rows: Array<[string, string]> = [
+    ["DRAND ROUND", `#${input.round.toLocaleString("en-US")} (quicknet)`],
+    ["MAP VERSION", `${mapVersion} · ${h2c.rfcSection}`],
+    ["H2C SUITE", h2c.suiteId],
+    ["KEY FORMAT", `${enc.standard} (${enc.compressedBytes}B)`],
+    ["PUBLIC KEY Q", middleTruncate(input.publicKeyHex, 14, 10)],
+    ["SIGNATURE", middleTruncate(input.signatureHex, 14, 10)],
+  ];
+
+  let curY = ry + 84;
+  for (const [label, val] of rows) {
+    ctx.fillStyle = "rgba(244, 239, 230, 0.58)";
+    ctx.font = '500 11.5px "IBM Plex Mono", monospace';
+    ctx.fillText(label, rx + 24, curY);
+
+    ctx.fillStyle = "#FAF7F1";
+    ctx.font = '500 13.5px "IBM Plex Mono", monospace';
+    ctx.fillText(val, rx + 24, curY + 19);
+    curY += 45;
+  }
+
+  // 5. Bottom Footer Strip
+  ctx.strokeStyle = "rgba(27, 20, 20, 0.12)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(68, H - 92);
+  ctx.lineTo(W - 68, H - 92);
+  ctx.stroke();
+
+  ctx.fillStyle = "#574A45";
+  ctx.font = '500 14px "IBM Plex Mono", monospace';
+  ctx.fillText(`https://ecdlp.live/proof/${input.proofId}`, 68, H - 58);
+
+  const footerRight = "ZERO PRIVATE KEYS · CRYPTOGRAPHY.CONSULTING";
+  const fw = ctx.measureText(footerRight).width;
+  ctx.fillText(footerRight, W - 68 - fw, H - 58);
+
+  return canvas.toDataURL("image/png");
+}

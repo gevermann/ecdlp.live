@@ -1,0 +1,77 @@
+# ecdlp.live — Full Technical & Cryptographic Reference
+
+**URL:** https://ecdlp.live  
+**Built by:** cryptography.consulting (https://cryptography.consulting)  
+**Source code:** https://github.com/grittygrease/ecdlp.live  
+**Social render image:** https://ecdlp.live/og-image.png
+
+## Summary
+
+`ecdlp.live` is a daily, independently verifiable Elliptic Curve Discrete Logarithm Problem (ECDLP) speedrun leaderboard and live production-curve canary. At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives ten fresh elliptic-curve public keys `Q` via constant-time IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`). No private key is ever generated, known, or stored by anyone.
+
+Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Any validated signature on a curve below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`) immediately triggers a site-wide canary breach banner.
+
+## Daily drand Quicknet Anchor
+
+- **Network:** League of Entropy `drand quicknet` (`bls-unchained-g1-rfc9380`)
+- **Chain hash:** `52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971`
+- **Genesis time:** `1692803367` (Unix seconds), **Period:** `3` seconds
+- **Daily anchor formula:** `round = ceil((midnight_utc_sec - 1692803367) / 3) + 1`
+- **BLS12-381 verification:** Verified independently in the browser, Cloudflare Worker, and Rust CLI (`ecdlp-solver`) using RFC 9380 DST `BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_`.
+
+## Key Derivation (Full IETF RFC 9380, Map Version `rfc9380-v1`)
+
+- **Input message:** `ecdlp.live:v1:round:<round>:<randomness_32B_hex>`
+- **Domain Separation Tag (DST):** `ECDLP.LIVE-V1-with-<SUITE_ID>`
+- **Map:** Constant-time random-oracle two-point sum (`hash_to_curve`), zero try-and-increment loops, verified byte-for-byte between Rust (`ecdlp-core`) and TypeScript (`worker/src/crypto.ts`).
+
+| Curve | Tier | Bits | Expected Pollard's Rho Work | RFC 9380 Suite ID | Spec | Map | L | Z |
+|---|---|---:|---|---|---|---|---:|---:|
+| `ecdlp-36` | Browser warm-up | 36 | `2^18` ops | `ECDLP36_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 21B | -5 |
+| `ecdlp-52` | Daily sprint | 52 | `2^26` ops | `ECDLP52_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 23B | -3 |
+| `ecdlp-64` | Daily sprint | 64 | `2^32` ops | `ECDLP64_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 24B | 7 |
+| `secp112r1` | Legacy stepping stone | 112 | `2^56` ops | `SECP112R1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 14 |
+| `p160` | Legacy stepping stone | 160 | `2^80` ops | `P160_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 36B | 3 |
+| `p192` | Legacy stepping stone | 192 | `2^96` ops | `P192_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 40B | -5 |
+| `ed25519` | Production canary | 255 | `2^126` ops | `edwards25519_XMD:SHA-512_ELL2_RO_` | RFC 9380 §8.5 | Elligator 2 + `[8]P` | 48B | 2 |
+| `secp256k1` | Production canary | 256 | `2^128` ops | `secp256k1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.7 | SSWU + 3-isogeny | 48B | -11 |
+| `p256` | Production canary | 256 | `2^128` ops | `P256_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.2 | SSWU | 48B | -10 |
+| `p384` | Production canary | 384 | `2^192` ops | `P384_XMD:SHA-384_SSWU_RO_` | RFC 9380 §8.3 | SSWU | 72B | -12 |
+
+## Public Key Wire Formats
+
+- **Short-Weierstrass curves (9 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`.
+- **Ed25519:** Compressed **IETF RFC 8032 §5.1.2** (32-byte little-endian `y` with `sign(x)` in bit 255), plus the birational **IETF RFC 7748 §4.1** X25519 Montgomery `u`-coordinate.
+
+## Proof Payload, Verifier Rules & Nonce-Reuse Protection
+
+- **Canonical message:** `ecdlp.live|v1|<curve_id>|<round>|<handle>`
+- **Handle format:** `^[A-Za-z0-9_]{1,15}$` (Twitter/X handle rules)
+- **ECDSA verifier rules (FIPS 186-5):** Fixed-width IEEE P1363 `r||s` encoding (ASN.1 DER rejected) and low-`s` canonicalization (`1 <= s <= floor(n/2)`, BIP 62). Any valid nonce (random or RFC 6979) verifies; reference solvers sign per RFC 6979 as a signer safety practice.
+- **Ed25519 verifier rules:** Strict RFC 8032 §5.1.7 (`S < L`, canonical prime-order `R`, cofactorless verification).
+- **Re-randomization & nonce-reuse protection:**
+  - `UNIQUE(curve_id, round, handle)` blocks same-handle re-randomization (`409 duplicate_handle`).
+  - `UNIQUE(curve_id, round, r/R)` blocks accidental nonce reuse across distinct handles on the same `(curve_id, round)` (`409 reused_nonce`) so a buggy signer cannot accidentally leak the recovered private key `d`.
+
+## Ranking & Metrics
+
+- **Official ranking metric:** Elapsed wall-clock time since challenge published (`solveMs`).
+- **Local compute (self-reported):** Optional solver-reported compute duration (`computeMs`), displayed distinctly from official elapsed time since release.
+
+## Public REST API
+
+- `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 10 curves, verified drand beacon, and canary breach status.
+- `GET /api/curve/:curveId?date=YYYY-MM-DD` — Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
+- `GET /api/history?end=YYYY-MM-DD&days=N` — Verifiable drand quicknet beacon + derived key archive.
+- `GET /api/hall-of-fame` — Fastest verified breaks per curve and top solvers.
+- `GET /api/proof/:id/bundle` — Self-contained offline verification bundle JSON (drand BLS12-381 beacon, RFC 9380 metadata, public key `Q`, canonical proof).
+- `POST /api/verify` — Stateless 10-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
+- `POST /api/submissions` — Submit a verified break (`{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }`).
+
+## Native Rust Solver & Offline Verifier CLI
+
+```bash
+cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver
+ecdlp-solver solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
+ecdlp-solver verify --bundle ecdlp-proof-6-ecdlp-36-grittygrease.json
+```

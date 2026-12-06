@@ -18,6 +18,7 @@ export interface BeaconRow {
 export interface DailyChallengeRow {
   round: number;
   curve_id: string;
+  derivation_version?: string;
   counter: number;
   compressed_hex: string;
   uncompressed_hex: string | null;

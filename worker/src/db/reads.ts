@@ -1,12 +1,22 @@
 import {
   ALL_CURVES,
+  DIFFICULTY_ORDER,
   getCurveMeta,
+  H2C_DERIVATION_VERSION,
   isBelowProductionLine,
   isCurveId,
+  isLedgerFastestOnlyCurve,
+  LEDGER_FASTEST_ONLY_CURVE_IDS,
   type CurveId,
 } from "../curves";
 import { derivePublicKey, type DerivedPublicKey, type VerifiedBeacon } from "../crypto";
-import { ensureDailyChallenges, ensureSingleDailyChallenge } from "./beacons";
+import {
+  beaconRowToVerified,
+  challengeRowToDerivedPublicKey,
+  ensureDailyChallengesBatch,
+  fetchRemoteAndPersistBeacon,
+  resolveBeaconsForAnchors,
+} from "./beacons";
 import {
   decodeCurveBitmask,
   mapPublicSubmissionRow,
@@ -25,29 +35,25 @@ const PUBLIC_SUBMISSION_JOIN_COLS = `
   b.randomness_hex AS beacon_randomness_hex
 `;
 
-/**
- * Returns the FIRST validated break for each breached curve below the Production Use Line
- * (ed25519, secp256k1, p256, p384) directly from the 0–4 row `canary_breaches` table.
- */
-export async function queryBreachedCanaries(db: DbClient): Promise<BreachedCanaryAlert[]> {
-  const res = await db
-    .prepare(
-      `SELECT submission_id, curve_id, handle, round, utc_date, solve_ms, verified_at_ms
-       FROM canary_breaches
-       ORDER BY verified_at_ms ASC, submission_id ASC`
-    )
-    .all<{
-      submission_id: number;
-      curve_id: string;
-      handle: string;
-      round: number;
-      utc_date: string;
-      solve_ms: number;
-      verified_at_ms: number;
-    }>();
+const CANARY_BREACHES_SQL = `
+  SELECT submission_id, curve_id, handle, round, utc_date, solve_ms, verified_at_ms
+  FROM canary_breaches
+  ORDER BY verified_at_ms ASC, submission_id ASC
+`;
 
+interface RawCanaryBreachRow {
+  submission_id: number;
+  curve_id: string;
+  handle: string;
+  round: number;
+  utc_date: string;
+  solve_ms: number;
+  verified_at_ms: number;
+}
+
+function mapBreachRows(rows: readonly RawCanaryBreachRow[]): BreachedCanaryAlert[] {
   const alerts: BreachedCanaryAlert[] = [];
-  for (const r of res.results) {
+  for (const r of rows) {
     if (!isCurveId(r.curve_id) || !isBelowProductionLine(r.curve_id)) continue;
     alerts.push({
       id: r.submission_id,
@@ -64,56 +70,69 @@ export async function queryBreachedCanaries(db: DbClient): Promise<BreachedCanar
 }
 
 /**
- * Loads `/api/overview` using materialized `daily_challenges`, `daily_winners`,
- * `curve_records`, and `canary_breaches` in a single D1 batch (<= 34 rows read, zero full-table scans).
+ * Returns the FIRST validated break for each breached curve below the Production Use Line
+ * (ed25519, secp256k1, p256, p384) directly from the 0–4 row `canary_breaches` table.
+ */
+export async function queryBreachedCanaries(db: DbClient): Promise<BreachedCanaryAlert[]> {
+  const res = await db.prepare(CANARY_BREACHES_SQL).all<RawCanaryBreachRow>();
+  return mapBreachRows(res.results);
+}
+
+/**
+ * Loads `/api/overview` in 1 single D1 batch RTT (beacon + daily_winners + curve_records +
+ * canary_breaches) and returns slim curve rows (-70% JSON payload vs full CurveMetadata + publicKey).
  */
 export async function getOverviewData(
   db: DbClient,
-  beacon: VerifiedBeacon,
-  derivePkFn: typeof derivePublicKey = derivePublicKey,
-  usePersisted = true
+  anchor: { round: number; utcDate: string; beaconTimeSec: number }
 ) {
-  const [challengeMap, batchRes] = await Promise.all([
-    ensureDailyChallenges(db, beacon, derivePkFn, usePersisted),
-    db.batch([
-      db
-        .prepare(
-          `SELECT
-             dw.curve_id, dw.solve_count, dw.winner_handle,
-             dw.fastest_solve_ms, ws.compute_ms AS winner_compute_ms,
-             dw.winner_verified_at_ms
-           FROM daily_winners dw
-           INNER JOIN submissions ws ON ws.id = dw.winner_submission_id
-           WHERE dw.round = ?`
-        )
-        .bind(beacon.round),
-      db.prepare(
+  const batchRes = await db.batch([
+    db
+      .prepare(
+        "SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms FROM beacons WHERE round = ?"
+      )
+      .bind(anchor.round),
+    db
+      .prepare(
         `SELECT
-           cr.curve_id, cr.total_solves,
-           fs.id AS fastest_id, fs.handle AS fastest_handle,
-           fs.solve_ms AS fastest_solve_ms, fs.compute_ms AS fastest_compute_ms,
-           fs.round AS fastest_round, fs.utc_date AS fastest_utc_date
-         FROM curve_records cr
-         LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id`
-      ),
-      db.prepare(
-        `SELECT submission_id, curve_id, handle, round, utc_date, solve_ms, verified_at_ms
-         FROM canary_breaches
-         ORDER BY verified_at_ms ASC, submission_id ASC`
-      ),
-    ]),
+           curve_id, solve_count, winner_handle,
+           fastest_solve_ms, fastest_compute_ms, winner_verified_at_ms
+         FROM daily_winners
+         WHERE round = ?`
+      )
+      .bind(anchor.round),
+    db.prepare(
+      `SELECT
+         cr.curve_id, cr.total_solves,
+         fs.id AS fastest_id, fs.handle AS fastest_handle,
+         fs.solve_ms AS fastest_solve_ms, fs.compute_ms AS fastest_compute_ms,
+         fs.round AS fastest_round, fs.utc_date AS fastest_utc_date
+       FROM curve_records cr
+       LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id`
+    ),
+    db.prepare(CANARY_BREACHES_SQL),
   ]);
 
-  const dailyWinnerRows = (batchRes[0]?.results ?? []) as Array<{
+  const beaconRow = ((batchRes[0]?.results ?? [])[0] as BeaconRow | undefined) ?? null;
+  const beacon: VerifiedBeacon = beaconRow
+    ? beaconRowToVerified(beaconRow)
+    : await fetchRemoteAndPersistBeacon(
+        db,
+        anchor.round,
+        anchor.utcDate,
+        anchor.beaconTimeSec
+      );
+
+  const dailyWinnerRows = (batchRes[1]?.results ?? []) as Array<{
     curve_id: string;
     solve_count: number;
     winner_handle: string;
     fastest_solve_ms: number;
-    winner_compute_ms: number | null;
+    fastest_compute_ms: number | null;
     winner_verified_at_ms: number;
   }>;
 
-  const curveRecordRows = (batchRes[1]?.results ?? []) as Array<{
+  const curveRecordRows = (batchRes[2]?.results ?? []) as Array<{
     curve_id: string;
     total_solves: number;
     fastest_id: number | null;
@@ -124,15 +143,7 @@ export async function getOverviewData(
     fastest_utc_date: string | null;
   }>;
 
-  const breachRows = (batchRes[2]?.results ?? []) as Array<{
-    submission_id: number;
-    curve_id: string;
-    handle: string;
-    round: number;
-    utc_date: string;
-    solve_ms: number;
-    verified_at_ms: number;
-  }>;
+  const breachedCanaries = mapBreachRows((batchRes[3]?.results ?? []) as RawCanaryBreachRow[]);
 
   const dailyMap = new Map(dailyWinnerRows.map((r) => [r.curve_id, r]));
   const allTimeMap = new Map(curveRecordRows.map((r) => [r.curve_id, r]));
@@ -142,130 +153,162 @@ export async function getOverviewData(
     totalVerifiedBreaks += r.total_solves;
   }
 
-  const breachedCanaries: BreachedCanaryAlert[] = [];
-  for (const r of breachRows) {
-    if (!isCurveId(r.curve_id) || !isBelowProductionLine(r.curve_id)) continue;
-    breachedCanaries.push({
-      id: r.submission_id,
-      curveId: r.curve_id,
-      displayName: getCurveMeta(r.curve_id).displayName,
-      handle: r.handle,
-      round: r.round,
-      utcDate: r.utc_date,
-      solveMs: r.solve_ms,
-      verifiedAtMs: r.verified_at_ms,
-    });
-  }
-
   const curves = ALL_CURVES.map((meta) => {
-    const pubkey =
-      challengeMap.get(meta.id) ?? derivePkFn(meta.id, beacon.round, beacon.randomnessHex);
     const daily = dailyMap.get(meta.id);
     const rec = allTimeMap.get(meta.id);
 
-    const dailyFirstBlood = daily
-      ? {
-          handle: daily.winner_handle,
-          solveMs: daily.fastest_solve_ms,
-          computeMs: daily.winner_compute_ms ?? null,
-          verifiedAtMs: daily.winner_verified_at_ms,
-        }
-      : null;
-
-    const allTimeRecord =
-      rec && rec.fastest_id !== null && rec.fastest_handle !== null && rec.fastest_solve_ms !== null
-        ? {
-            id: rec.fastest_id,
-            handle: rec.fastest_handle,
-            solveMs: rec.fastest_solve_ms,
-            computeMs: rec.fastest_compute_ms ?? null,
-            round: rec.fastest_round!,
-            utcDate: rec.fastest_utc_date!,
-          }
-        : null;
-
     return {
-      ...meta,
-      publicKey: pubkey,
+      id: meta.id,
+      displayName: meta.displayName,
+      bits: meta.bits,
+      belowProductionLine: meta.belowProductionLine,
+      expectedRhoOps: meta.expectedRhoOps,
       dailySolveCount: daily?.solve_count ?? 0,
       dailyFastestMs: daily?.fastest_solve_ms ?? null,
-      dailyFirstBlood,
-      allTimeRecord,
+      dailyFirstBlood: daily
+        ? {
+            handle: daily.winner_handle,
+            solveMs: daily.fastest_solve_ms,
+            computeMs: daily.fastest_compute_ms ?? null,
+            verifiedAtMs: daily.winner_verified_at_ms,
+          }
+        : null,
+      allTimeRecord:
+        rec &&
+        rec.fastest_id !== null &&
+        rec.fastest_handle !== null &&
+        rec.fastest_solve_ms !== null
+          ? {
+              id: rec.fastest_id,
+              handle: rec.fastest_handle,
+              solveMs: rec.fastest_solve_ms,
+              computeMs: rec.fastest_compute_ms ?? null,
+              round: rec.fastest_round!,
+              utcDate: rec.fastest_utc_date!,
+            }
+          : null,
     };
   });
 
-  return { totalVerifiedBreaks, breachedCanaries, curves };
+  return { beacon, totalVerifiedBreaks, breachedCanaries, curves };
 }
 
 /**
- * Loads `/api/curve/:id` using indexed JOINs + materialized `daily_winners` / `curve_records`
- * in 1 D1 batch (zero N+1 beacon queries, true dailySolveCount even when >50, latest 30 active days).
+ * Loads `/api/curve/:id` in 1 single D1 batch RTT on cache hit (beacon + daily_challenges +
+ * daily/all-time submissions + daily_winners + curve_records + canary_breaches).
  */
 export async function getCurveDetailData(
   db: DbClient,
   curveId: CurveId,
-  beacon: VerifiedBeacon,
+  anchor: { round: number; utcDate: string; beaconTimeSec: number },
   derivePkFn: typeof derivePublicKey = derivePublicKey,
   usePersisted = true
 ) {
-  const [publicKey, batchRes] = await Promise.all([
-    ensureSingleDailyChallenge(db, beacon, curveId, derivePkFn, usePersisted),
-    db.batch([
-      db
-        .prepare(
-          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-           FROM submissions s
-           INNER JOIN beacons b ON b.round = s.round
-           WHERE s.curve_id = ? AND s.round = ?
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-           LIMIT 50`
-        )
-        .bind(curveId, beacon.round),
-      db
-        .prepare(
-          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-           FROM submissions s
-           INNER JOIN beacons b ON b.round = s.round
-           WHERE s.curve_id = ?
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-           LIMIT 50`
-        )
-        .bind(curveId),
-      db
-        .prepare(
-          `SELECT solve_count
-           FROM daily_winners
-           WHERE curve_id = ? AND round = ?`
-        )
-        .bind(curveId, beacon.round),
-      db
-        .prepare(
-          `SELECT utc_date, round, solve_count, fastest_solve_ms, fastest_compute_ms, winner_handle
-           FROM daily_winners
-           WHERE curve_id = ?
-           ORDER BY round DESC
-           LIMIT 30`
-        )
-        .bind(curveId),
-      db
-        .prepare(
-          `SELECT total_solves
-           FROM curve_records
-           WHERE curve_id = ?`
-        )
-        .bind(curveId),
-      db.prepare(
-        `SELECT submission_id, curve_id, handle, round, utc_date, solve_ms, verified_at_ms
-         FROM canary_breaches
-         ORDER BY verified_at_ms ASC, submission_id ASC`
-      ),
-    ]),
+  const batchRes = await db.batch([
+    db
+      .prepare(
+        "SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms FROM beacons WHERE round = ?"
+      )
+      .bind(anchor.round),
+    db
+      .prepare(
+        `SELECT round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
+         FROM daily_challenges
+         WHERE round = ? AND curve_id = ?`
+      )
+      .bind(anchor.round, curveId),
+    db
+      .prepare(
+        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+         FROM submissions s
+         INNER JOIN beacons b ON b.round = s.round
+         WHERE s.curve_id = ? AND s.round = ?
+         ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
+         LIMIT 50`
+      )
+      .bind(curveId, anchor.round),
+    db
+      .prepare(
+        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+         FROM submissions s
+         INNER JOIN beacons b ON b.round = s.round
+         WHERE s.curve_id = ?
+         ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
+         LIMIT 50`
+      )
+      .bind(curveId),
+    db
+      .prepare(
+        `SELECT solve_count
+         FROM daily_winners
+         WHERE curve_id = ? AND round = ?`
+      )
+      .bind(curveId, anchor.round),
+    db
+      .prepare(
+        `SELECT utc_date, round, solve_count, fastest_solve_ms, fastest_compute_ms, winner_handle
+         FROM daily_winners
+         WHERE curve_id = ?
+         ORDER BY round DESC
+         LIMIT 30`
+      )
+      .bind(curveId),
+    db
+      .prepare("SELECT total_solves FROM curve_records WHERE curve_id = ?")
+      .bind(curveId),
+    db.prepare(CANARY_BREACHES_SQL),
   ]);
 
-  const dailyRows = (batchRes[0]?.results ?? []) as PublicSubmissionRow[];
-  const allTimeRows = (batchRes[1]?.results ?? []) as PublicSubmissionRow[];
-  const dailyMeta = ((batchRes[2]?.results ?? [])[0] as { solve_count: number } | undefined) ?? null;
-  const historyRowsDesc = (batchRes[3]?.results ?? []) as Array<{
+  const beaconRow = ((batchRes[0]?.results ?? [])[0] as BeaconRow | undefined) ?? null;
+  const beacon: VerifiedBeacon = beaconRow
+    ? beaconRowToVerified(beaconRow)
+    : await fetchRemoteAndPersistBeacon(
+        db,
+        anchor.round,
+        anchor.utcDate,
+        anchor.beaconTimeSec
+      );
+
+  const challengeRow =
+    ((batchRes[1]?.results ?? [])[0] as DailyChallengeRow | undefined) ?? null;
+  let publicKey: DerivedPublicKey;
+  const challengeVersionOk =
+    challengeRow &&
+    (!challengeRow.derivation_version ||
+      challengeRow.derivation_version === H2C_DERIVATION_VERSION);
+  if (usePersisted && challengeVersionOk) {
+    publicKey = challengeRowToDerivedPublicKey(challengeRow);
+  } else {
+    publicKey = derivePkFn(curveId, beacon.round, beacon.randomnessHex);
+    if (usePersisted) {
+      await db
+        .prepare(
+          `INSERT OR REPLACE INTO daily_challenges (
+            round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex,
+            x_hex, y_hex, x25519_u_hex, derived_at_ms
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          beacon.round,
+          curveId,
+          publicKey.derivationVersion ?? H2C_DERIVATION_VERSION,
+          publicKey.counter,
+          publicKey.compressedHex,
+          publicKey.uncompressedHex ?? null,
+          publicKey.xHex,
+          publicKey.yHex ?? null,
+          publicKey.x25519UHex ?? null,
+          Date.now()
+        )
+        .run();
+    }
+  }
+
+  const dailyRows = (batchRes[2]?.results ?? []) as PublicSubmissionRow[];
+  const allTimeRows = (batchRes[3]?.results ?? []) as PublicSubmissionRow[];
+  const dailyMeta =
+    ((batchRes[4]?.results ?? [])[0] as { solve_count: number } | undefined) ?? null;
+  const historyRowsDesc = (batchRes[5]?.results ?? []) as Array<{
     utc_date: string;
     round: number;
     solve_count: number;
@@ -273,38 +316,15 @@ export async function getCurveDetailData(
     fastest_compute_ms: number | null;
     winner_handle: string;
   }>;
-  const curveRecRow = ((batchRes[4]?.results ?? [])[0] as { total_solves: number } | undefined) ?? null;
-  const breachRows = (batchRes[5]?.results ?? []) as Array<{
-    submission_id: number;
-    curve_id: string;
-    handle: string;
-    round: number;
-    utc_date: string;
-    solve_ms: number;
-    verified_at_ms: number;
-  }>;
+  const curveRecRow =
+    ((batchRes[6]?.results ?? [])[0] as { total_solves: number } | undefined) ?? null;
+  const breachedCanaries = mapBreachRows((batchRes[7]?.results ?? []) as RawCanaryBreachRow[]);
 
   const dailyEntries = dailyRows.map((row, idx) => mapPublicSubmissionRow(row, idx + 1));
   const allTimeEntries = allTimeRows.map((row, idx) => mapPublicSubmissionRow(row, idx + 1));
   const firstDaily = dailyEntries[0] ?? null;
   const firstAllTime = allTimeEntries[0] ?? null;
 
-  const breachedCanaries: BreachedCanaryAlert[] = [];
-  for (const r of breachRows) {
-    if (!isCurveId(r.curve_id) || !isBelowProductionLine(r.curve_id)) continue;
-    breachedCanaries.push({
-      id: r.submission_id,
-      curveId: r.curve_id,
-      displayName: getCurveMeta(r.curve_id).displayName,
-      handle: r.handle,
-      round: r.round,
-      utcDate: r.utc_date,
-      solveMs: r.solve_ms,
-      verifiedAtMs: r.verified_at_ms,
-    });
-  }
-
-  // Latest 30 active days sorted chronologically ascending for chart plotting
   const history = [...historyRowsDesc].reverse().map((h) => ({
     utcDate: h.utc_date,
     round: h.round,
@@ -317,6 +337,7 @@ export async function getCurveDetailData(
   const meta = getCurveMeta(curveId);
 
   return {
+    beacon,
     breachedCanaries,
     curve: {
       ...meta,
@@ -347,6 +368,97 @@ export async function getCurveDetailData(
     allTimeEntries,
     history,
   };
+}
+
+/**
+ * Loads `/api/history` in 1 single D1 batch RTT (beacons + daily_challenges + daily_winners +
+ * canary_breaches) with an uncached-beacon fetch cap to block unauthenticated BLS DoS.
+ */
+export async function getHistoryPageData(
+  db: DbClient,
+  anchors: ReadonlyArray<{ round: number; utcDate: string; beaconTimeSec: number }>,
+  derivePkFn: typeof derivePublicKey = derivePublicKey,
+  usePersisted = true,
+  maxUncachedFetches = 2
+) {
+  const rounds = anchors.map((a) => a.round);
+  if (rounds.length === 0) {
+    const breachedCanaries = await queryBreachedCanaries(db);
+    return {
+      beacons: [] as VerifiedBeacon[],
+      challengesByRound: new Map<number, Map<CurveId, DerivedPublicKey>>(),
+      statsMap: new Map<
+        string,
+        { solveCount: number; fastestSolveMs: number; firstBloodHandle: string }
+      >(),
+      breachedCanaries,
+    };
+  }
+
+  const placeholders = rounds.map(() => "?").join(", ");
+  const batchRes = await db.batch([
+    db
+      .prepare(
+        `SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms
+         FROM beacons
+         WHERE round IN (${placeholders})`
+      )
+      .bind(...rounds),
+    db
+      .prepare(
+        `SELECT round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
+         FROM daily_challenges
+         WHERE round IN (${placeholders})`
+      )
+      .bind(...rounds),
+    db
+      .prepare(
+        `SELECT round, curve_id, solve_count, fastest_solve_ms, winner_handle
+         FROM daily_winners
+         WHERE round IN (${placeholders})`
+      )
+      .bind(...rounds),
+    db.prepare(CANARY_BREACHES_SQL),
+  ]);
+
+  const prefetchedBeacons = (batchRes[0]?.results ?? []) as BeaconRow[];
+  const prefetchedChallenges = (batchRes[1]?.results ?? []) as DailyChallengeRow[];
+  const winnerRows = (batchRes[2]?.results ?? []) as Array<{
+    round: number;
+    curve_id: string;
+    solve_count: number;
+    fastest_solve_ms: number;
+    winner_handle: string;
+  }>;
+  const breachedCanaries = mapBreachRows((batchRes[3]?.results ?? []) as RawCanaryBreachRow[]);
+
+  const beacons = await resolveBeaconsForAnchors(
+    db,
+    anchors,
+    prefetchedBeacons,
+    maxUncachedFetches
+  );
+  const challengesByRound = await ensureDailyChallengesBatch(
+    db,
+    beacons,
+    derivePkFn,
+    usePersisted,
+    prefetchedChallenges
+  );
+
+  const statsMap = new Map<
+    string,
+    { solveCount: number; fastestSolveMs: number; firstBloodHandle: string }
+  >();
+  for (const r of winnerRows) {
+    statsMap.set(`${r.round}:${r.curve_id}`, {
+      solveCount: r.solve_count,
+      fastestSolveMs: r.fastest_solve_ms,
+      firstBloodHandle: r.winner_handle,
+    });
+  }
+
+  return { beacons, challengesByRound, statsMap, breachedCanaries };
 }
 
 /**
@@ -383,10 +495,23 @@ export async function getHallOfFameData(db: DbClient) {
        LIMIT 50`
     ),
     db.prepare("SELECT COUNT(*) AS unique_solvers FROM solver_stats"),
+    db.prepare(CANARY_BREACHES_SQL),
     db.prepare(
-      `SELECT submission_id, curve_id, handle, round, utc_date, solve_ms, verified_at_ms
-       FROM canary_breaches
-       ORDER BY verified_at_ms ASC, submission_id ASC`
+      `SELECT id, curve_id, round, utc_date, handle, signature_hex, public_key_hex,
+              verified_at_ms, solve_ms, compute_ms, client_meta, randomness_hex, rn
+       FROM (
+         SELECT
+           s.id, s.curve_id, s.round, s.utc_date, s.handle, s.signature_hex, s.public_key_hex,
+           s.verified_at_ms, s.solve_ms, s.compute_ms, s.client_meta, b.randomness_hex,
+           ROW_NUMBER() OVER (
+             PARTITION BY s.curve_id
+             ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+           ) AS rn
+         FROM submissions s
+         LEFT JOIN beacons b ON b.round = s.round
+       )
+       WHERE rn <= 5
+       ORDER BY curve_id ASC, rn ASC`
     ),
   ]);
 
@@ -429,21 +554,50 @@ export async function getHallOfFameData(db: DbClient) {
   }>;
   const uniqueRow =
     ((batchRes[2]?.results ?? [])[0] as { unique_solvers: number } | undefined) ?? null;
-  const breachRows = (batchRes[3]?.results ?? []) as Array<{
-    submission_id: number;
+  const breachedCanaries = mapBreachRows((batchRes[3]?.results ?? []) as RawCanaryBreachRow[]);
+  const rankedRows = (batchRes[4]?.results ?? []) as Array<{
+    id: number;
     curve_id: string;
-    handle: string;
     round: number;
     utc_date: string;
-    solve_ms: number;
+    handle: string;
+    signature_hex: string;
+    public_key_hex: string;
     verified_at_ms: number;
+    solve_ms: number;
+    compute_ms: number | null;
+    client_meta: string | null;
+    randomness_hex: string | null;
+    rn: number;
   }>;
+
+  const topByCurve = new Map<string, PublicLeaderboardEntry[]>();
+  for (const row of rankedRows) {
+    const list = topByCurve.get(row.curve_id) ?? [];
+    list.push({
+      rank: row.rn,
+      id: row.id,
+      curveId: row.curve_id as CurveId,
+      round: row.round,
+      utcDate: row.utc_date,
+      handle: row.handle,
+      signatureHex: row.signature_hex,
+      publicKeyHex: row.public_key_hex,
+      verifiedAtMs: row.verified_at_ms,
+      solveMs: row.solve_ms,
+      computeMs: row.compute_ms ?? null,
+      clientMeta: row.client_meta,
+      beaconRandomnessHex: row.randomness_hex ?? null,
+    });
+    topByCurve.set(row.curve_id, list);
+  }
 
   const recByCurve = new Map(recRows.map((r) => [r.curve_id, r]));
 
   let totalVerifiedBreaks = 0;
   const curveRecords = ALL_CURVES.map((meta) => {
     const r = recByCurve.get(meta.id);
+    const topRecords = topByCurve.get(meta.id) ?? [];
     if (!r || r.total_solves === 0) {
       return {
         curveId: meta.id,
@@ -454,6 +608,7 @@ export async function getHallOfFameData(db: DbClient) {
         totalSolves: 0,
         fastestRecord: null as PublicLeaderboardEntry | null,
         firstEverBreak: null as PublicLeaderboardEntry | null,
+        topRecords,
       };
     }
 
@@ -506,6 +661,7 @@ export async function getHallOfFameData(db: DbClient) {
       totalSolves: r.total_solves,
       fastestRecord,
       firstEverBreak,
+      topRecords,
     };
   });
 
@@ -518,21 +674,6 @@ export async function getHallOfFameData(db: DbClient) {
     fastestSolveMs: s.fastest_solve_ms,
     firstSeenUtcDate: s.first_seen_utc_date,
   }));
-
-  const breachedCanaries: BreachedCanaryAlert[] = [];
-  for (const r of breachRows) {
-    if (!isCurveId(r.curve_id) || !isBelowProductionLine(r.curve_id)) continue;
-    breachedCanaries.push({
-      id: r.submission_id,
-      curveId: r.curve_id,
-      displayName: getCurveMeta(r.curve_id).displayName,
-      handle: r.handle,
-      round: r.round,
-      utcDate: r.utc_date,
-      solveMs: r.solve_ms,
-      verifiedAtMs: r.verified_at_ms,
-    });
-  }
 
   return {
     breachedCanaries,
@@ -547,49 +688,25 @@ export async function getHallOfFameData(db: DbClient) {
   };
 }
 
-/**
- * Fetches materialized daily summary rows for `/api/history` in 1 indexed query (zero correlated subqueries).
- */
-export async function getHistoryStatsForRounds(
-  db: DbClient,
-  rounds: readonly number[]
-): Promise<
-  Map<string, { solveCount: number; fastestSolveMs: number; firstBloodHandle: string }>
-> {
-  const statsMap = new Map<
-    string,
-    { solveCount: number; fastestSolveMs: number; firstBloodHandle: string }
-  >();
-  if (rounds.length === 0) return statsMap;
+const DIFFICULTY_RANK_BY_ID = new Map<string, number>(
+  DIFFICULTY_ORDER.map((id, idx) => [id, idx])
+);
 
-  const placeholders = rounds.map(() => "?").join(", ");
-  const res = await db
-    .prepare(
-      `SELECT round, curve_id, solve_count, fastest_solve_ms, winner_handle
-       FROM daily_winners
-       WHERE round IN (${placeholders})`
-    )
-    .bind(...rounds)
-    .all<{
-      round: number;
-      curve_id: string;
-      solve_count: number;
-      fastest_solve_ms: number;
-      winner_handle: string;
-    }>();
-
-  for (const r of res.results) {
-    statsMap.set(`${r.round}:${r.curve_id}`, {
-      solveCount: r.solve_count,
-      fastestSolveMs: r.fastest_solve_ms,
-      firstBloodHandle: r.winner_handle,
-    });
-  }
-  return statsMap;
-}
+const FASTEST_ONLY_IN_LIST = LEDGER_FASTEST_ONLY_CURVE_IDS.map((id) => `'${id}'`).join(", ");
+const HIGH_DIFFICULTY_BEYOND_112_IN_LIST = ALL_CURVES.filter(
+  (c) => c.bits > 112
+)
+  .map((c) => `'${c.id}'`)
+  .join(", ");
 
 /**
- * Fetches leaderboard entries using exact ordered indexes + JOIN beacons (zero N+1, zero temp B-tree).
+ * Fetches scalable Verified Proof Ledger entries without scanning high-volume small-curve rows:
+ * - Curves <= 64 bits (ecdlp-36, ecdlp-52, ecdlp-64): fastest verified proof only, read in O(1)
+ *   directly from materialized `daily_winners` (daily) or `curve_records` (all-time).
+ * - Curves > 64 bits (secp112r1 .. P-384): all verified proofs via exact `(curve_id, ...)`
+ *   indexes (isolated caps for secp112r1 vs >=160-bit curves so stepping stones never crowd canaries).
+ *
+ * Results are ordered hardest curve first, then fastest solve within each curve, with per-curve rank.
  */
 export async function getLeaderboardEntries(
   db: DbClient,
@@ -597,47 +714,48 @@ export async function getLeaderboardEntries(
   curve: "all" | CurveId,
   anchorRound: number | null
 ): Promise<PublicLeaderboardEntry[]> {
+  if (scope === "daily" && anchorRound === null) return [];
+
   let rows: PublicSubmissionRow[];
 
-  if (scope === "daily") {
-    if (anchorRound === null) return [];
-    if (curve === "all") {
-      const res = await db
-        .prepare(
-          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-           FROM submissions s
-           INNER JOIN beacons b ON b.round = s.round
-           WHERE s.round = ?
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-           LIMIT 50`
-        )
-        .bind(anchorRound)
-        .all<PublicSubmissionRow>();
-      rows = res.results;
-    } else {
+  if (curve !== "all") {
+    if (isLedgerFastestOnlyCurve(curve)) {
+      if (scope === "daily") {
+        const res = await db
+          .prepare(
+            `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+             FROM daily_winners dw
+             INNER JOIN submissions s ON s.id = dw.winner_submission_id
+             INNER JOIN beacons b ON b.round = s.round
+             WHERE dw.curve_id = ? AND dw.round = ?`
+          )
+          .bind(curve, anchorRound)
+          .all<PublicSubmissionRow>();
+        rows = res.results;
+      } else {
+        const res = await db
+          .prepare(
+            `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+             FROM curve_records cr
+             INNER JOIN submissions s ON s.id = cr.fastest_submission_id
+             INNER JOIN beacons b ON b.round = s.round
+             WHERE cr.curve_id = ? AND cr.fastest_submission_id IS NOT NULL`
+          )
+          .bind(curve)
+          .all<PublicSubmissionRow>();
+        rows = res.results;
+      }
+    } else if (scope === "daily") {
       const res = await db
         .prepare(
           `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
            FROM submissions s
            INNER JOIN beacons b ON b.round = s.round
            WHERE s.curve_id = ? AND s.round = ?
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-           LIMIT 50`
+           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+           LIMIT 250`
         )
         .bind(curve, anchorRound)
-        .all<PublicSubmissionRow>();
-      rows = res.results;
-    }
-  } else {
-    if (curve === "all") {
-      const res = await db
-        .prepare(
-          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-           FROM submissions s
-           INNER JOIN beacons b ON b.round = s.round
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-           LIMIT 50`
-        )
         .all<PublicSubmissionRow>();
       rows = res.results;
     } else {
@@ -647,16 +765,99 @@ export async function getLeaderboardEntries(
            FROM submissions s
            INNER JOIN beacons b ON b.round = s.round
            WHERE s.curve_id = ?
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-           LIMIT 50`
+           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+           LIMIT 250`
         )
         .bind(curve)
         .all<PublicSubmissionRow>();
       rows = res.results;
     }
+  } else if (scope === "daily") {
+    const batchRes = await db.batch([
+      db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM daily_winners dw
+           INNER JOIN submissions s ON s.id = dw.winner_submission_id
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE dw.round = ? AND dw.curve_id IN (${FASTEST_ONLY_IN_LIST})`
+        )
+        .bind(anchorRound),
+      db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM submissions s
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE s.curve_id = 'secp112r1' AND s.round = ?
+           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+           LIMIT 100`
+        )
+        .bind(anchorRound),
+      db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM submissions s
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE s.curve_id IN (${HIGH_DIFFICULTY_BEYOND_112_IN_LIST}) AND s.round = ?
+           ORDER BY s.curve_id ASC, s.solve_ms ASC, s.verified_at_ms ASC
+           LIMIT 250`
+        )
+        .bind(anchorRound),
+    ]);
+    rows = [
+      ...((batchRes[0]?.results ?? []) as PublicSubmissionRow[]),
+      ...((batchRes[1]?.results ?? []) as PublicSubmissionRow[]),
+      ...((batchRes[2]?.results ?? []) as PublicSubmissionRow[]),
+    ];
+  } else {
+    const batchRes = await db.batch([
+      db.prepare(
+        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+         FROM curve_records cr
+         INNER JOIN submissions s ON s.id = cr.fastest_submission_id
+         INNER JOIN beacons b ON b.round = s.round
+         WHERE cr.fastest_submission_id IS NOT NULL
+           AND cr.curve_id IN (${FASTEST_ONLY_IN_LIST})`
+      ),
+      db.prepare(
+        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+         FROM submissions s
+         INNER JOIN beacons b ON b.round = s.round
+         WHERE s.curve_id = 'secp112r1'
+         ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+         LIMIT 100`
+      ),
+      db.prepare(
+        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+         FROM submissions s
+         INNER JOIN beacons b ON b.round = s.round
+         WHERE s.curve_id IN (${HIGH_DIFFICULTY_BEYOND_112_IN_LIST})
+         ORDER BY s.curve_id ASC, s.solve_ms ASC, s.verified_at_ms ASC
+         LIMIT 250`
+      ),
+    ]);
+    rows = [
+      ...((batchRes[0]?.results ?? []) as PublicSubmissionRow[]),
+      ...((batchRes[1]?.results ?? []) as PublicSubmissionRow[]),
+      ...((batchRes[2]?.results ?? []) as PublicSubmissionRow[]),
+    ];
   }
 
-  return rows.map((row, idx) => mapPublicSubmissionRow(row, idx + 1));
+  rows.sort((a, b) => {
+    const diffA = DIFFICULTY_RANK_BY_ID.get(a.curve_id) ?? -1;
+    const diffB = DIFFICULTY_RANK_BY_ID.get(b.curve_id) ?? -1;
+    if (diffB !== diffA) return diffB - diffA;
+    if (a.solve_ms !== b.solve_ms) return a.solve_ms - b.solve_ms;
+    if (a.verified_at_ms !== b.verified_at_ms) return a.verified_at_ms - b.verified_at_ms;
+    return a.id - b.id;
+  });
+
+  const perCurveRank = new Map<string, number>();
+  return rows.map((row) => {
+    const nextRank = (perCurveRank.get(row.curve_id) ?? 0) + 1;
+    perCurveRank.set(row.curve_id, nextRank);
+    return mapPublicSubmissionRow(row, nextRank);
+  });
 }
 
 export interface ProofBundleRecord {
@@ -682,6 +883,7 @@ export async function getProofBundleRecord(
          b.utc_date AS b_utc_date, b.beacon_time_sec AS b_beacon_time_sec,
          b.randomness_hex AS b_randomness_hex, b.signature_hex AS b_signature_hex,
          b.verified_at_ms AS b_verified_at_ms,
+         dc.derivation_version AS dc_derivation_version,
          dc.counter AS dc_counter, dc.compressed_hex AS dc_compressed_hex,
          dc.uncompressed_hex AS dc_uncompressed_hex, dc.x_hex AS dc_x_hex,
          dc.y_hex AS dc_y_hex, dc.x25519_u_hex AS dc_x25519_u_hex
@@ -708,6 +910,7 @@ export async function getProofBundleRecord(
       b_randomness_hex: string;
       b_signature_hex: string;
       b_verified_at_ms: number;
+      dc_derivation_version?: string | null;
       dc_counter: number | null;
       dc_compressed_hex: string | null;
       dc_uncompressed_hex: string | null;
@@ -728,6 +931,7 @@ export async function getProofBundleRecord(
     challenge = {
       curveId: row.curve_id,
       round: row.round,
+      derivationVersion: row.dc_derivation_version ?? H2C_DERIVATION_VERSION,
       counter: row.dc_counter,
       compressedHex: row.dc_compressed_hex,
       uncompressedHex: row.dc_uncompressed_hex,

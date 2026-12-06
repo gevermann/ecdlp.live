@@ -1,11 +1,9 @@
 use crate::curves::CurveId;
-use crate::rfc6979::{bits2int, Rfc6979Sha256};
-use num_bigint::BigUint;
-use num_traits::ToPrimitive;
+use crate::rfc6979::{bits2int_u64, Rfc6979Sha256U64};
 use sha2::{Digest, Sha256};
 
 /// Verified NUMS prime-order short Weierstrass curves (y^2 = x^3 + a*x + b mod p)
-/// with p ≡ 3 (mod 4), a = p - 3, cofactor = 1, prime order n != p.
+/// with Crandall primes p = 2^K - C ≡ 3 (mod 4), a = p - 3, cofactor = 1, prime order n != p.
 #[derive(Debug, Clone, Copy)]
 pub struct SmallCurve {
     pub id: CurveId,
@@ -17,33 +15,8 @@ pub struct SmallCurve {
     pub n: u64,
     pub gx: u64,
     pub gy: u64,
-    /// Montgomery constants for fast modular multiplication mod p:
-    /// p_inv = -p^{-1} mod 2^64
-    /// r2 = 2^128 mod p
-    /// one_mont = 2^64 mod p
-    pub p_inv: u64,
-    pub r2: u64,
-    pub one_mont: u64,
-}
-
-const fn compute_p_inv(p: u64) -> u64 {
-    // Newton-Raphson for p^{-1} mod 2^64, then negate
-    let mut inv = 1u64;
-    let mut i = 0;
-    while i < 6 {
-        inv = inv.wrapping_mul(2u64.wrapping_sub(p.wrapping_mul(inv)));
-        i += 1;
-    }
-    inv.wrapping_neg()
-}
-
-const fn compute_r2(p: u64) -> u64 {
-    let r = ((1u128 << 64) % (p as u128)) as u128;
-    ((r * r) % (p as u128)) as u64
-}
-
-const fn compute_one_mont(p: u64) -> u64 {
-    ((1u128 << 64) % (p as u128)) as u64
+    /// Crandall offset C such that p = 2^bits - C (5, 173, 189).
+    pub crandall_c: u64,
 }
 
 pub const CURVE_36: SmallCurve = {
@@ -58,9 +31,7 @@ pub const CURVE_36: SmallCurve = {
         n: 0x0000_000f_fff9_11cbu64,
         gx: 0x2,
         gy: 0x0000_0003_f3f2_025cu64,
-        p_inv: compute_p_inv(p),
-        r2: compute_r2(p),
-        one_mont: compute_one_mont(p),
+        crandall_c: 5,
     }
 };
 
@@ -76,9 +47,7 @@ pub const CURVE_52: SmallCurve = {
         n: 0x000f_ffff_f93b_7551u64,
         gx: 0x2,
         gy: 0x000b_aa6a_51ea_47aeu64,
-        p_inv: compute_p_inv(p),
-        r2: compute_r2(p),
-        one_mont: compute_one_mont(p),
+        crandall_c: 173,
     }
 };
 
@@ -94,9 +63,7 @@ pub const CURVE_64: SmallCurve = {
         n: 0xffff_ffff_f411_0c1du64,
         gx: 0x4,
         gy: 0xc8ff_9798_44ad_4580u64,
-        p_inv: compute_p_inv(p),
-        r2: compute_r2(p),
-        one_mont: compute_one_mont(p),
+        crandall_c: 189,
     }
 };
 
@@ -135,8 +102,53 @@ pub fn sub_mod(a: u64, b: u64, m: u64) -> u64 {
 }
 
 #[inline(always)]
+pub fn neg_mod(a: u64, m: u64) -> u64 {
+    if a == 0 {
+        0
+    } else {
+        m - a
+    }
+}
+
+#[inline(always)]
 pub fn mul_mod(a: u64, b: u64, m: u64) -> u64 {
     ((a as u128 * b as u128) % (m as u128)) as u64
+}
+
+/// Exact division-free modular multiplication for Crandall primes `p = 2^K - C`
+/// where `a, b < p` and `C^2 < p` (exact for CURVE_36, CURVE_52, CURVE_64).
+#[inline(always)]
+pub fn crandall_mul<const K: u32, const C: u64>(a: u64, b: u64, p: u64) -> u64 {
+    let prod = (a as u128) * (b as u128);
+    if K == 64 {
+        let lo = prod as u64;
+        let hi = (prod >> 64) as u64;
+        let t = (lo as u128) + (hi as u128) * (C as u128);
+        let lo2 = t as u64;
+        let hi2 = (t >> 64) as u64;
+        let (res, carry) = lo2.overflowing_add(hi2 * C);
+        if carry {
+            // 2^64 + res ≡ C + res (mod 2^64 - C), and res < hi2 * C <= C^2 << p
+            res + C
+        } else if res >= p {
+            res - p
+        } else {
+            res
+        }
+    } else {
+        let mask = (1u128 << K) - 1;
+        let lo = prod & mask;
+        let hi = prod >> K;
+        let t = lo + hi * (C as u128);
+        let lo2 = (t & mask) as u64;
+        let hi2 = (t >> K) as u64;
+        let res = lo2 + hi2 * C;
+        if res >= p {
+            res - p
+        } else {
+            res
+        }
+    }
 }
 
 pub fn pow_mod(mut base: u64, mut exp: u64, m: u64) -> u64 {
@@ -152,64 +164,83 @@ pub fn pow_mod(mut base: u64, mut exp: u64, m: u64) -> u64 {
     res
 }
 
+/// Division-free `u64` Stein's binary extended GCD modular inverse for any odd modulus `m > 1`
+/// (with safe extended-Euclidean fallback for even moduli). Overflow-safe across full 64-bit primes.
+#[inline]
 pub fn inv_mod(a: u64, m: u64) -> Option<u64> {
+    if m <= 1 {
+        return None;
+    }
+    let a = if a >= m { a % m } else { a };
     if a == 0 {
         return None;
     }
-    let (mut t, mut newt) = (0i128, 1i128);
-    let (mut r, mut newr) = (m as i128, (a % m) as i128);
-    while newr != 0 {
-        let q = r / newr;
-        let tmp_t = t - q * newt;
-        t = newt;
-        newt = tmp_t;
-        let tmp_r = r - q * newr;
-        r = newr;
-        newr = tmp_r;
+    if (m & 1) == 0 {
+        let (mut t, mut newt) = (0i128, 1i128);
+        let (mut r, mut newr) = (m as i128, a as i128);
+        while newr != 0 {
+            let q = r / newr;
+            let tmp_t = t - q * newt;
+            t = newt;
+            newt = tmp_t;
+            let tmp_r = r - q * newr;
+            r = newr;
+            newr = tmp_r;
+        }
+        if r != 1 {
+            return None;
+        }
+        if t < 0 {
+            t += m as i128;
+        }
+        return Some(t as u64);
     }
-    if r != 1 {
-        return None;
-    }
-    if t < 0 {
-        t += m as i128;
-    }
-    Some(t as u64)
-}
 
-impl SmallCurve {
-    /// Exact 64-bit Montgomery multiplication: returns (a * b * 2^{-64}) mod p.
-    /// Valid for all odd 64-bit primes p and all a, b < p.
-    #[inline(always)]
-    pub fn mont_mul(&self, a: u64, b: u64) -> u64 {
-        let prod = (a as u128) * (b as u128);
-        let m = (prod as u64).wrapping_mul(self.p_inv);
-        let mp = (m as u128) * (self.p as u128);
-        let (sum, carry) = prod.overflowing_add(mp);
-        let res = (sum >> 64) as u64;
-        if carry || res >= self.p {
-            res.wrapping_sub(self.p)
+    let half_m_plus_1 = (m >> 1) + 1;
+    let mut u = a;
+    let mut v = m;
+    let mut x1 = 1u64;
+    let mut x2 = 0u64;
+
+    while u != 1 && v != 1 {
+        while (u & 1) == 0 {
+            u >>= 1;
+            if (x1 & 1) == 0 {
+                x1 >>= 1;
+            } else {
+                x1 = (x1 >> 1) + half_m_plus_1;
+            }
+        }
+        while (v & 1) == 0 {
+            v >>= 1;
+            if (x2 & 1) == 0 {
+                x2 >>= 1;
+            } else {
+                x2 = (x2 >> 1) + half_m_plus_1;
+            }
+        }
+        if u == v {
+            break;
+        }
+        if u > v {
+            u -= v;
+            x1 = sub_mod(x1, x2, m);
         } else {
-            res
+            v -= u;
+            x2 = sub_mod(x2, x1, m);
         }
     }
 
-    #[inline(always)]
-    pub fn to_mont(&self, a: u64) -> u64 {
-        self.mont_mul(a % self.p, self.r2)
+    if u == 1 {
+        Some(x1)
+    } else if v == 1 {
+        Some(x2)
+    } else {
+        None
     }
+}
 
-    #[inline(always)]
-    pub fn from_mont(&self, a: u64) -> u64 {
-        self.mont_mul(a, 1)
-    }
-
-    #[inline(always)]
-    pub fn mont_inv(&self, a_mont: u64) -> Option<u64> {
-        let a = self.from_mont(a_mont);
-        let inv = inv_mod(a, self.p)?;
-        Some(self.to_mont(inv))
-    }
-
+impl SmallCurve {
     pub fn is_on_curve(&self, x: u64, y: u64) -> bool {
         if x >= self.p || y >= self.p {
             return false;
@@ -291,8 +322,7 @@ impl SmallCurve {
     pub fn hash_to_scalar(&self, msg: &[u8]) -> u64 {
         let digest = Sha256::digest(msg);
         let qlen = (64 - self.n.leading_zeros()) as usize;
-        let z = bits2int(&digest, qlen) % BigUint::from(self.n);
-        z.to_u64().unwrap()
+        bits2int_u64(&digest, qlen) % self.n
     }
 
     /// Deterministic IETF RFC 6979 (HMAC-SHA256) ECDSA signing with canonical low-s (`1 <= s <= floor(n/2)`)
@@ -302,12 +332,10 @@ impl SmallCurve {
         }
         let h1: [u8; 32] = Sha256::digest(msg).into();
         let z = self.hash_to_scalar(msg);
-        let n_big = BigUint::from(self.n);
-        let d_big = BigUint::from(d);
-        let mut drbg = Rfc6979Sha256::new(&n_big, &d_big, &h1);
+        let mut drbg = Rfc6979Sha256U64::new(self.n, d, &h1);
 
         for _ in 0..1024 {
-            let k = drbg.next_k().to_u64().unwrap_or(0);
+            let k = drbg.next_k();
             if k == 0 || k >= self.n {
                 continue;
             }
@@ -391,17 +419,61 @@ mod tests {
     }
 
     #[test]
-    fn test_montgomery_exactness() {
-        for c in [&CURVE_36, &CURVE_52, &CURVE_64] {
-            let edge = [0u64, 1, 2, 3, c.p - 1, c.p - 2, c.p / 2, c.gx, c.gy];
-            for &a in &edge {
-                for &b in &edge {
+    fn test_crandall_mul_exactness() {
+        fn check<const K: u32, const C: u64>(c: &SmallCurve) {
+            let mut vals = vec![
+                0u64,
+                1,
+                2,
+                3,
+                C,
+                C + 1,
+                c.p - 1,
+                c.p - 2,
+                c.p - C,
+                c.p / 2,
+                c.p / 2 + 1,
+                c.gx,
+                c.gy,
+            ];
+            let mut x = 0xdead_beef_cafe_babeu64;
+            for _ in 0..64 {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                vals.push(x % c.p);
+            }
+            for &a in &vals {
+                for &b in &vals {
                     let expected = mul_mod(a, b, c.p);
-                    let got = c.from_mont(c.mont_mul(c.to_mont(a), c.to_mont(b)));
-                    assert_eq!(got, expected, "mont mismatch on {} for {}, {}", c.id.as_str(), a, b);
+                    let got = crandall_mul::<K, C>(a, b, c.p);
+                    assert_eq!(got, expected, "crandall_mul mismatch on {} for {}, {}", c.id.as_str(), a, b);
                 }
             }
         }
+        check::<36, 5>(&CURVE_36);
+        check::<52, 173>(&CURVE_52);
+        check::<64, 189>(&CURVE_64);
+    }
+
+    #[test]
+    fn test_binary_gcd_inv_mod_exactness() {
+        for c in [&CURVE_36, &CURVE_52, &CURVE_64] {
+            for &m in &[c.p, c.n] {
+                assert_eq!(inv_mod(0, m), None);
+                let edge = [1u64, 2, 3, 5, 7, m - 1, m - 2, m / 2, (m / 2) + 1, c.gx, c.gy];
+                for &a in &edge {
+                    let a_mod = a % m;
+                    if a_mod == 0 {
+                        continue;
+                    }
+                    let inv = inv_mod(a_mod, m).expect("prime modulus inverse exists");
+                    assert!(inv > 0 && inv < m);
+                    assert_eq!(mul_mod(a_mod, inv, m), 1, "inv_mod failed for a={} m={}", a_mod, m);
+                }
+            }
+        }
+        assert_eq!(inv_mod(6, 15), None);
+        assert_eq!(inv_mod(7, 15), Some(13));
+        assert_eq!(inv_mod(3, 10), Some(7));
     }
 
     #[test]

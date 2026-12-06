@@ -1,13 +1,20 @@
 use crate::curves::{canonical_message, validate_handle, CurveId};
 use crate::keygen::{derive_public_key, DerivedPublicKey};
+#[cfg(feature = "full-curves")]
 use crate::p160::Secp160r1;
+#[cfg(feature = "full-curves")]
 use crate::p192::Secp192r1;
+#[cfg(feature = "full-curves")]
 use crate::secp112::Secp112r1;
 use crate::small_curve::get_small_curve;
-use curve25519_dalek::constants::ED25519_BASEPOINT_TABLE;
+#[cfg(feature = "full-curves")]
+use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
+#[cfg(feature = "full-curves")]
 use curve25519_dalek::scalar::Scalar as EdScalar;
+#[cfg(feature = "full-curves")]
 use num_bigint::BigUint;
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "full-curves")]
 use sha2::{Digest, Sha512};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +112,13 @@ pub fn verify_signature(
         });
     }
 
+    #[cfg(not(feature = "full-curves"))]
+    {
+        let _ = (pk, msg, sig_bytes);
+        Err(format!("curve {} not enabled in slim WASM build", curve_id.as_str()))
+    }
+
+    #[cfg(feature = "full-curves")]
     match curve_id {
         CurveId::Secp112r1 => {
             if sig_bytes.len() != 28 {
@@ -517,6 +531,13 @@ pub fn sign_with_scalar(
         return Ok(hex::encode(out));
     }
 
+    #[cfg(not(feature = "full-curves"))]
+    {
+        let _ = (msg, raw);
+        Err(format!("curve {} not enabled in slim WASM build", curve_id.as_str()))
+    }
+
+    #[cfg(feature = "full-curves")]
     match curve_id {
         CurveId::Secp112r1 => {
             let c = Secp112r1::params();
@@ -580,7 +601,10 @@ pub fn sign_with_scalar(
             be[(32 - raw.len())..].copy_from_slice(&raw);
             be.reverse(); // LE for curve25519-dalek
             let a = EdScalar::from_bytes_mod_order(be);
-            let a_pub = (&a * ED25519_BASEPOINT_TABLE).compress().to_bytes();
+            if a == EdScalar::ZERO {
+                return Err("Ed25519 scalar must be non-zero mod L".to_string());
+            }
+            let a_pub = (a * ED25519_BASEPOINT_POINT).compress().to_bytes();
 
             let mut ph = Sha512::new();
             ph.update(b"ecdlp.live:v1:ed25519-rfc8032-prefix:");
@@ -592,7 +616,7 @@ pub fn sign_with_scalar(
             nh.update(prefix);
             nh.update(msg.as_bytes());
             let r = EdScalar::from_hash(nh);
-            let r_bytes = (&r * ED25519_BASEPOINT_TABLE).compress().to_bytes();
+            let r_bytes = (r * ED25519_BASEPOINT_POINT).compress().to_bytes();
 
             let mut kh = Sha512::new();
             kh.update(r_bytes);
@@ -610,7 +634,7 @@ pub fn sign_with_scalar(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "full-curves"))]
 mod tests {
     use super::*;
 
@@ -673,7 +697,7 @@ mod tests {
             let mut be: [u8; 32] = hex::decode(sk_hex).unwrap().try_into().unwrap();
             be.reverse();
             let a = EdScalar::from_bytes_mod_order(be);
-            let pk_bytes = (&a * ED25519_BASEPOINT_TABLE).compress().to_bytes();
+            let pk_bytes = (a * ED25519_BASEPOINT_POINT).compress().to_bytes();
             let vk = VerifyingKey::from_bytes(&pk_bytes).unwrap();
             let msg = canonical_message(CurveId::Ed25519, round, handle);
             assert!(vk.verify_strict(msg.as_bytes(), &Signature::from_bytes(&sig_bytes)).is_ok());

@@ -15,14 +15,18 @@ import {
   validateHandle,
 } from "./curves";
 import {
+  bigIntToBytes,
   derivePublicKey,
+  hashToCurveBigSswu,
+  parsePublicKeyHex,
   verifyChallengeSignature,
   verifyDrandQuicknetBeacon,
+  verifySignatureWithPublicKey,
 } from "./crypto";
+import { createApp } from "./index";
 import {
   initSync,
   derive_pubkey_json,
-  sign_with_scalar_hex,
   verify_signature_json,
   WasmRhoSession,
 } from "../../web/src/wasm/ecdlp_wasm.js";
@@ -84,30 +88,159 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker 10-curve parity", () => {
-  it("derives byte-for-byte identical NUMS public keys on all 10 curves (including SEC 2 P-160 and NIST P-192)", () => {
+describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
+  it("derives valid NUMS public keys on all 10 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit curves", () => {
     expect(ALL_CURVES.length).toBe(10);
     expect(ALL_CURVES.some((c) => c.id === "p160")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p192")).toBe(true);
+    const wasmCurves = new Set(["ecdlp-36", "ecdlp-52", "ecdlp-64"]);
     for (const c of ALL_CURVES) {
       const tsPk = derivePublicKey(
         c.id,
         LIVE_BEACON_2026_12_05.round,
         LIVE_BEACON_2026_12_05.randomnessHex
       );
-      const wasmPk = JSON.parse(
-        derive_pubkey_json(
-          c.id,
-          BigInt(LIVE_BEACON_2026_12_05.round),
-          LIVE_BEACON_2026_12_05.randomnessHex
-        )
-      );
-      expect(tsPk.counter).toBe(wasmPk.counter);
-      expect(tsPk.compressedHex).toBe(wasmPk.compressed_hex);
-      expect(tsPk.uncompressedHex).toBe(wasmPk.uncompressed_hex ?? null);
-      expect(tsPk.xHex).toBe(wasmPk.x_hex);
-      expect(tsPk.yHex).toBe(wasmPk.y_hex ?? null);
-      expect(tsPk.x25519UHex).toBe(wasmPk.x25519_u_hex ?? null);
+      expect(tsPk.compressedHex.length).toBeGreaterThanOrEqual(12);
+      if (wasmCurves.has(c.id)) {
+        const wasmPk = JSON.parse(
+          derive_pubkey_json(
+            c.id,
+            BigInt(LIVE_BEACON_2026_12_05.round),
+            LIVE_BEACON_2026_12_05.randomnessHex
+          )
+        );
+        expect(tsPk.counter).toBe(wasmPk.counter);
+        expect(tsPk.compressedHex).toBe(wasmPk.compressed_hex);
+        expect(tsPk.uncompressedHex).toBe(wasmPk.uncompressed_hex ?? null);
+        expect(tsPk.xHex).toBe(wasmPk.x_hex);
+        expect(tsPk.yHex).toBe(wasmPk.y_hex ?? null);
+        expect(tsPk.x25519UHex).toBe(wasmPk.x25519_u_hex ?? null);
+      } else {
+        // Slim production WASM intentionally omits >64-bit curves to stay ~88 KB
+        expect(() =>
+          derive_pubkey_json(
+            c.id,
+            BigInt(LIVE_BEACON_2026_12_05.round),
+            LIVE_BEACON_2026_12_05.randomnessHex
+          )
+        ).toThrow(/not enabled in slim WASM build/i);
+      }
+    }
+  });
+
+  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 10 curves and official Appendix J.1.1 P-256", () => {
+    // 1. Official RFC 9380 Appendix J.1.1 P-256 test vector ("abc") via our generic BigInt SSWU implementation
+    const p256P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+    const p256A = p256P - 3n;
+    const p256B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
+    const ptAbc = hashToCurveBigSswu(
+      p256P,
+      p256A,
+      p256B,
+      -10,
+      48,
+      new TextEncoder().encode("abc"),
+      "QUUX-V01-CS02-with-P256_XMD:SHA-256_SSWU_RO_"
+    );
+    const prefixAbc = (ptAbc.y & 1n) === 1n ? "03" : "02";
+    expect(prefixAbc + bytesToHex(bigIntToBytes(ptAbc.x, 32))).toBe(
+      "020bb8b87485551aa43ed54f009230450b492fead5f1cc91658775dac4a3388a0f"
+    );
+
+    // 2. Live 2026-12-06 beacon (round 34570612) — exact byte-for-byte Rust ecdlp-core RFC 9380 output for ALL 10 curves
+    const round = 34570612;
+    const randHex = "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1";
+    const RUST_RFC9380_ALL_10 = [
+      {
+        curveId: "ecdlp-36" as const,
+        compressedHex: "030a32fd4c1f",
+        uncompressedHex: "040a32fd4c1f0714993f3f",
+        xHex: "0a32fd4c1f",
+        yHex: "0714993f3f",
+        x25519UHex: null,
+      },
+      {
+        curveId: "ecdlp-52" as const,
+        compressedHex: "03049e5818f05084",
+        uncompressedHex: "04049e5818f050840cada51039f33d",
+        xHex: "049e5818f05084",
+        yHex: "0cada51039f33d",
+        x25519UHex: null,
+      },
+      {
+        curveId: "ecdlp-64" as const,
+        compressedHex: "026175189a0e2e7f81",
+        uncompressedHex: "046175189a0e2e7f819f173b1450deb3e2",
+        xHex: "6175189a0e2e7f81",
+        yHex: "9f173b1450deb3e2",
+        x25519UHex: null,
+      },
+      {
+        curveId: "secp112r1" as const,
+        compressedHex: "02aea9108c4b18a0d8d3d2692cd66e",
+        uncompressedHex: "04aea9108c4b18a0d8d3d2692cd66e5e47f485ef8406f542e9fb81408c",
+        xHex: "aea9108c4b18a0d8d3d2692cd66e",
+        yHex: "5e47f485ef8406f542e9fb81408c",
+        x25519UHex: null,
+      },
+      {
+        curveId: "p160" as const,
+        compressedHex: "03cec26378d34ae7e13069c4e722639b00d903e4a1",
+        uncompressedHex: "04cec26378d34ae7e13069c4e722639b00d903e4a1d9345a1d8cda0120efed1ec9b9e6d98301b2a537",
+        xHex: "cec26378d34ae7e13069c4e722639b00d903e4a1",
+        yHex: "d9345a1d8cda0120efed1ec9b9e6d98301b2a537",
+        x25519UHex: null,
+      },
+      {
+        curveId: "p192" as const,
+        compressedHex: "0213ade3e410ab13e5e57294dce8854d836f32536f978a8553",
+        uncompressedHex: "0413ade3e410ab13e5e57294dce8854d836f32536f978a855310c849683b4b28c98d7a4fb35695aa735cee83ab8f83b202",
+        xHex: "13ade3e410ab13e5e57294dce8854d836f32536f978a8553",
+        yHex: "10c849683b4b28c98d7a4fb35695aa735cee83ab8f83b202",
+        x25519UHex: null,
+      },
+      {
+        curveId: "ed25519" as const,
+        compressedHex: "386556ab2f65021fcdd0c237250e973e455336541d52ff6687f13803021472cf",
+        uncompressedHex: null,
+        xHex: "d79dffb51dfe8e63ec5aefe8b524d57a9336f634cf5b2eec228f576f74e18511",
+        yHex: "386556ab2f65021fcdd0c237250e973e455336541d52ff6687f13803021472cf",
+        x25519UHex: "d79dffb51dfe8e63ec5aefe8b524d57a9336f634cf5b2eec228f576f74e18511",
+      },
+      {
+        curveId: "secp256k1" as const,
+        compressedHex: "0273073badb995935996bf649fc2995db1d744d205752a109eb8f708c97d324013",
+        uncompressedHex: "0473073badb995935996bf649fc2995db1d744d205752a109eb8f708c97d324013f44cb2440694d85b58992543a4bc57e95bebfcc1d290e0f3db48dd59cd1fd376",
+        xHex: "73073badb995935996bf649fc2995db1d744d205752a109eb8f708c97d324013",
+        yHex: "f44cb2440694d85b58992543a4bc57e95bebfcc1d290e0f3db48dd59cd1fd376",
+        x25519UHex: null,
+      },
+      {
+        curveId: "p256" as const,
+        compressedHex: "026574c074f382f9bc43d7cb67ab1bd88bbe65bc274b9a662a4066749324a59fb1",
+        uncompressedHex: "046574c074f382f9bc43d7cb67ab1bd88bbe65bc274b9a662a4066749324a59fb131dee43a3d74b7b03b1ab425bebc6d23cec29628d0d73344f95e921173c4bea6",
+        xHex: "6574c074f382f9bc43d7cb67ab1bd88bbe65bc274b9a662a4066749324a59fb1",
+        yHex: "31dee43a3d74b7b03b1ab425bebc6d23cec29628d0d73344f95e921173c4bea6",
+        x25519UHex: null,
+      },
+      {
+        curveId: "p384" as const,
+        compressedHex: "02f3d967ef686954cabec760adb57e56d3ca687bb52299b19791e2128680f74861e243d0af21c4aea54be4e9b03cc1421a",
+        uncompressedHex: "04f3d967ef686954cabec760adb57e56d3ca687bb52299b19791e2128680f74861e243d0af21c4aea54be4e9b03cc1421a2e3764eaaceada933521d4b4fdec675daf73af12c27e243737fd1658b1555aff8790d22455e2fa16d9f4e1f4d93dea74",
+        xHex: "f3d967ef686954cabec760adb57e56d3ca687bb52299b19791e2128680f74861e243d0af21c4aea54be4e9b03cc1421a",
+        yHex: "2e3764eaaceada933521d4b4fdec675daf73af12c27e243737fd1658b1555aff8790d22455e2fa16d9f4e1f4d93dea74",
+        x25519UHex: null,
+      },
+    ];
+    expect(RUST_RFC9380_ALL_10.length).toBe(ALL_CURVES.length);
+    for (const expected of RUST_RFC9380_ALL_10) {
+      const tsPk = derivePublicKey(expected.curveId, round, randHex);
+      expect(tsPk.counter, `${expected.curveId} counter`).toBe(0);
+      expect(tsPk.compressedHex, `${expected.curveId} compressedHex`).toBe(expected.compressedHex);
+      expect(tsPk.uncompressedHex, `${expected.curveId} uncompressedHex`).toBe(expected.uncompressedHex);
+      expect(tsPk.xHex, `${expected.curveId} xHex`).toBe(expected.xHex);
+      expect(tsPk.yHex, `${expected.curveId} yHex`).toBe(expected.yHex);
+      expect(tsPk.x25519UHex, `${expected.curveId} x25519UHex`).toBe(expected.x25519UHex);
     }
   });
 
@@ -208,27 +341,10 @@ describe("Rust WASM <-> TypeScript Worker 10-curve parity", () => {
       expect(res.valid).toBe(false);
     }
 
-    // P-160: 161-bit order n requires 42-byte (84 hex char) RFC 6979 low-s P1363 signature
-    const p160Sig = sign_with_scalar_hex(
-      "p160",
-      BigInt(LIVE_BEACON_2026_12_05.round),
-      "alice",
-      "aa374ffc3ce144e6b073307972cb6d57b2a4e982"
-    );
-    expect(p160Sig.length).toBe(84);
-    expect(
-      sign_with_scalar_hex(
-        "p160",
-        BigInt(LIVE_BEACON_2026_12_05.round),
-        "alice",
-        "aa374ffc3ce144e6b073307972cb6d57b2a4e982"
-      )
-    ).toBe(p160Sig);
-
+    // P-160: 161-bit order n requires 42-byte (84 hex char) low-s P1363 signature; reject high-s
     const n160 = SMALL_AND_112_PARAMS.p160.n;
-    const s160 = BigInt("0x" + p160Sig.slice(42));
-    expect(s160 <= (n160 >> 1n)).toBe(true);
-    const highSP160 = p160Sig.slice(0, 42) + (n160 - s160).toString(16).padStart(42, "0");
+    const halfN160 = n160 >> 1n;
+    const highSP160 = "00".repeat(20) + "01" + (halfN160 + 1n).toString(16).padStart(42, "0");
     const highSRes = await verifyChallengeSignature(
       "p160",
       LIVE_BEACON_2026_12_05.round,
@@ -301,5 +417,321 @@ describe("Rust WASM <-> TypeScript Worker 10-curve parity", () => {
       p384.utils.randomPrivateKey()
     );
     expect(p384sig.toCompactRawBytes().length).toBe(96);
+  });
+
+  it("rejects mixed-order torsion-polluted Ed25519 R points (R' = [r]B + T)", async () => {
+    const { ed25519 } = await import("@noble/curves/ed25519");
+    const { verifySignatureWithPublicKey } = await import("./crypto");
+
+    const sk = new Uint8Array(32);
+    sk[0] = 7;
+    const pub = ed25519.getPublicKey(sk);
+    const pubHex = bytesToHex(pub);
+    const msg = new TextEncoder().encode(
+      `ecdlp.live|v1|ed25519|${LIVE_BEACON_2026_12_05.round}|torsion_test`
+    );
+    const validSig = ed25519.sign(msg, sk);
+
+    // Order-2 torsion point (0, p - 1) encoded in Ed25519 compressed format: 0xecff...7f
+    const order2Hex = "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f";
+    const rOrig = ed25519.ExtendedPoint.fromHex(validSig.slice(0, 32));
+    const torsionPt = ed25519.ExtendedPoint.fromHex(order2Hex);
+    const rMixed = rOrig.add(torsionPt);
+    expect(rMixed.isSmallOrder()).toBe(false);
+    expect(rMixed.isTorsionFree()).toBe(false);
+
+    const polluted = new Uint8Array(64);
+    polluted.set(rMixed.toRawBytes(), 0);
+    polluted.set(validSig.slice(32, 64), 32);
+
+    const res = await verifySignatureWithPublicKey(
+      "ed25519",
+      LIVE_BEACON_2026_12_05.round,
+      {
+        curveId: "ed25519",
+        round: LIVE_BEACON_2026_12_05.round,
+        counter: 0,
+        compressedHex: pubHex,
+        uncompressedHex: null,
+        xHex: pubHex,
+        yHex: pubHex,
+        x25519UHex: pubHex,
+      },
+      "torsion_test",
+      bytesToHex(polluted)
+    );
+    expect(res.valid).toBe(false);
+    expect(res.error).toMatch(/torsion|prime-order/i);
+  });
+});
+
+// Deterministic test vectors generated independently by Rust `ecdlp-core` (`examples/gen_test_vectors.rs`)
+// covering all 10 curves (including both 02 even-y and 03 odd-y SEC 1 compressed points + RFC 8032 Ed25519).
+const RUST_TEN_CURVE_TEST_VECTORS = [
+  {
+    curveId: "ecdlp-36" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "020335d13cc1",
+    pubUncomp: "040335d13cc100c05bb1d8",
+    wrongPubComp: "0304b21db677",
+    sigHex: "0502aa6f5a00e2787611",
+    malSigHex: "0502aa6f5a0f1d809bba",
+  },
+  {
+    curveId: "ecdlp-52" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "020d911de8b1e61b",
+    pubUncomp: "040d911de8b1e61b06459fb0000820",
+    wrongPubComp: "0203a0e2f0fc153c",
+    sigHex: "0a99738092b5f507c532f346c641",
+    malSigHex: "0a99738092b5f5083acd05f4af10",
+  },
+  {
+    curveId: "ecdlp-64" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "03f9cac9b83f2d3623",
+    pubUncomp: "04f9cac9b83f2d3623b2346f86ba72d5d3",
+    wrongPubComp: "036a2a80e5acea8137",
+    sigHex: "1003cbb31bf89d987350b1687cf46a77",
+    malSigHex: "1003cbb31bf89d988caf4e97771ca1a6",
+  },
+  {
+    curveId: "secp112r1" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "0246503694a9c7ee535506c86af0bd",
+    pubUncomp: "0446503694a9c7ee535506c86af0bd448109922f196e8f14430cc95f66",
+    wrongPubComp: "02047ce8a0d3e0e35ca98bef04d878",
+    sigHex: "88cf76e121dd298850c0a53a99b32ce11f29f8e9a713c3f1d32ea3f2",
+    malSigHex: "88cf76e121dd298850c0a53a99b3ae9b0b9569f9b76264edd936bdd3",
+  },
+  {
+    curveId: "p160" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "03fd371cd9abd28c3717459b82545dc2edd8967585",
+    pubUncomp: "04fd371cd9abd28c3717459b82545dc2edd8967585d277f36fc0e77b45d9e4bcdeddb6ffed57b43cf9",
+    wrongPubComp: "02412c986e3ba4b78c1803657a56e642e3ca44db49",
+    sigHex: "0061bbf6b7791b5390f47459a5e7e15dba79c0d4b900667ad260a8acfe53afdd5aedc82c7f0082b17cdf",
+    malSigHex: "0061bbf6b7791b5390f47459a5e7e15dba79c0d4b90099852d9f575301ac502499db30fb2fd347c3a578",
+  },
+  {
+    curveId: "p192" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "0266539a40ebb6a460276647c0fbda8146555da2002b3aa556",
+    pubUncomp: "0466539a40ebb6a460276647c0fbda8146555da2002b3aa5567891b642e00ea4bfbe944fb3cb21c58d336cec02ec7c09ee",
+    wrongPubComp: "024230245ae3a38f152382ced375256e57acc00c61a2d4e53e",
+    sigHex: "708cb98e4fc5f9911dc5b19f5cb13460545fc80466e8c3a63e934f568eac3f0bedad6ae2a33d7ecf0824ad78aa789daf",
+    malSigHex: "708cb98e4fc5f9911dc5b19f5cb13460545fc80466e8c3a6c16cb0a97153c0f41252951cf6a179670c471c390a598a82",
+  },
+  {
+    curveId: "ed25519" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "a53df527bb6d33e02f1abdbae867791af577713106bbb1d756288cfd0db48e4f",
+    pubUncomp: null,
+    wrongPubComp: "7cbc484430f16e86ec9c778e1928b4481940fbb3fea3a98c44ebf8270b4bbdba",
+    sigHex: "cdeec1232fd8b72e3bbad34756188fcbc7d731cb73134f1f9a55d1dffb9ff3d3558fd989c595e87500c66e1206d8bc58abeb80b1ee62ffeeb96a4f5e8135d708",
+    malSigHex: "cdeec1232fd8b72e3bbad34756188fcbc7d731cb73134f1f9a55d1dffb9ff3d3558fd989c595e87500c66e1206d8bc58abeb80b1ee62ffeeb96a4f5e8135d7ff",
+  },
+  {
+    curveId: "secp256k1" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "02f3487993f80fa3e0b31ea74eaa98e2f2333ef868d3f4fa57bb571bb3bd86142b",
+    pubUncomp: "04f3487993f80fa3e0b31ea74eaa98e2f2333ef868d3f4fa57bb571bb3bd86142ba6f8d3c890b3c6a24f36c6224431877d94f0cef73aafeebcff18a35324d3f076",
+    wrongPubComp: "03b468a083a29c004bb0dfab015c2806dc6de7414e578aa3f00e306b1cc587f825",
+    sigHex: "6bf3a42d687ee0595b43ddf60ea4fc2dc521c3d8293603806c708df44f14cead449ee52ac2a87aa9186afda091e1c5cc941b1787ba16698e4100b6ce5464de56",
+    malSigHex: "6bf3a42d687ee0595b43ddf60ea4fc2dc521c3d8293603806c708df44f14ceadbb611ad53d578556e795025f6e1e3a322693c55ef53236ad7ed1a7be7bd162eb",
+  },
+  {
+    curveId: "p256" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "0370c0ecf4c99697e60554e5f84b65f09c6cc2b61bd17def0c1d5c2d15564912a6",
+    pubUncomp: "0470c0ecf4c99697e60554e5f84b65f09c6cc2b61bd17def0c1d5c2d15564912a622ea62720832ffea4ea41806a2b1d7f68e122b916bb84660672e0b86a93696c1",
+    wrongPubComp: "031a250b895a5537cec815e9045419900cfb6ddd34edf1ac8db5d45862f905cae0",
+    sigHex: "adfc2bce7fd3e62d95f889268895dc39c867babafffc531c2f1dda3bcc71666005c6904c243f468240184accbd95393e3ce8b27ca4550f25a5aedbb8b7be70b2",
+    malSigHex: "adfc2bce7fd3e62d95f889268895dc39c867babafffc531c2f1dda3bcc716660fa396fb2dbc0b97ebfe7b533426ac6c17ffe483102c28f5f4e0aef0a44a4b49f",
+  },
+  {
+    curveId: "p384" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "030527963266f1d84a894c6b03b86c9bef3772190bc01885b14775b8b73d0b84b8e462534cd9f92a6da139bcd3db0e6f04",
+    pubUncomp: "040527963266f1d84a894c6b03b86c9bef3772190bc01885b14775b8b73d0b84b8e462534cd9f92a6da139bcd3db0e6f046f38e65d438492cbd9dbffc62642ea736de596c7be7f86674af31e7b3219545ed1dd066057ce9d3d27381d8065d7f429",
+    wrongPubComp: "03732308ab942f4045a5fa0b976812c23042d67e920f70f74ae19b3c30f90bc51bff0997ab97d2ddb4849993dc43b7e123",
+    sigHex: "c674942dc0a8ac3275457184ed59805fef42f50bc91faa91a4d73d1693d700209f086178c21058d318b32d3f604a129f55346728e7b6b5c4c249de3d2af113d8ada6a63c5b04c65222d2ac534b9b2ccd3307b1e8139be650ecca7118c7c143d9",
+    malSigHex: "c674942dc0a8ac3275457184ed59805fef42f50bc91faa91a4d73d1693d700209f086178c21058d318b32d3f604a129faacb98d718494a3b3db621c2d50eec27525959c3a4fb39ada490a12ea89c011225125bca3514c12a0021a8520503e59a",
+  },
+];
+
+describe("All 10 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
+  it("validates every curve (10/10) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
+    expect(RUST_TEN_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
+
+    for (const v of RUST_TEN_CURVE_TEST_VECTORS) {
+      // 1. Parse compressed Q_test and verify real signature -> MUST PASS
+      const pkComp = parsePublicKeyHex(v.curveId, v.pubComp, v.round);
+      expect(pkComp.compressedHex).toBe(v.pubComp);
+      if (v.pubUncomp) {
+        expect(pkComp.uncompressedHex).toBe(v.pubUncomp);
+      }
+      const okComp = await verifySignatureWithPublicKey(
+        v.curveId,
+        v.round,
+        pkComp,
+        v.handle,
+        v.sigHex
+      );
+      expect(okComp.valid, `${v.curveId} compressed valid check: ${okComp.error}`).toBe(true);
+
+      // 2. Parse uncompressed SEC1 Q_test (all 9 Weierstrass curves) -> MUST PASS
+      if (v.pubUncomp) {
+        const pkUncomp = parsePublicKeyHex(v.curveId, v.pubUncomp, v.round);
+        expect(pkUncomp.compressedHex).toBe(v.pubComp);
+        const okUncomp = await verifySignatureWithPublicKey(
+          v.curveId,
+          v.round,
+          pkUncomp,
+          v.handle,
+          v.sigHex
+        );
+        expect(okUncomp.valid, `${v.curveId} uncompressed valid check: ${okUncomp.error}`).toBe(true);
+      }
+
+      // 3. Same valid signature checked against wrong public key Q_wrong -> MUST FAIL
+      const pkWrong = parsePublicKeyHex(v.curveId, v.wrongPubComp, v.round);
+      const badKey = await verifySignatureWithPublicKey(
+        v.curveId,
+        v.round,
+        pkWrong,
+        v.handle,
+        v.sigHex
+      );
+      expect(badKey.valid, `${v.curveId} must reject wrong public key`).toBe(false);
+
+      // 4. Same valid signature checked against wrong handle -> MUST FAIL
+      const badHandle = await verifySignatureWithPublicKey(
+        v.curveId,
+        v.round,
+        pkComp,
+        "other_handle",
+        v.sigHex
+      );
+      expect(badHandle.valid, `${v.curveId} must reject wrong handle`).toBe(false);
+
+      // 5. Malleated high-s / non-canonical S>=L signature -> MUST FAIL
+      const badMal = await verifySignatureWithPublicKey(
+        v.curveId,
+        v.round,
+        pkComp,
+        v.handle,
+        v.malSigHex
+      );
+      expect(badMal.valid, `${v.curveId} must reject malleated signature`).toBe(false);
+    }
+  });
+
+  it("verifies all 10 curves through stateless POST /api/verify with custom public_key_hex and rejects wrong/invalid keys", async () => {
+    const app = createApp();
+
+    for (const v of RUST_TEN_CURVE_TEST_VECTORS) {
+      const dailyPk = derivePublicKey(v.curveId, v.round, LIVE_BEACON_2026_12_05.randomnessHex);
+      const mockDb = {
+        prepare: () => ({
+          bind: () => ({
+            first: async () => ({
+              round: v.round,
+              utc_date: "2026-12-06",
+              beacon_time_sec: 1796515200,
+              randomness_hex: LIVE_BEACON_2026_12_05.randomnessHex,
+              signature_hex: LIVE_BEACON_2026_12_05.signatureHex,
+              verified_at_ms: 1796515201000,
+              dc_counter: dailyPk.counter,
+              dc_compressed_hex: dailyPk.compressedHex,
+              dc_uncompressed_hex: dailyPk.uncompressedHex,
+              dc_x_hex: dailyPk.xHex,
+              dc_y_hex: dailyPk.yHex,
+              dc_x25519_u_hex: dailyPk.x25519UHex,
+              dc_derived_at_ms: 1796515201000,
+            }),
+            run: async () => ({ success: true }),
+          }),
+        }),
+      };
+      const env = { DB: mockDb } as never;
+
+      // Positive: matching test Q_test -> valid: true, matchesDailyChallengeKey: false
+      const resOk = await app.fetch(
+        new Request("https://ecdlp.live/api/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: v.curveId,
+            round: v.round,
+            handle: v.handle,
+            public_key_hex: v.pubComp,
+            signature_hex: v.sigHex,
+          }),
+        }),
+        env
+      );
+      expect(resOk.status).toBe(200);
+      const okJson = (await resOk.json()) as {
+        valid: boolean;
+        publicKeyHex: string;
+        matchesDailyChallengeKey: boolean;
+        verifiedBy: string;
+      };
+      expect(okJson.valid, `${v.curveId} /api/verify positive`).toBe(true);
+      expect(okJson.publicKeyHex).toBe(v.pubComp);
+      expect(okJson.matchesDailyChallengeKey).toBe(false);
+
+      // Negative: wrong public key -> valid: false
+      const resWrongKey = await app.fetch(
+        new Request("https://ecdlp.live/api/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: v.curveId,
+            round: v.round,
+            handle: v.handle,
+            public_key_hex: v.wrongPubComp,
+            signature_hex: v.sigHex,
+          }),
+        }),
+        env
+      );
+      expect(resWrongKey.status).toBe(200);
+      const wrongJson = (await resWrongKey.json()) as { valid: boolean };
+      expect(wrongJson.valid, `${v.curveId} /api/verify wrong key`).toBe(false);
+
+      // Negative: omitted public_key_hex (defaults to daily drand Q) -> valid: false
+      const resDailyKey = await app.fetch(
+        new Request("https://ecdlp.live/api/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: v.curveId,
+            round: v.round,
+            handle: v.handle,
+            signature_hex: v.sigHex,
+          }),
+        }),
+        env
+      );
+      expect(resDailyKey.status).toBe(200);
+      const dailyJson = (await resDailyKey.json()) as {
+        valid: boolean;
+        matchesDailyChallengeKey: boolean;
+      };
+      expect(dailyJson.valid, `${v.curveId} /api/verify daily Q must reject test sig`).toBe(false);
+      expect(dailyJson.matchesDailyChallengeKey).toBe(true);
+    }
   });
 });

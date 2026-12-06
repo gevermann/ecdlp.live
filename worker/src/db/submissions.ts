@@ -35,7 +35,23 @@ export type RecordSubmissionResult =
       existingId: number;
       existingHandle: string;
       existingSolveMs: number;
+    }
+  | {
+      status: "reused_nonce";
+      existingId: number;
+      existingHandle: string;
+      nonceRHex: string;
     };
+
+/**
+ * Extracts the fixed-width nonce commitment hex from a canonical signature:
+ * - ECDSA (all 9 short-Weierstrass curves, IEEE P1363 r||s): first half = r
+ * - Ed25519 (RFC 8032 R||S, 64 bytes): first half = compressed point R
+ */
+export function extractNonceCommitmentHex(normalizedSignatureHex: string): string {
+  const clean = normalizedSignatureHex.trim().toLowerCase();
+  return clean.slice(0, Math.floor(clean.length / 2));
+}
 
 function isUniqueConstraintError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
@@ -74,6 +90,7 @@ export async function recordVerifiedSubmission(
 
   const bit = curveBit(curveId);
   const isProd = isBelowProductionLine(curveId);
+  const nonceRHex = extractNonceCommitmentHex(signatureHex);
 
   const stmts: D1PreparedStatement[] = [
     // [0] Pre-write check: is this the first break for (curve_id, round)?
@@ -81,18 +98,22 @@ export async function recordVerifiedSubmission(
       .prepare("SELECT solve_count FROM daily_winners WHERE curve_id = ? AND round = ?")
       .bind(curveId, round),
 
-    // [1] Pre-write check: does this beat the all-time curve record?
+    // [1] Pre-write check: does this beat the all-time curve record (exact solve_ms + verified_at_ms tie parity)?
     db
-      .prepare("SELECT fastest_solve_ms FROM curve_records WHERE curve_id = ?")
+      .prepare(
+        "SELECT fastest_solve_ms, fastest_verified_at_ms FROM curve_records WHERE curve_id = ?"
+      )
       .bind(curveId),
 
-    // [2] Authoritative lean public submission insert (enforces UNIQUE handle & UNIQUE signature)
+    // [2] Authoritative lean public submission insert with RETURNING id
+    // (enforces UNIQUE handle, UNIQUE signature, and UNIQUE r/R nonce commitment per curve+round)
     db
       .prepare(
         `INSERT INTO submissions (
-          curve_id, round, utc_date, handle, signature_hex, public_key_hex,
+          curve_id, round, utc_date, handle, signature_hex, nonce_r_hex, public_key_hex,
           verified_at_ms, solve_ms, compute_ms, verified_by, client_meta
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING id`
       )
       .bind(
         curveId,
@@ -100,6 +121,7 @@ export async function recordVerifiedSubmission(
         utcDate,
         handle,
         signatureHex,
+        nonceRHex,
         publicKeyHex,
         verifiedAtMs,
         solveMs,
@@ -294,15 +316,7 @@ export async function recordVerifiedSubmission(
     );
   }
 
-  // [last - 1] Authoritative inserted submission ID
-  const idIdx = stmts.length;
-  stmts.push(
-    db
-      .prepare("SELECT id FROM submissions WHERE curve_id = ? AND round = ? AND handle = ?")
-      .bind(curveId, round, handle)
-  );
-
-  // [last] Authoritative daily rank
+  // [last] Authoritative daily rank with full (solve_ms, verified_at_ms, id) tie-breaker
   const rankIdx = stmts.length;
   stmts.push(
     db
@@ -310,25 +324,48 @@ export async function recordVerifiedSubmission(
         `SELECT COUNT(*) + 1 AS rank
          FROM submissions
          WHERE curve_id = ? AND round = ?
-           AND (solve_ms < ? OR (solve_ms = ? AND verified_at_ms < ?))`
+           AND (
+             solve_ms < ?
+             OR (solve_ms = ? AND verified_at_ms < ?)
+             OR (
+               solve_ms = ? AND verified_at_ms = ?
+               AND id < (SELECT id FROM submissions WHERE curve_id = ? AND round = ? AND handle = ?)
+             )
+           )`
       )
-      .bind(curveId, round, solveMs, solveMs, verifiedAtMs)
+      .bind(
+        curveId,
+        round,
+        solveMs,
+        solveMs,
+        verifiedAtMs,
+        solveMs,
+        verifiedAtMs,
+        curveId,
+        round,
+        handle
+      )
   );
 
   try {
     const results = await db.batch(stmts);
     const prevDaily = (results[0]?.results?.[0] as { solve_count: number } | undefined) ?? null;
     const prevAllTime =
-      (results[1]?.results?.[0] as { fastest_solve_ms: number | null } | undefined) ?? null;
-    const idRow = (results[idIdx]?.results?.[0] as { id: number } | undefined) ?? null;
+      (results[1]?.results?.[0] as
+        | { fastest_solve_ms: number | null; fastest_verified_at_ms: number | null }
+        | undefined) ?? null;
+    const insertedRow = (results[2]?.results?.[0] as { id: number } | undefined) ?? null;
     const rankRow = (results[rankIdx]?.results?.[0] as { rank: number } | undefined) ?? null;
 
-    const insertedId = idRow?.id ?? (results[2]?.meta?.last_row_id as number) ?? 0;
+    const insertedId = insertedRow?.id ?? (results[2]?.meta?.last_row_id as number) ?? 0;
     const isFirstBlood = prevDaily === null;
     const isAllTimeRecord =
       prevAllTime === null ||
       prevAllTime.fastest_solve_ms === null ||
-      solveMs < prevAllTime.fastest_solve_ms;
+      solveMs < prevAllTime.fastest_solve_ms ||
+      (solveMs === prevAllTime.fastest_solve_ms &&
+        prevAllTime.fastest_verified_at_ms !== null &&
+        verifiedAtMs < prevAllTime.fastest_verified_at_ms);
 
     return {
       status: "created",
@@ -344,15 +381,28 @@ export async function recordVerifiedSubmission(
     }
 
     // Batch transaction rolled back cleanly; classify exact UNIQUE conflict
+    // Prioritize same-handle > exact-signature > reused r/R nonce commitment.
     const conflict = await db
       .prepare(
-        `SELECT id, handle, solve_ms, signature_hex
+        `SELECT id, handle, solve_ms, signature_hex, nonce_r_hex
          FROM submissions
-         WHERE curve_id = ? AND round = ? AND (handle = ? OR signature_hex = ?)
+         WHERE curve_id = ? AND round = ? AND (handle = ? OR signature_hex = ? OR nonce_r_hex = ?)
+         ORDER BY
+           CASE
+             WHEN handle = ? THEN 0
+             WHEN signature_hex = ? THEN 1
+             ELSE 2
+           END
          LIMIT 1`
       )
-      .bind(curveId, round, handle, signatureHex)
-      .first<{ id: number; handle: string; solve_ms: number; signature_hex: string }>();
+      .bind(curveId, round, handle, signatureHex, nonceRHex, handle, signatureHex)
+      .first<{
+        id: number;
+        handle: string;
+        solve_ms: number;
+        signature_hex: string;
+        nonce_r_hex: string | null;
+      }>();
 
     if (conflict && conflict.handle === handle) {
       return {
@@ -362,12 +412,21 @@ export async function recordVerifiedSubmission(
       };
     }
 
-    if (conflict) {
+    if (conflict && conflict.signature_hex === signatureHex) {
       return {
         status: "duplicate_signature",
         existingId: conflict.id,
         existingHandle: conflict.handle,
         existingSolveMs: conflict.solve_ms,
+      };
+    }
+
+    if (conflict && conflict.nonce_r_hex === nonceRHex) {
+      return {
+        status: "reused_nonce",
+        existingId: conflict.id,
+        existingHandle: conflict.handle,
+        nonceRHex,
       };
     }
 

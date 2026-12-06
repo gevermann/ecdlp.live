@@ -1,4 +1,4 @@
-use ecdlp_core::curves::{CurveId, ALL_CURVES};
+use ecdlp_core::curves::CurveId;
 use ecdlp_core::keygen::derive_public_key;
 use ecdlp_core::rho::SteppedRhoSession;
 use ecdlp_core::small_curve::get_small_curve;
@@ -16,11 +16,6 @@ fn parse_randomness(randomness_hex: &str) -> Result<[u8; 32], JsValue> {
 fn parse_curve(curve_id: &str) -> Result<CurveId, JsValue> {
     CurveId::from_str(curve_id)
         .ok_or_else(|| JsValue::from_str(&format!("unknown curve: {}", curve_id)))
-}
-
-#[wasm_bindgen]
-pub fn get_curves_json() -> String {
-    serde_json::to_string(ALL_CURVES).unwrap_or_else(|_| "[]".to_string())
 }
 
 #[wasm_bindgen]

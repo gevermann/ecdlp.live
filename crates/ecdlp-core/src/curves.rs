@@ -56,11 +56,13 @@ impl CurveId {
         }
     }
 
+    #[cfg(feature = "full-curves")]
     pub fn spec(&self) -> &'static CurveSpec {
         ALL_CURVES.iter().find(|c| c.id == *self).expect("all curves listed")
     }
 }
 
+#[cfg(feature = "full-curves")]
 #[derive(Debug, Clone, Serialize)]
 pub struct CurveSpec {
     pub id: CurveId,
@@ -77,6 +79,7 @@ pub struct CurveSpec {
     pub usage_note: &'static str,
 }
 
+#[cfg(feature = "full-curves")]
 pub const ALL_CURVES: &[CurveSpec] = &[
     CurveSpec {
         id: CurveId::Ecdlp36,
@@ -87,7 +90,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 5,
         sig_bytes: 10,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^18 ops",
+        expected_rho_ops: "2^18 ops",
         browser_solvable: true,
         webcrypto_native: false,
         usage_note: "In-browser WASM Pollard's rho warm-up",
@@ -101,8 +104,8 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 7,
         sig_bytes: 14,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^26 ops",
-        browser_solvable: false,
+        expected_rho_ops: "2^26 ops",
+        browser_solvable: true,
         webcrypto_native: false,
         usage_note: "Daily CPU sprint (Rust / C++ / Go)",
     },
@@ -115,7 +118,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 8,
         sig_bytes: 16,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^32 ops",
+        expected_rho_ops: "2^32 ops",
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Multi-core CPU / GPU sprint",
@@ -129,7 +132,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 14,
         sig_bytes: 28,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^56 ops",
+        expected_rho_ops: "2^56 ops",
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Standardized cluster stepping stone (broken 2009 on 200 PS3s)",
@@ -143,7 +146,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 20,
         sig_bytes: 42,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^80 ops",
+        expected_rho_ops: "2^80 ops",
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Historic SEC 2 160-bit stepping stone (161-bit prime order, 21B r||21B s)",
@@ -157,7 +160,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 24,
         sig_bytes: 48,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^96 ops",
+        expected_rho_ops: "2^96 ops",
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Legacy NIST 192-bit stepping stone (deprecated from TLS)",
@@ -171,7 +174,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 32,
         sig_bytes: 64,
         sig_scheme: "Ed25519",
-        expected_rho_ops: "~2^126 ops",
+        expected_rho_ops: "2^126 ops",
         browser_solvable: false,
         webcrypto_native: true,
         usage_note: "SSH, Signal, WireGuard, TLS key exchange (birational X25519 equivalence)",
@@ -185,10 +188,10 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 32,
         sig_bytes: 64,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^128 ops",
+        expected_rho_ops: "2^128 ops",
         browser_solvable: false,
         webcrypto_native: false,
-        usage_note: "Bitcoin, Ethereum, Nostr settlement canary",
+        usage_note: "Bitcoin and Ethereum settlement canary",
     },
     CurveSpec {
         id: CurveId::P256,
@@ -199,7 +202,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 32,
         sig_bytes: 64,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^128 ops",
+        expected_rho_ops: "2^128 ops",
         browser_solvable: false,
         webcrypto_native: true,
         usage_note: "TLS certificates, WebAuthn, Chrome March 2027 deprecation canary",
@@ -213,7 +216,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 48,
         sig_bytes: 96,
         sig_scheme: "ECDSA-SHA384",
-        expected_rho_ops: "~2^192 ops",
+        expected_rho_ops: "2^192 ops",
         browser_solvable: false,
         webcrypto_native: true,
         usage_note: "CNSA high-security fallback canary",

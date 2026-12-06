@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCompactOps, formatDurationMs } from "@/lib/format";
@@ -19,6 +19,7 @@ export interface RhoCanvasProps {
   handle: string;
   buttonLabel?: string;
   compact?: boolean;
+  leadingControl?: ReactNode;
   onSolved: (result: RhoSolvedPayload) => void;
 }
 
@@ -29,12 +30,13 @@ export function RhoCanvas({
   handle,
   buttonLabel,
   compact = false,
+  leadingControl,
   onSolved,
 }: RhoCanvasProps) {
   const defaultLabel =
     curveId === "ecdlp-36"
-      ? "Run 36-bit Pollard's rho"
-      : "Run 52-bit Pollard's rho (~1–2m)";
+      ? "Run Pollard's rho"
+      : "Run Pollard's rho (~1–2m)";
   const resolvedLabel = buttonLabel ?? defaultLabel;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
@@ -49,6 +51,8 @@ export function RhoCanvas({
   const [solvedScalar, setSolvedScalar] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const showCanvas = running || ops > 0 || solvedScalar !== null;
+
   useEffect(() => {
     stopSolver();
     setOps(0);
@@ -59,9 +63,15 @@ export function RhoCanvas({
     setError(null);
     trailRef.current = [];
     collisionRef.current = null;
-    drawCanvas([], null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round, randomnessHex]);
+
+  useEffect(() => {
+    if (showCanvas) {
+      drawCanvas(trailRef.current, collisionRef.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCanvas]);
 
   useEffect(() => {
     return () => {
@@ -116,10 +126,10 @@ export function RhoCanvas({
     }
 
     if (points.length === 0 && !collision) {
-      ctx.fillStyle = "#84736D";
+      ctx.fillStyle = "#6D5D57";
       ctx.font = '11px "IBM Plex Mono", monospace';
       ctx.fillText(
-        "Waiting for walk · 32 parallel Pollard's rho trails in Rust/WASM",
+        "Waiting for walk · 128 parallel Pollard's rho trails in Rust/WASM",
         12,
         h - 12
       );
@@ -282,28 +292,8 @@ export function RhoCanvas({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs text-[#5E504C] font-mono tabular">
-          {ops > 0 ? (
-            <>
-              <span>{formatCompactOps(ops)} steps</span>
-              <span className="mx-1.5 text-[#1B1414]/25">·</span>
-              <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
-              <span className="mx-1.5 text-[#1B1414]/25">·</span>
-              <span>{dpCount.toLocaleString("en-US")} landmarks</span>
-              {elapsedMs > 0 && (
-                <>
-                  <span className="mx-1.5 text-[#1B1414]/25">·</span>
-                  <span className="text-[#1B1414] font-medium">
-                    {formatDurationMs(elapsedMs)}
-                  </span>
-                </>
-              )}
-            </>
-          ) : (
-            <span>Runs locally in your browser · private key never leaves your device</span>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div>{leadingControl}</div>
 
         {running ? (
           <Button variant="danger" size="sm" onClick={stopSolver}>
@@ -318,28 +308,54 @@ export function RhoCanvas({
         )}
       </div>
 
-      {/* Archival ink-on-cream random walk plane */}
-      <div className="relative overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
-        <canvas
-          ref={canvasRef}
-          className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
-          aria-label="Live Pollard's rho distinguished-point random walk visualization"
-        />
-        <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 bg-[#FAF7F1]/90 px-2 py-0.5 font-mono text-[10px] text-[#5E504C]">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#1B1414]/45" />
-            walk
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#8A5A19]" />
-            landmark
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#6D2222]" />
-            collision
-          </span>
+      {ops > 0 && (
+        <div className="text-xs text-[#5E504C] font-mono tabular">
+          <span>{formatCompactOps(ops)} steps</span>
+          <span className="mx-1.5 text-[#1B1414]/25">·</span>
+          <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
+          <span className="mx-1.5 text-[#1B1414]/25">·</span>
+          <span>{dpCount.toLocaleString("en-US")} landmarks</span>
+          {elapsedMs > 0 && (
+            <>
+              <span className="mx-1.5 text-[#1B1414]/25">·</span>
+              <span className="text-[#1B1414] font-medium">
+                {formatDurationMs(elapsedMs)}
+              </span>
+            </>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* Archival ink-on-cream random walk plane — revealed only once a walk starts */}
+      {showCanvas && (
+        <div className="animate-reveal space-y-1.5">
+          <div className="relative overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
+            <canvas
+              ref={canvasRef}
+              role="img"
+              className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
+              aria-label="Live Pollard's rho distinguished-point random walk visualization"
+            />
+            <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-[#1B1414]/10 bg-[#FAF7F1]/95 px-2 py-0.5 font-mono text-[11px] text-[#524541]">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1B1414]/55" />
+                walk
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#8A5A19]" />
+                landmark
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#6D2222]" />
+                collision
+              </span>
+            </div>
+          </div>
+          <p className="text-[11.5px] text-[#574A45]">
+            Live plot of normalized curve coordinates <code className="font-mono text-[#1B1414]">(x/p, y/p)</code> sampled directly from your browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
+          </p>
+        </div>
+      )}
 
       {error && (
         <p className="font-mono text-xs text-[#A61C1C]">{error}</p>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#F4EFE6" />
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="5.25" fill="none" stroke="#1B1414" stroke-opacity="0.14" stroke-width="1.5" />
+  <!-- Behind dashed line: forked tail + rear hallux toes -->
+  <g transform="translate(-2.2, 4.5) scale(0.37)">
+    <path d="M 38.5 36.2 L 13.8 54.8 L 18.2 55.2 L 22.8 52.4 L 20.8 55.8 L 24.6 55.0 L 45.8 41.0 Z" fill="#662020" />
+    <path d="M 55.2 44.9 C 52.4 44.8, 50.4 46.0, 50.0 47.8" fill="none" stroke="#1B1414" stroke-width="2.0" stroke-linecap="round" />
+    <path d="M 66.8 44.9 C 64.0 44.8, 62.0 46.0, 61.6 47.8" fill="none" stroke="#1B1414" stroke-width="2.0" stroke-linecap="round" />
+  </g>
+  <!-- Continuous dashed Production Use Line at y=21.52 (= 4.5 + 46*0.37) -->
+  <line x1="3.5" y1="21.5" x2="28.5" y2="21.5" stroke="#7F1226" stroke-width="1.6" stroke-dasharray="2.8 2.1" stroke-linecap="round" />
+  <!-- In front of line: gripping toes + simplified crisp ornithological songbird -->
+  <g transform="translate(-2.2, 4.5) scale(0.37)">
+    <path d="M 50.0 39.2 L 55.4 44.8 M 55.4 44.4 C 58.2 44.2, 59.6 46.2, 58.2 48.8" fill="none" stroke="#1B1414" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M 60.6 39.6 L 67.0 44.8 M 67.0 44.4 C 69.8 44.2, 71.2 46.2, 69.8 48.8" fill="none" stroke="#1B1414" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M 35.0 38.2 C 37.2 30.8, 46.8 21.8, 57.6 18.2 C 64.4 16.0, 72.2 17.4, 76.8 22.0 C 80.6 26.0, 81.2 32.2, 77.2 37.2 C 72.8 42.4, 63.8 43.0, 53.8 41.6 Z" fill="#8C3B35" />
+    <path d="M 51.0 39.6 C 60.0 42.2, 71.2 41.2, 76.0 35.6 C 77.8 33.4, 78.2 30.2, 77.2 27.6 C 73.6 32.8, 66.2 36.6, 56.2 38.0 Z" fill="#F2E9DC" />
+    <path d="M 46.0 23.4 C 53.8 19.2, 63.8 19.2, 66.8 23.0 C 68.2 25.0, 65.4 29.0, 58.4 33.2 C 49.8 38.0, 37.8 42.0, 26.6 45.0 Z" fill="#5A1919" />
+    <path d="M 42.5 30.4 C 48.8 29.4, 57.0 27.0, 63.8 23.2 C 64.8 24.4, 64.2 26.2, 62.4 27.4 C 55.8 31.4, 48.2 33.4, 41.0 33.6 Z" fill="#EFE6D8" />
+    <path d="M 56.5 19.6 C 58.8 13.8, 64.6 9.8, 71.0 9.6 C 76.8 9.4, 81.2 12.2, 82.2 16.4 C 82.8 18.8, 81.8 21.4, 79.4 23.4 C 76.2 26.0, 70.6 26.2, 65.4 24.2 Z" fill="#6D2222" />
+    <path d="M 80.8 13.6 C 84.0 13.6, 86.8 14.8, 89.2 16.4 L 80.6 18.2 Z" fill="#1B1414" />
+    <circle cx="75.2" cy="14.9" r="2.7" fill="#1B1414" stroke="#EFE6D8" stroke-width="0.9" />
+    <circle cx="74.4" cy="14.0" r="0.85" fill="#FAF7F1" />
+  </g>
+</svg>

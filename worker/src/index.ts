@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { bodyLimit } from "hono/body-limit";
 import { bytesToHex } from "@noble/hashes/utils";
 import {
   ALL_CURVES,
@@ -7,28 +8,37 @@ import {
   dailyAnchorForDate,
   DRAND_QUICKNET,
   getCurveMeta,
+  getPublicKeyEncodingSpec,
+  H2C_DERIVATION_VERSION,
   isBelowProductionLine,
   isCurveId,
+  RFC9380_SPECS,
   roundToUtcDateAnchor,
   SMALL_AND_112_PARAMS,
   todayUtcDate,
   validateHandle,
 } from "./curves";
-import { derivePublicKey, verifyChallengeSignature, type VerifiedBeacon } from "./crypto";
+import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
+import {
+  derivePublicKey,
+  parsePublicKeyHex,
+  verifySignatureWithPublicKey,
+  type DerivedPublicKey,
+  type VerifiedBeacon,
+} from "./crypto";
 import {
   ensureDailyChallenges,
-  ensureDailyChallengesBatch,
   fetchAndVerifyDailyBeacon,
-  fetchAndVerifyDailyBeaconsBatch,
+  fetchBeaconAndChallenge,
+  UncachedBeaconLimitError,
 } from "./db/beacons";
 import {
   getCurveDetailData,
   getHallOfFameData,
-  getHistoryStatsForRounds,
+  getHistoryPageData,
   getLeaderboardEntries,
   getOverviewData,
   getProofBundleRecord,
-  queryBreachedCanaries,
 } from "./db/reads";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically, listAdminSubmissions } from "./db/admin";
@@ -37,8 +47,8 @@ import {
   pruneAgedForensics,
   recordFailedAttempt,
 } from "./db/telemetry";
-import type { BreachedCanaryAlert } from "./db/types";
 import {
+  applyDatelessDailyBeaconCache,
   applyImmutableBeaconCache,
   applyMutableApiCache,
   applyProofBundleCache,
@@ -56,7 +66,8 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "2.7.0";
+const SERVICE_VERSION = "3.0.0";
+const PUBLIC_CORS = cors();
 
 /** Constant-time token comparison via SHA-256 + XOR accumulation (no length leak). */
 async function timingSafeTokenEqual(provided: string, expected: string): Promise<boolean> {
@@ -90,40 +101,45 @@ async function hashClientKey(req: Request, prefix: string): Promise<string> {
 async function checkEdgeRateLimit(
   limiter: RateLimit | undefined,
   req: Request,
-  prefix: string
-): Promise<boolean> {
-  if (!limiter) return true;
+  prefix: string,
+  failClosed = false
+): Promise<"ok" | "denied" | "error"> {
+  if (!limiter) return "ok";
   try {
     const key = await hashClientKey(req, prefix);
     const { success } = await limiter.limit({ key });
-    return success;
-  } catch {
-    return true;
+    return success ? "ok" : "denied";
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "rate_limiter_error",
+        prefix,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    return failClosed ? "error" : "ok";
   }
 }
 
 async function authorizeAdmin(c: Context<{ Bindings: Env }>): Promise<Response | null> {
   c.header("Cache-Control", "no-store");
-  const allowed = await checkEdgeRateLimit(c.env.ADMIN_RATE_LIMITER, c.req.raw, "ecdlp:admin");
-  if (!allowed) {
+  const rl = await checkEdgeRateLimit(c.env.ADMIN_RATE_LIMITER, c.req.raw, "ecdlp:admin", true);
+  if (rl === "denied") {
     c.header("Retry-After", "60");
     return c.json({ error: "Admin rate limit exceeded. Try again in 60s." }, 429);
   }
+  if (rl === "error") {
+    return c.json({ error: "Admin rate limiter unavailable" }, 503);
+  }
+
   const expected = c.env.ADMIN_TOKEN?.trim();
-  if (!expected) {
-    return c.json(
-      { error: "Admin console is not configured (ADMIN_TOKEN secret missing)" },
-      503
-    );
-  }
   const authHeader = c.req.header("authorization") ?? "";
-  let provided = "";
-  if (authHeader.toLowerCase().startsWith("bearer ")) {
-    provided = authHeader.slice(7).trim();
-  } else {
-    provided = (c.req.header("x-admin-token") ?? "").trim();
-  }
-  if (!provided || !(await timingSafeTokenEqual(provided, expected))) {
+  const provided = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+
+  // Return uniform 401 without leaking whether ADMIN_TOKEN is configured
+  if (!expected || !provided || !(await timingSafeTokenEqual(provided, expected))) {
     return c.json({ error: "Unauthorized" }, 401);
   }
   return null;
@@ -134,7 +150,49 @@ export function createApp(options: AppOptions = {}) {
   const usePersistedChallenges = !options.derivePublicKeyFn;
   const app = new Hono<{ Bindings: Env }>();
 
-  app.use("/api/*", cors());
+  // Global security headers on all /api/* responses
+  app.use("/api/*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("X-Frame-Options", "DENY");
+    c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+  });
+
+  // Strict same-origin guard on /api/admin/* (NEVER exposed via wildcard CORS)
+  app.use("/api/admin/*", async (c, next) => {
+    const origin = c.req.header("origin");
+    if (origin) {
+      const reqOrigin = new URL(c.req.url).origin;
+      if (origin !== reqOrigin) {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: "Cross-origin admin access forbidden" }, 403);
+      }
+    }
+    await next();
+  });
+
+  // Public CORS only on non-admin API routes
+  app.use("/api/*", async (c, next) => {
+    if (c.req.path.startsWith("/api/admin/")) {
+      await next();
+      return;
+    }
+    return PUBLIC_CORS(c, next);
+  });
+
+  app.onError((err, c) => {
+    console.error(
+      JSON.stringify({
+        event: "unhandled_worker_error",
+        path: c.req.path,
+        method: c.req.method,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    c.header("Cache-Control", "no-store");
+    return c.json({ error: "Internal server error" }, 500);
+  });
 
   app.get("/api/health", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -159,7 +217,8 @@ export function createApp(options: AppOptions = {}) {
   });
 
   app.get("/api/beacon/daily", async (c) => {
-    const dateParam = c.req.query("date") || todayUtcDate();
+    const rawDate = c.req.query("date");
+    const dateParam = rawDate || todayUtcDate();
     try {
       if (dateParam < DRAND_QUICKNET.minContestDate) {
         c.header("Cache-Control", "no-store");
@@ -175,20 +234,16 @@ export function createApp(options: AppOptions = {}) {
         anchor.utcDate,
         anchor.beaconTimeSec
       );
-      if (c.req.query("date")) {
+      if (rawDate) {
         applyImmutableBeaconCache(c, beacon.round);
       } else {
-        applyMutableApiCache(c, {
-          isTodayOrDateless: true,
-          tags: [`beacon:${beacon.round}`],
-        });
+        applyDatelessDailyBeaconCache(c, beacon.round);
       }
       return c.json({
         beacon,
         chainHash: DRAND_QUICKNET.chainHash,
         groupPublicKeyHex: DRAND_QUICKNET.publicKeyHex,
         nextDropSec: anchor.midnightSec + 86400,
-        serverNowMs: Date.now(),
       });
     } catch (err) {
       c.header("Cache-Control", "no-store");
@@ -214,7 +269,7 @@ export function createApp(options: AppOptions = {}) {
         anchor.beaconTimeSec
       );
       applyImmutableBeaconCache(c, beacon.round);
-      return c.json({ beacon, serverNowMs: Date.now() });
+      return c.json({ beacon });
     } catch (err) {
       c.header("Cache-Control", "no-store");
       return c.json(
@@ -237,28 +292,17 @@ export function createApp(options: AppOptions = {}) {
         );
       }
       const anchor = dailyAnchorForDate(dateParam);
-      const beacon = await fetchAndVerifyDailyBeacon(
-        c.env.DB,
-        anchor.round,
-        anchor.utcDate,
-        anchor.beaconTimeSec
-      );
-      const { totalVerifiedBreaks, breachedCanaries, curves } = await getOverviewData(
-        c.env.DB,
-        beacon,
-        derivePkFn,
-        usePersistedChallenges
-      );
+      const { beacon, totalVerifiedBreaks, breachedCanaries, curves } =
+        await getOverviewData(c.env.DB, anchor);
 
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawDate || dateParam >= today,
-        tags: ["overview", "submissions", `round:${beacon.round}`],
+        tags: ["overview", `round:${beacon.round}`, "canary"],
       });
 
       return c.json({
         beacon,
         nextDropSec: anchor.midnightSec + 86400,
-        serverNowMs: Date.now(),
         totalVerifiedBreaks,
         breachedCanaries,
         curves,
@@ -291,30 +335,21 @@ export function createApp(options: AppOptions = {}) {
         );
       }
       const anchor = dailyAnchorForDate(dateParam);
-      const beacon = await fetchAndVerifyDailyBeacon(
-        c.env.DB,
-        anchor.round,
-        anchor.utcDate,
-        anchor.beaconTimeSec
-      );
-
       const detail = await getCurveDetailData(
         c.env.DB,
         curveRaw,
-        beacon,
+        anchor,
         derivePkFn,
         usePersistedChallenges
       );
 
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawDate || dateParam >= today,
-        tags: ["submissions", `curve:${curveRaw}`, `round:${beacon.round}`],
+        tags: [`curve:${curveRaw}`, "canary"],
       });
 
       return c.json({
-        beacon,
         nextDropSec: anchor.midnightSec + 86400,
-        serverNowMs: Date.now(),
         ...detail,
       });
     } catch (err) {
@@ -332,12 +367,9 @@ export function createApp(options: AppOptions = {}) {
       const hof = await getHallOfFameData(c.env.DB);
       applyMutableApiCache(c, {
         isTodayOrDateless: true,
-        tags: ["hof", "submissions"],
+        tags: ["hof", "canary"],
       });
-      return c.json({
-        serverNowMs: Date.now(),
-        ...hof,
-      });
+      return c.json(hof);
     } catch (err) {
       c.header("Cache-Control", "no-store");
       return c.json(
@@ -347,7 +379,7 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
-  /** Daily drand quicknet history + materialized h2c-derived public key challenges */
+  /** Daily drand quicknet history + slim materialized h2c-derived public keys */
   app.get("/api/history", async (c) => {
     const today = todayUtcDate();
     const rawEnd = c.req.query("end");
@@ -393,22 +425,21 @@ export function createApp(options: AppOptions = {}) {
       }
 
       const anchors = dates.map((dt) => dailyAnchorForDate(dt));
-      const [beacons, breachedCanaries] = await Promise.all([
-        fetchAndVerifyDailyBeaconsBatch(c.env.DB, anchors),
-        queryBreachedCanaries(c.env.DB),
-      ]);
+      const { beacons, challengesByRound, statsMap, breachedCanaries } =
+        await getHistoryPageData(
+          c.env.DB,
+          anchors,
+          derivePkFn,
+          usePersistedChallenges,
+          2
+        );
 
       const rounds = beacons.map((b) => b.round);
-      const [challengesByRound, statsMap] = await Promise.all([
-        ensureDailyChallengesBatch(c.env.DB, beacons, derivePkFn, usePersistedChallenges),
-        getHistoryStatsForRounds(c.env.DB, rounds),
-      ]);
-
       const days = beacons.map((beacon) => {
         let totalBreaks = 0;
         const roundChallenges = challengesByRound.get(beacon.round);
         const challenges = ALL_CURVES.map((meta) => {
-          const publicKey =
+          const pk =
             roundChallenges?.get(meta.id) ??
             derivePkFn(meta.id, beacon.round, beacon.randomnessHex);
           const st = statsMap.get(`${beacon.round}:${meta.id}`);
@@ -416,10 +447,12 @@ export function createApp(options: AppOptions = {}) {
           return {
             curveId: meta.id,
             displayName: meta.displayName,
-            alias: meta.alias,
-            tier: meta.tier,
             bits: meta.bits,
-            publicKey,
+            publicKey: {
+              counter: pk.counter,
+              compressedHex: pk.compressedHex,
+              x25519UHex: pk.x25519UHex,
+            },
             solveCount: st?.solveCount ?? 0,
             fastestSolveMs: st?.fastestSolveMs ?? null,
             firstBloodHandle: st?.firstBloodHandle ?? null,
@@ -444,7 +477,7 @@ export function createApp(options: AppOptions = {}) {
 
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawEnd || clampedEnd >= today,
-        tags: ["submissions", ...rounds.map((r) => `round:${r}`)],
+        tags: [...rounds.map((r) => `round:${r}`), "canary"],
       });
 
       return c.json({
@@ -453,7 +486,6 @@ export function createApp(options: AppOptions = {}) {
         todayDate: today,
         chainHash: DRAND_QUICKNET.chainHash,
         groupPublicKeyHex: DRAND_QUICKNET.publicKeyHex,
-        serverNowMs: Date.now(),
         breachedCanaries,
         days,
         nextEndDate: hasMore ? candidateNext : null,
@@ -461,6 +493,10 @@ export function createApp(options: AppOptions = {}) {
       });
     } catch (err) {
       c.header("Cache-Control", "no-store");
+      if (err instanceof UncachedBeaconLimitError) {
+        c.header("Retry-After", "10");
+        return c.json({ error: err.message }, 429);
+      }
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to load drand history" },
         400
@@ -483,6 +519,13 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const { submission: row, beacon, challenge } = record;
+    const etag = applyProofBundleCache(c, row.id, row.verified_at_ms);
+
+    const ifNoneMatch = c.req.header("if-none-match");
+    if (ifNoneMatch && (ifNoneMatch.trim() === etag || ifNoneMatch.includes(etag))) {
+      return c.body(null, 304);
+    }
+
     const curveId = record.submission.curve_id;
     const curveMeta = getCurveMeta(curveId);
     const derivedPk =
@@ -499,10 +542,24 @@ export function createApp(options: AppOptions = {}) {
         : null;
 
     const verifiedIso = new Date(row.verified_at_ms).toISOString();
+    const h2cSpec = RFC9380_SPECS[curveId];
+    const pubkeyEncoding = getPublicKeyEncodingSpec(curveId);
     const bundle = {
       schema: "ecdlp.live/offline-verification-bundle/v1",
+      canonicalUrl: `https://ecdlp.live/proof/${row.id}`,
       exportedAtUtc: verifiedIso,
       isProductionCanaryBreach: isBelowProductionLine(curveId),
+      derivation: {
+        version: derivedPk.derivationVersion ?? H2C_DERIVATION_VERSION,
+        suiteId: h2cSpec.suiteId,
+        dst: h2cSpec.dst,
+        rfcSection: h2cSpec.rfcSection,
+        hash: h2cSpec.hash,
+        map: h2cSpec.map,
+        L: h2cSpec.L,
+        zSigned: h2cSpec.zSigned,
+      },
+      publicKeyEncoding: pubkeyEncoding,
       drand: {
         network: "quicknet",
         scheme: "bls-unchained-g1-rfc9380",
@@ -534,6 +591,7 @@ export function createApp(options: AppOptions = {}) {
       },
       proof: {
         id: row.id,
+        curveId,
         handle: row.handle,
         canonicalMessage: message,
         signatureHex: row.signature_hex,
@@ -547,11 +605,11 @@ export function createApp(options: AppOptions = {}) {
         fetchDrandBeacon: `curl -sS https://api.drand.sh/${DRAND_QUICKNET.chainHash}/public/${beacon.round}`,
         installRustCli:
           "cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver",
-        verifyWithRustCli: `ecdlp-solver verify --curve ${curveId} --round ${row.round} --randomness ${beacon.randomness_hex} --handle ${row.handle} --signature ${row.signature_hex}`,
+        verifyBundleWithRustCli: `ecdlp-solver verify --bundle ecdlp-proof-${row.id}-${curveId}-${row.handle}.json`,
+        verifyWithRustCli: `ecdlp-solver verify --curve ${curveId} --round ${row.round} --randomness ${beacon.randomness_hex} --beacon-signature ${beacon.signature_hex} --handle ${row.handle} --signature ${row.signature_hex}`,
       },
     };
 
-    applyProofBundleCache(c, row.id, row.verified_at_ms);
     c.header("Content-Type", "application/json; charset=utf-8");
     c.header(
       "Content-Disposition",
@@ -581,8 +639,12 @@ export function createApp(options: AppOptions = {}) {
         anchor?.round ?? null
       );
 
-      const tags = ["submissions"];
-      if (curve !== "all") tags.push(`curve:${curve}`);
+      const tags: string[] = [];
+      if (curve === "all") {
+        tags.push("lb:all");
+      } else {
+        tags.push(`curve:${curve}`);
+      }
       if (anchor) tags.push(`round:${anchor.round}`);
 
       applyMutableApiCache(c, {
@@ -590,7 +652,13 @@ export function createApp(options: AppOptions = {}) {
         tags,
       });
 
-      return c.json({ scope, curve, utcDate: dateParam, entries });
+      return c.json({
+        scope,
+        curve,
+        utcDate: dateParam,
+        policy: "fastest_lte_64b_all_gt_64b",
+        entries,
+      });
     } catch (err) {
       c.header("Cache-Control", "no-store");
       return c.json(
@@ -600,210 +668,425 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
-  app.post("/api/submissions", async (c) => {
-    c.header("Cache-Control", "no-store");
-
-    // 1. Edge rate limiting (zero D1 writes!)
-    const allowed = await checkEdgeRateLimit(
-      c.env.SUBMIT_RATE_LIMITER,
-      c.req.raw,
-      "ecdlp:submit"
-    );
-    if (!allowed) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "rate_limited"));
-      c.header("Retry-After", "60");
-      return c.json({ error: "Rate limit exceeded. Try again in 60s." }, 429);
-    }
-
-    // 2. Parse and validate request payload before touching D1
-    let body: {
-      curve_id?: string;
-      curveId?: string;
-      round?: number;
-      handle?: string;
-      signature_hex?: string;
-      signatureHex?: string;
-      client_meta?: string;
-      clientMeta?: string;
-      compute_ms?: number;
-      computeMs?: number;
-    };
-    try {
-      body = await c.req.json();
-    } catch {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "bad_payload"));
-      return c.json({ error: "Invalid JSON payload" }, 400);
-    }
-
-    const curveRaw = body.curve_id ?? body.curveId ?? "";
-    const handle = (body.handle ?? "").trim();
-    const sigRaw = body.signature_hex ?? body.signatureHex ?? "";
-    const round = Number(body.round);
-    const clientMeta = (body.client_meta ?? body.clientMeta ?? "").slice(0, 140) || null;
-
-    const rawCompute = body.compute_ms ?? body.computeMs;
-    const computeMs =
-      typeof rawCompute === "number" &&
-      Number.isFinite(rawCompute) &&
-      rawCompute >= 0 &&
-      rawCompute <= 31_536_000_000
-        ? Math.round(rawCompute)
-        : null;
-
-    if (!isCurveId(curveRaw)) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "invalid_curve"));
-      return c.json({ error: `Unsupported curve_id: '${curveRaw}'` }, 400);
-    }
-    if (!validateHandle(handle)) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_handle"));
-      return c.json(
-        {
-          error:
-            "Handle must match Twitter/X rules: 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
-        },
-        400
-      );
-    }
-    const anchor = roundToUtcDateAnchor(round);
-    if (!anchor) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_round"));
-      return c.json(
-        { error: `Round ${round} is not a valid daily 00:00 UTC drand anchor round` },
-        400
-      );
-    }
-    if (anchor.beaconTimeSec * 1000 > Date.now()) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "future_round"));
-      return c.json(
-        { error: `Round ${round} (${anchor.utcDate}) has not been emitted yet` },
-        400
-      );
-    }
-
-    // 3. Fetch/verify daily beacon
-    let beacon: VerifiedBeacon;
-    try {
-      beacon = await fetchAndVerifyDailyBeacon(
-        c.env.DB,
-        round,
-        anchor.utcDate,
-        anchor.beaconTimeSec
-      );
-    } catch (err) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "beacon_error"));
-      return c.json(
-        { error: err instanceof Error ? err.message : "Failed to verify drand beacon" },
-        400
-      );
-    }
-
-    // 4. Authoritative cryptographic signature verification
-    const verified = await verifyChallengeSignature(
-      curveRaw,
-      round,
-      beacon.randomnessHex,
-      handle,
-      sigRaw,
-      derivePkFn
-    );
-
-    if (!verified.valid) {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_signature"));
-      return c.json(
-        {
-          error: verified.error ?? "Signature verification failed",
-          expectedMessage: verified.message,
-          expectedPublicKey: verified.publicKey.compressedHex,
-        },
-        422
-      );
-    }
-
-    // 5. Single atomic transactional batch (submissions + isolated forensics + rollups + canary_breaches)
-    const verifiedAtMs = Date.now();
-    const solveMs = Math.max(0, verifiedAtMs - beacon.beaconTimeSec * 1000);
-    const telemetry = extractSubmitterTelemetry(c.req.raw);
-
-    const writeResult = await recordVerifiedSubmission(c.env.DB, {
-      curveId: curveRaw,
-      round,
-      utcDate: anchor.utcDate,
-      handle,
-      signatureHex: verified.normalizedSignatureHex,
-      publicKeyHex: verified.publicKey.compressedHex,
-      verifiedAtMs,
-      solveMs,
-      computeMs,
-      clientMeta,
-      verifiedBy: verified.verifiedBy,
-      telemetry,
-    });
-
-    if (writeResult.status === "duplicate_handle") {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "duplicate_handle"));
-      return c.json(
-        {
-          error: `Handle '${handle}' already has a verified break for ${curveRaw} on ${anchor.utcDate} (round ${round})`,
-          existingId: writeResult.existingId,
-          existingSolveMs: writeResult.existingSolveMs,
-        },
-        409
-      );
-    }
-
-    if (writeResult.status === "duplicate_signature") {
-      safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "duplicate_signature"));
-      return c.json(
-        {
-          error: `Signature was already recorded for ${curveRaw} on ${anchor.utcDate} (round ${round})`,
-          existingId: writeResult.existingId,
-          existingSolveMs: writeResult.existingSolveMs,
-        },
-        409
-      );
-    }
-
-    if (writeResult.isProductionBreach) {
-      console.error(
-        JSON.stringify({
-          event: "CANARY_BREACH",
-          curveId: curveRaw,
-          submissionId: writeResult.id,
-          handle,
-          round,
-          utcDate: anchor.utcDate,
-          solveMs,
-          verifiedAtMs,
-        })
-      );
-    }
-
-    // 6. Synchronously purge edge cache tags before returning 201
-    await purgeSubmissionCaches(c, { curveId: curveRaw, round });
-
-    return c.json(
-      {
-        ok: true,
-        submission: {
-          id: writeResult.id,
-          curveId: curveRaw,
-          round,
-          utcDate: anchor.utcDate,
-          handle,
-          signatureHex: verified.normalizedSignatureHex,
-          publicKeyHex: verified.publicKey.compressedHex,
-          verifiedAtMs,
-          solveMs,
-          computeMs,
-          verifiedBy: verified.verifiedBy,
-        },
-        dailyRank: writeResult.dailyRank,
-        isFirstBlood: writeResult.isFirstBlood,
-        isAllTimeRecord: writeResult.isAllTimeRecord,
+  // Stateless read-only 10-curve verifier (supports testing with a caller-supplied public key Q
+  // without touching D1 or recording a submission). Uses the exact same verification code path
+  // as POST /api/submissions.
+  app.post(
+    "/api/verify",
+    bodyLimit({
+      maxSize: 4096,
+      onError: (c) => {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: "Payload too large (max 4 KB)" }, 413);
       },
-      201
-    );
-  });
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+
+      const rl = await checkEdgeRateLimit(
+        c.env.SUBMIT_RATE_LIMITER,
+        c.req.raw,
+        "ecdlp:verify"
+      );
+      if (rl === "denied") {
+        c.header("Retry-After", "60");
+        return c.json({ error: "Rate limit exceeded. Try again in 60s." }, 429);
+      }
+
+      let rawBody: unknown;
+      try {
+        rawBody = await c.req.json();
+      } catch {
+        return c.json({ error: "Invalid JSON payload" }, 400);
+      }
+
+      if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+        return c.json({ error: "Request body must be a JSON object" }, 400);
+      }
+
+      const body = rawBody as Record<string, unknown>;
+      const curveRaw = typeof (body.curve_id ?? body.curveId) === "string"
+        ? String(body.curve_id ?? body.curveId)
+        : "";
+      const handle = typeof body.handle === "string" ? body.handle.trim() : "";
+      const sigRaw = typeof (body.signature_hex ?? body.signatureHex) === "string"
+        ? String(body.signature_hex ?? body.signatureHex)
+        : "";
+      const pubKeyRaw = typeof (body.public_key_hex ?? body.publicKeyHex) === "string"
+        ? String(body.public_key_hex ?? body.publicKeyHex).trim()
+        : "";
+      const round = Number(body.round);
+
+      if (!isCurveId(curveRaw)) {
+        return c.json({ error: `Unsupported curve_id: '${curveRaw}'` }, 400);
+      }
+      if (!validateHandle(handle)) {
+        return c.json(
+          {
+            error:
+              "Handle must match Twitter/X rules: 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
+          },
+          400
+        );
+      }
+      if (!Number.isInteger(round) || round <= 0) {
+        return c.json({ error: "round must be a positive integer" }, 400);
+      }
+      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+        return c.json({ error: "Hex input exceeds maximum length" }, 400);
+      }
+
+      // Resolve authoritative daily challenge public key when round is an emitted daily anchor
+      let dailyPublicKey: DerivedPublicKey | null = null;
+      const anchor = roundToUtcDateAnchor(round);
+      if (anchor && anchor.beaconTimeSec * 1000 <= Date.now()) {
+        try {
+          const fetched = await fetchBeaconAndChallenge(
+            c.env.DB,
+            round,
+            anchor.utcDate,
+            anchor.beaconTimeSec,
+            curveRaw,
+            derivePkFn,
+            usePersistedChallenges
+          );
+          dailyPublicKey = fetched.publicKey;
+        } catch (err) {
+          if (!pubKeyRaw) {
+            return c.json(
+              { error: err instanceof Error ? err.message : "Failed to verify drand beacon" },
+              400
+            );
+          }
+        }
+      }
+
+      let targetPublicKey: DerivedPublicKey;
+      if (pubKeyRaw) {
+        try {
+          targetPublicKey = parsePublicKeyHex(curveRaw, pubKeyRaw, round);
+        } catch (err) {
+          return c.json(
+            {
+              valid: false,
+              curveId: curveRaw,
+              round,
+              handle,
+              error: err instanceof Error ? err.message : "Invalid public key hex",
+            },
+            422
+          );
+        }
+      } else {
+        if (!dailyPublicKey) {
+          return c.json(
+            {
+              error:
+                "Round is not an emitted daily 00:00 UTC drand anchor; supply public_key_hex to verify against a custom key",
+            },
+            400
+          );
+        }
+        targetPublicKey = dailyPublicKey;
+      }
+
+      const verified = await verifySignatureWithPublicKey(
+        curveRaw,
+        round,
+        targetPublicKey,
+        handle,
+        sigRaw
+      );
+
+      return c.json({
+        valid: verified.valid,
+        curveId: verified.curveId,
+        round: verified.round,
+        handle: verified.handle,
+        message: verified.message,
+        publicKeyHex: verified.publicKey.compressedHex,
+        matchesDailyChallengeKey:
+          dailyPublicKey !== null &&
+          verified.publicKey.compressedHex === dailyPublicKey.compressedHex,
+        dailyChallengePublicKeyHex: dailyPublicKey?.compressedHex ?? null,
+        normalizedSignatureHex: verified.normalizedSignatureHex,
+        verifiedBy: verified.verifiedBy,
+        error: verified.error ?? null,
+      });
+    }
+  );
+
+  app.post(
+    "/api/submissions",
+    bodyLimit({
+      maxSize: 4096,
+      onError: (c) => {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: "Payload too large (max 4 KB)" }, 413);
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+
+      // 1. Edge rate limiting — zero D1 writes on 429 flood!
+      const rl = await checkEdgeRateLimit(
+        c.env.SUBMIT_RATE_LIMITER,
+        c.req.raw,
+        "ecdlp:submit"
+      );
+      if (rl === "denied") {
+        console.warn(JSON.stringify({ event: "submit_rate_limited" }));
+        c.header("Retry-After", "60");
+        return c.json({ error: "Rate limit exceeded. Try again in 60s." }, 429);
+      }
+
+      // 2. Parse and strictly validate JSON payload types before touching D1
+      let rawBody: unknown;
+      try {
+        rawBody = await c.req.json();
+      } catch {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "bad_payload"));
+        return c.json({ error: "Invalid JSON payload" }, 400);
+      }
+
+      if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "bad_payload"));
+        return c.json({ error: "Request body must be a JSON object" }, 400);
+      }
+
+      const body = rawBody as Record<string, unknown>;
+      const curveVal = body.curve_id ?? body.curveId;
+      const handleVal = body.handle;
+      const sigVal = body.signature_hex ?? body.signatureHex;
+      const clientMetaVal = body.client_meta ?? body.clientMeta;
+
+      const curveRaw = typeof curveVal === "string" ? curveVal : "";
+      const handle = typeof handleVal === "string" ? handleVal.trim() : "";
+      const sigRaw = typeof sigVal === "string" ? sigVal : "";
+      const pubKeyVal = body.public_key_hex ?? body.publicKeyHex;
+      const pubKeyRaw = typeof pubKeyVal === "string" ? pubKeyVal.trim() : "";
+      const round = Number(body.round);
+      const clientMeta =
+        typeof clientMetaVal === "string" ? clientMetaVal.slice(0, 140) || null : null;
+
+      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "bad_payload"));
+        return c.json({ error: "Hex input exceeds maximum length" }, 400);
+      }
+
+      const rawCompute = body.compute_ms ?? body.computeMs;
+      const computeMs =
+        typeof rawCompute === "number" &&
+        Number.isFinite(rawCompute) &&
+        rawCompute >= 0 &&
+        rawCompute <= 31_536_000_000
+          ? Math.round(rawCompute)
+          : null;
+
+      if (!isCurveId(curveRaw)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "invalid_curve"));
+        return c.json({ error: `Unsupported curve_id: '${curveRaw}'` }, 400);
+      }
+      if (!validateHandle(handle)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_handle"));
+        return c.json(
+          {
+            error:
+              "Handle must match Twitter/X rules: 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
+          },
+          400
+        );
+      }
+      const anchor = roundToUtcDateAnchor(round);
+      if (!anchor) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_round"));
+        return c.json(
+          { error: `Round ${round} is not a valid daily 00:00 UTC drand anchor round` },
+          400
+        );
+      }
+      if (anchor.beaconTimeSec * 1000 > Date.now()) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "future_round"));
+        return c.json(
+          { error: `Round ${round} (${anchor.utcDate}) has not been emitted yet` },
+          400
+        );
+      }
+
+      // 3. Single PK-join read of beacon + materialized daily_challenges public key
+      let beacon: VerifiedBeacon;
+      let publicKey;
+      try {
+        const fetched = await fetchBeaconAndChallenge(
+          c.env.DB,
+          round,
+          anchor.utcDate,
+          anchor.beaconTimeSec,
+          curveRaw,
+          derivePkFn,
+          usePersistedChallenges
+        );
+        beacon = fetched.beacon;
+        publicKey = fetched.publicKey;
+      } catch (err) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "beacon_error"));
+        return c.json(
+          { error: err instanceof Error ? err.message : "Failed to verify drand beacon" },
+          400
+        );
+      }
+
+      // 4. Authoritative cryptographic signature verification directly against materialized public key
+      if (pubKeyRaw) {
+        let suppliedPk: DerivedPublicKey;
+        try {
+          suppliedPk = parsePublicKeyHex(curveRaw, pubKeyRaw, round);
+        } catch (err) {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_public_key"));
+          return c.json(
+            {
+              error: err instanceof Error ? err.message : "Invalid public_key_hex",
+              expectedPublicKey: publicKey.compressedHex,
+            },
+            422
+          );
+        }
+        if (suppliedPk.compressedHex !== publicKey.compressedHex) {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "public_key_mismatch"));
+          return c.json(
+            {
+              error: "Supplied public_key_hex does not match today's derived challenge public key Q",
+              suppliedPublicKey: suppliedPk.compressedHex,
+              expectedPublicKey: publicKey.compressedHex,
+            },
+            422
+          );
+        }
+      }
+
+      const verified = await verifySignatureWithPublicKey(
+        curveRaw,
+        round,
+        publicKey,
+        handle,
+        sigRaw
+      );
+
+      if (!verified.valid) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_signature"));
+        return c.json(
+          {
+            error: verified.error ?? "Signature verification failed",
+            expectedMessage: verified.message,
+            expectedPublicKey: verified.publicKey.compressedHex,
+          },
+          422
+        );
+      }
+
+      // 5. Single atomic transactional batch (submissions + forensics + rollups + canary_breaches)
+      const verifiedAtMs = Date.now();
+      const solveMs = Math.max(0, verifiedAtMs - beacon.beaconTimeSec * 1000);
+      const telemetry = extractSubmitterTelemetry(c.req.raw);
+
+      const writeResult = await recordVerifiedSubmission(c.env.DB, {
+        curveId: curveRaw,
+        round,
+        utcDate: anchor.utcDate,
+        handle,
+        signatureHex: verified.normalizedSignatureHex,
+        publicKeyHex: verified.publicKey.compressedHex,
+        verifiedAtMs,
+        solveMs,
+        computeMs,
+        clientMeta,
+        verifiedBy: verified.verifiedBy,
+        telemetry,
+      });
+
+      if (writeResult.status === "duplicate_handle") {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "duplicate_handle"));
+        return c.json(
+          {
+            error: `Handle '${handle}' already has a verified break for ${curveRaw} on ${anchor.utcDate} (round ${round})`,
+            existingId: writeResult.existingId,
+            existingSolveMs: writeResult.existingSolveMs,
+          },
+          409
+        );
+      }
+
+      if (writeResult.status === "duplicate_signature") {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "duplicate_signature"));
+        return c.json(
+          {
+            error: `Signature was already recorded for ${curveRaw} on ${anchor.utcDate} (round ${round})`,
+            existingId: writeResult.existingId,
+            existingSolveMs: writeResult.existingSolveMs,
+          },
+          409
+        );
+      }
+
+      if (writeResult.status === "reused_nonce") {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "reused_nonce"));
+        return c.json(
+          {
+            error: `Nonce reuse rejected: proof #${writeResult.existingId} (${writeResult.existingHandle}) already uses this r/R nonce commitment for ${curveRaw} on ${anchor.utcDate}. Publishing two signatures with the same nonce would expose the private key d to observers; re-sign with a fresh nonce (e.g. RFC 6979 / RFC 8032).`,
+            code: "reused_nonce",
+            existingId: writeResult.existingId,
+            existingHandle: writeResult.existingHandle,
+          },
+          409
+        );
+      }
+
+      if (writeResult.isProductionBreach) {
+        console.error(
+          JSON.stringify({
+            event: "CANARY_BREACH",
+            curveId: curveRaw,
+            submissionId: writeResult.id,
+            handle,
+            round,
+            utcDate: anchor.utcDate,
+            solveMs,
+            verifiedAtMs,
+          })
+        );
+      }
+
+      // 6. Synchronously purge ONLY affected edge cache tags before returning 201
+      await purgeSubmissionCaches(c, {
+        curveId: curveRaw,
+        round,
+        isProductionBreach: writeResult.isProductionBreach,
+      });
+
+      return c.json(
+        {
+          ok: true,
+          submission: {
+            id: writeResult.id,
+            curveId: curveRaw,
+            round,
+            utcDate: anchor.utcDate,
+            handle,
+            signatureHex: verified.normalizedSignatureHex,
+            publicKeyHex: verified.publicKey.compressedHex,
+            verifiedAtMs,
+            solveMs,
+            computeMs,
+            verifiedBy: verified.verifiedBy,
+          },
+          dailyRank: writeResult.dailyRank,
+          isFirstBlood: writeResult.isFirstBlood,
+          isAllTimeRecord: writeResult.isAllTimeRecord,
+        },
+        201
+      );
+    }
+  );
 
   // ================= PROTECTED ADMIN API =================
 
@@ -850,14 +1133,78 @@ export function createApp(options: AppOptions = {}) {
       curveId: deleted.curveId,
       round: deleted.round,
       submissionId: deleted.id,
+      isProductionBreach: deleted.isProductionCurve,
     });
 
     return c.json({ ok: true, deletedId: id });
   });
 
+  // Explicit JSON 404 for unknown /api/* routes (never fall through to 200 SPA HTML)
+  app.all("/api/*", (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json({ error: `Unknown API route: ${c.req.method} ${c.req.path}` }, 404);
+  });
+
+  const STATIC_ASSET_EXT_RE =
+    /\.(?:js|mjs|cjs|css|wasm|map|png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|json|txt|xml|webmanifest)$/i;
+
   app.all("*", async (c) => {
+    const reqUrl = new URL(c.req.url);
+
+    // With `not_found_handling: "none"`, existing files in ./dist are served directly by
+    // Cloudflare Assets. Any /assets/* or static file path reaching the Worker does not exist
+    // (e.g. a rotated JS chunk hash from an older deploy) and must return a non-cacheable 404
+    // rather than 200 text/html stamped with immutable cache headers.
+    if (reqUrl.pathname.startsWith("/assets/") || STATIC_ASSET_EXT_RE.test(reqUrl.pathname)) {
+      c.header("Cache-Control", "no-store");
+      c.header("X-Content-Type-Options", "nosniff");
+      return c.text("Not Found", 404);
+    }
+
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      c.header("Allow", "GET, HEAD");
+      c.header("Cache-Control", "no-store");
+      return c.text("Method Not Allowed", 405);
+    }
+
     if (c.env.ASSETS) {
-      return c.env.ASSETS.fetch(c.req.raw);
+      // Fetch root "/" (resolves to dist/index.html with 200 OK + _headers security headers,
+      // avoiding the 307 redirect on /index.html). Omit conditional request headers so
+      // HTMLRewriter always receives the full 200 HTML shell rather than an empty 304 body.
+      const shellUrl = new URL("/", reqUrl.origin);
+      const assetRes = await c.env.ASSETS.fetch(
+        new Request(shellUrl.toString(), {
+          method: c.req.method === "HEAD" ? "HEAD" : "GET",
+        })
+      );
+      const contentType = assetRes.headers.get("content-type") ?? "";
+      if (c.req.method === "GET" && contentType.includes("text/html")) {
+        try {
+          const routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB);
+          if (routeMeta) {
+            const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta);
+            const headers = new Headers(rewritten.headers);
+            // Rewritten HTML differs from raw dist/index.html, so drop the static ETag
+            headers.delete("etag");
+            headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+            return new Response(rewritten.body, {
+              status: rewritten.status,
+              statusText: rewritten.statusText,
+              headers,
+            });
+          }
+        } catch {
+          // Fall back gracefully to static SPA HTML if metadata lookup fails
+        }
+      }
+
+      const headers = new Headers(assetRes.headers);
+      headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
     }
     return c.text("Not Found", 404);
   });
@@ -877,7 +1224,6 @@ export async function runDailyScheduledMaintenance(
   const today = todayUtcDate();
   const anchor = dailyAnchorForDate(today);
 
-  // drand quicknet emits every 3s, so midnight's round can land up to +2s after 00:00:00 UTC
   const waitMs = Math.max(0, anchor.beaconTimeSec * 1000 + 1000 - Date.now());
   if (waitMs > 0 && waitMs <= 5000) {
     await new Promise((resolve) => setTimeout(resolve, waitMs));

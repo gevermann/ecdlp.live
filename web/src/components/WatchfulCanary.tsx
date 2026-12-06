@@ -1,63 +1,94 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 interface WatchfulCanaryProps {
   breached?: boolean;
-  compact?: boolean;
-  /** Perch the canary directly on a horizontal dividing line (feet gripping the rule). */
-  perchedOnLine?: boolean;
-  /** Subtle mood line rendered beneath the drawing */
-  caption?: string;
+  lineColor?: string;
 }
 
 /**
- * Bespoke calligraphic canary. In `perchedOnLine` mode, it perches directly on the
- * Production Use Line separating toy/weak curves from load-bearing curves; otherwise
- * it perches on a sweeping elliptic curve. Its eye quietly tracks the visitor's pointer
- * and blinks every few seconds — deadpan, minimalist, and faintly unnerving.
+ * Vintage ornithological oxblood songbird perched on a genuinely continuous
+ * Production Use Line in a single shared SVG coordinate system (wire at y=46).
+ *
+ * Layering conveys physical contact at all responsive widths:
+ *   1. Behind rule: forked tail feathers + rear hallux toes
+ *   2. Continuous rule: unbroken dashed line (x1=0..100%, y=46)
+ *   3. In front of rule: anchored tarsi + curved anterior toes wrapping over y=46,
+ *      plus restrained breathing torso, subtle head tilt, tracking eye & blink.
  */
 export function WatchfulCanary({
   breached = false,
-  compact = false,
-  perchedOnLine = false,
-  caption,
+  lineColor,
 }: WatchfulCanaryProps) {
+  const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [pupil, setPupil] = useState<{ x: number; y: number }>({ x: 0.4, y: 0 });
+  const pupilRef = useRef<SVGCircleElement | null>(null);
+  const glintRef = useRef<SVGCircleElement | null>(null);
   const [blinking, setBlinking] = useState(false);
 
-  // Subtle cursor-tracking pupil (honors prefers-reduced-motion)
+  const ruleStroke = lineColor ?? (breached ? "#A61C24" : "#7F1226");
+
+  // Subtle cursor-tracking pupil via rAF + cached DOMRect (0 React re-renders)
   useEffect(() => {
     if (breached) return;
     const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (mq?.matches) return;
 
-    const onMove = (e: MouseEvent) => {
-      const el = svgRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      // Eye lives near (106/180, 41/116) in full mode, or ((106-48)/84, (39-26)/48) in perchedOnLine mode
-      const eyeX = perchedOnLine
-        ? rect.left + rect.width * ((106 - 48) / 84)
-        : rect.left + rect.width * (106 / 180);
-      const eyeY = perchedOnLine
-        ? rect.top + rect.height * ((39 - 26) / 48)
-        : rect.top + rect.height * (41 / 116);
-      const dx = e.clientX - eyeX;
-      const dy = e.clientY - eyeY;
-      const dist = Math.hypot(dx, dy) || 1;
-      const maxShift = 1.65;
-      const factor = Math.min(1, dist / 240);
-      setPupil({
-        x: (dx / dist) * maxShift * factor,
-        y: (dy / dist) * maxShift * factor,
-      });
+    let cachedRect: DOMRect | null = null;
+    let rafId: number | null = null;
+    let lastClientX = 0;
+    let lastClientY = 0;
+
+    const refreshRect = () => {
+      cachedRect = svgRef.current?.getBoundingClientRect() ?? null;
     };
 
-    window.addEventListener("mousemove", onMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMove);
-  }, [breached, perchedOnLine]);
+    const flush = () => {
+      rafId = null;
+      if (!cachedRect) refreshRect();
+      if (!cachedRect || !pupilRef.current || !glintRef.current) return;
 
-  // Occasional unhurried blink
+      // Exact 1:1 pixel coords: bird is anchored at x = 50% with translate(-56, 0);
+      // eye center sits at local (75.2, 14.9).
+      const eyeX = cachedRect.left + cachedRect.width * 0.5 + (75.2 - 56);
+      const eyeY = cachedRect.top + 14.9;
+      const dx = lastClientX - eyeX;
+      const dy = lastClientY - eyeY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const factor = Math.min(1, dist / 260);
+      const shiftX = (dx / dist) * 0.62 * factor;
+      const shiftY = (dy / dist) * 0.62 * factor;
+
+      pupilRef.current.setAttribute("cx", (75.5 + shiftX).toFixed(2));
+      pupilRef.current.setAttribute("cy", (14.9 + shiftY).toFixed(2));
+      glintRef.current.setAttribute("cx", (74.65 + shiftX * 0.5).toFixed(2));
+      glintRef.current.setAttribute("cy", (14.2 + shiftY * 0.5).toFixed(2));
+    };
+
+    const onMove = (e: MouseEvent) => {
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flush);
+      }
+    };
+
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
+
+    refreshRect();
+    window.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("scroll", invalidateRect, { passive: true });
+    window.addEventListener("resize", invalidateRect, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("scroll", invalidateRect);
+      window.removeEventListener("resize", invalidateRect);
+    };
+  }, [breached]);
+
+  // Occasional unhurried natural blink
   useEffect(() => {
     if (breached) return;
     const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -67,13 +98,13 @@ export function WatchfulCanary({
     let innerTimer: number;
 
     const scheduleBlink = () => {
-      const delay = 4400 + Math.random() * 4200;
+      const delay = 4800 + Math.random() * 4600;
       outerTimer = window.setTimeout(() => {
         setBlinking(true);
         innerTimer = window.setTimeout(() => {
           setBlinking(false);
           scheduleBlink();
-        }, 145);
+        }, 135);
       }, delay);
     };
 
@@ -84,280 +115,391 @@ export function WatchfulCanary({
     };
   }, [breached]);
 
-  if (perchedOnLine) {
-    return (
-      <span
-        className="inline-flex items-end select-none"
-        title={
-          breached
-            ? "Canary down — a load-bearing curve below this line has a validated break"
-            : "Still watching — guarding the load-bearing curves below this line"
-        }
-      >
-        <svg
-          ref={svgRef}
-          width="74"
-          height="42"
-          viewBox="48 26 84 48"
-          role="img"
-          aria-label={
-            breached
-              ? "A fallen canary on the production use line — a load-bearing curve has been broken"
-              : "A watchful canary perched on the production use dividing line"
-          }
-          className="overflow-visible block"
-        >
-          {!breached ? (
-            <g>
-              {/* Hairline feet gripping the Production Use Line cleanly at y=72 */}
-              <path
-                d="M 85 65 L 84 72 M 81 72 L 87 72 M 93 65 L 93 72 M 90 72 L 96.5 72"
-                fill="none"
-                stroke="#1B1414"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {/* Calligraphic oxblood canary body with jaunty lifted tail above y=72 */}
-              <path
-                d="M 52 62
-                   C 64 59, 73 56, 78 51
-                   C 82 43, 88 34, 98 31.5
-                   C 105 29.5, 113 31.5, 115.5 37.5
-                   C 117.5 42.5, 115 48.5, 111.5 52.5
-                   C 107.5 57.5, 102 64, 91 65.5
-                   C 81 67, 68 65.5, 52 62 Z"
-                fill="#6D2222"
-              />
-
-              {/* Subtle cream-edged folded wing feather */}
-              <path
-                d="M 75 55 C 83 51, 93 48, 102 44 C 95 52, 85 57, 73 59.5"
-                fill="none"
-                stroke="#F4EFE6"
-                strokeOpacity="0.72"
-                strokeWidth="1.25"
-                strokeLinecap="round"
-              />
-
-              {/* Sharp beak */}
-              <path d="M 115 37.5 L 126 39.8 L 114.5 43 Z" fill="#1B1414" />
-
-              {/* Subtle cursor-tracking / blinking watchful eye */}
-              {blinking ? (
-                <path
-                  d="M 102.2 39 Q 106 40.6 109.8 39"
-                  fill="none"
-                  stroke="#F4EFE6"
-                  strokeWidth="1.45"
-                  strokeLinecap="round"
-                />
-              ) : (
-                <g>
-                  <circle
-                    cx="106"
-                    cy="39"
-                    r="4.3"
-                    fill="#FAF7F1"
-                    stroke="#1B1414"
-                    strokeWidth="0.95"
-                  />
-                  <circle
-                    cx={106 + pupil.x}
-                    cy={39 + pupil.y}
-                    r="1.95"
-                    fill="#1B1414"
-                  />
-                  <circle
-                    cx={105.3 + pupil.x * 0.5}
-                    cy={38.2 + pupil.y * 0.5}
-                    r="0.55"
-                    fill="#FAF7F1"
-                  />
-                </g>
-              )}
-            </g>
-          ) : (
-            /* Fallen canary — flips upside-down on breach below the Production Use Line */
-            <g transform="translate(184, 112) rotate(174)">
-              <path
-                d="M 52 62
-                   C 64 59, 73 56, 78 51
-                   C 82 43, 88 34, 98 31.5
-                   C 105 29.5, 113 31.5, 115.5 37.5
-                   C 117.5 42.5, 115 48.5, 111.5 52.5
-                   C 107.5 57.5, 102 64, 91 65.5
-                   C 81 67, 68 65.5, 52 62 Z"
-                fill="#A61C24"
-              />
-              <path d="M 115 37.5 L 126 39.8 L 114.5 43 Z" fill="#1B1414" />
-              <path
-                d="M 103.5 36.5 L 108.5 41.5 M 108.5 36.5 L 103.5 41.5"
-                stroke="#FAF7F1"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            </g>
-          )}
-        </svg>
-      </span>
-    );
-  }
+  const gradCrown = `${uid}-crown`;
+  const gradBreast = `${uid}-breast`;
+  const gradWing = `${uid}-wing`;
+  const gradTail = `${uid}-tail`;
+  const gradBeak = `${uid}-beak`;
 
   return (
-    <figure className="flex flex-col items-center select-none">
+    <div
+      className="w-full select-none"
+      title={
+        breached
+          ? "Canary down — a load-bearing curve below this line has a validated break"
+          : "Still watching — perched on the Production Use Line guarding load-bearing curves below"
+      }
+    >
       <svg
         ref={svgRef}
-        width={compact ? "128" : "164"}
-        height={compact ? "82" : "106"}
-        viewBox="0 0 180 116"
+        width="100%"
+        height="58"
         role="img"
         aria-label={
           breached
-            ? "A fallen canary beneath an elliptic curve — an internet curve has been broken"
-            : "A watchful canary perched calmly on an elliptic curve"
+            ? "A fallen crimson canary on the Production Use Line — a production elliptic curve has been broken"
+            : "A watchful oxblood songbird perched directly on the dashed Production Use Line"
         }
-        className="overflow-visible"
+        className="block w-full h-[58px] overflow-visible"
       >
-        {/* Delicate horizontal x-axis hairline */}
-        <line
-          x1="14"
-          y1="82"
-          x2="166"
-          y2="82"
-          stroke="#1B1414"
-          strokeOpacity="0.14"
-          strokeWidth="0.9"
-          strokeDasharray="2 3"
-        />
-
-        {/* Calligraphic sweeping elliptic curve (upper + lower real branch) */}
-        <path
-          d="M 38 82 C 38 56, 62 52, 82 65 C 102 78, 128 74, 156 30"
-          fill="none"
-          stroke="#1B1414"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          className="animate-draw-ink"
-        />
-        <path
-          d="M 38 82 C 38 102, 62 104, 82 94 C 102 84, 128 88, 152 108"
-          fill="none"
-          stroke="#1B1414"
-          strokeOpacity="0.32"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          className="animate-draw-ink"
-        />
-
-        {/* Generator point G dot on the lower curve */}
-        <circle cx="38" cy="82" r="2.2" fill="#6D2222" />
+        <defs>
+          <linearGradient id={gradCrown} x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stopColor="#8B3530" />
+            <stop offset="55%" stopColor="#6D2222" />
+            <stop offset="100%" stopColor="#4F1717" />
+          </linearGradient>
+          <linearGradient id={gradBreast} x1="35%" y1="0%" x2="52%" y2="100%">
+            <stop offset="0%" stopColor="#762624" />
+            <stop offset="44%" stopColor="#8E3D37" />
+            <stop offset="68%" stopColor="#CCA08F" />
+            <stop offset="100%" stopColor="#EFE6D8" />
+          </linearGradient>
+          <linearGradient id={gradWing} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#782825" />
+            <stop offset="100%" stopColor="#4A1414" />
+          </linearGradient>
+          <linearGradient id={gradTail} x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#662020" />
+            <stop offset="100%" stopColor="#8D443B" />
+          </linearGradient>
+          <linearGradient id={gradBeak} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#4F423E" />
+            <stop offset="100%" stopColor="#1B1414" />
+          </linearGradient>
+        </defs>
 
         {!breached ? (
-          <g className="transition-transform duration-300">
-            {/* Hairline feet gripping the curve */}
-            <path
-              d="M 86 64 L 84 68.5 M 84 68.5 L 81 68 M 84 68.5 L 87 69.5 M 93 67 L 92 71.5 M 92 71.5 L 89 71.5 M 92 71.5 L 95.5 72"
-              fill="none"
-              stroke="#1B1414"
-              strokeWidth="1.15"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+          <>
+            {/* LAYER 1: Behind the continuous dashed wire (forked tail + rear hallux toes) */}
+            <svg x="50%" y="0" width="120" height="58" viewBox="0 0 120 58" overflow="visible">
+              <g transform="translate(-56, 0)">
+                <g className="canary-tail">
+                  <path
+                    d="M 38.5 36.2 L 13.8 54.8 L 18.2 55.2 L 22.8 52.4 L 20.8 55.8 L 24.6 55.0 L 45.8 41.0 Z"
+                    fill={`url(#${gradTail})`}
+                    stroke="#481414"
+                    strokeWidth="0.4"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M 37.5 38.0 L 18.4 53.2"
+                    fill="none"
+                    stroke="#EFE6D8"
+                    strokeOpacity="0.48"
+                    strokeWidth="0.5"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 40.8 39.2 L 23.2 53.0"
+                    fill="none"
+                    stroke="#3D1111"
+                    strokeOpacity="0.52"
+                    strokeWidth="0.45"
+                    strokeLinecap="round"
+                  />
+                </g>
 
-            {/* Calligraphic oxblood canary body & tail */}
-            <path
-              d="M 55 77
-                 C 66 72, 74 66, 78 58
-                 C 82 48, 88 38, 98 34
-                 C 105 31.5, 113 33.5, 115.5 39
-                 C 117.5 43.5, 115 49, 111.5 53
-                 C 107.5 58, 102 65, 92 67
-                 C 82 69, 71 71.5, 55 77 Z"
-              fill="#6D2222"
-            />
-
-            {/* Subtle folded cream-edged wing feather line */}
-            <path
-              d="M 76 59 C 84 55, 94 52, 102 47 C 96 55, 86 61, 74 64"
-              fill="none"
-              stroke="#F4EFE6"
-              strokeOpacity="0.65"
-              strokeWidth="1.15"
-              strokeLinecap="round"
-            />
-
-            {/* Sharp little beak pointing slightly right */}
-            <path
-              d="M 115 39.5 L 125 41.5 L 114.5 44.5 Z"
-              fill="#1B1414"
-            />
-
-            {/* Unblinking / subtly blinking watchful eye */}
-            {blinking ? (
-              <path
-                d="M 102.2 41 Q 106 42.5 109.8 41"
-                fill="none"
-                stroke="#F4EFE6"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            ) : (
-              <g>
-                <circle
-                  cx="106"
-                  cy="41"
-                  r="4.3"
-                  fill="#FAF7F1"
-                  stroke="#1B1414"
-                  strokeWidth="0.9"
+                {/* Rear hallux (back) toes curling BEHIND the wire at y=46 */}
+                <path
+                  d="M 55.2 44.9 C 52.7 44.8, 50.8 45.8, 50.4 47.4"
+                  fill="none"
+                  stroke="#221917"
+                  strokeWidth="1.05"
+                  strokeLinecap="round"
                 />
-                <circle
-                  cx={106 + pupil.x}
-                  cy={41 + pupil.y}
-                  r="1.9"
-                  fill="#1B1414"
-                />
-                {/* Tiny specular glint */}
-                <circle
-                  cx={105.3 + pupil.x * 0.5}
-                  cy={40.2 + pupil.y * 0.5}
-                  r="0.55"
-                  fill="#FAF7F1"
+                <path
+                  d="M 66.8 44.9 C 64.3 44.8, 62.4 45.8, 62.0 47.4"
+                  fill="none"
+                  stroke="#221917"
+                  strokeWidth="1.05"
+                  strokeLinecap="round"
                 />
               </g>
-            )}
-          </g>
-        ) : (
-          /* Fallen canary state — reserved strictly for an actual 256/384b breach */
-          <g transform="translate(188, 134) rotate(172)">
-            <path
-              d="M 55 77
-                 C 66 72, 74 66, 78 58
-                 C 82 48, 88 38, 98 34
-                 C 105 31.5, 113 33.5, 115.5 39
-                 C 117.5 43.5, 115 49, 111.5 53
-                 C 107.5 58, 102 65, 92 67
-                 C 82 69, 71 71.5, 55 77 Z"
-              fill="#A61C1C"
-            />
-            <path d="M 115 39.5 L 125 41.5 L 114.5 44.5 Z" fill="#1B1414" />
-            <path
-              d="M 103.5 38.5 L 108.5 43.5 M 108.5 38.5 L 103.5 43.5"
-              stroke="#FAF7F1"
-              strokeWidth="1.35"
+            </svg>
+
+            {/* LAYER 2: Genuinely continuous dashed Production Use Line at y=46 */}
+            <line
+              x1="0"
+              y1="46"
+              x2="100%"
+              y2="46"
+              stroke={ruleStroke}
+              strokeWidth="2"
+              strokeDasharray="7 5.2"
               strokeLinecap="round"
             />
-          </g>
+
+            {/* LAYER 3: In front of the wire (anchored legs & curved front toes + living songbird) */}
+            <svg x="50%" y="0" width="120" height="58" viewBox="0 0 120 58" overflow="visible">
+              <g transform="translate(-56, 0)">
+                {/* Permanently anchored tarsi & curved anterior toes wrapping OVER y=46 */}
+                <g>
+                  {/* Rear leg & 3 curved gripping toes */}
+                  <path
+                    d="M 50.0 39.4 L 55.4 44.8"
+                    fill="none"
+                    stroke="#261D1B"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 54.9 44.5 C 56.3 44.3, 57.1 45.6, 56.3 47.5"
+                    fill="none"
+                    stroke="#1E1615"
+                    strokeWidth="0.95"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 55.4 44.4 C 57.6 44.2, 58.7 45.8, 57.7 48.2"
+                    fill="none"
+                    stroke="#1B1414"
+                    strokeWidth="1.05"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 55.9 44.6 C 58.9 44.6, 60.1 46.0, 59.1 47.9"
+                    fill="none"
+                    stroke="#2B201E"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Front leg & 3 curved gripping toes */}
+                  <path
+                    d="M 60.6 39.8 L 67.0 44.8"
+                    fill="none"
+                    stroke="#261D1B"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 66.5 44.5 C 67.9 44.3, 68.7 45.6, 67.9 47.5"
+                    fill="none"
+                    stroke="#1E1615"
+                    strokeWidth="0.95"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 67.0 44.4 C 69.2 44.2, 70.3 45.8, 69.3 48.2"
+                    fill="none"
+                    stroke="#1B1414"
+                    strokeWidth="1.05"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 67.5 44.6 C 70.5 44.6, 71.7 46.0, 70.7 47.9"
+                    fill="none"
+                    stroke="#2B201E"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                  />
+                </g>
+
+                {/* Restrained breathing torso (toes remain completely stationary) */}
+                <g className="canary-torso">
+                  {/* Plump rounded breast & cream-blended belly */}
+                  <path
+                    d="M 35.0 38.2 C 37.2 30.8, 46.8 21.8, 57.6 18.2 C 64.4 16.0, 72.2 17.4, 76.8 22.0 C 80.6 26.0, 81.2 32.2, 77.2 37.2 C 72.8 42.4, 63.8 43.0, 53.8 41.6 C 46.0 40.5, 39.8 39.6, 35.0 38.2 Z"
+                    fill={`url(#${gradBreast})`}
+                  />
+                  <path
+                    d="M 50.8 39.6 C 59.8 42.2, 71.2 41.2, 76.0 35.6 C 77.8 33.4, 78.2 30.2, 77.2 27.6 C 73.6 32.8, 66.2 36.6, 56.2 38.0 C 53.5 38.4, 51.6 38.8, 50.8 39.6 Z"
+                    fill="#F2E9DC"
+                    fillOpacity="0.86"
+                  />
+                  {/* Feathered tibial cuffs blended along lower belly rim */}
+                  <path
+                    d="M 48.0 39.2 Q 50.2 41.4 52.6 40.6"
+                    fill="none"
+                    stroke="#9D6257"
+                    strokeOpacity="0.65"
+                    strokeWidth="1.1"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 58.6 40.4 Q 60.8 42.2 63.2 41.2"
+                    fill="none"
+                    stroke="#C59889"
+                    strokeOpacity="0.7"
+                    strokeWidth="1.1"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Folded layered wings with vintage cream wingbar & primary quills */}
+                  <path
+                    d="M 46.0 23.4 C 53.8 19.2, 63.8 19.2, 66.8 23.0 C 68.2 25.0, 65.4 29.0, 58.4 33.2 C 49.8 38.0, 37.8 42.0, 26.6 45.0 C 30.6 39.2, 37.4 30.8, 46.0 23.4 Z"
+                    fill={`url(#${gradWing})`}
+                  />
+                  <path
+                    d="M 42.5 30.4 C 48.8 29.4, 57.0 27.0, 63.8 23.2 C 64.8 24.2, 64.2 25.8, 62.4 27.0 C 55.8 31.0, 48.2 33.0, 41.0 33.2 C 40.8 32.0, 41.4 31.0, 42.5 30.4 Z"
+                    fill="#EFE6D8"
+                    fillOpacity="0.93"
+                  />
+                  <path
+                    d="M 46.8 32.2 L 49.2 29.2 M 52.4 31.0 L 54.8 27.4 M 58.0 29.0 L 60.0 25.4"
+                    fill="none"
+                    stroke="#6D2222"
+                    strokeOpacity="0.52"
+                    strokeWidth="0.55"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 55.4 31.4 L 31.6 42.4 M 57.8 32.8 L 35.6 42.6 M 47.8 24.2 C 53.8 21.8, 60.0 21.6, 63.6 23.0"
+                    fill="none"
+                    stroke="#EFE6D8"
+                    strokeOpacity="0.5"
+                    strokeWidth="0.6"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 27.6 44.6 C 39.2 41.0, 51.4 36.6, 60.0 31.8"
+                    fill="none"
+                    stroke="#3B1010"
+                    strokeOpacity="0.62"
+                    strokeWidth="0.55"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Differentiated head with occasional gentle curious tilt */}
+                  <g className="canary-head">
+                    <path
+                      d="M 56.5 19.6 C 58.8 13.8, 64.6 9.8, 71.0 9.6 C 76.8 9.4, 81.2 12.2, 82.2 16.4 C 82.8 18.8, 81.8 21.4, 79.4 23.4 C 76.2 26.0, 70.6 26.2, 65.4 24.2 C 60.6 22.4, 57.4 21.0, 56.5 19.6 Z"
+                      fill={`url(#${gradCrown})`}
+                    />
+                    <path
+                      d="M 65.8 16.8 C 67.6 14.6, 71.8 14.4, 74.8 15.8 C 77.2 17.0, 77.4 19.6, 75.2 21.0 C 72.6 22.4, 68.0 21.6, 65.8 19.2"
+                      fill="none"
+                      stroke="#4D1515"
+                      strokeOpacity="0.38"
+                      strokeWidth="0.6"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 64.8 11.4 C 68.6 10.2, 73.6 10.4, 77.2 12.2"
+                      fill="none"
+                      stroke="#B6695D"
+                      strokeOpacity="0.52"
+                      strokeWidth="0.75"
+                      strokeLinecap="round"
+                    />
+
+                    {/* Short conical songbird beak */}
+                    <path
+                      d="M 80.8 13.8 C 83.8 13.8, 86.4 14.9, 88.4 16.4 L 81.0 16.9 Z"
+                      fill={`url(#${gradBeak})`}
+                    />
+                    <path
+                      d="M 81.0 16.9 L 87.6 16.5 C 85.8 17.7, 83.4 18.3, 80.6 18.1 Z"
+                      fill="#1B1414"
+                    />
+                    <path
+                      d="M 81.8 14.8 L 86.5 16.0"
+                      fill="none"
+                      stroke="#8C7E79"
+                      strokeOpacity="0.6"
+                      strokeWidth="0.4"
+                      strokeLinecap="round"
+                    />
+
+                    {/* Smaller natural songbird eye with cursor tracking & occasional blink */}
+                    {blinking ? (
+                      <path
+                        d="M 73.3 15.0 Q 75.2 15.9 77.1 15.0"
+                        fill="none"
+                        stroke="#E5D8C8"
+                        strokeWidth="0.9"
+                        strokeLinecap="round"
+                      />
+                    ) : (
+                      <g>
+                        <circle
+                          cx="75.2"
+                          cy="14.9"
+                          r="1.95"
+                          fill="#1B1414"
+                          stroke="#E5D8C8"
+                          strokeOpacity="0.82"
+                          strokeWidth="0.45"
+                        />
+                        <circle
+                          ref={pupilRef}
+                          cx="75.5"
+                          cy="14.9"
+                          r="1.0"
+                          fill="#0B0707"
+                        />
+                        <circle
+                          ref={glintRef}
+                          cx="74.65"
+                          cy="14.2"
+                          r="0.52"
+                          fill="#FAF7F1"
+                        />
+                      </g>
+                    )}
+                  </g>
+                </g>
+              </g>
+            </svg>
+          </>
+        ) : (
+          <>
+            {/* Breached state: continuous arterial-crimson dashed rule + fallen songbird */}
+            <line
+              x1="0"
+              y1="46"
+              x2="100%"
+              y2="46"
+              stroke="#A61C24"
+              strokeWidth="2"
+              strokeDasharray="7 5.2"
+              strokeLinecap="round"
+            />
+            <svg x="50%" y="0" width="120" height="58" viewBox="0 0 120 58" overflow="visible">
+              <g transform="translate(52, 62) rotate(172)">
+                <path
+                  d="M 38.5 36.2 L 13.8 54.8 L 18.2 55.2 L 22.8 52.4 L 20.8 55.8 L 24.6 55.0 L 45.8 41.0 Z"
+                  fill="#8C1822"
+                />
+                <path
+                  d="M 50.0 39.4 L 54.8 45.2 M 60.6 39.8 L 65.4 45.4"
+                  fill="none"
+                  stroke="#1B1414"
+                  strokeWidth="1.35"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 35.0 38.2 C 37.2 30.8, 46.8 21.8, 57.6 18.2 C 64.4 16.0, 72.2 17.4, 76.8 22.0 C 80.6 26.0, 81.2 32.2, 77.2 37.2 C 72.8 42.4, 63.8 43.0, 53.8 41.6 Z"
+                  fill="#A61C24"
+                />
+                <path
+                  d="M 46.0 23.4 C 53.8 19.2, 63.8 19.2, 66.8 23.0 C 68.2 25.0, 65.4 29.0, 58.4 33.2 C 49.8 38.0, 37.8 42.0, 26.6 45.0 Z"
+                  fill="#7D141C"
+                />
+                <path
+                  d="M 42.5 30.4 C 48.8 29.4, 57.0 27.0, 63.8 23.2 C 64.8 24.2, 64.2 25.8, 62.4 27.0 C 55.8 31.0, 48.2 33.0, 41.0 33.2 Z"
+                  fill="#EFE6D8"
+                  fillOpacity="0.72"
+                />
+                <path
+                  d="M 56.5 19.6 C 58.8 13.8, 64.6 9.8, 71.0 9.6 C 76.8 9.4, 81.2 12.2, 82.2 16.4 C 82.8 18.8, 81.8 21.4, 79.4 23.4 Z"
+                  fill="#A61C24"
+                />
+                <path
+                  d="M 80.8 13.8 C 83.8 13.8, 86.4 14.9, 88.4 16.4 L 80.6 18.1 Z"
+                  fill="#1B1414"
+                />
+                <path
+                  d="M 73.6 13.4 L 76.8 16.6 M 76.8 13.4 L 73.6 16.6"
+                  stroke="#FAF7F1"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                />
+              </g>
+            </svg>
+          </>
         )}
       </svg>
-
-      {caption && (
-        <figcaption className="mt-1 text-[12px] italic tracking-[0.02em] text-[#84736D]">
-          {caption}
-        </figcaption>
-      )}
-    </figure>
+    </div>
   );
 }

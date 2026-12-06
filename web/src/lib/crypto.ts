@@ -1,114 +1,42 @@
-import {
-  CurveId,
-  dailyAnchorForDate,
-  DRAND_QUICKNET,
-} from "@worker/curves";
+import type { CurveId } from "@worker/curves";
 import {
   derivePublicKey as derivePublicKeyTs,
+  parsePublicKeyHex,
   verifyChallengeSignature as verifyChallengeSignatureTs,
-  verifyDrandQuicknetBeacon,
+  verifySignatureWithPublicKey as verifySignatureWithPublicKeyTs,
   type DerivedPublicKey,
   type VerificationResult,
 } from "@worker/crypto";
-import initWasm, {
-  derive_pubkey_json,
-  sign_with_scalar_hex,
-  verify_signature_json,
-} from "../wasm/ecdlp_wasm";
 
-let wasmReadyPromise: Promise<boolean> | null = null;
+type WasmModule = typeof import("../wasm/ecdlp_wasm");
 
-export function ensureWasmReady(): Promise<boolean> {
-  if (!wasmReadyPromise) {
-    wasmReadyPromise = initWasm()
-      .then(() => true)
-      .catch((err) => {
-        console.warn("WASM init failed, falling back to TypeScript crypto:", err);
-        return false;
-      });
-  }
-  return wasmReadyPromise;
-}
-
-export interface BrowserBeaconVerification {
-  verified: boolean;
-  source: "direct-drand" | "worker-cached";
-  round: number;
-  randomnessHex: string;
-  signatureHex: string;
-  verifyMs: number;
-  error?: string;
-}
+let wasmModulePromise: Promise<WasmModule | null> | null = null;
 
 /**
- * Fetch and independently verify a drand quicknet beacon directly in the browser using BLS12-381!
+ * Lazily loads and initializes the Rust/WASM module only when a small-curve solver,
+ * signer, or WASM verifier is actually invoked (zero download on `/` and static routes).
  */
-export async function verifyBeaconInBrowser(
-  utcDate: string,
-  fallbackBeacon?: { round: number; randomnessHex: string; signatureHex: string }
-): Promise<BrowserBeaconVerification> {
-  const t0 = performance.now();
-  const anchor = dailyAnchorForDate(utcDate);
-
-  // Attempt direct browser fetch from League of Entropy / Cloudflare drand first
-  for (const base of DRAND_QUICKNET.endpoints) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4500);
-      const resp = await fetch(`${base}/public/${anchor.round}`, {
-        signal: controller.signal,
-        headers: { accept: "application/json" },
+export function loadWasmModule(): Promise<WasmModule | null> {
+  if (!wasmModulePromise) {
+    wasmModulePromise = import("../wasm/ecdlp_wasm")
+      .then(async (mod) => {
+        await mod.default();
+        return mod;
+      })
+      .catch((err) => {
+        console.warn("WASM init failed, falling back to TypeScript crypto:", err);
+        return null;
       });
-      clearTimeout(timeout);
-      if (!resp.ok) continue;
-      const json = (await resp.json()) as {
-        round: number;
-        randomness: string;
-        signature: string;
-      };
-      if (json.round !== anchor.round) continue;
-      const ok = verifyDrandQuicknetBeacon(json.round, json.randomness, json.signature);
-      return {
-        verified: ok,
-        source: "direct-drand",
-        round: json.round,
-        randomnessHex: json.randomness.toLowerCase(),
-        signatureHex: json.signature.toLowerCase(),
-        verifyMs: Math.round(performance.now() - t0),
-        error: ok ? undefined : "BLS12-381 pairing signature failed",
-      };
-    } catch {
-      continue;
-    }
   }
+  return wasmModulePromise;
+}
 
-  // Fallback: verify the Worker-returned beacon payload locally in browser!
-  if (fallbackBeacon && fallbackBeacon.round === anchor.round) {
-    const ok = verifyDrandQuicknetBeacon(
-      fallbackBeacon.round,
-      fallbackBeacon.randomnessHex,
-      fallbackBeacon.signatureHex
-    );
-    return {
-      verified: ok,
-      source: "worker-cached",
-      round: fallbackBeacon.round,
-      randomnessHex: fallbackBeacon.randomnessHex,
-      signatureHex: fallbackBeacon.signatureHex,
-      verifyMs: Math.round(performance.now() - t0),
-      error: ok ? undefined : "BLS12-381 pairing signature failed",
-    };
-  }
+export async function ensureWasmReady(): Promise<boolean> {
+  return (await loadWasmModule()) !== null;
+}
 
-  return {
-    verified: false,
-    source: "direct-drand",
-    round: anchor.round,
-    randomnessHex: "",
-    signatureHex: "",
-    verifyMs: Math.round(performance.now() - t0),
-    error: "Unable to reach drand quicknet endpoints",
-  };
+function isSmallCurve(curveId: CurveId): boolean {
+  return curveId === "ecdlp-36" || curveId === "ecdlp-52" || curveId === "ecdlp-64";
 }
 
 export async function derivePubkeyInBrowser(
@@ -116,22 +44,24 @@ export async function derivePubkeyInBrowser(
   round: number,
   randomnessHex: string
 ): Promise<DerivedPublicKey> {
-  const wasmOk = await ensureWasmReady();
-  if (wasmOk) {
-    try {
-      const raw = JSON.parse(derive_pubkey_json(curveId, BigInt(round), randomnessHex));
-      return {
-        curveId: raw.curve_id,
-        round: Number(raw.round),
-        counter: Number(raw.counter),
-        compressedHex: raw.compressed_hex,
-        uncompressedHex: raw.uncompressed_hex ?? null,
-        xHex: raw.x_hex,
-        yHex: raw.y_hex ?? null,
-        x25519UHex: raw.x25519_u_hex ?? null,
-      };
-    } catch {
-      // Fallback to TS implementation
+  if (isSmallCurve(curveId)) {
+    const wasm = await loadWasmModule();
+    if (wasm) {
+      try {
+        const raw = JSON.parse(wasm.derive_pubkey_json(curveId, BigInt(round), randomnessHex));
+        return {
+          curveId: raw.curve_id,
+          round: Number(raw.round),
+          counter: Number(raw.counter),
+          compressedHex: raw.compressed_hex,
+          uncompressedHex: raw.uncompressed_hex ?? null,
+          xHex: raw.x_hex,
+          yHex: raw.y_hex ?? null,
+          x25519UHex: raw.x25519_u_hex ?? null,
+        };
+      } catch {
+        // Fall through to TypeScript derivation
+      }
     }
   }
   return derivePublicKeyTs(curveId, round, randomnessHex);
@@ -143,11 +73,11 @@ export async function signWithScalarInBrowser(
   handle: string,
   scalarHex: string
 ): Promise<string> {
-  const wasmOk = await ensureWasmReady();
-  if (!wasmOk) {
+  const wasm = await loadWasmModule();
+  if (!wasm) {
     throw new Error("Rust/WASM signer is unavailable in this browser");
   }
-  return sign_with_scalar_hex(curveId, BigInt(round), handle, scalarHex);
+  return wasm.sign_with_scalar_hex(curveId, BigInt(round), handle, scalarHex);
 }
 
 export interface BrowserCheckResult extends VerificationResult {
@@ -156,81 +86,83 @@ export interface BrowserCheckResult extends VerificationResult {
 }
 
 /**
- * Browser-side Check:
+ * Browser-side signature verification:
  * - P-256, P-384, Ed25519 -> Browser WebCrypto SubtleCrypto natively
- * - secp256k1, secp112r1, ecdlp-36/52/64 -> Rust/WASM ecdlp-wasm (with TS BigInt/Noble fallback)
+ * - ecdlp-36/52/64 -> Rust/WASM ecdlp-wasm (with TS BigInt fallback)
+ * - secp112r1, p160, p192, secp256k1 -> TypeScript BigInt / Noble (keeps WASM tiny)
  */
 export async function checkSignatureInBrowser(
   curveId: CurveId,
   round: number,
   randomnessHex: string,
   handle: string,
-  signatureHex: string
+  signatureHex: string,
+  customPublicKeyHex?: string
 ): Promise<BrowserCheckResult> {
   const t0 = performance.now();
+  const trimmedCustomPk = customPublicKeyHex?.trim() ?? "";
 
-  if (curveId === "p256" || curveId === "p384" || curveId === "ed25519") {
-    const res = await verifyChallengeSignatureTs(
-      curveId,
-      round,
-      randomnessHex,
-      handle,
-      signatureHex
-    );
-    return {
-      ...res,
-      engineLabel:
-        res.verifiedBy === "webcrypto"
-          ? "WebCrypto SubtleCrypto"
-          : "Noble Curve Fallback",
-      checkMs: Math.max(1, Math.round(performance.now() - t0)),
-    };
-  }
-
-  const wasmOk = await ensureWasmReady();
-  if (wasmOk) {
-    try {
-      const raw = JSON.parse(
-        verify_signature_json(curveId, BigInt(round), randomnessHex, handle, signatureHex)
-      );
-      return {
-        valid: Boolean(raw.valid),
-        curveId: raw.curve_id,
-        round: Number(raw.round),
-        handle: raw.handle,
-        message: raw.message,
-        normalizedSignatureHex: raw.normalized_signature_hex,
-        publicKey: {
-          curveId: raw.public_key.curve_id,
-          round: Number(raw.public_key.round),
-          counter: Number(raw.public_key.counter),
-          compressedHex: raw.public_key.compressed_hex,
-          uncompressedHex: raw.public_key.uncompressed_hex ?? null,
-          xHex: raw.public_key.x_hex,
-          yHex: raw.public_key.y_hex ?? null,
-          x25519UHex: raw.public_key.x25519_u_hex ?? null,
-        },
-        verifiedBy: curveId === "secp256k1" ? "noble-secp256k1" : "bigint-weierstrass",
-        error: raw.error ?? undefined,
-        engineLabel: "Rust / WebAssembly",
-        checkMs: Math.max(1, Math.round(performance.now() - t0)),
-      };
-    } catch (err) {
-      // Fall through to TS verifier on unexpected WASM error
-      console.warn("WASM verify error:", err);
+  if (!trimmedCustomPk && isSmallCurve(curveId)) {
+    const wasm = await loadWasmModule();
+    if (wasm) {
+      try {
+        const raw = JSON.parse(
+          wasm.verify_signature_json(curveId, BigInt(round), randomnessHex, handle, signatureHex)
+        );
+        return {
+          valid: Boolean(raw.valid),
+          curveId: raw.curve_id,
+          round: Number(raw.round),
+          handle: raw.handle,
+          message: raw.message,
+          normalizedSignatureHex: raw.normalized_signature_hex,
+          publicKey: {
+            curveId: raw.public_key.curve_id,
+            round: Number(raw.public_key.round),
+            counter: Number(raw.public_key.counter),
+            compressedHex: raw.public_key.compressed_hex,
+            uncompressedHex: raw.public_key.uncompressed_hex ?? null,
+            xHex: raw.public_key.x_hex,
+            yHex: raw.public_key.y_hex ?? null,
+            x25519UHex: raw.public_key.x25519_u_hex ?? null,
+          },
+          verifiedBy: "bigint-weierstrass",
+          error: raw.error ?? undefined,
+          engineLabel: "Rust / WebAssembly",
+          checkMs: Math.max(1, Math.round(performance.now() - t0)),
+        };
+      } catch (err) {
+        console.warn("WASM verify error:", err);
+      }
     }
   }
 
-  const fallback = await verifyChallengeSignatureTs(
-    curveId,
-    round,
-    randomnessHex,
-    handle,
-    signatureHex
-  );
+  const res = trimmedCustomPk
+    ? await verifySignatureWithPublicKeyTs(
+        curveId,
+        round,
+        parsePublicKeyHex(curveId, trimmedCustomPk, round),
+        handle,
+        signatureHex
+      )
+    : await verifyChallengeSignatureTs(
+        curveId,
+        round,
+        randomnessHex,
+        handle,
+        signatureHex
+      );
+  const engineLabel =
+    res.verifiedBy === "webcrypto"
+      ? "WebCrypto SubtleCrypto"
+      : res.verifiedBy === "noble-secp256k1"
+        ? "Noble secp256k1"
+        : res.verifiedBy === "noble-ed25519"
+          ? "Noble Ed25519"
+          : "TypeScript BigInt";
   return {
-    ...fallback,
-    engineLabel: "TypeScript BigInt / Noble",
+    ...res,
+    engineLabel,
     checkMs: Math.max(1, Math.round(performance.now() - t0)),
   };
 }

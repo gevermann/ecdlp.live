@@ -1,19 +1,20 @@
-import { bls12_381 } from "@noble/curves/bls12-381";
-import { ed25519 } from "@noble/curves/ed25519";
-import { p256 } from "@noble/curves/p256";
-import { p384 } from "@noble/curves/p384";
-import { secp256k1 } from "@noble/curves/secp256k1";
+import { ed25519, ed25519_hasher } from "@noble/curves/ed25519";
+import { p256, p256_hasher, p384, p384_hasher } from "@noble/curves/nist";
+import { secp256k1, secp256k1_hasher } from "@noble/curves/secp256k1";
+import { expand_message_xmd } from "@noble/curves/abstract/hash-to-curve";
 import { sha256 } from "@noble/hashes/sha256";
 import { sha384, sha512 } from "@noble/hashes/sha512";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
   canonicalMessage,
   CurveId,
-  DRAND_QUICKNET,
+  H2C_DERIVATION_VERSION,
+  RFC9380_SPECS,
   SMALL_AND_112_PARAMS,
   validateHandle,
   WeierstrassBigIntParams,
 } from "./curves";
+export { verifyDrandQuicknetBeacon } from "./drandVerify";
 
 export interface VerifiedBeacon {
   round: number;
@@ -27,6 +28,7 @@ export interface VerifiedBeacon {
 export interface DerivedPublicKey {
   curveId: CurveId;
   round: number;
+  derivationVersion?: string;
   counter: number;
   compressedHex: string;
   uncompressedHex: string | null;
@@ -43,7 +45,12 @@ export interface VerificationResult {
   message: string;
   normalizedSignatureHex: string;
   publicKey: DerivedPublicKey;
-  verifiedBy: "webcrypto" | "noble-secp256k1" | "bigint-weierstrass" | "noble-ed25519";
+  verifiedBy:
+    | "webcrypto"
+    | "noble-nist"
+    | "noble-secp256k1"
+    | "bigint-weierstrass"
+    | "noble-ed25519";
   error?: string;
 }
 
@@ -59,18 +66,6 @@ function concatBytes(...arrays: Uint8Array[]): Uint8Array {
     offset += a.length;
   }
   return out;
-}
-
-function u32be(n: number): Uint8Array {
-  const b = new Uint8Array(4);
-  new DataView(b.buffer).setUint32(0, n, false);
-  return b;
-}
-
-function u64be(n: number | bigint): Uint8Array {
-  const b = new Uint8Array(8);
-  new DataView(b.buffer).setBigUint64(0, BigInt(n), false);
-  return b;
 }
 
 export function bytesToBigInt(bytes: Uint8Array): bigint {
@@ -123,46 +118,98 @@ function modInv(a: bigint, m: bigint): bigint | null {
   return t < 0n ? t + m : t;
 }
 
-/**
- * Verify a drand quicknet (bls-unchained-g1-rfc9380) beacon using BLS12-381 pairing!
- */
-export function verifyDrandQuicknetBeacon(
-  round: number,
-  randomnessHex: string,
-  signatureHex: string
-): boolean {
-  try {
-    const sigBytes = hexToBytes(signatureHex.trim().toLowerCase());
-    const randHex = randomnessHex.trim().toLowerCase();
-    const expectedRand = bytesToHex(sha256(sigBytes));
-    if (expectedRand !== randHex) {
-      return false;
-    }
-    const msg = sha256(u64be(round));
-    const pkBytes = hexToBytes(DRAND_QUICKNET.publicKeyHex);
-    return bls12_381.verifyShortSignature(sigBytes, msg, pkBytes);
-  } catch {
-    return false;
+/** RFC 9380 Appendix F.2.1.2 `sqrt_ratio_3mod4(u, v)` for primes p ≡ 3 (mod 4). */
+function sqrtRatio3Mod4Big(
+  u: bigint,
+  v: bigint,
+  p: bigint,
+  c1: bigint,
+  c2: bigint
+): { isQr: boolean; y: bigint } {
+  const tv1 = mod(v * v, p);
+  const tv2 = mod(u * v, p);
+  const tv1b = mod(tv1 * tv2, p);
+  const y1 = mod(modPow(tv1b, c1, p) * tv2, p);
+  const y2 = mod(y1 * c2, p);
+  const tv3 = mod(mod(y1 * y1, p) * v, p);
+  const isQr = tv3 === u;
+  return { isQr, y: isQr ? y1 : y2 };
+}
+
+/** RFC 9380 §6.6.2 / Appendix F.2 straight-line `map_to_curve_simple_swu(u)` for p ≡ 3 (mod 4). */
+function mapToCurveSswuBig(
+  p: bigint,
+  a: bigint,
+  b: bigint,
+  z: bigint,
+  u: bigint
+): { x: bigint; y: bigint } {
+  const c1 = (p - 3n) >> 2n;
+  const c2Exp = (p + 1n) >> 2n;
+  const c2 = modPow(mod(-z, p), c2Exp, p); // sqrt(-Z) mod p
+
+  const tv1 = mod(z * mod(u * u, p), p);
+  const tv2 = mod(tv1 * tv1 + tv1, p);
+  const tv3 = mod(b * mod(tv2 + 1n, p), p);
+  const tv4Base = tv2 !== 0n ? mod(-tv2, p) : z;
+  const tv4 = mod(a * tv4Base, p);
+  const tv2Sq = mod(tv3 * tv3, p);
+  const tv6Sq = mod(tv4 * tv4, p);
+  const tv5 = mod(a * tv6Sq, p);
+  const tv2G = mod(mod(tv2Sq + tv5, p) * tv3, p);
+  const tv6Cu = mod(tv6Sq * tv4, p);
+  const tv5B = mod(b * tv6Cu, p);
+  const gx1Num = mod(tv2G + tv5B, p);
+  const x2Num = mod(tv1 * tv3, p);
+  const { isQr, y: y1 } = sqrtRatio3Mod4Big(gx1Num, tv6Cu, p, c1, c2);
+  const y2 = mod(mod(tv1 * u, p) * y1, p);
+  const xNum = isQr ? tv3 : x2Num;
+  let y = isQr ? y1 : y2;
+  // RFC 9380 §4.1: sgn0(v) = v mod 2 for prime fields
+  if ((u & 1n) !== (y & 1n)) {
+    y = mod(-y, p);
   }
-}
-
-function sha512Candidate(
-  curveId: CurveId,
-  round: number,
-  randomnessBytes: Uint8Array,
-  counter: number
-): Uint8Array {
-  const preimage = concatBytes(
-    textEncoder.encode(`ecdlp.live:v1:keygen:${curveId}:${round}:`),
-    randomnessBytes,
-    textEncoder.encode(":"),
-    u32be(counter)
-  );
-  return sha512(preimage);
+  const invTv4 = modInv(tv4, p);
+  if (invTv4 === null) {
+    throw new Error("RFC 9380 SSWU encountered zero denominator");
+  }
+  const x = mod(xNum * invTv4, p);
+  return { x, y };
 }
 
 /**
- * Deterministic Nothing-Up-My-Sleeve (NUMS) public key derivation — byte-identical to Rust ecdlp-core!
+ * Full IETF RFC 9380 `hash_to_curve` (expand_message_xmd SHA-256 + SSWU + RO 2-point sum)
+ * for prime-order short-Weierstrass curves with p ≡ 3 (mod 4), a ≠ 0, b ≠ 0, h = 1.
+ */
+export function hashToCurveBigSswu(
+  p: bigint,
+  a: bigint,
+  b: bigint,
+  zSigned: number,
+  lBytes: number,
+  msg: Uint8Array,
+  dst: string | Uint8Array
+): { x: bigint; y: bigint } {
+  const z = mod(BigInt(zSigned), p);
+  const uniform = expand_message_xmd(msg, dst, 2 * lBytes, sha256);
+  const u0 = bytesToBigInt(uniform.slice(0, lBytes)) % p;
+  const u1 = bytesToBigInt(uniform.slice(lBytes, 2 * lBytes)) % p;
+  const q0 = mapToCurveSswuBig(p, a, b, z, u0);
+  const q1 = mapToCurveSswuBig(p, a, b, z, u1);
+  const sum = ecAddBig(
+    { id: "p192", bits: 0, coordBytes: 0, scalarBytes: 0, p, a, b, n: 0n, gx: 0n, gy: 0n },
+    { inf: false, x: q0.x, y: q0.y },
+    { inf: false, x: q1.x, y: q1.y }
+  );
+  if (sum.inf) {
+    throw new Error("RFC 9380 hash_to_curve produced point at infinity");
+  }
+  return { x: sum.x, y: sum.y };
+}
+
+/**
+ * Deterministic IETF RFC 9380 Nothing-Up-My-Sleeve (NUMS) public key derivation across all 10 curves —
+ * byte-for-byte identical to Rust `ecdlp-core`. Zero try-and-increment loops, zero private keys.
  */
 export function derivePublicKey(
   curveId: CurveId,
@@ -174,6 +221,9 @@ export function derivePublicKey(
     throw new Error("drand randomness must be 32 bytes (64 hex chars)");
   }
 
+  const msg = concatBytes(textEncoder.encode(`ecdlp.live:v1:round:${round}:`), randBytes);
+  const spec = RFC9380_SPECS[curveId];
+
   if (
     curveId === "ecdlp-36" ||
     curveId === "ecdlp-52" ||
@@ -183,155 +233,271 @@ export function derivePublicKey(
     curveId === "p192"
   ) {
     const c = SMALL_AND_112_PARAMS[curveId];
-    const mask = (1n << BigInt(c.bits)) - 1n;
-    const sqrtExp = (c.p + 1n) >> 2n;
-    for (let counter = 0; counter < 10_000; counter++) {
-      const digest = sha512Candidate(curveId, round, randBytes, counter);
-      const x = bytesToBigInt(digest.slice(0, c.coordBytes)) & mask;
-      if (x >= c.p) continue;
-      const rhs = mod(x * x * x + c.a * x + c.b, c.p);
-      let y = modPow(rhs, sqrtExp, c.p);
-      if ((y * y) % c.p !== rhs || y === 0n) continue;
-      if ((y & 1n) === 1n) y = c.p - y;
-      if (x === c.gx && y === c.gy) continue;
-      const xb = bigIntToBytes(x, c.coordBytes);
-      const yb = bigIntToBytes(y, c.coordBytes);
-      const comp = concatBytes(new Uint8Array([0x02]), xb);
-      const uncomp = concatBytes(new Uint8Array([0x04]), xb, yb);
-      return {
-        curveId,
-        round,
-        counter,
-        compressedHex: bytesToHex(comp),
-        uncompressedHex: bytesToHex(uncomp),
-        xHex: bytesToHex(xb),
-        yHex: bytesToHex(yb),
-        x25519UHex: null,
-      };
+    const { x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst);
+    if (x === c.gx && y === c.gy) {
+      throw new Error(`RFC 9380 derived ${curveId} point equals generator`);
     }
-    throw new Error(`Failed to derive public key for ${curveId}`);
+    const xb = bigIntToBytes(x, c.coordBytes);
+    const yb = bigIntToBytes(y, c.coordBytes);
+    const prefix = (y & 1n) === 1n ? 0x03 : 0x02;
+    const comp = concatBytes(new Uint8Array([prefix]), xb);
+    const uncomp = concatBytes(new Uint8Array([0x04]), xb, yb);
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: bytesToHex(comp),
+      uncompressedHex: bytesToHex(uncomp),
+      xHex: bytesToHex(xb),
+      yHex: bytesToHex(yb),
+      x25519UHex: null,
+    };
   }
 
   if (curveId === "secp256k1") {
-    const genHex = secp256k1.ProjectivePoint.BASE.toHex(true);
-    for (let counter = 0; counter < 10_000; counter++) {
-      const digest = sha512Candidate(curveId, round, randBytes, counter);
-      const comp = concatBytes(new Uint8Array([0x02]), digest.slice(0, 32));
-      try {
-        const pt = secp256k1.ProjectivePoint.fromHex(comp);
-        const compHex = pt.toHex(true);
-        if (compHex === genHex) continue;
-        const uncompHex = pt.toHex(false);
-        return {
-          curveId,
-          round,
-          counter,
-          compressedHex: compHex,
-          uncompressedHex: uncompHex,
-          xHex: uncompHex.slice(2, 66),
-          yHex: uncompHex.slice(66, 130),
-          x25519UHex: null,
-        };
-      } catch {
-        continue;
-      }
+    const h2cPt = secp256k1_hasher.hashToCurve(msg, { DST: spec.dst });
+    if (h2cPt.equals(secp256k1.ProjectivePoint.ZERO)) {
+      throw new Error("RFC 9380 derived secp256k1 point is identity");
     }
-    throw new Error("Failed to derive secp256k1 public key");
+    const pt = secp256k1.ProjectivePoint.fromAffine(h2cPt.toAffine());
+    pt.assertValidity();
+    const compHex = pt.toHex(true);
+    if (compHex === secp256k1.ProjectivePoint.BASE.toHex(true)) {
+      throw new Error("RFC 9380 derived secp256k1 point equals generator");
+    }
+    const uncompHex = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: uncompHex,
+      xHex: uncompHex.slice(2, 66),
+      yHex: uncompHex.slice(66, 130),
+      x25519UHex: null,
+    };
   }
 
   if (curveId === "p256") {
-    const genHex = p256.ProjectivePoint.BASE.toHex(true);
-    for (let counter = 0; counter < 10_000; counter++) {
-      const digest = sha512Candidate(curveId, round, randBytes, counter);
-      const comp = concatBytes(new Uint8Array([0x02]), digest.slice(0, 32));
-      try {
-        const pt = p256.ProjectivePoint.fromHex(comp);
-        const compHex = pt.toHex(true);
-        if (compHex === genHex) continue;
-        const uncompHex = pt.toHex(false);
-        return {
-          curveId,
-          round,
-          counter,
-          compressedHex: compHex,
-          uncompressedHex: uncompHex,
-          xHex: uncompHex.slice(2, 66),
-          yHex: uncompHex.slice(66, 130),
-          x25519UHex: null,
-        };
-      } catch {
-        continue;
-      }
+    const h2cPt = p256_hasher.hashToCurve(msg, { DST: spec.dst });
+    if (h2cPt.equals(p256.ProjectivePoint.ZERO)) {
+      throw new Error("RFC 9380 derived P-256 point is identity");
     }
-    throw new Error("Failed to derive P-256 public key");
+    const pt = p256.ProjectivePoint.fromAffine(h2cPt.toAffine());
+    pt.assertValidity();
+    const compHex = pt.toHex(true);
+    if (compHex === p256.ProjectivePoint.BASE.toHex(true)) {
+      throw new Error("RFC 9380 derived P-256 point equals generator");
+    }
+    const uncompHex = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: uncompHex,
+      xHex: uncompHex.slice(2, 66),
+      yHex: uncompHex.slice(66, 130),
+      x25519UHex: null,
+    };
   }
 
   if (curveId === "p384") {
-    const genHex = p384.ProjectivePoint.BASE.toHex(true);
-    for (let counter = 0; counter < 10_000; counter++) {
-      const digest = sha512Candidate(curveId, round, randBytes, counter);
-      const comp = concatBytes(new Uint8Array([0x02]), digest.slice(0, 48));
-      try {
-        const pt = p384.ProjectivePoint.fromHex(comp);
-        const compHex = pt.toHex(true);
-        if (compHex === genHex) continue;
-        const uncompHex = pt.toHex(false);
-        return {
-          curveId,
-          round,
-          counter,
-          compressedHex: compHex,
-          uncompressedHex: uncompHex,
-          xHex: uncompHex.slice(2, 98),
-          yHex: uncompHex.slice(98, 194),
-          x25519UHex: null,
-        };
-      } catch {
-        continue;
-      }
+    const h2cPt = p384_hasher.hashToCurve(msg, { DST: spec.dst });
+    if (h2cPt.equals(p384.ProjectivePoint.ZERO)) {
+      throw new Error("RFC 9380 derived P-384 point is identity");
     }
-    throw new Error("Failed to derive P-384 public key");
+    const pt = p384.ProjectivePoint.fromAffine(h2cPt.toAffine());
+    pt.assertValidity();
+    const compHex = pt.toHex(true);
+    if (compHex === p384.ProjectivePoint.BASE.toHex(true)) {
+      throw new Error("RFC 9380 derived P-384 point equals generator");
+    }
+    const uncompHex = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: uncompHex,
+      xHex: uncompHex.slice(2, 98),
+      yHex: uncompHex.slice(98, 194),
+      x25519UHex: null,
+    };
   }
 
-  // ed25519 (with birational X25519 Montgomery u-coordinate)
+  // ed25519: RFC 9380 §8.5 edwards25519_XMD:SHA-512_ELL2_RO_ (includes [8]P cofactor clearing)
   const P25519 = (1n << 255n) - 19n;
-  const baseHex = ed25519.ExtendedPoint.BASE.toHex();
-  for (let counter = 0; counter < 10_000; counter++) {
-    const digest = sha512Candidate(curveId, round, randBytes, counter);
-    const yBytes = digest.slice(0, 32);
-    yBytes[31] &= 0x7f;
-    try {
-      const pt = ed25519.ExtendedPoint.fromHex(yBytes);
-      const q = pt.multiply(8n);
-      if (q.equals(ed25519.ExtendedPoint.ZERO)) continue;
-      const compHex = q.toHex();
-      if (compHex === baseHex) continue;
-      const { y } = q.toAffine();
-      // Birational map to Montgomery X25519 u = (1 + y) / (1 - y) mod (2^255 - 19), LE 32 bytes
-      const invDen = modInv(mod(1n - y, P25519), P25519);
-      const u = invDen === null ? 0n : mod((1n + y) * invDen, P25519);
-      const uLe = new Uint8Array(32);
-      let tmp = u;
-      for (let i = 0; i < 32; i++) {
-        uLe[i] = Number(tmp & 0xffn);
-        tmp >>= 8n;
-      }
-      const x25519UHex = bytesToHex(uLe);
-      return {
-        curveId,
-        round,
-        counter,
-        compressedHex: compHex,
-        uncompressedHex: null,
-        xHex: x25519UHex,
-        yHex: compHex,
-        x25519UHex,
-      };
-    } catch {
-      continue;
-    }
+  const h2cPt = ed25519_hasher.hashToCurve(msg, { DST: spec.dst });
+  if (h2cPt.equals(ed25519.ExtendedPoint.ZERO)) {
+    throw new Error("RFC 9380 derived Ed25519 point is identity");
   }
-  throw new Error("Failed to derive Ed25519 public key");
+  const q = ed25519.ExtendedPoint.fromAffine(h2cPt.toAffine());
+  if (q.isSmallOrder() || !q.isTorsionFree()) {
+    throw new Error("RFC 9380 derived Ed25519 point failed prime-order subgroup check");
+  }
+  const compHex = q.toHex();
+  if (compHex === ed25519.ExtendedPoint.BASE.toHex()) {
+    throw new Error("RFC 9380 derived Ed25519 point equals generator");
+  }
+  const { y } = q.toAffine();
+  // RFC 7748 §4.1 birational map to Montgomery X25519 u = (1 + y) / (1 - y) mod (2^255 - 19), LE 32B
+  const invDen = modInv(mod(1n - y, P25519), P25519);
+  const u = invDen === null ? 0n : mod((1n + y) * invDen, P25519);
+  const uLe = new Uint8Array(32);
+  let tmp = u;
+  for (let i = 0; i < 32; i++) {
+    uLe[i] = Number(tmp & 0xffn);
+    tmp >>= 8n;
+  }
+  const x25519UHex = bytesToHex(uLe);
+  return {
+    curveId,
+    round,
+    derivationVersion: H2C_DERIVATION_VERSION,
+    counter: 0,
+    compressedHex: compHex,
+    uncompressedHex: null,
+    xHex: x25519UHex,
+    yHex: compHex,
+    x25519UHex,
+  };
+}
+
+/**
+ * Strictly parse and validate a caller-supplied SEC 1 v2.0 (compressed 02/03 or
+ * uncompressed 04) or RFC 8032 Ed25519 public key hex string for any of the 10 curves.
+ * Enforces on-curve validation and prime-order subgroup membership (cofactorless / torsion-free).
+ */
+export function parsePublicKeyHex(
+  curveId: CurveId,
+  publicKeyHex: string,
+  round = 0
+): DerivedPublicKey {
+  const bytes = cleanHexBytes(publicKeyHex);
+
+  if (
+    curveId === "ecdlp-36" ||
+    curveId === "ecdlp-52" ||
+    curveId === "ecdlp-64" ||
+    curveId === "secp112r1" ||
+    curveId === "p160" ||
+    curveId === "p192"
+  ) {
+    const c = SMALL_AND_112_PARAMS[curveId];
+    let x: bigint;
+    let y: bigint;
+    if (bytes.length === 1 + c.coordBytes && (bytes[0] === 0x02 || bytes[0] === 0x03)) {
+      x = bytesToBigInt(bytes.slice(1));
+      if (x >= c.p) {
+        throw new Error(`${curveId} public key x-coordinate out of field range`);
+      }
+      const rhs = mod(x * x * x + c.a * x + c.b, c.p);
+      const sqrtExp = (c.p + 1n) >> 2n;
+      y = modPow(rhs, sqrtExp, c.p);
+      if ((y * y) % c.p !== rhs) {
+        throw new Error(`${curveId} compressed public key is not on the curve`);
+      }
+      const wantOdd = bytes[0] === 0x03;
+      if (((y & 1n) === 1n) !== wantOdd) {
+        y = mod(c.p - y, c.p);
+      }
+    } else if (bytes.length === 1 + 2 * c.coordBytes && bytes[0] === 0x04) {
+      x = bytesToBigInt(bytes.slice(1, 1 + c.coordBytes));
+      y = bytesToBigInt(bytes.slice(1 + c.coordBytes));
+    } else {
+      throw new Error(
+        `Expected ${1 + c.coordBytes}-byte compressed (02/03) or ${1 + 2 * c.coordBytes}-byte uncompressed (04) SEC 1 public key for ${curveId}`
+      );
+    }
+    if (!isOnWeierstrassCurve(c, x, y)) {
+      throw new Error(`${curveId} public key point is not on the curve`);
+    }
+    const xb = bigIntToBytes(x, c.coordBytes);
+    const yb = bigIntToBytes(y, c.coordBytes);
+    const prefix = (y & 1n) === 1n ? 0x03 : 0x02;
+    const comp = concatBytes(new Uint8Array([prefix]), xb);
+    const uncomp = concatBytes(new Uint8Array([0x04]), xb, yb);
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: bytesToHex(comp),
+      uncompressedHex: bytesToHex(uncomp),
+      xHex: bytesToHex(xb),
+      yHex: bytesToHex(yb),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "secp256k1" || curveId === "p256" || curveId === "p384") {
+    const coordBytes = curveId === "p384" ? 48 : 32;
+    if (
+      !(
+        (bytes.length === 1 + coordBytes && (bytes[0] === 0x02 || bytes[0] === 0x03)) ||
+        (bytes.length === 1 + 2 * coordBytes && bytes[0] === 0x04)
+      )
+    ) {
+      throw new Error(
+        `Expected ${1 + coordBytes}-byte compressed (02/03) or ${1 + 2 * coordBytes}-byte uncompressed (04) SEC 1 public key for ${curveId}`
+      );
+    }
+    const pt =
+      curveId === "secp256k1"
+        ? secp256k1.ProjectivePoint.fromHex(bytes)
+        : curveId === "p256"
+          ? p256.ProjectivePoint.fromHex(bytes)
+          : p384.ProjectivePoint.fromHex(bytes);
+    pt.assertValidity();
+    const compHex = pt.toHex(true);
+    const uncompHex = pt.toHex(false);
+    const coordHexLen = coordBytes * 2;
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: uncompHex,
+      xHex: uncompHex.slice(2, 2 + coordHexLen),
+      yHex: uncompHex.slice(2 + coordHexLen, 2 + coordHexLen * 2),
+      x25519UHex: null,
+    };
+  }
+
+  // ed25519 (strict canonical 32-byte RFC 8032 prime-order subgroup point)
+  if (bytes.length !== 32) {
+    throw new Error(`Expected 32-byte canonical RFC 8032 Ed25519 public key, got ${bytes.length} bytes`);
+  }
+  const pt = ed25519.ExtendedPoint.fromHex(bytes);
+  if (pt.equals(ed25519.ExtendedPoint.ZERO) || pt.isSmallOrder() || !pt.isTorsionFree()) {
+    throw new Error("Ed25519 public key must be a non-identity prime-order subgroup point");
+  }
+  const compHex = pt.toHex();
+  const P25519 = (1n << 255n) - 19n;
+  const { y } = pt.toAffine();
+  const invDen = modInv(mod(1n - y, P25519), P25519);
+  const u = invDen === null ? 0n : mod((1n + y) * invDen, P25519);
+  const uLe = new Uint8Array(32);
+  let tmp = u;
+  for (let i = 0; i < 32; i++) {
+    uLe[i] = Number(tmp & 0xffn);
+    tmp >>= 8n;
+  }
+  const x25519UHex = bytesToHex(uLe);
+  return {
+    curveId,
+    round,
+    counter: 0,
+    compressedHex: compHex,
+    uncompressedHex: null,
+    xHex: x25519UHex,
+    yHex: compHex,
+    x25519UHex,
+  };
 }
 
 function cleanHexBytes(rawHex: string): Uint8Array {
@@ -426,6 +592,13 @@ function ecMulBig(c: WeierstrassBigIntParams, pt: BigPoint, scalar: bigint): Big
   return acc;
 }
 
+function isOnWeierstrassCurve(c: WeierstrassBigIntParams, x: bigint, y: bigint): boolean {
+  if (x < 0n || x >= c.p || y < 0n || y >= c.p) return false;
+  const lhs = mod(y * y, c.p);
+  const rhs = mod(x * x * x + c.a * x + c.b, c.p);
+  return lhs === rhs;
+}
+
 function verifySmallOr112(
   c: WeierstrassBigIntParams,
   qx: bigint,
@@ -434,6 +607,7 @@ function verifySmallOr112(
   r: bigint,
   s: bigint
 ): boolean {
+  if (!isOnWeierstrassCurve(c, qx, qy)) return false;
   if (r <= 0n || r >= c.n || s <= 0n || s > (c.n >> 1n)) return false;
   const qlen = c.n.toString(2).length;
   const z = bits2intBigInt(sha256(msgBytes), qlen) % c.n;
@@ -655,7 +829,7 @@ export async function verifySignatureWithPublicKey(
         message,
         normalizedSignatureHex: bytesToHex(sigBytes),
         publicKey: pk,
-        verifiedBy: "webcrypto",
+        verifiedBy: "noble-nist",
         error: valid ? undefined : `${namedCurve} ECDSA verification failed`,
       };
     }
@@ -690,10 +864,11 @@ export async function verifySignatureWithPublicKey(
     };
   }
   const pubBytes = new Uint8Array(hexToBytes(pk.compressedHex));
-  // Strict canonical R decoding & cofactorless RFC 8032 check (zip215: false)
+  const rBytes = sigBytes.slice(0, 32);
+  // Strict canonical R decoding + full torsion-free enforcement (rejects small-order AND mixed-order R + T)
   let rPoint;
   try {
-    rPoint = ed25519.ExtendedPoint.fromHex(sigBytes.slice(0, 32));
+    rPoint = ed25519.ExtendedPoint.fromHex(rBytes);
   } catch {
     return {
       valid: false,
@@ -707,7 +882,7 @@ export async function verifySignatureWithPublicKey(
       error: "Non-canonical Ed25519 R point encoding rejected (RFC 8032)",
     };
   }
-  if (rPoint.multiply(8n).equals(ed25519.ExtendedPoint.ZERO)) {
+  if (rPoint.isSmallOrder() || !rPoint.isTorsionFree()) {
     return {
       valid: false,
       curveId,
@@ -717,24 +892,11 @@ export async function verifySignatureWithPublicKey(
       normalizedSignatureHex: bytesToHex(sigBytes),
       publicKey: pk,
       verifiedBy: "noble-ed25519",
-      error: "Small-order Ed25519 R point rejected (malleability protection)",
+      error: "Non-prime-order Ed25519 R point rejected (torsion malleability protection)",
     };
   }
-  const strictValid = ed25519.verify(sigBytes, msgBytes, pubBytes, { zip215: false });
-  if (!strictValid) {
-    return {
-      valid: false,
-      curveId,
-      round,
-      handle,
-      message,
-      normalizedSignatureHex: bytesToHex(sigBytes),
-      publicKey: pk,
-      verifiedBy: "noble-ed25519",
-      error: "Strict RFC 8032 Ed25519 verification failed",
-    };
-  }
-  // Cross-verify with WebCrypto when supported by runtime
+
+  // Prefer native BoringSSL WebCrypto Ed25519 first (fast & strict RFC 8032 cofactorless)
   try {
     const key = await crypto.subtle.importKey("raw", pubBytes, { name: "Ed25519" }, false, [
       "verify",
@@ -754,11 +916,45 @@ export async function verifySignatureWithPublicKey(
       normalizedSignatureHex: bytesToHex(sigBytes),
       publicKey: pk,
       verifiedBy: "webcrypto",
-      error: wcValid ? undefined : "Ed25519 WebCrypto verification failed",
+      error: wcValid ? undefined : "Strict RFC 8032 Ed25519 verification failed",
     };
   } catch {
+    // Fallback: direct cofactorless RFC 8032 equation [S]B == R + [k]A (no cofactor multiplication)
+    let aPoint;
+    try {
+      aPoint = ed25519.ExtendedPoint.fromHex(pubBytes);
+    } catch {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed25519",
+        error: "Invalid Ed25519 public key",
+      };
+    }
+    if (aPoint.isSmallOrder() || !aPoint.isTorsionFree()) {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed25519",
+        error: "Non-prime-order Ed25519 public key rejected",
+      };
+    }
+    const h = mod(bytesToBigIntLE(sha512(concatBytes(rBytes, pubBytes, msgBytes))), ED25519_L);
+    const lhs = ed25519.ExtendedPoint.BASE.multiply(sScalar);
+    const rhs = h === 0n ? rPoint : rPoint.add(aPoint.multiply(h));
+    const strictValid = lhs.equals(rhs);
     return {
-      valid: true,
+      valid: strictValid,
       curveId,
       round,
       handle,
@@ -766,6 +962,7 @@ export async function verifySignatureWithPublicKey(
       normalizedSignatureHex: bytesToHex(sigBytes),
       publicKey: pk,
       verifiedBy: "noble-ed25519",
+      error: strictValid ? undefined : "Strict cofactorless RFC 8032 Ed25519 verification failed",
     };
   }
 }

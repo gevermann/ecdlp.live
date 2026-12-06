@@ -2,6 +2,7 @@ node_modules/
 dist/
 target/
 .wrangler/
+.backups/
 .DS_Store
 *.log
 .dev.vars

@@ -11,8 +11,6 @@ export class WasmRhoSession {
 
 export function derive_pubkey_json(curve_id: string, round: bigint, randomness_hex: string): string;
 
-export function get_curves_json(): string;
-
 export function sign_with_scalar_hex(curve_id: string, round: bigint, handle: string, scalar_hex: string): string;
 
 export function verify_signature_json(curve_id: string, round: bigint, randomness_hex: string, handle: string, signature_hex: string): string;
@@ -23,7 +21,6 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_wasmrhosession_free: (a: number, b: number) => void;
     readonly derive_pubkey_json: (a: number, b: number, c: bigint, d: number, e: number) => [number, number, number, number];
-    readonly get_curves_json: () => [number, number];
     readonly sign_with_scalar_hex: (a: number, b: number, c: bigint, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly verify_signature_json: (a: number, b: number, c: bigint, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly wasmrhosession_new: (a: number, b: number, c: bigint, d: number, e: number, f: bigint) => [number, number, number];

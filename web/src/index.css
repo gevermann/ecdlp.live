@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Oswald", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Archivo", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -9,14 +9,14 @@
   --color-paper-lift: #faf7f1;
   --color-linen: #ebe3d5;
   --color-ink: #1b1414;
-  --color-ink-secondary: #5e504c;
-  --color-ink-muted: #84736d;
+  --color-ink-secondary: #524541;
+  --color-ink-muted: #574a45;
   --color-oxblood: #6d2222;
   --color-oxblood-deep: #4f1818;
   --color-oxblood-lift: #7f2929;
   --color-moss: #27543e;
   --color-ochre: #8a5a19;
-  --color-crimson: #a61c1c;
+  --color-crimson: #a61c24;
 }
 
 :root {
@@ -24,15 +24,15 @@
   --bg-paper-lift: #faf7f1;
   --bg-linen: #ebe3d5;
   --ink-primary: #1b1414;
-  --ink-secondary: #5e504c;
-  --ink-muted: #84736d;
+  --ink-secondary: #524541;
+  --ink-muted: #574a45;
   --rule-hairline: rgba(27, 20, 20, 0.12);
   --rule-strong: rgba(27, 20, 20, 0.28);
   --accent-oxblood: #6d2222;
   --accent-oxblood-deep: #4f1818;
   --accent-moss: #27543e;
   --accent-ochre: #8a5a19;
-  --accent-crimson: #a61c1c;
+  --accent-crimson: #a61c24;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
@@ -102,6 +102,14 @@ textarea {
   text-decoration-color: var(--accent-oxblood);
 }
 
+.metric-dotted {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(27, 20, 20, 0.36);
+  text-underline-offset: 0.28em;
+  cursor: help;
+}
+
 @keyframes subtle-enter {
   from {
     opacity: 0;
@@ -117,19 +125,146 @@ textarea {
   animation: subtle-enter 280ms var(--ease-out) both;
 }
 
-@keyframes draw-ink {
-  from {
-    stroke-dashoffset: 340;
+/* Flat frameless incandescent LIVE tungsten lamps — subtle independent natural flickering */
+@keyframes tungsten-blink-a {
+  0%,
+  70%,
+  76%,
+  100% {
+    opacity: 1;
   }
-  to {
-    stroke-dashoffset: 0;
+  71.5% {
+    opacity: 0.62;
+  }
+  73% {
+    opacity: 0.92;
+  }
+  74.5% {
+    opacity: 0.56;
   }
 }
 
-.animate-draw-ink {
-  stroke-dasharray: 340;
-  stroke-dashoffset: 0;
-  animation: draw-ink 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+@keyframes tungsten-blink-b {
+  0%,
+  36%,
+  42%,
+  100% {
+    opacity: 1;
+  }
+  37.8% {
+    opacity: 0.64;
+  }
+  39.2% {
+    opacity: 0.94;
+  }
+  40.5% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes tungsten-blink-c {
+  0%,
+  54%,
+  59%,
+  84%,
+  88%,
+  100% {
+    opacity: 1;
+  }
+  56% {
+    opacity: 0.68;
+  }
+  85.5% {
+    opacity: 0.54;
+  }
+  86.8% {
+    opacity: 0.88;
+  }
+}
+
+@keyframes tungsten-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.tungsten-blink-a {
+  animation: tungsten-blink-a 9.7s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+.tungsten-blink-b {
+  animation: tungsten-blink-b 13.1s cubic-bezier(0.37, 0, 0.63, 1) infinite 2.3s;
+}
+.tungsten-blink-c {
+  animation: tungsten-blink-c 17.3s cubic-bezier(0.37, 0, 0.63, 1) infinite 4.1s;
+}
+.tungsten-breathe-1 {
+  animation: tungsten-breathe 5.3s ease-in-out infinite;
+}
+.tungsten-breathe-2 {
+  animation: tungsten-breathe 7.1s ease-in-out infinite 2.4s;
+}
+
+/* Watchful canary — restrained breathing, occasional head tilt & tail settling flick (toes stay anchored) */
+@keyframes canary-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-0.28px) scaleY(1.016);
+  }
+}
+
+@keyframes canary-head-tilt {
+  0%,
+  68%,
+  100% {
+    transform: rotate(0deg);
+  }
+  74%,
+  81% {
+    transform: rotate(-3.1deg);
+  }
+  86%,
+  90% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes canary-tail-flick {
+  0%,
+  78%,
+  100% {
+    transform: rotate(0deg);
+  }
+  82% {
+    transform: rotate(-2.5deg);
+  }
+  87% {
+    transform: rotate(0.6deg);
+  }
+}
+
+.canary-torso {
+  transform-box: view-box;
+  transform-origin: 58px 40.5px;
+  animation: canary-breathe 4.2s ease-in-out infinite;
+}
+
+.canary-head {
+  transform-box: view-box;
+  transform-origin: 65px 21px;
+  animation: canary-head-tilt 11.4s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
+.canary-tail {
+  transform-box: view-box;
+  transform-origin: 41px 38px;
+  animation: canary-tail-flick 8.7s cubic-bezier(0.23, 1, 0.32, 1) infinite;
 }
 
 /* Quiet archival scrollbars */
@@ -163,5 +298,17 @@ textarea {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .marquee-bulb {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .canary-torso,
+  .canary-head,
+  .canary-tail {
+    animation: none !important;
+    transform: none !important;
   }
 }

@@ -1,13 +1,19 @@
 pub mod curves;
+pub mod h2c;
 pub mod rfc6979;
 pub mod small_curve;
+#[cfg(feature = "full-curves")]
 pub mod secp112;
+#[cfg(feature = "full-curves")]
 pub mod p160;
+#[cfg(feature = "full-curves")]
 pub mod p192;
 pub mod keygen;
 pub mod verify;
 pub mod rho;
 
-pub use curves::{CurveId, CurveSpec, ALL_CURVES, canonical_message, validate_handle};
+#[cfg(feature = "full-curves")]
+pub use curves::{CurveSpec, ALL_CURVES};
+pub use curves::{CurveId, canonical_message, validate_handle};
 pub use keygen::{DerivedPublicKey, derive_public_key};
 pub use verify::{VerifyResult, verify_signature, sign_with_scalar};

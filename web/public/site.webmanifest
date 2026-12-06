@@ -1,0 +1,23 @@
+{
+  "name": "ecdlp.live",
+  "short_name": "ecdlp.live",
+  "description": "Daily elliptic-curve discrete logarithm challenges seeded by drand BLS12-381 randomness and IETF RFC 9380 hash-to-curve — from 36-bit browser warm-ups to production canaries.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4EFE6",
+  "theme_color": "#F4EFE6",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

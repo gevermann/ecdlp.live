@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/admin/
+
+# Answer Engine Optimization (AEO) & Search Discovery
+Sitemap: https://ecdlp.live/sitemap.xml
+# LLM / AI Agent Index: https://ecdlp.live/llms.txt

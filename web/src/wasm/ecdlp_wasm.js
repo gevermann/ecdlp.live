@@ -130,22 +130,6 @@ export function derive_pubkey_json(curve_id, round, randomness_hex) {
 }
 
 /**
- * @returns {string}
- */
-export function get_curves_json() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.get_curves_json();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
  * @param {string} curve_id
  * @param {bigint} round
  * @param {string} handle

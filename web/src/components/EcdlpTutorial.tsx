@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Play, RotateCcw, Shuffle, Square, StepForward } from "lucide-react";
+import { Play, RotateCcw, Shuffle, Square, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/format";
 
@@ -178,11 +178,7 @@ function runToyPollardRho(targetD: number, seedOffset: number): RhoStepResult {
   throw new Error("Toy Pollard's rho did not collide");
 }
 
-interface EcdlpTutorialProps {
-  onJumpToArena36: () => void;
-}
-
-export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
+export function EcdlpTutorial() {
   const [stage, setStage] = useState<"real" | "field" | "rho">("real");
 
   const realSteps = useMemo(() => buildRealSteps(6), []);
@@ -362,7 +358,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       const cy = toY(s.point[1]);
       const isG = s.k === 1;
       const isPrev = s.k === realK - 1;
-      ctx.fillStyle = isG ? "#27543E" : isPrev ? "#8A5A19" : "#84736D";
+      ctx.fillStyle = isG ? "#27543E" : isPrev ? "#8A5A19" : "#6D5D57";
       ctx.beginPath();
       ctx.arc(cx, cy, isG || isPrev ? 4.5 : 3, 0, Math.PI * 2);
       ctx.fill();
@@ -489,7 +485,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     ctx.fillStyle = "#6D2222";
     ctx.fillText(lbl, lx, ly);
 
-    ctx.fillStyle = "#84736D";
+    ctx.fillStyle = "#6D5D57";
     ctx.font = '10px "IBM Plex Mono", monospace';
     ctx.fillText("0", pad - 12, h - pad + 4);
     ctx.fillText("x ∈ F_97 (96)", w - pad - 78, h - 7);
@@ -598,7 +594,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
       ctx.fillText(lbl, lx, ly);
     }
 
-    ctx.fillStyle = "#84736D";
+    ctx.fillStyle = "#6D5D57";
     ctx.font = '10px "IBM Plex Mono", monospace';
     ctx.fillText("moss = tail · ochre = loop · oxblood = collision", pad + 2, h - 7);
     ctx.restore();
@@ -612,8 +608,8 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
     <section id="ecdlp-tutorial" className="space-y-6">
       <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#1B1414]/20 pb-3">
         <div>
-          <h2 className="font-display text-2xl font-semibold uppercase tracking-[0.02em] text-[#1B1414]">
-            Interactive visual guide: the one-way curve
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+            How the one-way curve works
           </h2>
           <p className="mt-1 text-xs text-[#5E504C]">
             Going forward (<code className="font-mono text-[#1B1414]">Q = [d]G</code>) takes microseconds. Going backward takes <code className="font-mono text-[#6D2222]">O(√n)</code> work.
@@ -627,9 +623,9 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
         >
           {(
             [
-              ["real", "1. Bouncing a point (ℝ)"],
-              ["field", "2. Scrambling on a grid (𝔽₉₇)"],
-              ["rho", "3. Cracking via collision (ρ)"],
+              ["real", "Real curve (ℝ)"],
+              ["field", "Finite grid (𝔽₉₇)"],
+              ["rho", "Pollard's rho (ρ)"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -646,7 +642,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
                 "cursor-pointer transition-colors whitespace-nowrap",
                 stage === id
                   ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
-                  : "text-[#84736D] hover:text-[#1B1414]"
+                  : "text-[#6D5D57] hover:text-[#1B1414]"
               )}
             >
               {label}
@@ -661,7 +657,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "real" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#84736D]">
+                <span className="font-mono text-xs text-[#6D5D57]">
                   y² = x³ − 3x + 4 · G = (−1.50, 2.26)
                 </span>
                 <div className="flex items-center gap-2">
@@ -707,7 +703,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "field" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#84736D]">
+                <span className="font-mono text-xs text-[#6D5D57]">
                   y² ≡ x³ − 3x + 6 (mod 97) · order n = 107
                 </span>
                 <div className="flex items-center gap-2">
@@ -784,7 +780,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "rho" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#84736D]">
+                <span className="font-mono text-xs text-[#6D5D57]">
                   Target Q = [{rhoTargetD}]G on 𝔽₉₇ · √(πn/2) ≈ 13 steps
                 </span>
                 <div className="flex items-center gap-2">
@@ -861,14 +857,14 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "real" && (
             <div className="space-y-3.5">
               <h3 className="text-base font-medium text-[#1B1414]">
-                Step 1: Drawing lines to bounce a point
+                Drawing lines to bounce a point
               </h3>
               <p className="text-sm leading-relaxed text-[#5E504C]">
                 Start at a known base point <code className="font-mono text-xs text-[#1B1414]">G</code>. Draw a straight line through two points on the curve, find the third spot it hits, and flip vertically across the center line. Repeat <code className="font-mono text-xs text-[#1B1414]">d</code> times to reach <code className="font-mono text-xs text-[#6D2222]">Q = [d]G</code>.
               </p>
 
               <div className="border-t border-b border-[#1B1414]/12 py-3 font-mono text-xs space-y-1 tabular">
-                <div className="text-[#84736D] text-[11px]">
+                <div className="text-[#6D5D57] text-[11px]">
                   {activeReal.k === 1
                     ? "Base point"
                     : activeReal.isDoubling
@@ -884,7 +880,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
               </div>
 
               <p className="text-xs leading-relaxed text-[#5E504C]">
-                Using binary doubling, even a 256-bit secret scalar <code className="font-mono text-[#1B1414]">d</code> reaches <code className="font-mono text-[#1B1414]">Q</code> in under 512 hops—taking microseconds.
+                Using binary doubling, even a 256-bit secret scalar <code className="font-mono text-[#1B1414]">d</code> reaches <code className="font-mono text-[#1B1414]">Q</code> in under 512 hops, taking microseconds.
               </p>
             </div>
           )}
@@ -892,7 +888,7 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "field" && (
             <div className="space-y-3.5">
               <h3 className="text-base font-medium text-[#1B1414]">
-                Step 2: Wrapping onto a finite grid erases the trail
+                Wrapping onto a finite grid erases the trail
               </h3>
               <p className="text-sm leading-relaxed text-[#5E504C]">
                 Real cryptography does the exact same arithmetic modulo a prime <code className="font-mono text-xs text-[#1B1414]">p</code>. Every line wraps around the edges like an arcade screen, scattering consecutive points unpredictably across the grid.
@@ -900,19 +896,19 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
 
               <dl className="border-t border-b border-[#1B1414]/12 py-3 font-mono text-xs space-y-1.5 tabular">
                 <div className="flex justify-between">
-                  <dt className="text-[#84736D]">Target point Q</dt>
+                  <dt className="text-[#6D5D57]">Target point Q</dt>
                   <dd className="text-[#6D2222] font-medium">
                     ({activeFieldPt[0]}, {activeFieldPt[1]}) mod 97
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#84736D]">Secret scalar d</dt>
+                  <dt className="text-[#6D5D57]">Secret scalar d</dt>
                   <dd className="text-[#1B1414]">
                     {fieldD} (binary {fieldD.toString(2)})
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#84736D]">Forward cost</dt>
+                  <dt className="text-[#6D5D57]">Forward cost</dt>
                   <dd className="text-[#27543E]">
                     {fieldD.toString(2).length - 1} dbl +{" "}
                     {fieldD.toString(2).replace(/0/g, "").length - 1} add
@@ -929,10 +925,10 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
           {stage === "rho" && (
             <div className="space-y-3.5">
               <h3 className="text-base font-medium text-[#1B1414]">
-                Step 3: Cracking it via birthday collisions
+                Cracking it via birthday collisions
               </h3>
               <p className="text-sm leading-relaxed text-[#5E504C]">
-                Pollard&apos;s rho takes a pseudorandom walk <code className="font-mono text-xs text-[#1B1414]">Pᵢ = aᵢG + bᵢQ</code>. By the birthday paradox, the path crosses itself after roughly <code className="font-mono text-xs text-[#6D2222]">√(πn / 2)</code> steps—letting simple modular division solve for <code className="font-mono text-xs text-[#1B1414]">d</code>.
+                Pollard&apos;s rho takes a pseudorandom walk <code className="font-mono text-xs text-[#1B1414]">Pᵢ = aᵢG + bᵢQ</code>. By the birthday paradox, the path crosses itself after roughly <code className="font-mono text-xs text-[#6D2222]">√(πn / 2)</code> steps, letting simple modular division solve for <code className="font-mono text-xs text-[#1B1414]">d</code>.
               </p>
 
               <div className="border-t border-b border-[#1B1414]/12 py-3 font-mono text-[11px] space-y-1 tabular">
@@ -961,20 +957,10 @@ export function EcdlpTutorial({ onJumpToArena36 }: EcdlpTutorialProps) {
               </div>
 
               <p className="text-xs leading-relaxed text-[#5E504C]">
-                On a 36-bit curve, √n is ~2¹⁸ steps—under a second in your browser. On Bitcoin&apos;s 256-bit curve, √n is ~2¹²⁸—far beyond all computers on Earth.
+                On a 36-bit curve, √n is ~2¹⁸ steps, under a second in your browser. On Bitcoin&apos;s 256-bit curve, √n is ~2¹²⁸, far beyond all computers on Earth.
               </p>
             </div>
           )}
-
-          <div className="border-t border-[#1B1414]/12 pt-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[11px] text-[#84736D] tabular">
-              𝔽₉₇ (~2⁴) → 36b (~2¹⁸) → 256b (~2¹²⁸)
-            </span>
-            <Button variant="primary" size="sm" onClick={onJumpToArena36}>
-              <span>Crack today&apos;s 36-bit lock</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
         </div>
       </div>
     </section>

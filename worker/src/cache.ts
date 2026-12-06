@@ -27,7 +27,7 @@ export function safeWaitUntil<E extends object>(
 }
 
 /**
- * Applies long-lived immutable cache headers to already-emitted drand quicknet beacons.
+ * Long-lived immutable cache headers for already-emitted drand quicknet beacons.
  */
 export function applyImmutableBeaconCache<E extends object>(
   c: Context<{ Bindings: E }>,
@@ -38,8 +38,21 @@ export function applyImmutableBeaconCache<E extends object>(
 }
 
 /**
- * Applies edge-only caching (`max-age=0` in browser so post-submit reloads are fresh,
- * `s-maxage` at Cloudflare edge bounded by UTC midnight + purged synchronously on writes).
+ * Edge cache for dateless `/api/beacon/daily` — stays valid all UTC day until midnight.
+ */
+export function applyDatelessDailyBeaconCache<E extends object>(
+  c: Context<{ Bindings: E }>,
+  round: number
+): void {
+  const sMaxAge = secUntilNextUtcMidnight();
+  c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
+  c.header("Cache-Tag", `beacon:${round}`);
+}
+
+/**
+ * Edge-only caching (`max-age=0` in browser on ALL mutable routes so historical
+ * and daily post-submit reloads never see stale browser cache; `s-maxage` at the edge
+ * purged synchronously on mutations).
  */
 export function applyMutableApiCache<E extends object>(
   c: Context<{ Bindings: E }>,
@@ -48,51 +61,72 @@ export function applyMutableApiCache<E extends object>(
   const sMaxAge = opts.isTodayOrDateless
     ? Math.min(300, secUntilNextUtcMidnight())
     : 3600;
-  const browserMaxAge = opts.isTodayOrDateless ? 0 : 30;
-  c.header(
-    "Cache-Control",
-    `public, max-age=${browserMaxAge}, s-maxage=${sMaxAge}, must-revalidate`
-  );
+  c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
   c.header("Cache-Tag", opts.tags.join(", "));
 }
 
 /**
- * Applies deterministic ETag + edge cache headers to self-contained offline proof bundles.
+ * Deterministic ETag + isolated `proof:<id>` tag for offline verification bundles.
+ * Never tagged with a blanket tag so unrelated solves never evict cached bundles.
  */
 export function applyProofBundleCache<E extends object>(
   c: Context<{ Bindings: E }>,
   proofId: number,
   verifiedAtMs: number
-): void {
+): string {
+  const etag = `"proof-${proofId}-${verifiedAtMs}"`;
   c.header("Cache-Control", "public, max-age=60, s-maxage=86400, must-revalidate");
-  c.header("ETag", `"proof-${proofId}-${verifiedAtMs}"`);
-  c.header("Cache-Tag", `proof:${proofId}, submissions`);
+  c.header("ETag", etag);
+  c.header("Cache-Tag", `proof:${proofId}`);
+  return etag;
 }
 
 /**
- * Synchronously purges affected Workers Cache tags after any verified submission or
- * admin deletion so leaderboard reads and production canary alerts reflect mutations immediately.
+ * Synchronously purges ONLY the affected Workers Cache tags after a verified submission
+ * or admin deletion — keeping unrelated curves, proof bundles, and history pages warm.
+ * Purges `"canary"` only when a production-curve canary breach changes.
  */
 export async function purgeSubmissionCaches<E extends object>(
   c: Context<{ Bindings: E }>,
-  opts: { curveId: CurveId; round: number; submissionId?: number }
+  opts: {
+    curveId: CurveId;
+    round: number;
+    submissionId?: number;
+    isProductionBreach?: boolean;
+  }
 ): Promise<void> {
   const tags = [
     "overview",
     "hof",
-    "submissions",
+    "lb:all",
     `curve:${opts.curveId}`,
     `round:${opts.round}`,
   ];
+  if (opts.isProductionBreach) {
+    tags.push("canary");
+  }
   if (opts.submissionId !== undefined) {
     tags.push(`proof:${opts.submissionId}`);
   }
   try {
     const cacheCtx = (c.executionCtx as ExecutionContext | undefined)?.cache;
     if (cacheCtx) {
-      await cacheCtx.purge({ tags });
+      const res = await cacheCtx.purge({ tags });
+      if (res && res.success === false) {
+        console.error(
+          JSON.stringify({
+            event: "cache_purge_failed",
+            tags,
+            errors: res.errors ?? [],
+          })
+        );
+      }
     }
-  } catch {
-    // Ignore outside Cloudflare Workers runtime (e.g., Node/Vitest)
+  } catch (err) {
+    // Ignore "no ExecutionContext" in Node/Vitest; log real Workers runtime purge errors
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("no ExecutionContext")) {
+      console.error(JSON.stringify({ event: "cache_purge_error", tags, error: msg }));
+    }
   }
 }

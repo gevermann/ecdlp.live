@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
@@ -14,80 +17,77 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   fetchDrandHistory,
+  type BreachedCanaryAlert,
   type DrandHistoryResponse,
   type HistoryChallengeItem,
   type HistoryDayItem,
 } from "@/lib/api";
 import { cn, formatDurationMs, formatSolveCount, middleTruncate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
-import { verifyDrandQuicknetBeacon } from "@worker/crypto";
-import { DIFFICULTY_ORDER, DRAND_QUICKNET, isBelowProductionLine, type CurveId } from "@worker/curves";
+import { useCopyFeedback } from "@/lib/useCopyFeedback";
+import {
+  DIFFICULTY_ORDER,
+  DRAND_QUICKNET,
+  isBelowProductionLine,
+  type CurveId,
+} from "@worker/curves";
 
 interface DrandHistoryPageProps {
-  onNavigateArena: () => void;
-  onOpenCurve: (curveId: CurveId, utcDate?: string) => void;
+  onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
 }
 
 const DISPLAY_ORDER: readonly CurveId[] = DIFFICULTY_ORDER;
 
-function formatShortTabLabel(id: CurveId): string {
-  switch (id) {
-    case "secp256k1":
-      return "secp256k1";
-    case "p256":
-      return "P-256";
-    case "ed25519":
-      return "Ed25519";
-    case "p384":
-      return "P-384";
-    case "p192":
-      return "P-192";
-    case "p160":
-      return "P-160";
-    case "secp112r1":
-      return "secp112r1";
-    case "ecdlp-36":
-      return "ECDLP-36";
-    case "ecdlp-52":
-      return "ECDLP-52";
-    case "ecdlp-64":
-      return "ECDLP-64";
-  }
-}
-
-export function DrandHistoryPage({
-  onNavigateArena,
-  onOpenCurve,
-}: DrandHistoryPageProps) {
+export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) {
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
   const [days, setDays] = useState<HistoryDayItem[]>([]);
+  const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [curveFilter, setCurveFilter] = useState<CurveId | "all">("all");
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const { copiedKey, copy } = useCopyFeedback(1500);
   const [blsChecks, setBlsChecks] = useState<
     Record<number, { status: "checking" | "valid" | "invalid"; ms?: number }>
   >({});
   const [verifyingAll, setVerifyingAll] = useState<boolean>(false);
-
-  const loadInitial = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchDrandHistory();
-      const { days: initialDays, ...rest } = res;
-      setMeta(rest);
-      setDays(initialDays);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load drand history");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
-    void loadInitial();
+    cancelledRef.current = false;
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, []);
+
+  const loadInitial = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetchDrandHistory(undefined, signal);
+        if (signal?.aborted) return;
+        const { days: initialDays, ...rest } = res;
+        setMeta(rest);
+        setDays(initialDays);
+        if (initialDays.length > 0) {
+          setExpandedDays({ [initialDays[0].utcDate]: true });
+        }
+        onBreachedCanaries?.(res.breachedCanaries ?? []);
+      } catch (err) {
+        if (signal?.aborted) return;
+        setError(err instanceof Error ? err.message : "Failed to load drand history");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [onBreachedCanaries]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadInitial(controller.signal);
+    return () => controller.abort();
   }, [loadInitial]);
 
   async function loadEarlierDays() {
@@ -96,6 +96,7 @@ export function DrandHistoryPage({
     setError(null);
     try {
       const res = await fetchDrandHistory({ end: meta.nextEndDate, days: 7 });
+      if (cancelledRef.current) return;
       const { days: olderDays, ...rest } = res;
       setMeta(rest);
       setDays((prev) => {
@@ -107,25 +108,25 @@ export function DrandHistoryPage({
         return merged;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load earlier drand days");
+      if (!cancelledRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load earlier drand days");
+      }
     } finally {
-      setLoadingMore(false);
+      if (!cancelledRef.current) setLoadingMore(false);
     }
   }
 
-  function copyValue(key: string, text: string) {
-    void navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    window.setTimeout(() => {
-      setCopiedKey((curr) => (curr === key ? null : curr));
-    }, 1500);
+  function toggleDay(utcDate: string) {
+    setExpandedDays((prev) => ({ ...prev, [utcDate]: !prev[utcDate] }));
   }
 
-  function verifySingleSeed(day: HistoryDayItem) {
+  async function verifySingleSeed(day: HistoryDayItem) {
     const round = day.beacon.round;
     setBlsChecks((prev) => ({ ...prev, [round]: { status: "checking" } }));
-    // Yield a frame so checking state paints before BLS pairing executes
-    window.setTimeout(() => {
+    try {
+      const { verifyDrandQuicknetBeacon } = await import("@worker/drandVerify");
+      await new Promise((r) => window.setTimeout(r, 16));
+      if (cancelledRef.current) return;
       const t0 = performance.now();
       const ok = verifyDrandQuicknetBeacon(
         round,
@@ -133,33 +134,45 @@ export function DrandHistoryPage({
         day.beacon.signatureHex
       );
       const ms = Math.max(1, Math.round(performance.now() - t0));
+      if (cancelledRef.current) return;
       setBlsChecks((prev) => ({
         ...prev,
         [round]: { status: ok ? "valid" : "invalid", ms },
       }));
-    }, 16);
+    } catch {
+      if (!cancelledRef.current) {
+        setBlsChecks((prev) => ({ ...prev, [round]: { status: "invalid" } }));
+      }
+    }
   }
 
   async function verifyAllSeeds() {
     if (days.length === 0 || verifyingAll) return;
     setVerifyingAll(true);
-    for (const day of days) {
-      const round = day.beacon.round;
-      setBlsChecks((prev) => ({ ...prev, [round]: { status: "checking" } }));
-      await new Promise((r) => window.setTimeout(r, 16));
-      const t0 = performance.now();
-      const ok = verifyDrandQuicknetBeacon(
-        round,
-        day.beacon.randomnessHex,
-        day.beacon.signatureHex
-      );
-      const ms = Math.max(1, Math.round(performance.now() - t0));
-      setBlsChecks((prev) => ({
-        ...prev,
-        [round]: { status: ok ? "valid" : "invalid", ms },
-      }));
+    try {
+      const { verifyDrandQuicknetBeacon } = await import("@worker/drandVerify");
+      for (const day of days) {
+        if (cancelledRef.current) break;
+        const round = day.beacon.round;
+        setBlsChecks((prev) => ({ ...prev, [round]: { status: "checking" } }));
+        await new Promise((r) => window.setTimeout(r, 16));
+        if (cancelledRef.current) break;
+        const t0 = performance.now();
+        const ok = verifyDrandQuicknetBeacon(
+          round,
+          day.beacon.randomnessHex,
+          day.beacon.signatureHex
+        );
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        if (cancelledRef.current) break;
+        setBlsChecks((prev) => ({
+          ...prev,
+          [round]: { status: ok ? "valid" : "invalid", ms },
+        }));
+      }
+    } finally {
+      if (!cancelledRef.current) setVerifyingAll(false);
     }
-    setVerifyingAll(false);
   }
 
   function exportJson() {
@@ -201,33 +214,26 @@ export function DrandHistoryPage({
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-8 sm:px-8 space-y-10">
+    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
       {/* Header */}
-      <section className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between border-b border-[#1B1414]/15 pb-7">
-        <div className="space-y-2.5 max-w-[64ch]">
-          <button
-            type="button"
-            onClick={onNavigateArena}
-            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] transition-colors cursor-pointer"
+      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between border-b border-[#1B1414]/15 pb-6">
+        <div className="space-y-2 max-w-[58ch]">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
-          </button>
-          <h1 className="font-display text-3xl sm:text-5xl font-semibold uppercase tracking-[0.015em] text-[#1B1414] leading-[1.03]">
-            drand History &amp; h2c Challenges
+          </Link>
+          <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-[1.15]">
+            drand History
           </h1>
-          <p className="text-[15px] leading-relaxed text-[#5E504C]">
-            Every daily 00:00 UTC League of Entropy{" "}
-            <span className="font-mono text-xs text-[#1B1414]">drand quicknet</span>{" "}
-            seed back to launch announcement (
-            <span className="font-mono text-xs text-[#1B1414]">
-              {meta?.announcementDate ?? DRAND_QUICKNET.announcementDate}
-            </span>
-            ), paired with all 10 Nothing-Up-My-Sleeve hash-to-curve public key targets. Any past day remains open for verification and submission.
+          <p className="text-sm leading-relaxed text-[#5E504C]">
+            Daily 00:00 UTC drand seeds and derived public keys across all ten curves.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             variant="primary"
             size="sm"
@@ -239,8 +245,8 @@ export function DrandHistoryPage({
               {verifyingAll
                 ? `Verifying (${verifiedCount}/${days.length})…`
                 : verifiedCount === days.length && days.length > 0
-                  ? `All ${days.length} seeds BLS-verified`
-                  : "Verify all seeds in browser"}
+                  ? `All ${days.length} verified`
+                  : "Verify all BLS"}
             </span>
           </Button>
 
@@ -256,24 +262,8 @@ export function DrandHistoryPage({
         </div>
       </section>
 
-      {/* Chain anchor summary + Curve filter tabs */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-xs text-[#5E504C]">
-          <div className="font-mono text-[11px] text-[#84736D]">
-            quicknet chain{" "}
-            <span className="text-[#1B1414]">
-              {DRAND_QUICKNET.chainHash.slice(0, 18)}…
-            </span>{" "}
-            · BLS12-381 G1/G2 · 3s period
-          </div>
-          {days.length > 0 && (
-            <div className="font-mono text-[11px] text-[#5E504C] tabular">
-              Showing {days.length} {days.length === 1 ? "day" : "days"} (
-              {days[0].utcDate} → {days[days.length - 1].utcDate})
-            </div>
-          )}
-        </div>
-
+      {/* Curve filter tabs */}
+      <section>
         <div
           role="tablist"
           aria-label="Filter challenges by curve"
@@ -307,7 +297,7 @@ export function DrandHistoryPage({
                   : "text-[#5E504C] hover:text-[#1B1414]"
               )}
             >
-              {formatShortTabLabel(id)}
+              {CURVE_PRESENTATION[id].curveName}
             </button>
           ))}
         </div>
@@ -324,84 +314,80 @@ export function DrandHistoryPage({
       )}
 
       {loading && days.length === 0 ? (
-        <div className="space-y-6 py-4">
+        <div className="space-y-3 py-4">
           {[0, 1, 2].map((n) => (
             <div
               key={n}
-              className="h-44 border-b border-[#1B1414]/10 bg-[#EBE3D5]/30 animate-pulse"
+              className="h-14 border-b border-[#1B1414]/10 bg-[#EBE3D5]/30 animate-pulse"
             />
           ))}
         </div>
       ) : (
-        <div className="space-y-14">
+        <div className="divide-y divide-[#1B1414]/15 border-b border-[#1B1414]/15">
           {days.map((day) => {
             const check = blsChecks[day.beacon.round];
             const filtered = orderedChallenges(day.challenges);
             const isToday = day.utcDate === meta?.todayDate;
+            const isOpen = curveFilter !== "all" || Boolean(expandedDays[day.utcDate]);
 
             return (
-              <article
-                key={day.utcDate}
-                aria-labelledby={`day-${day.utcDate}`}
-                className="space-y-3"
-              >
-                {/* Day Header */}
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-[#1B1414]/25 pb-2.5">
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <article key={day.utcDate} aria-labelledby={`day-${day.utcDate}`} className="py-3.5">
+                {/* Compact Accordion Day Header */}
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleDay(day.utcDate)}
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-left cursor-pointer group"
+                  >
+                    {isOpen ? (
+                      <ChevronDown className="h-4 w-4 text-[#6D5D57] group-hover:text-[#6D2222]" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-[#6D5D57] group-hover:text-[#6D2222]" />
+                    )}
                     <h2
                       id={`day-${day.utcDate}`}
-                      className="font-display text-xl sm:text-2xl font-semibold uppercase tracking-[0.02em] text-[#1B1414] tabular"
+                      className="font-mono text-base font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular"
                     >
-                      {day.utcDate}{" "}
-                      <span className="font-mono text-xs font-normal text-[#84736D] lowercase">
-                        00:00 utc
-                      </span>
+                      {day.utcDate}
                     </h2>
                     <span className="font-mono text-xs text-[#6D2222] tabular">
-                      round #{day.beacon.round.toLocaleString("en-US")}
+                      #{day.beacon.round.toLocaleString("en-US")}
                     </span>
                     {isToday && (
-                      <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[#27543E]">
-                        · active today
-                      </span>
+                      <span className="font-mono text-[11px] text-[#27543E]">· today</span>
                     )}
                     {day.isAnnouncementDay && (
-                      <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[#6D2222]">
-                        · announcement day
-                      </span>
+                      <span className="font-mono text-[11px] text-[#6D2222]">· launch</span>
                     )}
                     {day.isPreAnnouncement && (
-                      <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[#84736D]">
-                        · pre-announcement archive
-                      </span>
+                      <span className="font-mono text-[11px] text-[#6D5D57]">· archive</span>
                     )}
-                  </div>
+                  </button>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                     <span className="font-mono text-[#5E504C] tabular">
-                      {day.totalBreaks > 0
-                        ? formatSolveCount(day.totalBreaks)
-                        : "0 breaks"}
+                      {day.totalBreaks > 0 ? formatSolveCount(day.totalBreaks) : "0 breaks"}
                     </span>
 
                     {check?.status === "valid" ? (
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E] tabular">
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        BLS12-381 verified ({check.ms}ms)
+                        BLS OK ({check.ms}ms)
                       </span>
                     ) : check?.status === "invalid" ? (
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A61C1C]">
                         <AlertCircle className="h-3.5 w-3.5" />
-                        BLS mismatch
+                        Mismatch
                       </span>
                     ) : (
                       <button
                         type="button"
                         disabled={check?.status === "checking"}
-                        onClick={() => verifySingleSeed(day)}
+                        onClick={() => void verifySingleSeed(day)}
                         className="editorial-link text-[#6D2222] cursor-pointer disabled:opacity-50"
                       >
-                        {check?.status === "checking" ? "Checking BLS…" : "Verify BLS in browser"}
+                        {check?.status === "checking" ? "Checking…" : "Verify BLS"}
                       </button>
                     )}
 
@@ -409,8 +395,8 @@ export function DrandHistoryPage({
                       href={`${DRAND_QUICKNET.endpoints[0]}/public/${day.beacon.round}`}
                       target="_blank"
                       rel="noreferrer"
-                      title="Inspect raw beacon directly on api.drand.sh"
-                      className="inline-flex items-center gap-1 text-[#84736D] hover:text-[#1B1414] transition-colors"
+                      title="Inspect raw beacon on api.drand.sh"
+                      className="inline-flex items-center gap-1 text-[#6D5D57] hover:text-[#1B1414] transition-colors"
                     >
                       <span>drand.sh</span>
                       <ExternalLink className="h-3 w-3" />
@@ -418,243 +404,180 @@ export function DrandHistoryPage({
                   </div>
                 </div>
 
-                {/* Seed & BLS Signature Ledger Strip */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#FAF7F1] border-b border-[#1B1414]/10 px-3.5 py-3 text-[11px] font-mono">
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <div className="min-w-0 truncate">
-                      <span className="text-[#84736D] mr-2">seed (32B):</span>
-                      <span
-                        title={day.beacon.randomnessHex}
-                        className="text-[#1B1414]"
-                      >
-                        {middleTruncate(day.beacon.randomnessHex, 18, 16)}
-                      </span>
+                {/* Expanded Day Body */}
+                {isOpen && (
+                  <div className="animate-reveal mt-3 space-y-3 pl-0 sm:pl-6">
+                    {/* Seed & BLS Signature Strip */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-[#FAF7F1] border-y border-[#1B1414]/10 px-3 py-2.5 text-[11px] font-mono">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="min-w-0 truncate">
+                          <span className="text-[#6D5D57] mr-2">seed:</span>
+                          <span title={day.beacon.randomnessHex} className="text-[#1B1414]">
+                            {middleTruncate(day.beacon.randomnessHex, 16, 14)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copy(`seed-${day.utcDate}`, day.beacon.randomnessHex)}
+                          aria-label={`Copy drand randomness for ${day.utcDate}`}
+                          className="inline-flex items-center gap-1 text-[#5E504C] hover:text-[#6D2222] shrink-0 cursor-pointer"
+                        >
+                          {copiedKey === `seed-${day.utcDate}` ? (
+                            <Check className="h-3 w-3 text-[#27543E]" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="min-w-0 truncate">
+                          <span className="text-[#6D5D57] mr-2">bls sig:</span>
+                          <span title={day.beacon.signatureHex} className="text-[#5E504C]">
+                            {middleTruncate(day.beacon.signatureHex, 14, 12)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copy(`sig-${day.utcDate}`, day.beacon.signatureHex)}
+                          aria-label={`Copy BLS12-381 signature for ${day.utcDate}`}
+                          className="inline-flex items-center gap-1 text-[#5E504C] hover:text-[#6D2222] shrink-0 cursor-pointer"
+                        >
+                          {copiedKey === `sig-${day.utcDate}` ? (
+                            <Check className="h-3 w-3 text-[#27543E]" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyValue(`seed-${day.utcDate}`, day.beacon.randomnessHex)
-                      }
-                      aria-label={`Copy drand randomness for ${day.utcDate}`}
-                      className="inline-flex items-center gap-1 text-[#5E504C] hover:text-[#6D2222] shrink-0 cursor-pointer"
-                    >
-                      {copiedKey === `seed-${day.utcDate}` ? (
-                        <>
-                          <Check className="h-3 w-3 text-[#27543E]" />
-                          <span className="text-[#27543E]">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
 
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <div className="min-w-0 truncate">
-                      <span className="text-[#84736D] mr-2">bls12-381 sig:</span>
-                      <span
-                        title={day.beacon.signatureHex}
-                        className="text-[#5E504C]"
-                      >
-                        {middleTruncate(day.beacon.signatureHex, 16, 14)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyValue(`sig-${day.utcDate}`, day.beacon.signatureHex)
-                      }
-                      aria-label={`Copy BLS12-381 signature for ${day.utcDate}`}
-                      className="inline-flex items-center gap-1 text-[#5E504C] hover:text-[#6D2222] shrink-0 cursor-pointer"
-                    >
-                      {copiedKey === `sig-${day.utcDate}` ? (
-                        <>
-                          <Check className="h-3 w-3 text-[#27543E]" />
-                          <span className="text-[#27543E]">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* h2c-Derived Public Key Challenges Table */}
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[#1B1414]/12 text-[11px] text-[#84736D]">
-                        <th className="py-2 pr-3 font-normal">Curve</th>
-                        <th className="py-2 px-2.5 font-normal">ctr</th>
-                        <th className="py-2 px-3 font-normal">
-                          h2c-derived public key Q (compressed)
-                        </th>
-                        <th className="py-2 px-3 font-normal text-right">
-                          Round status
-                        </th>
-                        <th className="py-2 pl-3 font-normal text-right">
-                          Challenge
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1B1414]/10 border-b border-[#1B1414]/12">
-                      {filtered.map((ch, idx) => {
-                        const pres = CURVE_PRESENTATION[ch.curveId];
-                        const pkKey = `pk-${day.utcDate}-${ch.curveId}`;
-                        const uKey = `u-${day.utcDate}-${ch.curveId}`;
-                        const showProdDivider =
-                          curveFilter === "all" &&
-                          idx > 0 &&
-                          isBelowProductionLine(ch.curveId) &&
-                          !isBelowProductionLine(filtered[idx - 1].curveId);
-                        return (
-                          <tr
-                            key={ch.curveId}
-                            style={{ borderLeftColor: pres.accent }}
-                            className={cn(
-                              "border-l-[3px] hover:bg-[#EBE3D5]/40 transition-colors",
-                              showProdDivider && "border-t-2 border-t-[#A61C24]/70"
-                            )}
-                          >
-                            <td className="py-2.5 pl-2.5 pr-3 whitespace-nowrap">
-                              <span className="font-mono font-semibold text-[#1B1414]">
-                                {pres.curveName}
-                              </span>{" "}
-                              <span
-                                style={{ color: pres.accent, backgroundColor: pres.tint }}
-                                className="inline-flex rounded-[2px] px-1 font-mono text-[10px] tabular"
-                              >
-                                {ch.bits}b
-                              </span>
-                            </td>
-
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-[#84736D] tabular whitespace-nowrap">
-                              {ch.publicKey.counter}
-                            </td>
-
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-[#1B1414]">
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                                <span
-                                  title={ch.publicKey.compressedHex}
-                                  className="tabular"
-                                >
-                                  {middleTruncate(ch.publicKey.compressedHex, 14, 12)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    copyValue(pkKey, ch.publicKey.compressedHex)
-                                  }
-                                  aria-label={`Copy ${ch.displayName} public key for ${day.utcDate}`}
-                                  className="inline-flex items-center gap-0.5 text-[#84736D] hover:text-[#6D2222] cursor-pointer"
-                                >
-                                  {copiedKey === pkKey ? (
-                                    <Check className="h-3 w-3 text-[#27543E]" />
-                                  ) : (
-                                    <Copy className="h-3 w-3" />
-                                  )}
-                                </button>
-                                {ch.publicKey.x25519UHex && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      copyValue(uKey, ch.publicKey.x25519UHex!)
-                                    }
-                                    title={`X25519 Montgomery u: ${ch.publicKey.x25519UHex}`}
-                                    className="text-[10px] text-[#84736D] hover:text-[#6D2222] cursor-pointer"
-                                  >
-                                    {copiedKey === uKey ? "X25519 u copied" : "copy X25519 u"}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap tabular">
-                              {ch.solveCount > 0 && ch.fastestSolveMs !== null ? (
-                                <span className="inline-flex items-center justify-end gap-1.5 font-mono text-[11px] text-[#1B1414]">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-[#27543E]" />
-                                  <span>{formatDurationMs(ch.fastestSolveMs)}</span>
-                                  {ch.firstBloodHandle && (
-                                    <span className="text-[#84736D]">
-                                      · {ch.firstBloodHandle}
-                                    </span>
-                                  )}
-                                </span>
-                              ) : (
-                                <span className="font-mono text-[11px] text-[#84736D]">
-                                  —
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                              <a
-                                href={`/curve/${ch.curveId}?date=${day.utcDate}`}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  onOpenCurve(ch.curveId, day.utcDate);
-                                }}
-                                className="inline-flex items-center gap-1 text-[#6D2222] hover:underline font-medium"
-                              >
-                                <span>Open</span>
-                                <ArrowRight className="h-3 w-3" />
-                              </a>
-                            </td>
+                    {/* Derived Public Key Table */}
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-[#1B1414]/12 text-[11px] text-[#6D5D57]">
+                            <th className="py-1.5 pr-3 font-normal">Curve</th>
+                            <th className="py-1.5 px-3 font-normal">Public key Q</th>
+                            <th className="py-1.5 px-3 font-normal text-right">Fastest</th>
+                            <th className="py-1.5 pl-3 font-normal text-right" />
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                        </thead>
+                        <tbody className="divide-y divide-[#1B1414]/8">
+                          {filtered.map((ch, idx) => {
+                            const pres = CURVE_PRESENTATION[ch.curveId];
+                            const pkKey = `pk-${day.utcDate}-${ch.curveId}`;
+                            const uKey = `u-${day.utcDate}-${ch.curveId}`;
+                            const showProdDivider =
+                              curveFilter === "all" &&
+                              idx > 0 &&
+                              isBelowProductionLine(ch.curveId) &&
+                              !isBelowProductionLine(filtered[idx - 1].curveId);
+                            return (
+                              <tr
+                                key={ch.curveId}
+                                className={cn(
+                                  "hover:bg-[#EBE3D5]/40 transition-colors",
+                                  showProdDivider && "border-t-2 border-dashed border-t-[#A61C24]/70"
+                                )}
+                              >
+                                <td className="py-2 pr-3 whitespace-nowrap">
+                                  <span className="inline-flex items-center gap-2 font-mono font-semibold text-[#1B1414]">
+                                    <span
+                                      aria-hidden="true"
+                                      style={{ backgroundColor: pres.accent }}
+                                      className="h-2 w-2 rounded-full shrink-0"
+                                    />
+                                    <span>{pres.curveName}</span>
+                                  </span>
+                                </td>
+
+                                <td className="py-2 px-3 font-mono text-[11px] text-[#1B1414]">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span title={ch.publicKey.compressedHex} className="tabular">
+                                      {middleTruncate(ch.publicKey.compressedHex, 18, 14)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => copy(pkKey, ch.publicKey.compressedHex)}
+                                      aria-label={`Copy ${ch.displayName} public key for ${day.utcDate}`}
+                                      className="inline-flex items-center text-[#6D5D57] hover:text-[#6D2222] cursor-pointer"
+                                    >
+                                      {copiedKey === pkKey ? (
+                                        <Check className="h-3 w-3 text-[#27543E]" />
+                                      ) : (
+                                        <Copy className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                    {ch.publicKey.x25519UHex && (
+                                      <button
+                                        type="button"
+                                        onClick={() => copy(uKey, ch.publicKey.x25519UHex!)}
+                                        title={`X25519 Montgomery u (RFC 7748 §4.1): ${ch.publicKey.x25519UHex}`}
+                                        className="text-[10px] text-[#6D5D57] hover:text-[#6D2222] cursor-pointer"
+                                      >
+                                        {copiedKey === uKey ? "u copied" : "X25519 u"}
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+
+                                <td className="py-2 px-3 text-right whitespace-nowrap tabular">
+                                  {ch.solveCount > 0 && ch.fastestSolveMs !== null ? (
+                                    <span className="inline-flex items-center justify-end gap-1.5 font-mono text-[11px] text-[#1B1414]">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[#27543E]" />
+                                      <span>{formatDurationMs(ch.fastestSolveMs)}</span>
+                                      {ch.firstBloodHandle && (
+                                        <span className="text-[#6D5D57]">· {ch.firstBloodHandle}</span>
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <span className="font-mono text-[11px] text-[#6D5D57]">—</span>
+                                  )}
+                                </td>
+
+                                <td className="py-2 pl-3 text-right whitespace-nowrap">
+                                  <Link
+                                    to={`/curve/${ch.curveId}?date=${day.utcDate}`}
+                                    className="inline-flex items-center gap-1 text-[#6D2222] hover:underline font-medium"
+                                  >
+                                    <span>Open</span>
+                                    <ArrowRight className="h-3 w-3" />
+                                  </Link>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </article>
             );
           })}
-
-          {/* Load earlier pre-announcement days */}
-          {meta && (
-            <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-[#1B1414]/15 pt-6 text-xs text-[#5E504C]">
-              <div>
-                drand quicknet genesis archive runs back to{" "}
-                <span className="font-mono text-[#1B1414]">{meta.minContestDate}</span>.
-                {meta.hasMore && meta.nextEndDate && (
-                  <>
-                    {" "}
-                    Next batch starts at{" "}
-                    <span className="font-mono text-[#1B1414]">{meta.nextEndDate}</span>.
-                  </>
-                )}
-              </div>
-
-              {meta.hasMore ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={loadingMore}
-                  onClick={() => void loadEarlierDays()}
-                >
-                  {loadingMore ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                      <span>Fetching earlier drand beacons…</span>
-                    </>
-                  ) : (
-                    <span>Load 7 earlier pre-announcement days</span>
-                  )}
-                </Button>
-              ) : (
-                <span className="font-mono text-[11px] text-[#84736D]">
-                  Reached drand quicknet genesis ({meta.minContestDate})
-                </span>
-              )}
-            </section>
-          )}
         </div>
+      )}
+
+      {/* Load earlier days when archive extends further back */}
+      {meta?.hasMore && (
+        <section className="flex justify-end pt-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loadingMore}
+            onClick={() => void loadEarlierDays()}
+          >
+            {loadingMore ? (
+              <>
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                <span>Fetching earlier days…</span>
+              </>
+            ) : (
+              <span>Load 7 earlier days</span>
+            )}
+          </Button>
+        </section>
       )}
     </main>
   );

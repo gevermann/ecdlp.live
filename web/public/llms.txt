@@ -1,0 +1,35 @@
+# ecdlp.live
+
+> Daily elliptic-curve discrete logarithm (ECDLP) speedrun leaderboard and live production-curve cryptographic canary, built by cryptography.consulting. Every day at 00:00:00 UTC, public drand quicknet BLS12-381 randomness derives ten fresh elliptic-curve public keys via IETF RFC 9380 hash-to-curve (`rfc9380-v1`) with zero private keys ever generated or stored.
+
+## Core Pages
+
+- [Daily Leaderboard](https://ecdlp.live/): Live ladder of all 10 elliptic curves ordered from 36-bit browser warm-ups (`ECDLP-36`) through legacy stepping stones (`secp112r1`, `P-160`, `P-192`) down to the Production Use Line (`Ed25519`, `secp256k1`, `P-256`, `P-384`).
+- [How It Works & Protocol Specification](https://ecdlp.live/how-it-works): Full challenge lifecycle, drand quicknet BLS12-381 anchor formula, RFC 9380 suites & Z constants, SEC 1 v2.0 / RFC 8032 / RFC 7748 public key encodings, verifier rules, and REST API reference.
+- [ECDLP Algorithms & Interactive Pollard's Rho](https://ecdlp.live/algorithms): Comparison of Baby-Step Giant-Step, Pollard's rho, parallel distinguished points, Crandall batching, and Shor's quantum algorithm.
+- [drand Beacon History](https://ecdlp.live/history): Historical UTC days with verifiable League of Entropy drand quicknet BLS12-381 beacons and derived daily public keys.
+- [Hall of Fame](https://ecdlp.live/hall-of-fame): Fastest verified breaks across every curve, ranked by elapsed time since challenge published.
+- [Full Technical Reference (Markdown)](https://ecdlp.live/llms-full.txt): Complete self-contained specification of all 10 curves, RFC 9380 suites, wire formats, API endpoints, and offline verification commands.
+
+## Challenge Curves (Easy → Hard)
+
+- [ECDLP-36](https://ecdlp.live/curve/ecdlp-36): 36-bit warm-up (~2^18 ops, <1s in browser WASM).
+- [ECDLP-52](https://ecdlp.live/curve/ecdlp-52): 52-bit sprint (~2^26 ops, ~0.5s multi-core Rust CLI).
+- [ECDLP-64](https://ecdlp.live/curve/ecdlp-64): 64-bit sprint (~2^32 ops, ~15–75s 8-core Rust CLI).
+- [secp112r1](https://ecdlp.live/curve/secp112r1): 112-bit legacy curve (~2^56 ops, broken historically in 2009).
+- [P-160](https://ecdlp.live/curve/p160): 160-bit legacy curve (~2^80 ops, beyond public academic records).
+- [P-192](https://ecdlp.live/curve/p192): 192-bit legacy curve (~2^96 ops, NIST SP 800-186 legacy).
+- [Ed25519](https://ecdlp.live/curve/ed25519): Production canary below Production Use Line (~2^126 ops; SSH, Signal, TLS, X25519).
+- [secp256k1](https://ecdlp.live/curve/secp256k1): Production canary below Production Use Line (~2^128 ops; Bitcoin, Ethereum).
+- [P-256](https://ecdlp.live/curve/p256): Production canary below Production Use Line (~2^128 ops; TLS, WebAuthn/Passkeys, Apple Secure Enclave).
+- [P-384](https://ecdlp.live/curve/p384): Production canary below Production Use Line (~2^192 ops; CNSA 1.0, TLS).
+
+## Public Read/Verify API & Open Source
+
+- Open-source repository & Rust CLI (`ecdlp-solver`): https://github.com/grittygrease/ecdlp.live
+- Install CLI: `cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver`
+- Daily overview JSON: `GET https://ecdlp.live/api/overview?date=YYYY-MM-DD`
+- Curve detail JSON: `GET https://ecdlp.live/api/curve/<curve_id>?date=YYYY-MM-DD`
+- Offline proof bundle JSON: `GET https://ecdlp.live/api/proof/<id>/bundle`
+- Stateless signature verifier: `POST https://ecdlp.live/api/verify`
+- Proof submission endpoint: `POST https://ecdlp.live/api/submissions`

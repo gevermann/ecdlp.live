@@ -10,7 +10,7 @@ export interface AdminListOptions {
 
 /**
  * Lists submissions joined with isolated `submission_forensics` and `beacons` (zero N+1)
- * plus aggregate summary and failed attempt counts.
+ * plus aggregate summary read from materialized `curve_records` & `solver_stats`.
  */
 export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions) {
   const whereParts: string[] = [];
@@ -57,11 +57,12 @@ export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions)
       .bind(...binds, opts.limit, opts.offset),
     db.prepare(
       `SELECT
-         COUNT(*) AS total_submissions,
-         COUNT(DISTINCT handle) AS unique_handles,
-         COUNT(DISTINCT curve_id) AS curves_broken
-       FROM submissions`
+         COALESCE(SUM(total_solves), 0) AS total_submissions,
+         COUNT(*) AS curves_broken
+       FROM curve_records
+       WHERE total_solves > 0`
     ),
+    db.prepare("SELECT COUNT(*) AS unique_handles FROM solver_stats"),
     db.prepare(
       `SELECT
          COUNT(DISTINCT submitter_ip) AS unique_ips,
@@ -77,15 +78,17 @@ export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions)
   ]);
 
   const rows = (batchRes[0]?.results ?? []) as AdminSubmissionRow[];
-  const subSummary =
+  const curveSummary =
     ((batchRes[1]?.results ?? [])[0] as
-      | { total_submissions: number; unique_handles: number; curves_broken: number }
+      | { total_submissions: number; curves_broken: number }
       | undefined) ?? null;
+  const solverSummary =
+    ((batchRes[2]?.results ?? [])[0] as { unique_handles: number } | undefined) ?? null;
   const forensicsSummary =
-    ((batchRes[2]?.results ?? [])[0] as
+    ((batchRes[3]?.results ?? [])[0] as
       | { unique_ips: number; distinct_countries: number }
       | undefined) ?? null;
-  const failedRows = (batchRes[3]?.results ?? []) as Array<{ reason: string; total: number }>;
+  const failedRows = (batchRes[4]?.results ?? []) as Array<{ reason: string; total: number }>;
 
   const failedByReason: Record<string, number> = {};
   let totalFailedAttempts = 0;
@@ -125,11 +128,11 @@ export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions)
 
   return {
     summary: {
-      totalSubmissions: subSummary?.total_submissions ?? 0,
-      uniqueHandles: subSummary?.unique_handles ?? 0,
+      totalSubmissions: curveSummary?.total_submissions ?? 0,
+      uniqueHandles: solverSummary?.unique_handles ?? 0,
       uniqueIps: forensicsSummary?.unique_ips ?? 0,
       distinctCountries: forensicsSummary?.distinct_countries ?? 0,
-      curvesBroken: subSummary?.curves_broken ?? 0,
+      curvesBroken: curveSummary?.curves_broken ?? 0,
       totalFailedAttempts,
       failedByReason,
     },
@@ -145,13 +148,13 @@ export interface DeletedSubmissionInfo {
   round: number;
   utcDate: string;
   handle: string;
+  isProductionCurve: boolean;
 }
 
 /**
- * Helper SQL to recompute a single handle's exact `solver_stats` row from `submissions`
- * and `daily_winners` (deletes the row if the handle has 0 remaining submissions).
+ * Recomputes a single handle's `solver_stats` row from authoritative `submissions` + `daily_winners`.
  */
-function buildRecomputeSolverStatements(db: DbClient, handle: string): D1PreparedStatement[] {
+function buildRecomputeHandleSql(db: DbClient, handle: string): D1PreparedStatement[] {
   return [
     db.prepare("DELETE FROM solver_stats WHERE handle = ?").bind(handle),
     db
@@ -196,8 +199,12 @@ function buildRecomputeSolverStatements(db: DbClient, handle: string): D1Prepare
 }
 
 /**
- * Atomically deletes a submission, writes an audit log entry, cascades `submission_forensics`,
- * and recomputes `daily_winners`, `curve_records`, `canary_breaches`, and affected `solver_stats`.
+ * Atomically deletes a submission without TOCTOU races:
+ * - Inserts `admin_audit_log` conditionally via `INSERT ... SELECT FROM submissions WHERE id = ?`
+ *   inside the transaction so concurrent deletes never write duplicate audit entries.
+ * - Checks `DELETE` row count (`changes === 0`) so concurrent deletes return `null` (`404`).
+ * - Recomputes `daily_winners`, `curve_records`, `canary_breaches`, the deleted handle's
+ *   `solver_stats`, AND whatever handle is now promoted into `daily_winners` inside the SAME batch.
  */
 export async function deleteSubmissionAtomically(
   db: DbClient,
@@ -205,11 +212,7 @@ export async function deleteSubmissionAtomically(
   actorHint: string | null
 ): Promise<DeletedSubmissionInfo | null> {
   const target = await db
-    .prepare(
-      `SELECT id, curve_id, round, utc_date, handle, solve_ms, verified_at_ms
-       FROM submissions
-       WHERE id = ?`
-    )
+    .prepare("SELECT id, curve_id, round, utc_date, handle FROM submissions WHERE id = ?")
     .bind(id)
     .first<{
       id: number;
@@ -217,63 +220,52 @@ export async function deleteSubmissionAtomically(
       round: number;
       utc_date: string;
       handle: string;
-      solve_ms: number;
-      verified_at_ms: number;
     }>();
 
   if (!target) return null;
 
-  // Identify runner-up handle for this (curve_id, round) in case deleting #1 promotes #2
-  const runnerUp = await db
-    .prepare(
-      `SELECT handle
-       FROM submissions
-       WHERE curve_id = ? AND round = ? AND id != ?
-       ORDER BY solve_ms ASC, verified_at_ms ASC, id ASC
-       LIMIT 1`
-    )
-    .bind(target.curve_id, target.round, id)
-    .first<{ handle: string }>();
-
-  const affectedHandles = new Set<string>([target.handle]);
-  if (runnerUp?.handle) affectedHandles.add(runnerUp.handle);
-
+  const isProd = isBelowProductionLine(target.curve_id);
   const now = Date.now();
-  const auditDetails = JSON.stringify({
-    curveId: target.curve_id,
-    round: target.round,
-    utcDate: target.utc_date,
-    handle: target.handle,
-    solveMs: target.solve_ms,
-    verifiedAtMs: target.verified_at_ms,
-  });
 
   const stmts: D1PreparedStatement[] = [
-    // 1. Audit log entry
+    // [0] Conditional audit insert — inserts 0 rows if a concurrent delete already removed :id
     db
       .prepare(
         `INSERT INTO admin_audit_log (action, target_id, actor_hint, details_json, created_at_ms)
-         VALUES ('delete_submission', ?, ?, ?, ?)`
+         SELECT
+           'delete_submission',
+           id,
+           ?,
+           json_object(
+             'curveId', curve_id,
+             'round', round,
+             'utcDate', utc_date,
+             'handle', handle,
+             'solveMs', solve_ms,
+             'verifiedAtMs', verified_at_ms
+           ),
+           ?
+         FROM submissions
+         WHERE id = ?`
       )
-      .bind(id, actorHint, auditDetails, now),
+      .bind(actorHint, now, id),
 
-    // 2. Release FK pointers from materialized rollup tables before deleting parent submission
+    // [1] Release FK pointers in rollup tables before deleting parent row
     db
       .prepare("DELETE FROM daily_winners WHERE curve_id = ? AND round = ?")
       .bind(target.curve_id, target.round),
 
-    db
-      .prepare("DELETE FROM curve_records WHERE curve_id = ?")
-      .bind(target.curve_id),
+    db.prepare("DELETE FROM curve_records WHERE curve_id = ?").bind(target.curve_id),
 
-    db
-      .prepare("DELETE FROM canary_breaches WHERE submission_id = ?")
-      .bind(id),
+    db.prepare("DELETE FROM canary_breaches WHERE submission_id = ?").bind(id),
+  ];
 
-    // 3. Delete submission (submission_forensics cascades via ON DELETE CASCADE)
-    db.prepare("DELETE FROM submissions WHERE id = ?").bind(id),
+  // [4] Authoritative parent delete (submission_forensics cascades via ON DELETE CASCADE)
+  const delIdx = stmts.length;
+  stmts.push(db.prepare("DELETE FROM submissions WHERE id = ?").bind(id));
 
-    // 4. Recompute daily_winners for (curve_id, round) if remaining submissions exist
+  // [5] Recompute daily_winners for (curve_id, round) from remaining submissions
+  stmts.push(
     db
       .prepare(
         `INSERT INTO daily_winners (
@@ -292,9 +284,11 @@ export async function deleteSubmissionAtomically(
          ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
          LIMIT 1`
       )
-      .bind(target.curve_id, target.round),
+      .bind(target.curve_id, target.round)
+  );
 
-    // 5. Recompute curve_records for curve_id if remaining submissions exist
+  // [6] Recompute curve_records for curve_id
+  stmts.push(
     db
       .prepare(
         `INSERT INTO curve_records (
@@ -313,11 +307,10 @@ export async function deleteSubmissionAtomically(
          ORDER BY f.solve_ms ASC, f.verified_at_ms ASC, f.id ASC
          LIMIT 1`
       )
-      .bind(target.curve_id),
-  ];
+      .bind(target.curve_id)
+  );
 
-  // 6. Recompute canary_breaches for production curve if another validated break remains
-  if (isBelowProductionLine(target.curve_id)) {
+  if (isProd) {
     stmts.push(
       db
         .prepare(
@@ -334,12 +327,26 @@ export async function deleteSubmissionAtomically(
     );
   }
 
-  // 7. Recompute solver_stats for deleted handle and any newly promoted daily winner
-  for (const h of affectedHandles) {
-    stmts.push(...buildRecomputeSolverStatements(db, h));
-  }
+  // Recompute solver_stats for deleted handle
+  stmts.push(...buildRecomputeHandleSql(db, target.handle));
 
-  await db.batch(stmts);
+  // Recompute solver_stats for whichever handle is NOW the daily winner for (curve_id, round)
+  // inside the SAME transaction (eliminating pre-batch runnerUp TOCTOU drift!)
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE solver_stats
+         SET daily_wins = (SELECT COUNT(*) FROM daily_winners dw WHERE dw.winner_handle = solver_stats.handle)
+         WHERE handle = (SELECT winner_handle FROM daily_winners WHERE curve_id = ? AND round = ?)`
+      )
+      .bind(target.curve_id, target.round)
+  );
+
+  const results = await db.batch(stmts);
+  const deletedRows = Number(results[delIdx]?.meta?.changes ?? 0);
+  if (deletedRows === 0) {
+    return null;
+  }
 
   return {
     id: target.id,
@@ -347,5 +354,6 @@ export async function deleteSubmissionAtomically(
     round: target.round,
     utcDate: target.utc_date,
     handle: target.handle,
+    isProductionCurve: isProd,
   };
 }

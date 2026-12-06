@@ -1,7 +1,9 @@
 //! Pure-Rust IETF RFC 6979 deterministic nonce generation (HMAC-SHA256 DRBG)
 //! and canonical low-s anti-malleability helpers for arbitrary prime-order curves.
 
+#[cfg(feature = "full-curves")]
 use num_bigint::BigUint;
+#[cfg(feature = "full-curves")]
 use num_traits::Zero;
 use sha2::{Digest, Sha256};
 
@@ -41,9 +43,104 @@ pub fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; SHA256_OUT_LEN] {
     arr
 }
 
+/// Zero-allocation RFC 6979 §2.3.2 & FIPS 186-4 `bits2int` for curve orders `qlen <= 64`.
+/// Returns the leftmost `qlen` bits of big-endian bitstring `b` when `b.len() * 8 > qlen`.
+#[inline]
+pub fn bits2int_u64(b: &[u8], qlen: usize) -> u64 {
+    debug_assert!(qlen > 0 && qlen <= 64);
+    let blen = b.len() * 8;
+    if blen > qlen {
+        let rlen = qlen.div_ceil(8);
+        let mut buf = [0u8; 8];
+        buf[8 - rlen..].copy_from_slice(&b[..rlen]);
+        u64::from_be_bytes(buf) >> (rlen * 8 - qlen)
+    } else {
+        let mut buf = [0u8; 8];
+        buf[8 - b.len()..].copy_from_slice(b);
+        u64::from_be_bytes(buf)
+    }
+}
+
+/// Zero-allocation RFC 6979 §2.3.3 `int2octets` for `qlen <= 64`.
+/// Returns `(buf, rlen)` where the active big-endian bytes are `&buf[8 - rlen..8]`.
+#[inline]
+pub fn int2octets_u64(v: u64, qlen: usize) -> ([u8; 8], usize) {
+    debug_assert!(qlen > 0 && qlen <= 64);
+    (v.to_be_bytes(), qlen.div_ceil(8))
+}
+
+/// Zero-allocation RFC 6979 §2.3.4 `bits2octets` for `qlen <= 64`.
+#[inline]
+pub fn bits2octets_u64(b: &[u8], q: u64, qlen: usize) -> ([u8; 8], usize) {
+    let z1 = bits2int_u64(b, qlen);
+    let z2 = z1 % q;
+    int2octets_u64(z2, qlen)
+}
+
+/// Zero-BigUint deterministic IETF RFC 6979 §3.2 nonce generator (HMAC-SHA256)
+/// for small prime-order curves (`q < 2^64`). Bit-for-bit identical to `Rfc6979Sha256`.
+pub struct Rfc6979Sha256U64 {
+    q: u64,
+    qlen: usize,
+    k: [u8; SHA256_OUT_LEN],
+    v: [u8; SHA256_OUT_LEN],
+    first_round: bool,
+}
+
+impl Rfc6979Sha256U64 {
+    /// Initialize HMAC_DRBG from group order `q` (1 < q < 2^64), private scalar `x` (1 <= x < q),
+    /// and precomputed message digest `h1 = SHA-256(msg)`.
+    pub fn new(q: u64, x: u64, h1: &[u8; SHA256_OUT_LEN]) -> Self {
+        let qlen = (64 - q.leading_zeros()) as usize;
+        let (x_buf, rlen) = int2octets_u64(x, qlen);
+        let (h_buf, _) = bits2octets_u64(h1, q, qlen);
+        let x_octets = &x_buf[8 - rlen..];
+        let h_octets = &h_buf[8 - rlen..];
+
+        // Step b & c
+        let mut v = [0x01u8; SHA256_OUT_LEN];
+        let mut k = [0x00u8; SHA256_OUT_LEN];
+
+        // Step d & e
+        k = hmac_sha256(&k, &[&v, &[0x00], x_octets, h_octets]);
+        v = hmac_sha256(&k, &[&v]);
+
+        // Step f & g
+        k = hmac_sha256(&k, &[&v, &[0x01], x_octets, h_octets]);
+        v = hmac_sha256(&k, &[&v]);
+
+        Self {
+            q,
+            qlen,
+            k,
+            v,
+            first_round: true,
+        }
+    }
+
+    /// Generate the next RFC 6979 §3.2 step h candidate `k` in `[1, q - 1]`.
+    /// Since `rlen <= 8 < 32 == SHA256_OUT_LEN`, a single HMAC step always produces enough octets.
+    pub fn next_k(&mut self) -> u64 {
+        loop {
+            if !self.first_round {
+                self.k = hmac_sha256(&self.k, &[&self.v, &[0x00]]);
+                self.v = hmac_sha256(&self.k, &[&self.v]);
+            }
+            self.first_round = false;
+
+            self.v = hmac_sha256(&self.k, &[&self.v]);
+            let cand = bits2int_u64(&self.v, self.qlen);
+            if cand != 0 && cand < self.q {
+                return cand;
+            }
+        }
+    }
+}
+
 /// RFC 6979 §2.3.2 & FIPS 186-4 `bits2int`:
 /// Converts a big-endian bitstring `b` to an integer truncated to the leftmost `qlen` bits
 /// when `blen > qlen`.
+#[cfg(feature = "full-curves")]
 pub fn bits2int(b: &[u8], qlen: usize) -> BigUint {
     let blen = b.len() * 8;
     let v = BigUint::from_bytes_be(b);
@@ -56,6 +153,7 @@ pub fn bits2int(b: &[u8], qlen: usize) -> BigUint {
 
 /// RFC 6979 §2.3.3 `int2octets`:
 /// Encodes `v` (0 <= v < q) as big-endian bytes zero-padded to `rlen = ceil(qlen / 8)`.
+#[cfg(feature = "full-curves")]
 pub fn int2octets(v: &BigUint, qlen: usize) -> Vec<u8> {
     let rlen = qlen.div_ceil(8);
     let raw = v.to_bytes_be();
@@ -70,6 +168,7 @@ pub fn int2octets(v: &BigUint, qlen: usize) -> Vec<u8> {
 
 /// RFC 6979 §2.3.4 `bits2octets`:
 /// `int2octets(bits2int(b, qlen) mod q, qlen)`
+#[cfg(feature = "full-curves")]
 pub fn bits2octets(b: &[u8], q: &BigUint, qlen: usize) -> Vec<u8> {
     let z1 = bits2int(b, qlen);
     let z2 = z1 % q;
@@ -77,6 +176,7 @@ pub fn bits2octets(b: &[u8], q: &BigUint, qlen: usize) -> Vec<u8> {
 }
 
 /// Returns true iff `1 <= s <= floor(n / 2)` (canonical low-s anti-malleability rule).
+#[cfg(feature = "full-curves")]
 pub fn is_low_s(s: &BigUint, n: &BigUint) -> bool {
     if s.is_zero() || s >= n {
         return false;
@@ -86,6 +186,7 @@ pub fn is_low_s(s: &BigUint, n: &BigUint) -> bool {
 }
 
 /// Normalizes an ECDSA scalar `s` to its canonical low-s representative `min(s, n - s)`.
+#[cfg(feature = "full-curves")]
 pub fn normalize_low_s(s: BigUint, n: &BigUint) -> BigUint {
     let half_n = n >> 1;
     if s > half_n {
@@ -96,6 +197,7 @@ pub fn normalize_low_s(s: BigUint, n: &BigUint) -> BigUint {
 }
 
 /// Deterministic IETF RFC 6979 §3.2 nonce generator using HMAC-SHA256.
+#[cfg(feature = "full-curves")]
 pub struct Rfc6979Sha256 {
     q: BigUint,
     qlen: usize,
@@ -105,6 +207,7 @@ pub struct Rfc6979Sha256 {
     first_round: bool,
 }
 
+#[cfg(feature = "full-curves")]
 impl Rfc6979Sha256 {
     /// Initialize HMAC_DRBG from group order `q`, private scalar `x` (1 <= x < q),
     /// and precomputed message digest `h1 = SHA-256(msg)`.
@@ -158,9 +261,11 @@ impl Rfc6979Sha256 {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "full-curves"))]
 mod tests {
     use super::*;
+    use crate::small_curve::{CURVE_36, CURVE_52, CURVE_64};
+    use num_traits::ToPrimitive;
 
     #[test]
     fn test_rfc6979_appendix_a25_p256_sha256_sample() {
@@ -203,5 +308,26 @@ mod tests {
             "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716\
              f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8"
         );
+    }
+
+    #[test]
+    fn test_rfc6979_u64_matches_biguint_all_small_curves() {
+        let h1: [u8; 32] = Sha256::digest(b"ecdlp.live|v1|ecdlp-64|34541812|parity_check").into();
+        for c in [&CURVE_36, &CURVE_52, &CURVE_64] {
+            let qlen = (64 - c.n.leading_zeros()) as usize;
+            let z_u64 = bits2int_u64(&h1, qlen) % c.n;
+            let z_big = (bits2int(&h1, qlen) % BigUint::from(c.n)).to_u64().unwrap();
+            assert_eq!(z_u64, z_big, "bits2int mismatch on {}", c.id.as_str());
+
+            for d in [1u64, 7, c.n / 3, c.n - 1] {
+                let mut d_u64 = Rfc6979Sha256U64::new(c.n, d, &h1);
+                let mut d_big = Rfc6979Sha256::new(&BigUint::from(c.n), &BigUint::from(d), &h1);
+                for step in 0..8 {
+                    let k1 = d_u64.next_k();
+                    let k2 = d_big.next_k().to_u64().unwrap();
+                    assert_eq!(k1, k2, "nonce mismatch on {} d={} step={}", c.id.as_str(), d, step);
+                }
+            }
+        }
     }
 }

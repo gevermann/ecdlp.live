@@ -10,7 +10,10 @@ interface CanaryMatrixProps {
   onOpenCurve: (curveId: CurveId) => void;
 }
 
-export function CanaryMatrix({ curves, onOpenCurve }: CanaryMatrixProps) {
+export function CanaryMatrix({
+  curves,
+  onOpenCurve,
+}: CanaryMatrixProps) {
   const byId = new Map<CurveId, CurveOverviewItem>(curves.map((c) => [c.id, c]));
   const sortedCurves = DIFFICULTY_ORDER.map((id) => byId.get(id)).filter(
     (c): c is CurveOverviewItem => Boolean(c)
@@ -22,9 +25,9 @@ export function CanaryMatrix({ curves, onOpenCurve }: CanaryMatrixProps) {
 
   const renderRow = (curve: CurveOverviewItem) => {
     const p = CURVE_PRESENTATION[curve.id];
-    const solvedToday = curve.dailySolveCount > 0 && curve.dailyFirstBlood !== null;
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
+    const logWidthPct = Math.max(9, Math.round((p.log2Work / 192) * 100));
 
     return (
       <li
@@ -41,168 +44,182 @@ export function CanaryMatrix({ curves, onOpenCurve }: CanaryMatrixProps) {
           style={{
             backgroundColor: p.rowBg,
             borderColor: p.rowBorder,
-            borderLeftColor: p.accent,
           }}
-          className="group grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_168px_176px] items-center gap-x-4 gap-y-1 rounded-[3px] border border-l-[6px] py-3 pl-3.5 pr-3 transition-all duration-150 hover:brightness-[0.97]"
+          className="group block sm:grid sm:grid-cols-[minmax(0,1fr)_168px_206px] sm:items-center gap-x-4 rounded-[3px] border py-3 px-4 transition-colors duration-150 hover:brightness-[0.97]"
         >
-          {/* Curve Name FIRST + bold colored bit block + secondary use case */}
+          {/* Mobile + Desktop Col 1: Curve identity, category & estimated runtime */}
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-mono text-[15.5px] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
-                {p.curveName}
-              </span>
-              <span
-                style={{ backgroundColor: p.accent }}
-                className="inline-flex items-center rounded-[2px] px-1.5 py-[1.5px] font-mono text-[11px] font-semibold text-[#FAF7F1] tabular"
-              >
-                {curve.bits}b
-              </span>
-              {p.specAlias && (
-                <span className="hidden md:inline font-mono text-[11px] text-[#5E504C]">
-                  {p.specAlias}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                <span className="font-mono text-[15px] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
+                  {p.curveName}
                 </span>
-              )}
+                <span
+                  style={{ color: p.accent }}
+                  className="text-[11.5px] font-medium whitespace-nowrap"
+                >
+                  {p.bandLabel}
+                </span>
+                {p.specAlias && (
+                  <span className="hidden md:inline text-xs text-[#574A45]">
+                    · {p.specAlias}
+                  </span>
+                )}
+              </div>
+
+              {/* Mobile-only compact work indicator so difficulty never disappears at 390px */}
+              <span
+                className="sm:hidden font-mono text-xs font-semibold tabular shrink-0"
+                style={{ color: p.accent }}
+                title={`Estimated Pollard's rho work: ${p.rhoShort} operations (log2 scale)`}
+              >
+                {p.rhoShort} ops
+              </span>
             </div>
-            <p className="mt-0.5 text-[12.5px] text-[#3F3431] truncate">
+
+            <p className="hidden sm:block mt-0.5 text-[13px] text-[#4C3F3B] truncate">
               {p.useCase}
+            </p>
+            <p className="sm:hidden mt-0.5 text-[12.5px] text-[#4C3F3B] leading-snug">
+              {p.mobileSummary}
             </p>
           </div>
 
-          {/* Bold Difficulty Spectrum Bar */}
-          <div className="hidden sm:flex flex-col items-start gap-1">
-            <div className="w-full h-2.5 rounded-[2px] bg-[#1B1414]/12 overflow-hidden">
+          {/* Desktop Col 2: Explicit logarithmic work meter (log2 Pollard's rho ops) */}
+          <div
+            className="hidden sm:flex items-center gap-2.5"
+            title={`Estimated Pollard's rho work: ${p.rhoShort} ops (${p.log2Work}-bit log₂ scale, not a completion or safety percentage)`}
+          >
+            <div
+              role="meter"
+              aria-label={`Estimated Pollard's rho work: ${p.rhoShort} operations (logarithmic scale)`}
+              aria-valuemin={0}
+              aria-valuemax={192}
+              aria-valuenow={p.log2Work}
+              className="relative flex-1 h-[6px] rounded-full bg-[#1B1414]/12 overflow-hidden"
+            >
               <div
-                className="h-full rounded-[1px] transition-all duration-300"
+                className="h-full rounded-full transition-all duration-300"
                 style={{
-                  width: `${p.difficultyPct}%`,
+                  width: `${logWidthPct}%`,
                   backgroundColor: p.accent,
                 }}
               />
             </div>
-            <div className="flex w-full items-baseline justify-between gap-2 font-mono text-[10.5px] tabular">
-              <span style={{ color: p.accent }} className="font-semibold uppercase tracking-[0.04em]">
-                {p.bandLabel}
-              </span>
-              <span className="text-[#5E504C]">{p.rhoShort}</span>
-            </div>
+            <span className="font-mono text-xs font-semibold text-[#1B1414] tabular w-11 text-right shrink-0">
+              {p.rhoShort}
+            </span>
           </div>
 
-          {/* Speed / Fastest confirmed break */}
-          <div className="flex items-center justify-end gap-2.5 shrink-0 text-right">
+          {/* Mobile + Desktop Col 3: All-time fastest verified proof */}
+          <div className="mt-2 pt-2 border-t border-[#1B1414]/10 sm:mt-0 sm:pt-0 sm:border-t-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
             <div className="min-w-0">
               {isBreachedProduction && best ? (
                 <>
                   <div className="font-mono text-xs font-semibold text-[#A61C24] tabular whitespace-nowrap">
-                    BREACHED · {formatDurationMs(best.solveMs)}
+                    Breached · {formatDurationMs(best.solveMs)}
                   </div>
-                  <div className="font-mono text-[11px] text-[#3F3431] whitespace-nowrap">
+                  <div className="text-[11.5px] text-[#4C3F3B] whitespace-nowrap">
                     {best.handle} · {best.utcDate}
-                  </div>
-                </>
-              ) : solvedToday && curve.dailyFirstBlood ? (
-                <>
-                  <div className="inline-flex items-center justify-end gap-1.5 font-mono text-[14px] font-semibold text-[#1B1414] tabular whitespace-nowrap">
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ backgroundColor: p.accent }}
-                    />
-                    <span>{formatDurationMs(curve.dailyFirstBlood.solveMs)}</span>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#3F3431] whitespace-nowrap tabular">
-                    {curve.dailyFirstBlood.handle}
-                    {best && best.solveMs < curve.dailyFirstBlood.solveMs
-                      ? ` · best ${formatDurationMs(best.solveMs)}`
-                      : " · best"}
                   </div>
                 </>
               ) : best ? (
                 <>
-                  <div className="font-mono text-[13px] font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                  <div className="font-mono text-[13.5px] font-semibold text-[#1B1414] tabular whitespace-nowrap">
                     {formatDurationMs(best.solveMs)}
                   </div>
-                  <div className="font-mono text-[11px] text-[#5E504C] whitespace-nowrap">
-                    best · {best.handle}
+                  <div className="text-[11.5px] text-[#4C3F3B] whitespace-nowrap">
+                    <span>{best.handle}</span>
+                    {" · "}
+                    <span className="text-[#574A45]">{best.utcDate}</span>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="font-mono text-sm font-medium text-[#5E504C] tabular">—</div>
-                  <div className="font-mono text-[10.5px] text-[#5E504C]/80 whitespace-nowrap">
-                    No break yet
+                  <div className="text-xs font-medium text-[#524541] whitespace-nowrap">
+                    No verified solution
                   </div>
                 </>
               )}
             </div>
-            <ArrowRight
-              style={{ color: p.accent }}
-              className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 shrink-0"
-            />
+            <ArrowRight className="h-3.5 w-3.5 text-[#574A45] group-hover:text-[#1B1414] transition-transform duration-150 group-hover:translate-x-0.5 shrink-0" />
           </div>
         </a>
       </li>
     );
   };
 
+  const lineColor = anyProductionBreached ? "#A61C24" : "#7F1226";
+
   return (
     <section aria-labelledby="speedrun-ladder-heading" className="space-y-2">
-      {/* Column Header */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_168px_176px] items-baseline gap-x-4 px-1 pb-1 text-[11px] uppercase tracking-[0.05em] text-[#5E504C]">
+      {/* Clean column headers aligned flush with row px-4 padding */}
+      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_168px_206px] items-baseline gap-x-4 px-4 pb-1 text-xs font-medium text-[#574A45]">
         <h2 id="speedrun-ladder-heading" className="font-medium">
-          Curve · sorted by difficulty (easiest → hardest)
+          Curve
         </h2>
-        <span className="hidden sm:inline text-[#84736D]">Difficulty</span>
-        <span className="text-right text-[#84736D] pr-6">Fastest break</span>
+        <span
+          className="metric-dotted justify-self-start"
+          title="Expected Pollard's rho operations (√n). Bar width uses a logarithmic scale (log₂ ops) so all 10 curves fit on one ladder."
+        >
+          Expected ops
+        </span>
+        <span
+          className="metric-dotted text-right justify-self-end pr-6"
+          title="Fastest verified break of all time for each curve (elapsed time since challenge published)."
+        >
+          All-time best
+        </span>
+      </div>
+      <div className="sm:hidden flex items-baseline justify-between px-0.5 pb-1 text-xs font-medium text-[#574A45]">
+        <h2 id="speedrun-ladder-heading-mobile" className="font-medium">
+          Curve ladder
+        </h2>
+        <span className="text-[11.5px]">All-time best</span>
       </div>
 
-      {/* Above Production Use Line: Warm-up, Daily Sprints, Legacy Benchmarks */}
+      {/* Above Production Use Line */}
       <ul className="space-y-1.5">{aboveLine.map(renderRow)}</ul>
 
-      {/* THE PRODUCTION USE LINE — with the Watchful Canary perched directly on the divide */}
+      {/* Production Use Line — single continuous dashed rule passing directly under perched canary */}
       <div
         role="separator"
-        aria-label="Production use threshold"
+        aria-label="Production use threshold — curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
         data-testid="production-use-line"
-        className="relative pt-3 pb-1.5"
+        className="pt-2 pb-1.5 space-y-1"
       >
-        <div className="relative flex items-end justify-between gap-3">
-          <div className="flex items-end bg-[#F4EFE6] pr-2.5 pb-1.5 z-10">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-[2px] px-2 py-0.5 font-display text-[11px] font-semibold uppercase tracking-[0.09em] text-[#FAF7F1]"
-              style={{ backgroundColor: anyProductionBreached ? "#A61C24" : "#7F1226" }}
-            >
-              <span>Production use line</span>
-            </span>
-          </div>
-
-          {/* Canary literally perched on the dividing line */}
-          <div
-            data-testid="production-line-canary"
-            className="relative z-10 -mb-[2px] px-1 shrink-0"
+        <div className="flex items-end gap-3">
+          <span
+            className="text-xs font-semibold mb-[6px] shrink-0 leading-none"
+            style={{ color: lineColor }}
           >
-            <WatchfulCanary breached={anyProductionBreached} perchedOnLine />
-          </div>
-
-          <span className="hidden sm:inline bg-[#F4EFE6] pl-3 pb-1.5 font-mono text-[11px] font-medium text-[#5E504C] z-10 leading-none">
-            {anyProductionBreached
-              ? "ALERT: validated signature recorded below this line"
-              : "Load-bearing curves below · 1st validated break raises alert"}
+            Production use line
           </span>
 
-          {/* Continuous bold crimson dividing line running directly beneath the canary's feet */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 border-b-[2.5px] border-dashed"
-            style={{ borderColor: anyProductionBreached ? "#A61C24" : "#7F1226" }}
-          />
-        </div>
+            data-testid="production-line-canary"
+            className="flex-1 min-w-[116px]"
+          >
+            <WatchfulCanary
+              breached={anyProductionBreached}
+              lineColor={lineColor}
+            />
+          </div>
 
-        <p className="mt-1.5 sm:hidden font-mono text-[10.5px] text-[#5E504C]">
-          {anyProductionBreached
-            ? "ALERT: validated signature recorded below this line"
-            : "Load-bearing curves below · 1st validated break raises alert"}
-        </p>
+          {anyProductionBreached && (
+            <span className="hidden sm:inline mb-[6px] text-xs font-semibold text-[#A61C24] shrink-0 leading-none">
+              Production curve breached
+            </span>
+          )}
+        </div>
+        {anyProductionBreached && (
+          <p className="sm:hidden text-[11.5px] font-medium text-[#A61C24] leading-snug">
+            A production curve below has a verified break.
+          </p>
+        )}
       </div>
 
-      {/* Below Production Use Line: Live Internet Cryptography */}
+      {/* Below Production Use Line */}
       <ul className="space-y-1.5 pt-0.5">{belowLine.map(renderRow)}</ul>
     </section>
   );

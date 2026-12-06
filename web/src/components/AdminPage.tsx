@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,20 +20,16 @@ import { Button } from "@/components/ui/button";
 import {
   deleteAdminSubmission,
   fetchAdminSubmissions,
-  type AdminSubmissionRecord,
   type AdminSubmissionsResponse,
 } from "@/lib/api";
-import { checkSignatureInBrowser } from "@/lib/crypto";
 import { cn, formatDurationMs, middleTruncate } from "@/lib/format";
+import { useCopyFeedback } from "@/lib/useCopyFeedback";
+import { useProofAudit } from "@/lib/useProofAudit";
 import { ALL_CURVES, type CurveId } from "@worker/curves";
 
 const SESSION_KEY = "ecdlp_admin_token";
 
-interface AdminPageProps {
-  onNavigateArena: () => void;
-}
-
-export function AdminPage({ onNavigateArena }: AdminPageProps) {
+export function AdminPage() {
   const [tokenInput, setTokenInput] = useState("");
   const [activeToken, setActiveToken] = useState<string>(
     () => sessionStorage.getItem(SESSION_KEY) ?? ""
@@ -48,10 +45,8 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [auditState, setAuditState] = useState<
-    Record<number, "checking" | "valid" | "invalid">
-  >({});
+  const { copiedKey, copy: copyText } = useCopyFeedback(1300);
+  const { auditState, verifyProof: handleReverify } = useProofAudit();
 
   const loadSubmissions = useCallback(
     async (tok: string, curve: CurveId | "all", q: string) => {
@@ -100,31 +95,6 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
     setConfirmDeleteId(null);
   }
 
-  function copyText(key: string, val: string) {
-    navigator.clipboard.writeText(val).catch(() => {});
-    setCopiedKey(key);
-    window.setTimeout(() => {
-      setCopiedKey((cur) => (cur === key ? null : cur));
-    }, 1300);
-  }
-
-  async function handleReverify(row: AdminSubmissionRecord) {
-    if (!row.beaconRandomnessHex) return;
-    setAuditState((prev) => ({ ...prev, [row.id]: "checking" }));
-    try {
-      const res = await checkSignatureInBrowser(
-        row.curveId,
-        row.round,
-        row.beaconRandomnessHex,
-        row.handle,
-        row.signatureHex
-      );
-      setAuditState((prev) => ({ ...prev, [row.id]: res.valid ? "valid" : "invalid" }));
-    } catch {
-      setAuditState((prev) => ({ ...prev, [row.id]: "invalid" }));
-    }
-  }
-
   async function handleDelete(id: number) {
     if (!activeToken) return;
     setDeletingId(id);
@@ -159,20 +129,19 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
         <div className="w-full max-w-md border-t border-b border-[#1B1414]/15 py-8 space-y-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="font-display text-2xl font-semibold uppercase tracking-[0.02em] text-[#1B1414]">
-                Submissions Admin
+              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+                Submissions admin
               </h1>
               <p className="mt-1 text-xs text-[#5E504C]">
                 Protected by Worker secret <code className="font-mono text-[#1B1414]">ADMIN_TOKEN</code>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onNavigateArena}
-              className="editorial-link text-xs text-[#5E504C] cursor-pointer"
+            <Link
+              to="/"
+              className="editorial-link text-xs text-[#5E504C]"
             >
               Back
-            </button>
+            </Link>
           </div>
 
           <form onSubmit={handleUnlock} className="space-y-3.5">
@@ -187,7 +156,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                 onChange={(e) => setTokenInput(e.target.value)}
                 placeholder="Enter ADMIN_TOKEN…"
                 autoComplete="current-password"
-                className="w-full h-10 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] px-3 font-mono text-sm text-[#1B1414] placeholder:text-[#84736D] focus:border-[#6D2222] outline-none"
+                className="w-full h-10 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] px-3 font-mono text-sm text-[#1B1414] placeholder:text-[#6D5D57] focus:border-[#6D2222] outline-none"
               />
             </div>
 
@@ -210,7 +179,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
             </Button>
           </form>
 
-          <p className="text-[11px] leading-relaxed text-[#84736D]">
+          <p className="text-[11px] leading-relaxed text-[#6D5D57]">
             Stored only in <code className="font-mono">sessionStorage</code> for this tab and verified server-side via constant-time SHA-256 comparison.
           </p>
         </div>
@@ -225,16 +194,15 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
     <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
       <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1B1414]/15 pb-5">
         <div className="space-y-1">
-          <button
-            type="button"
-            onClick={onNavigateArena}
-            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] cursor-pointer"
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
-          </button>
-          <h1 className="font-display text-3xl font-semibold uppercase tracking-[0.02em] text-[#1B1414]">
-            Submissions Admin
+          </Link>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-[#1B1414]">
+            Submissions admin
           </h1>
           <p className="text-xs text-[#5E504C]">
             Verified proof telemetry (IP, geo, ASN, CF-Ray, User-Agent) plus privacy-preserving numerical failure counts.
@@ -274,7 +242,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
             { label: "Failed attempts", val: summary?.totalFailedAttempts ?? 0 },
           ].map((tile) => (
             <div key={tile.label}>
-              <dt className="text-[11px] uppercase tracking-[0.04em] text-[#84736D]">
+              <dt className="text-xs text-[#6D5D57]">
                 {tile.label}
               </dt>
               <dd className="mt-1 font-mono text-xl font-medium tabular text-[#1B1414]">
@@ -286,7 +254,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E504C]">
           <span>
-            Failed attempts record <strong className="font-medium text-[#1B1414]">numerical counts only</strong> — zero failed IPs or rejected payloads are persisted.
+            Failed attempts record <strong className="font-medium text-[#1B1414]">numerical counts only</strong>. Zero failed IPs or rejected payloads are persisted.
           </span>
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             {summary && Object.keys(summary.failedByReason).length > 0 ? (
@@ -296,7 +264,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                 </span>
               ))
             ) : (
-              <span className="text-[#84736D]">0 rejected attempts</span>
+              <span className="text-[#6D5D57]">0 rejected attempts</span>
             )}
           </div>
         </div>
@@ -317,7 +285,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                 "cursor-pointer",
                 curveFilter === "all"
                   ? "text-[#6D2222] font-medium underline underline-offset-4"
-                  : "text-[#84736D] hover:text-[#1B1414]"
+                  : "text-[#6D5D57] hover:text-[#1B1414]"
               )}
             >
               all
@@ -331,7 +299,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                   "cursor-pointer whitespace-nowrap",
                   curveFilter === c.id
                     ? "text-[#6D2222] font-medium underline underline-offset-4"
-                    : "text-[#84736D] hover:text-[#1B1414]"
+                    : "text-[#6D5D57] hover:text-[#1B1414]"
                 )}
               >
                 {c.displayName.split(" ")[0]}
@@ -347,13 +315,13 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
             className="flex items-center gap-2"
           >
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-[#84736D] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-[#6D5D57] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search handle, IP, country, ASN…"
-                className="h-8 w-56 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] pl-8 pr-2.5 font-mono text-xs text-[#1B1414] placeholder:text-[#84736D] focus:border-[#6D2222] outline-none"
+                className="h-8 w-56 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] pl-8 pr-2.5 font-mono text-xs text-[#1B1414] placeholder:text-[#6D5D57] focus:border-[#6D2222] outline-none"
               />
             </div>
             <Button type="submit" variant="secondary" size="sm">
@@ -375,14 +343,14 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
         </div>
 
         {loading && !data ? (
-          <p className="py-8 text-xs text-[#84736D]">Loading submissions…</p>
+          <p className="py-8 text-xs text-[#6D5D57]">Loading submissions…</p>
         ) : rows.length === 0 ? (
-          <p className="py-8 text-sm text-[#84736D]">No matching submissions recorded.</p>
+          <p className="py-8 text-sm text-[#6D5D57]">No matching submissions recorded.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#84736D]">
+                <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#6D5D57]">
                   <th className="py-2 pr-2 font-normal">ID</th>
                   <th className="py-2 px-3 font-normal">Handle / Curve</th>
                   <th className="py-2 px-3 font-normal">Submitted (UTC)</th>
@@ -406,7 +374,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                   return (
                     <Fragment key={row.id}>
                       <tr className={cn("hover:bg-[#EBE3D5]/40", isExpanded && "bg-[#EBE3D5]/50")}>
-                        <td className="py-3 pr-2 font-mono text-[#84736D] tabular">#{row.id}</td>
+                        <td className="py-3 pr-2 font-mono text-[#6D5D57] tabular">#{row.id}</td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <div className="font-mono font-medium text-[#1B1414]">{row.handle}</div>
                           <div className="font-mono text-[11px] text-[#6D2222]">
@@ -421,7 +389,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <div className="font-mono text-[#1B1414]">
-                            {row.submitter.ip ?? <span className="text-[#84736D]">pre-v1.2</span>}
+                            {row.submitter.ip ?? <span className="text-[#6D5D57]">pre-v1.2</span>}
                           </div>
                           <div className="text-[11px] text-[#5E504C]">{geo || "—"}</div>
                         </td>
@@ -430,7 +398,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                             {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
                             {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                           </div>
-                          <div className="font-mono text-[11px] text-[#84736D] truncate">
+                          <div className="font-mono text-[11px] text-[#6D5D57] truncate">
                             {row.submitter.colo ? `colo ${row.submitter.colo}` : "—"}
                           </div>
                         </td>
@@ -449,7 +417,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                               )}
                             </button>
 
-                            {audit === "valid" ? (
+                            {audit?.status === "valid" ? (
                               <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]">
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 OK
@@ -457,10 +425,10 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                             ) : (
                               <button
                                 type="button"
-                                disabled={audit === "checking" || !row.beaconRandomnessHex}
+                                disabled={audit?.status === "checking" || !row.beaconRandomnessHex}
                                 onClick={() => void handleReverify(row)}
                                 title="Re-verify proof in browser"
-                                className="text-[#84736D] hover:text-[#27543E] cursor-pointer"
+                                className="text-[#6D5D57] hover:text-[#27543E] cursor-pointer"
                               >
                                 <ShieldCheck className="h-3.5 w-3.5" />
                               </button>
@@ -479,7 +447,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="text-xs text-[#84736D] hover:text-[#1B1414] cursor-pointer"
+                                  className="text-xs text-[#6D5D57] hover:text-[#1B1414] cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -489,7 +457,7 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                                 type="button"
                                 onClick={() => setConfirmDeleteId(row.id)}
                                 title="Delete submission"
-                                className="text-[#84736D] hover:text-[#A61C1C] cursor-pointer"
+                                className="text-[#6D5D57] hover:text-[#A61C1C] cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -503,14 +471,14 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                           <td colSpan={6} className="px-4 py-4 border-t border-[#1B1414]/10">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                               <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
-                                <dt className="text-[#84736D]">Client IP</dt>
+                                <dt className="text-[#6D5D57]">Client IP</dt>
                                 <dd className="text-[#1B1414] flex items-center gap-2">
                                   <span>{row.submitter.ip ?? "—"}</span>
                                   {row.submitter.ip && (
                                     <button
                                       type="button"
                                       onClick={() => copyText(`ip-${row.id}`, row.submitter.ip!)}
-                                      className="text-[#84736D] hover:text-[#6D2222] cursor-pointer"
+                                      className="text-[#6D5D57] hover:text-[#6D2222] cursor-pointer"
                                     >
                                       {copiedKey === `ip-${row.id}` ? (
                                         <Check className="h-3 w-3 text-[#27543E]" />
@@ -520,49 +488,49 @@ export function AdminPage({ onNavigateArena }: AdminPageProps) {
                                     </button>
                                   )}
                                 </dd>
-                                <dt className="text-[#84736D]">Location</dt>
+                                <dt className="text-[#6D5D57]">Location</dt>
                                 <dd className="text-[#1B1414]">{geo || "—"}</dd>
-                                <dt className="text-[#84736D]">ASN / Org</dt>
+                                <dt className="text-[#6D5D57]">ASN / Org</dt>
                                 <dd className="text-[#1B1414]">
                                   {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
                                   {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                                 </dd>
-                                <dt className="text-[#84736D]">Edge / TLS</dt>
+                                <dt className="text-[#6D5D57]">Edge / TLS</dt>
                                 <dd className="text-[#1B1414]">
                                   {row.submitter.colo ?? "—"} · {row.submitter.tls ?? "—"}
                                 </dd>
-                                <dt className="text-[#84736D]">CF-Ray</dt>
+                                <dt className="text-[#6D5D57]">CF-Ray</dt>
                                 <dd className="text-[#1B1414] [overflow-wrap:anywhere]">
                                   {row.submitter.rayId ?? "—"}
                                 </dd>
-                                <dt className="text-[#84736D]">User-Agent</dt>
+                                <dt className="text-[#6D5D57]">User-Agent</dt>
                                 <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
                                   {row.submitter.userAgent ?? "—"}
                                 </dd>
                               </dl>
 
                               <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
-                                <dt className="text-[#84736D]">Verified By</dt>
+                                <dt className="text-[#6D5D57]">Verified By</dt>
                                 <dd className="text-[#1B1414]">{row.verifiedBy ?? "server"}</dd>
-                                <dt className="text-[#84736D]">Elapsed (UTC)</dt>
+                                <dt className="text-[#6D5D57]">Elapsed (UTC)</dt>
                                 <dd className="text-[#27543E] tabular">
                                   {formatDurationMs(row.solveMs)} ({row.solveMs} ms)
                                 </dd>
-                                <dt className="text-[#84736D]">Compute (Self)</dt>
+                                <dt className="text-[#6D5D57]">Compute (Self)</dt>
                                 <dd className="text-[#1B1414] tabular">
                                   {row.computeMs !== null
                                     ? `${formatDurationMs(row.computeMs)} (${row.computeMs} ms)`
                                     : "—"}
                                 </dd>
-                                <dt className="text-[#84736D]">Client Meta</dt>
+                                <dt className="text-[#6D5D57]">Client Meta</dt>
                                 <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
                                   {row.clientMeta ?? "—"}
                                 </dd>
-                                <dt className="text-[#84736D]">Public Key Q</dt>
+                                <dt className="text-[#6D5D57]">Public Key Q</dt>
                                 <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
                                   {row.publicKeyHex}
                                 </dd>
-                                <dt className="text-[#84736D]">Signature Hex</dt>
+                                <dt className="text-[#6D5D57]">Signature Hex</dt>
                                 <dd className="text-[#1B1414] [overflow-wrap:anywhere]">
                                   <span>{middleTruncate(row.signatureHex, 20, 14)}</span>
                                   <button

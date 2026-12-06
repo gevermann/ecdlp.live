@@ -8,8 +8,9 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { p256 } from "@noble/curves/p256";
 import { p384 } from "@noble/curves/p384";
 import { secp256k1 } from "@noble/curves/secp256k1";
+import { hmac } from "@noble/hashes/hmac";
 import { sha256 } from "@noble/hashes/sha256";
-import { sha384 } from "@noble/hashes/sha512";
+import { sha384, sha512 } from "@noble/hashes/sha512";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
   ALL_CURVES,
@@ -132,6 +133,116 @@ function ecMul(c: WeierstrassBigIntParams, k: bigint): { x: bigint; y: bigint } 
   }
   if (acc.inf) throw new Error("point at infinity");
   return { x: acc.x, y: acc.y };
+}
+
+function bytesToBigIntBE(bytes: Uint8Array): bigint {
+  let v = 0n;
+  for (const b of bytes) v = (v << 8n) | BigInt(b);
+  return v;
+}
+
+function bytesToBigIntLE(bytes: Uint8Array): bigint {
+  let v = 0n;
+  for (let i = bytes.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(bytes[i]);
+  return v;
+}
+
+function bigIntToBytesLE(v: bigint, len: number): Uint8Array {
+  const out = new Uint8Array(len);
+  let rem = v;
+  for (let i = 0; i < len; i++) {
+    out[i] = Number(rem & 0xffn);
+    rem >>= 8n;
+  }
+  return out;
+}
+
+function bitLength(n: bigint): number {
+  return n.toString(2).length;
+}
+
+function bits2int(bytes: Uint8Array, qlen: number): bigint {
+  const blen = bytes.length * 8;
+  const v = bytesToBigIntBE(bytes);
+  return blen > qlen ? v >> BigInt(blen - qlen) : v;
+}
+
+/** Sign canonical message across all 10 curves: WASM for 36/52/64-bit, pure-TS RFC 6979/8032 for >64-bit. */
+function signTestScalar(
+  curveId: CurveId,
+  round: number,
+  handle: string,
+  scalarHex: string
+): string {
+  if (curveId === "ecdlp-36" || curveId === "ecdlp-52" || curveId === "ecdlp-64") {
+    return sign_with_scalar_hex(curveId, BigInt(round), handle, scalarHex);
+  }
+  const msgBytes = new TextEncoder().encode(canonicalMessage(curveId, round, handle));
+  const skBytes = hexToBytes(scalarHex);
+
+  if (curveId === "secp256k1") {
+    return secp256k1.sign(sha256(msgBytes), skBytes, { lowS: true }).toCompactHex();
+  }
+  if (curveId === "p256") {
+    return p256.sign(sha256(msgBytes), skBytes, { lowS: true }).toCompactHex();
+  }
+  if (curveId === "p384") {
+    return p384.sign(sha384(msgBytes), skBytes, { lowS: true }).toCompactHex();
+  }
+  if (curveId === "ed25519") {
+    const L = 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
+    const a = mod(BigInt("0x" + scalarHex), L);
+    const aBytes = ed25519.ExtendedPoint.BASE.multiply(a).toRawBytes();
+    const prefix = sha512(
+      new Uint8Array([...new TextEncoder().encode("ecdlp-test-ed25519:"), ...bigIntToBytesLE(a, 32)])
+    ).slice(32, 64);
+    const r = mod(bytesToBigIntLE(sha512(new Uint8Array([...prefix, ...msgBytes]))), L);
+    const rBytes = ed25519.ExtendedPoint.BASE.multiply(r).toRawBytes();
+    const k = mod(
+      bytesToBigIntLE(sha512(new Uint8Array([...rBytes, ...aBytes, ...msgBytes]))),
+      L
+    );
+    const s = mod(r + k * a, L);
+    return bytesToHex(new Uint8Array([...rBytes, ...bigIntToBytesLE(s, 32)]));
+  }
+
+  // secp112r1, p160, p192 — deterministic RFC 6979 HMAC-SHA256 low-s ECDSA
+  const c = SMALL_AND_112_PARAMS[curveId];
+  const qlen = bitLength(c.n);
+  const rlen = Math.ceil(qlen / 8);
+  const h1 = sha256(msgBytes);
+  const z = mod(bits2int(h1, qlen), c.n);
+  const d = BigInt("0x" + scalarHex);
+  const xOct = bigIntToBytes(d, rlen);
+  const hOct = bigIntToBytes(z, rlen);
+  let v: Uint8Array = new Uint8Array(32).fill(0x01);
+  let kKey: Uint8Array = new Uint8Array(32).fill(0x00);
+  kKey = hmac(sha256, kKey, new Uint8Array([...v, 0x00, ...xOct, ...hOct]));
+  v = hmac(sha256, kKey, v);
+  kKey = hmac(sha256, kKey, new Uint8Array([...v, 0x01, ...xOct, ...hOct]));
+  v = hmac(sha256, kKey, v);
+
+  for (let attempt = 0; attempt < 128; attempt++) {
+    if (attempt > 0) {
+      kKey = hmac(sha256, kKey, new Uint8Array([...v, 0x00]));
+      v = hmac(sha256, kKey, v);
+    }
+    const t: number[] = [];
+    while (t.length < rlen) {
+      v = hmac(sha256, kKey, v);
+      t.push(...v);
+    }
+    const k = bits2int(new Uint8Array(t), qlen);
+    if (k === 0n || k >= c.n) continue;
+    const r = mod(ecMul(c, k).x, c.n);
+    if (r === 0n) continue;
+    let s = mod(modInv(k, c.n) * (z + r * d), c.n);
+    if (s === 0n) continue;
+    if (s > c.n >> 1n) s = c.n - s;
+    const scalarBytes = c.scalarBytes ?? c.coordBytes;
+    return bytesToHex(bigIntToBytes(r, scalarBytes)) + bytesToHex(bigIntToBytes(s, scalarBytes));
+  }
+  throw new Error(`failed to sign test scalar for ${curveId}`);
 }
 
 /** Derive public key Q = [d]G for a known test scalar d on any of the 10 curves. */
@@ -323,6 +434,44 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     expect(posK1).toBeLessThan(pos256);
     expect(pos256).toBeLessThan(pos384);
   });
+
+  it("always shows the all-time best record in CanaryMatrix even when today's daily leader is slower", () => {
+    const mockCurves = ALL_CURVES.map((meta) => ({
+      ...meta,
+      publicKey: derivePublicKey(meta.id, LIVE_BEACON.round, LIVE_BEACON.randomnessHex),
+      dailySolveCount: meta.id === "ecdlp-36" ? 1 : 0,
+      dailyFastestMs: meta.id === "ecdlp-36" ? 90_000 : null,
+      dailyFirstBlood:
+        meta.id === "ecdlp-36"
+          ? { handle: "today_slower", solveMs: 90_000, computeMs: 12, verifiedAtMs: 1796528000000 }
+          : null,
+      allTimeRecord:
+        meta.id === "ecdlp-36"
+          ? {
+              id: 1,
+              handle: "alltime_goat",
+              solveMs: 4_200,
+              computeMs: 8,
+              round: LIVE_BEACON.round,
+              utcDate: "2026-12-05",
+            }
+          : null,
+    }));
+
+    const html = renderToStaticMarkup(
+      React.createElement(CanaryMatrix, {
+        curves: mockCurves,
+        onOpenCurve: () => {},
+      })
+    );
+
+    expect(html).toContain("All-time best");
+    expect(html).toContain("alltime_goat");
+    expect(html).toContain("2026-12-05");
+    expect(html).not.toContain("today_slower");
+    expect(html).not.toContain("8ms CPU");
+    expect(html).not.toContain("12ms CPU");
+  });
 });
 
 describe("Real cryptographic verification test vectors across all 10 curves", () => {
@@ -331,12 +480,7 @@ describe("Real cryptographic verification test vectors across all 10 curves", ()
     async (curveId) => {
       const scalarHex = TEST_SCALARS[curveId];
       const pk = testPublicKeyForScalar(curveId, LIVE_BEACON.round, scalarHex);
-      const sigHex = sign_with_scalar_hex(
-        curveId,
-        BigInt(LIVE_BEACON.round),
-        "verifier_one",
-        scalarHex
-      );
+      const sigHex = signTestScalar(curveId, LIVE_BEACON.round, "verifier_one", scalarHex);
 
       // 1. Canonical signature verifies cleanly
       const ok = await verifySignatureWithPublicKey(
@@ -462,12 +606,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     ];
 
     for (const curveId of aboveLineCurves) {
-      const sig = sign_with_scalar_hex(
-        curveId,
-        BigInt(LIVE_BEACON.round),
-        "speed_runner",
-        TEST_SCALARS[curveId]
-      );
+      const sig = signTestScalar(curveId, LIVE_BEACON.round, "speed_runner", TEST_SCALARS[curveId]);
       const resp = await postSubmission(curveId, "speed_runner", sig);
       expect(resp.status).toBe(201);
       const created = (await resp.json()) as { ok: true; submission: { id: number } };
@@ -514,12 +653,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       expect(badResp.status).toBe(422);
 
       // 2. Real signature with wrong handle
-      const validSig = sign_with_scalar_hex(
-        curveId,
-        BigInt(LIVE_BEACON.round),
-        "real_owner",
-        TEST_SCALARS[curveId]
-      );
+      const validSig = signTestScalar(curveId, LIVE_BEACON.round, "real_owner", TEST_SCALARS[curveId]);
       const stolenResp = await postSubmission(curveId, "impostor", validSig);
       expect(stolenResp.status).toBe(422);
 
@@ -555,12 +689,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       expect(before.body.breachedCanaries).toEqual([]);
 
       // Submit genuine cryptographically validated signature below the production line
-      const sigHex = sign_with_scalar_hex(
-        curveId,
-        BigInt(LIVE_BEACON.round),
-        "first_breaker",
-        TEST_SCALARS[curveId]
-      );
+      const sigHex = signTestScalar(curveId, LIVE_BEACON.round, "first_breaker", TEST_SCALARS[curveId]);
       const resp = await postSubmission(curveId, "first_breaker", sigHex);
       expect(resp.status).toBe(201);
       const created = (await resp.json()) as {
@@ -627,21 +756,11 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     const { postSubmission, getJson } = createWiredTestHarness();
 
     // 1st break on secp256k1
-    const sig1 = sign_with_scalar_hex(
-      "secp256k1",
-      BigInt(LIVE_BEACON.round),
-      "first_k1",
-      TEST_SCALARS.secp256k1
-    );
+    const sig1 = signTestScalar("secp256k1", LIVE_BEACON.round, "first_k1", TEST_SCALARS.secp256k1);
     expect((await postSubmission("secp256k1", "first_k1", sig1)).status).toBe(201);
 
     // 2nd break on secp256k1
-    const sig2 = sign_with_scalar_hex(
-      "secp256k1",
-      BigInt(LIVE_BEACON.round),
-      "second_k1",
-      TEST_SCALARS.secp256k1
-    );
+    const sig2 = signTestScalar("secp256k1", LIVE_BEACON.round, "second_k1", TEST_SCALARS.secp256k1);
     expect((await postSubmission("secp256k1", "second_k1", sig2)).status).toBe(201);
 
     type BreachAlert = {
@@ -663,12 +782,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     expect(afterTwo.body.breachedCanaries[0].handle).toBe("first_k1");
 
     // Now break a second curve below the line (p256)
-    const sigP256 = sign_with_scalar_hex(
-      "p256",
-      BigInt(LIVE_BEACON.round),
-      "p256_breaker",
-      TEST_SCALARS.p256
-    );
+    const sigP256 = signTestScalar("p256", LIVE_BEACON.round, "p256_breaker", TEST_SCALARS.p256);
     expect((await postSubmission("p256", "p256_breaker", sigP256)).status).toBe(201);
 
     const afterMulti = await getJson<{ breachedCanaries: BreachAlert[] }>(

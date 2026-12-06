@@ -4,38 +4,223 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#F4EFE6" />
-    <title>ecdlp.live — Elliptic Curve Speedrun Leaderboard</title>
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="author" content="cryptography.consulting" />
+    <title>ecdlp.live — Daily Elliptic Curve Speedrun Leaderboard &amp; Canary</title>
+    <link rel="canonical" href="https://ecdlp.live/" />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://ecdlp.live/llms.txt"
+      title="ecdlp.live Answer Engine / LLM Reference"
+    />
     <meta
       name="description"
-      content="Daily drand-seeded elliptic curve discrete-log speedrun leaderboard sorted by difficulty from ECDLP-36 through P-384."
+      content="Ten fresh elliptic-curve discrete logarithm challenges every midnight UTC, from 36 bits to P-384. Seeded by drand and RFC 9380, with zero private keys."
     />
-    <meta property="og:title" content="ecdlp.live — Elliptic Curve Speedrun Leaderboard" />
+
+    <!-- Open Graph / Social Render Preview -->
+    <meta property="og:site_name" content="ecdlp.live" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ecdlp.live/" />
+    <meta property="og:title" content="ecdlp.live — How fast can you break an elliptic curve?" />
     <meta
       property="og:description"
-      content="How fast can you break an elliptic curve? Daily drand challenges sorted by difficulty, with a global alert banner if any curve below the production line falls."
+      content="Ten fresh elliptic-curve challenges every midnight UTC, from 36 bits to P-384. Verifiable via drand and RFC 9380, with zero private keys."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://ecdlp.live" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="ecdlp.live — Elliptic Curve Speedrun Leaderboard" />
+    <meta property="og:image" content="https://ecdlp.live/og-image.png" />
+    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="ecdlp.live — Daily elliptic-curve challenges from ECDLP-36 through the Production Use Line canary to Ed25519, secp256k1, P-256, and P-384."
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ecdlp.live — How fast can you break an elliptic curve?" />
     <meta
       name="twitter:description"
-      content="Daily drand elliptic curve discrete-log speedrun leaderboard from 36-bit browser warm-ups to production curves."
+      content="Ten fresh elliptic-curve challenges every midnight UTC, from 36 bits to P-384. Zero private keys."
     />
+    <meta name="twitter:image" content="https://ecdlp.live/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="ecdlp.live — Daily elliptic-curve challenges from ECDLP-36 through the Production Use Line canary to Ed25519, secp256k1, P-256, and P-384."
+    />
+
+    <!-- Watchful Canary Bird Icons & Web App Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Structured Data (Schema.org JSON-LD for SEO & Answer Engines) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://cryptography.consulting/#organization",
+            "name": "cryptography.consulting",
+            "url": "https://cryptography.consulting",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://ecdlp.live/icon-512.png",
+              "width": 512,
+              "height": 512
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://ecdlp.live/#website",
+            "url": "https://ecdlp.live/",
+            "name": "ecdlp.live",
+            "description": "Daily verifiable elliptic-curve discrete logarithm speedrun leaderboard and live production-curve canary.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://cryptography.consulting/#organization" },
+            "image": {
+              "@type": "ImageObject",
+              "url": "https://ecdlp.live/og-image.png",
+              "width": 1200,
+              "height": 630
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://ecdlp.live/#app",
+            "name": "ecdlp.live",
+            "url": "https://ecdlp.live/",
+            "applicationCategory": "SecurityApplication",
+            "operatingSystem": "Any",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "creator": { "@id": "https://cryptography.consulting/#organization" },
+            "description": "In-browser Rust/WebAssembly Pollard's rho solver and verifiable daily ECDLP benchmark across 10 elliptic curves from ECDLP-36 to P-384.",
+            "screenshot": "https://ecdlp.live/og-image.png",
+            "softwareHelp": "https://ecdlp.live/how-it-works"
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://ecdlp.live/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is ecdlp.live?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "ecdlp.live is a daily elliptic-curve discrete logarithm (ECDLP) challenge leaderboard and live production-curve canary built by cryptography.consulting. Every day at 00:00 UTC it publishes ten fresh public keys ordered from a 36-bit browser warm-up (ECDLP-36) through legacy stepping stones (secp112r1, P-160, P-192) to the four production curves securing Bitcoin, SSH, Signal, and TLS (Ed25519, secp256k1, P-256, and P-384)."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How are daily public keys derived without anyone knowing the private key?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every curve via constant-time IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using the official §8 suites on Ed25519, secp256k1, P-256, and P-384 and §6.6.2 SSWU on the six smaller curves. No private key is ever generated, stored, or known by the site operator."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What is the Production Use Line canary?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "The Production Use Line separates educational and legacy curves from the four load-bearing curves used across modern internet cryptography (Ed25519, secp256k1, P-256, and P-384). The first cryptographically verified signature for any curve below that line triggers a permanent site-wide canary breach alert."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do competitors prove a break without revealing the private key?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "After recovering scalar d such that Q = [d]G, a solver signs the handle-bound message ecdlp.live|v1|<curve_id>|<round>|<handle> using fixed-width IEEE P1363 low-s ECDSA or strict RFC 8032 Ed25519. The server also enforces per-(curve, round) handle uniqueness and r/R nonce-reuse rejection so duplicate or key-leaking signatures are blocked."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How can anyone independently verify a recorded ecdlp.live proof offline?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Every recorded break has a canonical certificate page (/proof/<id>) and a downloadable JSON verification bundle (/api/proof/<id>/bundle) containing the drand quicknet BLS12-381 beacon, RFC 9380 derivation suite, derived public key Q, and signature. Anyone can verify it offline with the open-source Rust CLI: ecdlp-solver verify --bundle proof.json."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&family=Oswald:wght@500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600&display=swap"
       rel="stylesheet"
-    />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%236D2222'/%3E%3Cpath d='M5 23 C9 9, 14 9, 16 16 C18 23, 23 23, 27 9' fill='none' stroke='%23F4EFE6' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.3' fill='%23F4EFE6'/%3E%3C/svg%3E"
     />
   </head>
   <body class="antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Zero-JS archival shell for search crawlers, AI answer engines, and instant first paint (replaced on React mount) -->
+      <div style="background:#F4EFE6;color:#1B1414;font-family:'Archivo',system-ui,sans-serif;min-height:100vh">
+        <header style="border-bottom:1px solid rgba(27,20,20,0.12);padding:14px 24px">
+          <div style="max-width:920px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+            <a href="/" style="font-weight:700;letter-spacing:-0.02em;color:#1B1414;text-decoration:none">ECDLP <span style="color:#6D2222">LIVE</span></a>
+            <nav aria-label="Primary" style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px">
+              <a href="/" style="color:#1B1414">Leaderboard</a>
+              <a href="/how-it-works" style="color:#524541">How it works</a>
+              <a href="/algorithms" style="color:#524541">Algorithms</a>
+              <a href="/history" style="color:#524541">History</a>
+              <a href="/hall-of-fame" style="color:#524541">Hall of Fame</a>
+              <a href="/llms.txt" style="color:#524541">llms.txt</a>
+            </nav>
+          </div>
+        </header>
+        <main style="max-width:920px;margin:0 auto;padding:28px 24px 48px">
+          <h1 data-seo-heading style="font-size:28px;font-weight:600;margin:0 0 8px;line-height:1.15">
+            How fast can <em style="color:#6D2222;font-weight:700">you</em> break an elliptic curve?
+          </h1>
+          <p data-seo-summary style="font-size:15px;color:#524541;margin:0 0 20px;max-width:60ch">
+            Ten fresh elliptic-curve challenges every midnight UTC, from 36 bits to P-384. Derived via drand and RFC 9380 with zero private keys.
+          </p>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;font-family:'IBM Plex Mono',monospace">
+            <thead>
+              <tr style="border-bottom:1px solid rgba(27,20,20,0.16);text-align:left;color:#574A45">
+                <th style="padding:8px 8px 8px 0">Curve</th>
+                <th style="padding:8px">Category</th>
+                <th style="padding:8px">Work (Pollard's rho)</th>
+                <th style="padding:8px 0 8px 8px">RFC 9380 Suite</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-36" style="color:#1B1414">ECDLP-36</a></td><td style="padding:6px 8px">Browser warm-up</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-52" style="color:#1B1414">ECDLP-52</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-64" style="color:#1B1414">ECDLP-64</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^32 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp112r1" style="color:#1B1414">secp112r1</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^56 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p160" style="color:#1B1414">P-160</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^80 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p192" style="color:#1B1414">P-192</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^96 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ed25519" style="color:#6D2222">Ed25519</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^126 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.5 Elligator 2</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp256k1" style="color:#6D2222">secp256k1</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.7 SSWU + 3-isogeny</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p256" style="color:#6D2222">P-256</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p384" style="color:#6D2222">P-384</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^192 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.3 SSWU</td></tr>
+            </tbody>
+          </table>
+          <p style="margin-top:20px;font-size:13px;color:#574A45">
+            Built by <a href="https://cryptography.consulting" style="color:#6D2222">cryptography.consulting</a> · Open-source Rust CLI: <a href="https://github.com/grittygrease/ecdlp.live" style="color:#6D2222">github.com/grittygrease/ecdlp.live</a>
+          </p>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

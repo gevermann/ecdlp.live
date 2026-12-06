@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { hmac } from "@noble/hashes/hmac";
 import { sha256 } from "@noble/hashes/sha256";
@@ -8,9 +10,11 @@ import {
   ALL_CURVES,
   canonicalMessage,
   dailyAnchorForDate,
+  H2C_DERIVATION_VERSION,
   SMALL_AND_112_PARAMS,
   type CurveId,
 } from "./curves";
+import { resolveRouteMetaTags } from "./ogMeta";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically } from "./db/admin";
@@ -93,14 +97,14 @@ function makeTestEcdlp36Keypair(scalar: bigint, round: number) {
     counter: 0,
   };
 
-  function sign(round: number, handle: string): string {
+  function sign(round: number, handle: string, fixedK?: bigint): string {
     const msg = new TextEncoder().encode(canonicalMessage("ecdlp-36", round, handle));
     const h = sha256(msg);
     const nBits = c.n.toString(2).length;
     const zFull = BigInt("0x" + bytesToHex(h));
     const z = (zFull >> BigInt(Math.max(0, h.length * 8 - nBits))) % c.n;
     const kBytes = hmac(sha256, hexToBytes(scalar.toString(16).padStart(16, "0")), h);
-    const k = (BigInt("0x" + bytesToHex(kBytes)) % (c.n - 1n)) + 1n;
+    const k = fixedK ?? ((BigInt("0x" + bytesToHex(kBytes)) % (c.n - 1n)) + 1n);
     const R = smallMul(k, [c.gx, c.gy], c.p, c.a);
     const r = R[0] % c.n;
     let s = mod(modInv(k, c.n) * (z + r * scalar), c.n);
@@ -395,6 +399,30 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     });
     expect(dupSig.status).toBe("duplicate_signature");
 
+    // Reused nonce r-coordinate under a different handle with a different s rejected cleanly (prevents private-key leak!)
+    const reusedNonce = await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: b.round,
+      utcDate: b.utcDate,
+      handle: "solver_nonce",
+      signatureHex: "0102030405fffffffffe",
+      publicKeyHex: "020102030405",
+      verifiedAtMs: b.beaconTimeSec * 1000 + 6800,
+      solveMs: 6800,
+      computeMs: 75,
+      clientMeta: "browser",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(reusedNonce.status).toBe("reused_nonce");
+    if (reusedNonce.status === "reused_nonce") {
+      expect(reusedNonce.existingHandle).toBe("solver_a");
+      expect(reusedNonce.nonceRHex).toBe("0102030405");
+    }
+
     // Solver B beats Solver A with solve_ms = 2000 -> dethrones Solver A cleanly
     const resB = await recordVerifiedSubmission(d1, {
       curveId: "ecdlp-36",
@@ -512,7 +540,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
           round: b.round,
           utcDate: dt,
           handle: `u_${day}_${s}`,
-          signatureHex: `${day.toString(16).padStart(4, "0")}${s.toString(16).padStart(16, "0")}`,
+          signatureHex: `${day.toString(16).padStart(4, "0")}${s.toString(16).padStart(6, "0")}${s.toString(16).padStart(10, "0")}`,
           publicKeyHex: "020102030405",
           verifiedAtMs: b.beaconTimeSec * 1000 + (s + 1) * 100,
           solveMs: (s + 1) * 100,
@@ -549,13 +577,21 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     expect(body.history[29].solveCount).toBe(55);
   });
 
-  it("materializes all 10 daily_challenges keys on first overview read and serves subsequent reads without re-deriving", async () => {
+  it("materializes all 10 daily_challenges keys on /api/history and serves slim /api/overview (<4 KB)", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     seedBeacon(rawDb, "2026-12-05");
 
     const app = createApp();
-    const r1 = await app.fetch(
+    const ov = await app.fetch(
       new Request("https://ecdlp.live/api/overview?date=2026-12-05"),
+      { DB: d1 }
+    );
+    expect(ov.status).toBe(200);
+    const ovText = await ov.text();
+    expect(ovText.length).toBeLessThan(4000);
+
+    const r1 = await app.fetch(
+      new Request("https://ecdlp.live/api/history?end=2026-12-05&days=1"),
       { DB: d1 }
     );
     expect(r1.status).toBe(200);
@@ -666,22 +702,663 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
       tags: expect.arrayContaining([
         "overview",
         "hof",
-        "submissions",
+        "lb:all",
         "curve:ecdlp-36",
         `round:${LIVE_BEACON.round}`,
       ]),
     });
+    // Non-production solve must NOT purge blanket "submissions" or "canary" tags
+    const purgedTags = (purgeSpy.mock.calls[0] as unknown as [{ tags: string[] }])[0].tags;
+    expect(purgedTags).not.toContain("submissions");
+    expect(purgedTags).not.toContain("canary");
 
-    // Proof bundle has deterministic ETag & Cache-Tag
+    // Proof bundle has deterministic ETag, isolated proof:<id> tag, and supports 304 Not Modified
     const created = (await submitResp.json()) as { submission: { id: number; verifiedAtMs: number } };
     const bundleResp = await app.fetch(
       new Request(`https://ecdlp.live/api/proof/${created.submission.id}/bundle`),
       { DB: d1 }
     );
     expect(bundleResp.status).toBe(200);
-    expect(bundleResp.headers.get("ETag")).toBe(
-      `"proof-${created.submission.id}-${created.submission.verifiedAtMs}"`
+    const etag = `"proof-${created.submission.id}-${created.submission.verifiedAtMs}"`;
+    expect(bundleResp.headers.get("ETag")).toBe(etag);
+    expect(bundleResp.headers.get("Cache-Tag")).toBe(`proof:${created.submission.id}`);
+
+    const notModifiedResp = await app.fetch(
+      new Request(`https://ecdlp.live/api/proof/${created.submission.id}/bundle`, {
+        headers: { "if-none-match": etag },
+      }),
+      { DB: d1 }
     );
-    expect(bundleResp.headers.get("Cache-Tag")).toContain(`proof:${created.submission.id}`);
+    expect(notModifiedResp.status).toBe(304);
+
+    // Security hardening assertions: cross-origin admin forbidden (403), unknown /api/* JSON 404, malformed JSON 400
+    const foreignAdmin = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/submissions", {
+        headers: {
+          Origin: "https://evil.example",
+          Authorization: "Bearer secret",
+        },
+      }),
+      { DB: d1, ADMIN_TOKEN: "secret" }
+    );
+    expect(foreignAdmin.status).toBe(403);
+    expect(foreignAdmin.headers.get("Access-Control-Allow-Origin")).toBeNull();
+
+    const unknownApi = await app.fetch(
+      new Request("https://ecdlp.live/api/does-not-exist"),
+      { DB: d1 }
+    );
+    expect(unknownApi.status).toBe(404);
+    expect(unknownApi.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+    const badBody = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(null),
+      }),
+      { DB: d1 }
+    );
+    expect(badBody.status).toBe(400);
+  });
+});
+
+describe("Database preservation & non-destructive migration invariants", () => {
+  const PERSISTENT_CORE_TABLES = [
+    "beacons",
+    "daily_challenges",
+    "submissions",
+    "submission_forensics",
+    "daily_winners",
+    "curve_records",
+    "solver_stats",
+    "canary_breaches",
+    "admin_audit_log",
+    "failed_attempt_stats",
+  ];
+
+  it("enforces sequential append-only migrations with zero DROP/DELETE/TRUNCATE on persistent core tables", () => {
+    const migrationsDir = path.resolve(__dirname, "../../migrations");
+    const files = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+
+    expect(files.length).toBeGreaterThanOrEqual(6);
+
+    files.forEach((file, idx) => {
+      const expectedPrefix = `${String(idx + 1).padStart(4, "0")}_`;
+      expect(file.startsWith(expectedPrefix), `Expected ${file} to start with ${expectedPrefix}`).toBe(true);
+
+      const rawSql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+      // Strip single-line and block SQL comments before auditing DDL/DML
+      const cleanSql = rawSql
+        .replace(/--[^\n]*/g, " ")
+        .replace(/\/\*[\s\S]*?\*\//g, " ");
+
+      for (const table of PERSISTENT_CORE_TABLES) {
+        const dropRe = new RegExp(`\\bDROP\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?["'\`]?${table}["'\`]?\\b`, "i");
+        const deleteRe = new RegExp(`\\bDELETE\\s+FROM\\s+["'\`]?${table}["'\`]?\\b`, "i");
+        const truncateRe = new RegExp(`\\bTRUNCATE\\s+(?:TABLE\\s+)?["'\`]?${table}["'\`]?\\b`, "i");
+
+        expect(dropRe.test(cleanSql), `${file} must NEVER DROP persistent table ${table}`).toBe(false);
+        expect(deleteRe.test(cleanSql), `${file} must NEVER DELETE rows from persistent table ${table}`).toBe(false);
+        expect(truncateRe.test(cleanSql), `${file} must NEVER TRUNCATE persistent table ${table}`).toBe(false);
+      }
+    });
+  });
+
+  it("preserves 100% of historical beacons, submissions, and rollups across in-place schema upgrades", () => {
+    const { rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+
+    // Start on legacy v1 schema (0001..0004)
+    const legacy = applyMigrations("0004");
+    expect(legacy).toHaveLength(4);
+
+    // Seed realistic pre-upgrade production records across multiple days, curves, and handles
+    const anchor1 = dailyAnchorForDate("2026-12-05");
+    const anchor2 = dailyAnchorForDate("2026-12-06");
+    rawDb
+      .prepare(
+        `INSERT INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        anchor1.round,
+        "2026-12-05",
+        anchor1.beaconTimeSec,
+        LIVE_BEACON.randomnessHex,
+        LIVE_BEACON.signatureHex,
+        anchor1.beaconTimeSec * 1000 + 500
+      );
+    rawDb
+      .prepare(
+        `INSERT INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        anchor2.round,
+        "2026-12-06",
+        anchor2.beaconTimeSec,
+        bytesToHex(sha256(new TextEncoder().encode("seed:2026-12-06"))),
+        LIVE_BEACON.signatureHex,
+        anchor2.beaconTimeSec * 1000 + 500
+      );
+
+    rawDb
+      .prepare(
+        `INSERT INTO submissions (
+           curve_id, round, utc_date, handle, signature_hex, public_key_hex,
+           verified_at_ms, solve_ms, client_meta, submitter_ip, submitter_country,
+           compute_ms, verified_by
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        "ecdlp-36",
+        anchor1.round,
+        "2026-12-05",
+        "alice",
+        "aa11bb22cc33dd44ee55",
+        "020102030405",
+        anchor1.beaconTimeSec * 1000 + 12_000,
+        12_000,
+        "ecdlp-solver/3.0",
+        "198.51.100.10",
+        "US",
+        18,
+        "bigint-weierstrass"
+      );
+    rawDb
+      .prepare(
+        `INSERT INTO submissions (
+           curve_id, round, utc_date, handle, signature_hex, public_key_hex,
+           verified_at_ms, solve_ms, client_meta, submitter_ip, submitter_country,
+           compute_ms, verified_by
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        "ecdlp-52",
+        anchor2.round,
+        "2026-12-06",
+        "bob",
+        "11223344556677889900aabbccdd",
+        "0301020304050607",
+        anchor2.beaconTimeSec * 1000 + 45_000,
+        45_000,
+        "ecdlp-solver/3.0",
+        "203.0.113.42",
+        "DE",
+        620,
+        "bigint-weierstrass"
+      );
+    rawDb
+      .prepare(
+        `INSERT INTO failed_attempt_stats (utc_date, curve_id, reason, attempt_count, updated_at_ms)
+         VALUES ('2026-12-05', 'ecdlp-36', 'invalid_signature', 7, 1796429000000)`
+      )
+      .run();
+
+    // Apply all subsequent migrations (0005..latest) in place
+    const upgraded = applyMigrations();
+    expect(upgraded.length).toBeGreaterThanOrEqual(2);
+
+    // Verify zero SQLite integrity or FK errors
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    const integrity = rawDb.prepare("PRAGMA integrity_check;").get();
+    expect(integrity?.integrity_check).toBe("ok");
+
+    // Verify 100% of seeded data survived and derived rollups backfilled accurately
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM beacons").get()?.c).toBe(2);
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(2);
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submission_forensics").get()?.c).toBe(2);
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM daily_winners").get()?.c).toBe(2);
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM curve_records").get()?.c).toBe(2);
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM solver_stats").get()?.c).toBe(2);
+    expect(rawDb.prepare("SELECT attempt_count FROM failed_attempt_stats").get()?.attempt_count).toBe(7);
+
+    const aliceForensics = rawDb
+      .prepare("SELECT submitter_ip, submitter_country FROM submission_forensics WHERE submission_id = 1")
+      .get();
+    expect(aliceForensics).toEqual({ submitter_ip: "198.51.100.10", submitter_country: "US" });
+
+    // Migration 0008 backfilled nonce_r_hex from the first half of signature_hex
+    const backfilledNonces = rawDb
+      .prepare("SELECT handle, nonce_r_hex FROM submissions ORDER BY id ASC")
+      .all();
+    expect(backfilledNonces).toEqual([
+      { handle: "alice", nonce_r_hex: "aa11bb22cc" },
+      { handle: "bob", nonce_r_hex: "11223344556677" },
+    ]);
+  });
+
+  it("rejects reused ECDSA r-coordinates across distinct handles (409 reused_nonce) and blocks same-handle re-randomization", async () => {
+    const { d1, rawDb } = createSqliteTestD1();
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const kp = makeTestEcdlp36Keypair(0x98765n, anchor.round);
+
+    const app = createApp({
+      derivePublicKeyFn: (cid, round, rand) =>
+        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+    });
+
+    const reusedK = 0x1234567n;
+    const sig1 = kp.sign(anchor.round, "alice_k", reusedK);
+    const sig2SameK = kp.sign(anchor.round, "bob_k", reusedK);
+    const sig1Rerand = kp.sign(anchor.round, "alice_k", 0x9999999n);
+    const sig2FreshK = kp.sign(anchor.round, "bob_k", 0x7654321n);
+
+    // Confirm both signatures share identical r but differ in s (real nonce-reuse private-key-leak condition)
+    expect(sig1.slice(0, 10)).toBe(sig2SameK.slice(0, 10));
+    expect(sig1.slice(10)).not.toBe(sig2SameK.slice(10));
+
+    // 1. First submission succeeds
+    const r1 = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "alice_k",
+          signature_hex: sig1,
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(r1.status).toBe(201);
+
+    // 2. Same handle re-randomizing with a fresh nonce k' is blocked by UNIQUE(curve_id, round, handle)
+    const rRerand = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "alice_k",
+          signature_hex: sig1Rerand,
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(rRerand.status).toBe(409);
+
+    // 3. Different handle reusing the same ECDSA nonce r is rejected with 409 reused_nonce
+    const rLeak = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "bob_k",
+          signature_hex: sig2SameK,
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(rLeak.status).toBe(409);
+    const leakBody = (await rLeak.json()) as {
+      code?: string;
+      existingHandle?: string;
+      error?: string;
+    };
+    expect(leakBody.code).toBe("reused_nonce");
+    expect(leakBody.existingHandle).toBe("alice_k");
+    expect(leakBody.error).toContain("Nonce reuse rejected");
+
+    // Verify rollups remained completely uncorrupted (still 1 solve)
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+    expect(rawDb.prepare("SELECT solve_count FROM daily_winners").get()?.solve_count).toBe(1);
+
+    // 4. Bob re-signs with a fresh nonce -> succeeds cleanly!
+    const rFresh = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "bob_k",
+          signature_hex: sig2FreshK,
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(rFresh.status).toBe(201);
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(2);
+  });
+
+  it("maintains persisted submissions and Hall of Fame intact across Worker code updates/restarts", async () => {
+    const { d1, rawDb } = createSqliteTestD1();
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const kp = makeTestEcdlp36Keypair(0x54321n, anchor.round);
+
+    // Deploy 1: submit a verified proof through Worker v1
+    const appV1 = createApp({
+      derivePublicKeyFn: (cid, round, rand) =>
+        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+    });
+    const postRes = await appV1.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "persist_check",
+          signature_hex: kp.sign(anchor.round, "persist_check"),
+          compute_ms: 15,
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(postRes.status).toBe(201);
+
+    // Deploy 2: fresh Worker instance connected to the exact same D1 database
+    const appV2 = createApp({
+      derivePublicKeyFn: (cid, round, rand) =>
+        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+    });
+
+    const hofRes = await appV2.fetch(new Request("https://ecdlp.live/api/hall-of-fame"), { DB: d1 });
+    expect(hofRes.status).toBe(200);
+    const hof = (await hofRes.json()) as {
+      totals: { totalVerifiedBreaks: number; uniqueSolvers: number };
+      curveRecords: Array<{ curveId: string; fastestRecord: { handle: string } | null }>;
+      topSolvers: Array<{ handle: string; totalSolves: number; dailyWins: number }>;
+    };
+    expect(hof.totals.totalVerifiedBreaks).toBe(1);
+    const rec36 = hof.curveRecords.find((r) => r.curveId === "ecdlp-36");
+    expect(rec36?.fastestRecord?.handle).toBe("persist_check");
+    expect(hof.topSolvers[0]?.handle).toBe("persist_check");
+    expect(hof.topSolvers[0]?.dailyWins).toBe(1);
+
+    const curveRes = await appV2.fetch(
+      new Request("https://ecdlp.live/api/curve/ecdlp-36?date=2026-12-06"),
+      { DB: d1 }
+    );
+    expect(curveRes.status).toBe(200);
+    const curveJson = (await curveRes.json()) as {
+      dailyEntries: Array<{ handle: string }>;
+    };
+    expect(curveJson.dailyEntries.some((r) => r.handle === "persist_check")).toBe(true);
+  });
+
+  it("regenerates stale daily_challenges rows automatically when derivation_version mismatches H2C_DERIVATION_VERSION and resolves dynamic OG meta for /proof/:id", async () => {
+    const { d1, rawDb } = createSqliteTestD1();
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+
+    // Seed an intentionally stale pre-RFC-9380 cached public key tagged with legacy version 'sha512-v0'
+    rawDb
+      .prepare(
+        `INSERT INTO daily_challenges (
+           round, curve_id, derivation_version, counter, compressed_hex,
+           uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
+         ) VALUES (?, 'p256', 'sha512-v0', 3, '02deadbeef', '04deadbeef', 'deadbeef', 'cafebabe', NULL, 1000)`
+      )
+      .run(anchor.round);
+
+    const app = createApp();
+    const curveRes = await app.fetch(
+      new Request("https://ecdlp.live/api/curve/p256?date=2026-12-06"),
+      { DB: d1 }
+    );
+    expect(curveRes.status).toBe(200);
+    const curveJson = (await curveRes.json()) as {
+      curve: { publicKey: { compressedHex: string; derivationVersion?: string } };
+    };
+    expect(curveJson.curve.publicKey.derivationVersion).toBe(H2C_DERIVATION_VERSION);
+    expect(curveJson.curve.publicKey.compressedHex).not.toBe("02deadbeef");
+
+    // Confirm D1 row was updated in place to the current H2C version
+    const updatedRow = rawDb
+      .prepare("SELECT derivation_version, compressed_hex FROM daily_challenges WHERE round = ? AND curve_id = 'p256'")
+      .get(anchor.round);
+    expect(updatedRow?.derivation_version).toBe(H2C_DERIVATION_VERSION);
+    expect(updatedRow?.compressed_hex).toBe(curveJson.curve.publicKey.compressedHex);
+
+    // Verify dynamic OG crawler metadata resolution for /curve/:id and /proof/:id
+    const curveMeta = await resolveRouteMetaTags(
+      new URL("https://ecdlp.live/curve/p256?date=2026-12-06"),
+      d1
+    );
+    expect(curveMeta?.title).toContain("P-256");
+    expect(curveMeta?.description).toContain(H2C_DERIVATION_VERSION);
+    expect(curveMeta?.canonicalUrl).toBe("https://ecdlp.live/curve/p256?date=2026-12-06");
+
+    const kp = makeTestEcdlp36Keypair(0x2468an, anchor.round);
+    const appTestKey = createApp({
+      derivePublicKeyFn: (cid, round, rand) =>
+        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+    });
+    const postRes = await appTestKey.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "og_tester",
+          signature_hex: kp.sign(anchor.round, "og_tester"),
+          compute_ms: 19,
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(postRes.status).toBe(201);
+    const created = (await postRes.json()) as { submission: { id: number } };
+
+    const proofMeta = await resolveRouteMetaTags(
+      new URL(`https://ecdlp.live/proof/${created.submission.id}`),
+      d1
+    );
+    expect(proofMeta?.title).toContain("og_tester solved ECDLP-36");
+    expect(proofMeta?.description).toContain("19ms local compute");
+    expect(proofMeta?.description).toContain(H2C_DERIVATION_VERSION);
+    expect(proofMeta?.canonicalUrl).toBe(`https://ecdlp.live/proof/${created.submission.id}`);
+
+    // Verify SEO/AEO metadata coverage on /algorithms, /history, /admin, plus valid JSON-LD & AEO assets
+    const algoMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/algorithms"), d1);
+    expect(algoMeta?.canonicalUrl).toBe("https://ecdlp.live/algorithms");
+    expect(algoMeta?.heading).toContain("Pollard");
+
+    const histMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/history"), d1);
+    expect(histMeta?.canonicalUrl).toBe("https://ecdlp.live/history");
+
+    const adminMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/admin"), d1);
+    expect(adminMeta?.robots).toBe("noindex, nofollow");
+
+    const indexHtml = fs.readFileSync(path.resolve(__dirname, "../../web/index.html"), "utf8");
+    const ldMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(ldMatch).toBeTruthy();
+    const ld = JSON.parse(ldMatch![1]) as { "@graph": Array<{ "@type": string }> };
+    const types = ld["@graph"].map((n) => n["@type"]);
+    expect(types).toEqual(
+      expect.arrayContaining(["Organization", "WebSite", "WebApplication", "FAQPage"])
+    );
+    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/llms.txt"))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/llms-full.txt"))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/og-image.png"))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/site.webmanifest"))).toBe(true);
+  });
+
+  it("returns non-cacheable 404 for missing /assets/* chunks and serves fresh SPA shell for /algorithms", async () => {
+    const { d1 } = createSqliteTestD1();
+    const app = createApp();
+    const assetRequests: Array<{ url: string; method: string; ifNoneMatch: string | null }> = [];
+    const mockAssets = {
+      fetch: async (input: RequestInfo | URL) => {
+        const req = input instanceof Request ? input : new Request(String(input));
+        assetRequests.push({
+          url: req.url,
+          method: req.method,
+          ifNoneMatch: req.headers.get("if-none-match"),
+        });
+        return new Response(
+          req.method === "HEAD" ? null : "<!doctype html><html><head><title>ecdlp.live</title></head><body></body></html>",
+          {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+              etag: '"static-shell-etag"',
+              "cache-control": "public, max-age=0, must-revalidate",
+            },
+          }
+        );
+      },
+    } as unknown as Fetcher;
+
+    // 1. Missing rotated chunk hash must NEVER return 200 text/html or immutable caching
+    const staleChunk = await app.fetch(
+      new Request("https://ecdlp.live/assets/AlgorithmsPage-OLDHASH.js"),
+      { DB: d1, ASSETS: mockAssets }
+    );
+    expect(staleChunk.status).toBe(404);
+    expect(staleChunk.headers.get("cache-control")).toBe("no-store");
+    expect(staleChunk.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(assetRequests).toHaveLength(0);
+
+    // 2. Direct navigation to /algorithms fetches "/" without conditional headers and returns 200 HTML
+    const algoGet = await app.fetch(
+      new Request("https://ecdlp.live/algorithms", {
+        headers: { "if-none-match": '"stale-etag"' },
+      }),
+      { DB: d1, ASSETS: mockAssets }
+    );
+    expect(algoGet.status).toBe(200);
+    expect(algoGet.headers.get("content-type")).toContain("text/html");
+    expect(algoGet.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(algoGet.headers.get("etag")).toBeNull();
+    expect(assetRequests).toEqual([
+      { url: "https://ecdlp.live/", method: "GET", ifNoneMatch: null },
+    ]);
+
+    // 3. HEAD /algorithms succeeds cleanly; POST /algorithms returns 405
+    const algoHead = await app.fetch(
+      new Request("https://ecdlp.live/algorithms", { method: "HEAD" }),
+      { DB: d1, ASSETS: mockAssets }
+    );
+    expect(algoHead.status).toBe(200);
+
+    const algoPost = await app.fetch(
+      new Request("https://ecdlp.live/algorithms", { method: "POST" }),
+      { DB: d1, ASSETS: mockAssets }
+    );
+    expect(algoPost.status).toBe(405);
+    expect(algoPost.headers.get("allow")).toBe("GET, HEAD");
+  });
+
+  it("scales /api/leaderboard by returning only the fastest proof for <=64b curves and all proofs for >64b curves", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    const app = createApp();
+
+    const day1 = "2026-12-05";
+    const day2 = "2026-12-06";
+    const b1 = seedBeacon(rawDb, day1);
+    const b2 = seedBeacon(rawDb, day2);
+
+    let sigCounter = 1;
+    async function seedSub(
+      curveId: CurveId,
+      beacon: { round: number; utcDate: string; beaconTimeSec: number },
+      handle: string,
+      solveMs: number
+    ) {
+      const n = sigCounter++;
+      const hex = n.toString(16).padStart(16, "0");
+      const res = await recordVerifiedSubmission(d1, {
+        curveId,
+        round: beacon.round,
+        utcDate: beacon.utcDate,
+        handle,
+        signatureHex: `${hex}${"aa".repeat(8)}`,
+        publicKeyHex: `02${"11".repeat(16)}`,
+        verifiedAtMs: beacon.beaconTimeSec * 1000 + solveMs,
+        solveMs,
+        computeMs: null,
+        clientMeta: "test",
+        verifiedBy: "test",
+        telemetry: {
+          ip: null, country: null, region: null, city: null, asn: null,
+          asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+        },
+      });
+      expect(res.status).toBe("created");
+    }
+
+    // Multiple <=64b solves across two days (would otherwise drown out harder curves)
+    await seedSub("ecdlp-36", b1, "fast36_d1", 900);
+    await seedSub("ecdlp-36", b1, "slow36_d1", 3000);
+    await seedSub("ecdlp-36", b2, "fast36_d2", 1400);
+    await seedSub("ecdlp-36", b2, "mid36_d2", 2200);
+    await seedSub("ecdlp-36", b2, "slow36_d2", 5000);
+    await seedSub("ecdlp-64", b2, "fast64_d2", 42_000);
+    await seedSub("ecdlp-64", b2, "slow64_d2", 95_000);
+
+    // Multiple >64b solves (every verified break must appear in the ledger)
+    await seedSub("secp112r1", b1, "s112_d1", 600_000);
+    await seedSub("secp112r1", b2, "s112_d2_fast", 500_000);
+    await seedSub("secp112r1", b2, "s112_d2_slow", 800_000);
+    await seedSub("p160", b2, "p160_a", 1_200_000);
+    await seedSub("p160", b2, "p160_b", 1_500_000);
+
+    // 1. Daily all-curves ledger on day2: hardest first, all >64b proofs, fastest-only for <=64b
+    const dailyAllRes = await app.fetch(
+      new Request(`https://ecdlp.live/api/leaderboard?scope=daily&curve=all&date=${day2}`),
+      { DB: d1 }
+    );
+    expect(dailyAllRes.status).toBe(200);
+    const dailyAll = (await dailyAllRes.json()) as {
+      policy: string;
+      entries: Array<{ curveId: string; handle: string; rank: number; solveMs: number }>;
+    };
+    expect(dailyAll.policy).toBe("fastest_lte_64b_all_gt_64b");
+    expect(dailyAll.entries.map((e) => [e.curveId, e.rank, e.handle])).toEqual([
+      ["p160", 1, "p160_a"],
+      ["p160", 2, "p160_b"],
+      ["secp112r1", 1, "s112_d2_fast"],
+      ["secp112r1", 2, "s112_d2_slow"],
+      ["ecdlp-64", 1, "fast64_d2"],
+      ["ecdlp-36", 1, "fast36_d2"],
+    ]);
+
+    // 2. All-time all-curves ledger: fastest-only across ALL days for <=64b, ALL proofs for >64b
+    const allTimeRes = await app.fetch(
+      new Request(`https://ecdlp.live/api/leaderboard?scope=alltime&curve=all&date=${day2}`),
+      { DB: d1 }
+    );
+    expect(allTimeRes.status).toBe(200);
+    const allTime = (await allTimeRes.json()) as {
+      entries: Array<{ curveId: string; handle: string; rank: number }>;
+    };
+    expect(allTime.entries.map((e) => [e.curveId, e.rank, e.handle])).toEqual([
+      ["p160", 1, "p160_a"],
+      ["p160", 2, "p160_b"],
+      ["secp112r1", 1, "s112_d2_fast"],
+      ["secp112r1", 2, "s112_d1"],
+      ["secp112r1", 3, "s112_d2_slow"],
+      ["ecdlp-64", 1, "fast64_d2"],
+      ["ecdlp-36", 1, "fast36_d1"],
+    ]);
+
+    // 3. Single-curve filter: <=64b returns only fastest; >64b returns all verified proofs
+    const only36Res = await app.fetch(
+      new Request(`https://ecdlp.live/api/leaderboard?scope=alltime&curve=ecdlp-36&date=${day2}`),
+      { DB: d1 }
+    );
+    const only36 = (await only36Res.json()) as { entries: Array<{ handle: string; rank: number }> };
+    expect(only36.entries.map((e) => [e.rank, e.handle])).toEqual([[1, "fast36_d1"]]);
+
+    const only112Res = await app.fetch(
+      new Request(`https://ecdlp.live/api/leaderboard?scope=alltime&curve=secp112r1&date=${day2}`),
+      { DB: d1 }
+    );
+    const only112 = (await only112Res.json()) as { entries: Array<{ handle: string; rank: number }> };
+    expect(only112.entries.map((e) => [e.rank, e.handle])).toEqual([
+      [1, "s112_d2_fast"],
+      [2, "s112_d1"],
+      [3, "s112_d2_slow"],
+    ]);
   });
 });

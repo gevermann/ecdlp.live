@@ -1,4 +1,11 @@
-import type { CurveId, CurveMetadata } from "@worker/curves";
+import {
+  ALL_CURVES,
+  todayUtcDate,
+  type CurveId,
+  type CurveMetadata,
+  type PublicKeyEncodingSpec,
+  type Rfc9380SuiteSpec,
+} from "@worker/curves";
 import type { DerivedPublicKey, VerifiedBeacon } from "@worker/crypto";
 
 export interface BreachedCanaryAlert {
@@ -13,7 +20,7 @@ export interface BreachedCanaryAlert {
 }
 
 export interface CurveOverviewItem extends CurveMetadata {
-  publicKey: DerivedPublicKey;
+  publicKey?: DerivedPublicKey;
   dailySolveCount: number;
   dailyFastestMs: number | null;
   dailyFirstBlood: {
@@ -36,7 +43,7 @@ export interface CurveOverviewItem extends CurveMetadata {
 export interface OverviewResponse {
   beacon: VerifiedBeacon;
   nextDropSec: number;
-  serverNowMs: number;
+  serverNowMs?: number;
   totalVerifiedBreaks: number;
   breachedCanaries: BreachedCanaryAlert[];
   curves: CurveOverviewItem[];
@@ -62,6 +69,7 @@ export interface LeaderboardResponse {
   scope: "daily" | "alltime";
   curve: CurveId | "all";
   utcDate: string;
+  policy?: string;
   entries: LeaderboardEntry[];
 }
 
@@ -77,9 +85,9 @@ export interface CurveHistoryPoint {
 export interface CurveDetailResponse {
   beacon: VerifiedBeacon;
   nextDropSec: number;
-  serverNowMs: number;
+  serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
-  curve: CurveOverviewItem & { totalCurveSolves: number };
+  curve: CurveOverviewItem & { publicKey: DerivedPublicKey; totalCurveSolves: number };
   dailyEntries: LeaderboardEntry[];
   allTimeEntries: LeaderboardEntry[];
   history: CurveHistoryPoint[];
@@ -94,6 +102,7 @@ export interface HallOfFameCurveRecord {
   totalSolves: number;
   fastestRecord: LeaderboardEntry | null;
   firstEverBreak: LeaderboardEntry | null;
+  topRecords?: LeaderboardEntry[];
 }
 
 export interface HallOfFameSolver {
@@ -107,7 +116,7 @@ export interface HallOfFameSolver {
 }
 
 export interface HallOfFameResponse {
-  serverNowMs: number;
+  serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
   totals: {
     totalVerifiedBreaks: number;
@@ -119,13 +128,22 @@ export interface HallOfFameResponse {
   topSolvers: HallOfFameSolver[];
 }
 
+export interface HistoryPublicKeySummary {
+  counter: number;
+  compressedHex: string;
+  x25519UHex: string | null;
+  uncompressedHex?: string | null;
+  xHex?: string;
+  yHex?: string | null;
+}
+
 export interface HistoryChallengeItem {
   curveId: CurveId;
   displayName: string;
-  alias: string;
-  tier: "daily" | "stepping" | "canary";
+  alias?: string;
+  tier?: "daily" | "stepping" | "canary";
   bits: number;
-  publicKey: DerivedPublicKey;
+  publicKey: HistoryPublicKeySummary;
   solveCount: number;
   fastestSolveMs: number | null;
   firstBloodHandle: string | null;
@@ -146,7 +164,7 @@ export interface DrandHistoryResponse {
   todayDate: string;
   chainHash: string;
   groupPublicKeyHex: string;
-  serverNowMs: number;
+  serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
   days: HistoryDayItem[];
   nextEndDate: string | null;
@@ -219,26 +237,52 @@ export interface AdminSubmissionsResponse {
   submissions: AdminSubmissionRecord[];
 }
 
+const CURVE_META_BY_ID = new Map<CurveId, CurveMetadata>(ALL_CURVES.map((c) => [c.id, c]));
+
+/** Hydrates slim `/api/overview` curve rows with static local CurveMetadata. */
+function hydrateOverviewCurve(
+  raw: Partial<CurveOverviewItem> & { id: CurveId }
+): CurveOverviewItem {
+  const meta = CURVE_META_BY_ID.get(raw.id);
+  return {
+    ...(meta as CurveMetadata),
+    ...raw,
+    dailySolveCount: raw.dailySolveCount ?? 0,
+    dailyFastestMs: raw.dailyFastestMs ?? null,
+    dailyFirstBlood: raw.dailyFirstBlood ?? null,
+    allTimeRecord: raw.allTimeRecord ?? null,
+  };
+}
+
 export function proofBundleUrl(proofId: number): string {
   return `/api/proof/${proofId}/bundle`;
 }
 
-export async function fetchOverview(utcDate?: string): Promise<OverviewResponse> {
-  const qs = utcDate ? `?date=${encodeURIComponent(utcDate)}` : "";
-  const resp = await fetch(`/api/overview${qs}`);
+export async function fetchOverview(
+  utcDate?: string,
+  signal?: AbortSignal
+): Promise<OverviewResponse> {
+  const today = todayUtcDate();
+  const qs = utcDate && utcDate !== today ? `?date=${encodeURIComponent(utcDate)}` : "";
+  const resp = await fetch(`/api/overview${qs}`, { signal });
   const data = (await resp.json()) as OverviewResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
   }
-  return data;
+  return {
+    ...data,
+    curves: (data.curves ?? []).map(hydrateOverviewCurve),
+  };
 }
 
 export async function fetchCurveDetail(
   curveId: CurveId,
-  utcDate?: string
+  utcDate?: string,
+  signal?: AbortSignal
 ): Promise<CurveDetailResponse> {
-  const qs = utcDate ? `?date=${encodeURIComponent(utcDate)}` : "";
-  const resp = await fetch(`/api/curve/${encodeURIComponent(curveId)}${qs}`);
+  const today = todayUtcDate();
+  const qs = utcDate && utcDate !== today ? `?date=${encodeURIComponent(utcDate)}` : "";
+  const resp = await fetch(`/api/curve/${encodeURIComponent(curveId)}${qs}`, { signal });
   const data = (await resp.json()) as CurveDetailResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
@@ -246,8 +290,8 @@ export async function fetchCurveDetail(
   return data;
 }
 
-export async function fetchHallOfFame(): Promise<HallOfFameResponse> {
-  const resp = await fetch("/api/hall-of-fame");
+export async function fetchHallOfFame(signal?: AbortSignal): Promise<HallOfFameResponse> {
+  const resp = await fetch("/api/hall-of-fame", { signal });
   const data = (await resp.json()) as HallOfFameResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
@@ -255,15 +299,15 @@ export async function fetchHallOfFame(): Promise<HallOfFameResponse> {
   return data;
 }
 
-export async function fetchDrandHistory(params?: {
-  end?: string;
-  days?: number;
-}): Promise<DrandHistoryResponse> {
+export async function fetchDrandHistory(
+  params?: { end?: string; days?: number },
+  signal?: AbortSignal
+): Promise<DrandHistoryResponse> {
   const qs = new URLSearchParams();
   if (params?.end) qs.set("end", params.end);
   if (params?.days) qs.set("days", String(params.days));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  const resp = await fetch(`/api/history${suffix}`);
+  const resp = await fetch(`/api/history${suffix}`, { signal });
   const data = (await resp.json()) as DrandHistoryResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
@@ -271,17 +315,16 @@ export async function fetchDrandHistory(params?: {
   return data;
 }
 
-export async function fetchLeaderboard(params: {
-  scope: "daily" | "alltime";
-  curve: CurveId | "all";
-  utcDate: string;
-}): Promise<LeaderboardResponse> {
+export async function fetchLeaderboard(
+  params: { scope: "daily" | "alltime"; curve: CurveId | "all"; utcDate: string },
+  signal?: AbortSignal
+): Promise<LeaderboardResponse> {
   const qs = new URLSearchParams({
     scope: params.scope,
     curve: params.curve,
     date: params.utcDate,
   });
-  const resp = await fetch(`/api/leaderboard?${qs.toString()}`);
+  const resp = await fetch(`/api/leaderboard?${qs.toString()}`, { signal });
   const data = (await resp.json()) as LeaderboardResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
@@ -328,6 +371,7 @@ export async function submitProof(payload: {
   round: number;
   handle: string;
   signatureHex: string;
+  publicKeyHex?: string;
   clientMeta?: string;
   computeMs?: number | null;
 }): Promise<SubmitResponse> {
@@ -339,6 +383,7 @@ export async function submitProof(payload: {
       round: payload.round,
       handle: payload.handle,
       signature_hex: payload.signatureHex,
+      public_key_hex: payload.publicKeyHex,
       client_meta: payload.clientMeta,
       compute_ms: payload.computeMs ?? undefined,
     }),
@@ -346,6 +391,62 @@ export async function submitProof(payload: {
   const data = (await resp.json()) as SubmitResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export interface ProofBundleResponse {
+  schema: string;
+  canonicalUrl?: string;
+  exportedAtUtc: string;
+  isProductionCanaryBreach: boolean;
+  derivation?: Rfc9380SuiteSpec & { version: string };
+  publicKeyEncoding?: PublicKeyEncodingSpec;
+  drand: {
+    network: string;
+    scheme: string;
+    chainHash: string;
+    groupPublicKeyHex: string;
+    round: number;
+    utcDate: string;
+    beaconTimeSec: number;
+    randomnessHex: string;
+    signatureHex: string;
+  };
+  curve: {
+    id: CurveId;
+    displayName: string;
+    alias: string;
+    bits: number;
+    sigScheme: string;
+    derivedPublicKey: DerivedPublicKey;
+  };
+  proof: {
+    id: number;
+    handle: string;
+    canonicalMessage: string;
+    signatureHex: string;
+    verifiedAtMs: number;
+    verifiedAtUtc: string;
+    solveMs: number;
+    computeMsSelfReported: number | null;
+    clientMeta: string | null;
+  };
+  offlineVerifyCommands: {
+    fetchDrandBeacon: string;
+    installRustCli: string;
+    verifyWithRustCli: string;
+  };
+}
+
+export async function fetchProofBundle(
+  proofId: number,
+  signal?: AbortSignal
+): Promise<ProofBundleResponse> {
+  const resp = await fetch(`/api/proof/${proofId}/bundle`, { signal });
+  const data = (await resp.json()) as ProofBundleResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `Proof #${proofId} not found (HTTP ${resp.status})`);
   }
   return data;
 }

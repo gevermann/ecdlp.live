@@ -54,7 +54,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     coordBytes: 5,
     sigBytes: 10,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2¹⁸ ops",
+    expectedRhoOps: "2¹⁸ ops",
     browserSolvable: true,
     webcryptoNative: false,
     usageNote: "One-click in-browser WASM Pollard's rho warm-up",
@@ -69,8 +69,8 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     coordBytes: 7,
     sigBytes: 14,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2²⁶ ops",
-    browserSolvable: false,
+    expectedRhoOps: "2²⁶ ops",
+    browserSolvable: true,
     webcryptoNative: false,
     usageNote: "Daily CPU sprint — Rust / C++ / Go solver arena",
   },
@@ -84,7 +84,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     coordBytes: 8,
     sigBytes: 16,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2³² ops",
+    expectedRhoOps: "2³² ops",
     browserSolvable: false,
     webcryptoNative: false,
     usageNote: "Multi-core CPU / GPU daily sprint",
@@ -99,7 +99,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     coordBytes: 14,
     sigBytes: 28,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2⁵⁶ ops",
+    expectedRhoOps: "2⁵⁶ ops",
     browserSolvable: false,
     webcryptoNative: false,
     usageNote: "Standardized cluster stepping stone (broken 2009 on 200 PS3s)",
@@ -114,7 +114,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     coordBytes: 20,
     sigBytes: 42,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2⁸⁰ ops",
+    expectedRhoOps: "2⁸⁰ ops",
     browserSolvable: false,
     webcryptoNative: false,
     usageNote: "Historic SEC 2 160-bit stepping stone (161-bit order n, 42-byte P1363 r||s)",
@@ -129,7 +129,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     coordBytes: 24,
     sigBytes: 48,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2⁹⁶ ops",
+    expectedRhoOps: "2⁹⁶ ops",
     browserSolvable: false,
     webcryptoNative: false,
     usageNote: "Legacy NIST 192-bit stepping stone (FIPS 186-4 / deprecated from TLS)",
@@ -137,14 +137,14 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ed25519",
     displayName: "Ed25519 / X25519",
-    alias: "Curve25519 (RFC 8032)",
+    alias: "Curve25519 (RFC 8032 / RFC 7748)",
     tier: "canary",
     belowProductionLine: true,
     bits: 255,
     coordBytes: 32,
     sigBytes: 64,
     sigScheme: "Ed25519",
-    expectedRhoOps: "~2¹²⁶ ops",
+    expectedRhoOps: "2¹²⁶ ops",
     browserSolvable: false,
     webcryptoNative: true,
     usageNote: "SSH, Signal, WireGuard, TLS key exchange (birational X25519 equivalence)",
@@ -152,29 +152,29 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "secp256k1",
     displayName: "secp256k1",
-    alias: "Bitcoin / Ethereum",
+    alias: "SEC 2 v2.0 (Bitcoin / Ethereum)",
     tier: "canary",
     belowProductionLine: true,
     bits: 256,
     coordBytes: 32,
     sigBytes: 64,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2¹²⁸ ops",
+    expectedRhoOps: "2¹²⁸ ops",
     browserSolvable: false,
     webcryptoNative: false,
-    usageNote: "Bitcoin, Ethereum, and Nostr settlement canary",
+    usageNote: "Bitcoin and Ethereum settlement canary",
   },
   {
     id: "p256",
     displayName: "P-256",
-    alias: "secp256r1 / NIST P-256",
+    alias: "FIPS 186-5 / RFC 5480 (secp256r1)",
     tier: "canary",
     belowProductionLine: true,
     bits: 256,
     coordBytes: 32,
     sigBytes: 64,
     sigScheme: "ECDSA-SHA256",
-    expectedRhoOps: "~2¹²⁸ ops",
+    expectedRhoOps: "2¹²⁸ ops",
     browserSolvable: false,
     webcryptoNative: true,
     usageNote: "TLS certificates, WebAuthn, Chrome March 2027 deprecation canary",
@@ -182,14 +182,14 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "p384",
     displayName: "P-384",
-    alias: "secp384r1 / NIST P-384",
+    alias: "FIPS 186-5 / RFC 5480 (secp384r1)",
     tier: "canary",
     belowProductionLine: true,
     bits: 384,
     coordBytes: 48,
     sigBytes: 96,
     sigScheme: "ECDSA-SHA384",
-    expectedRhoOps: "~2¹⁹² ops",
+    expectedRhoOps: "2¹⁹² ops",
     browserSolvable: false,
     webcryptoNative: true,
     usageNote: "CNSA high-security fallback canary",
@@ -201,6 +201,25 @@ export const DIFFICULTY_ORDER: readonly CurveId[] = ALL_CURVES.map((c) => c.id);
 export const PRODUCTION_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
   (c) => c.belowProductionLine
 ).map((c) => c.id);
+
+/**
+ * Curves at or below 64 bits (ECDLP-36, ECDLP-52, ECDLP-64) accumulate high-volume daily solves.
+ * The cross-curve Verified Proof Ledger shows only the fastest verified proof per curve for <= 64b
+ * (O(1) read from daily_winners / curve_records) and all verified proofs for > 64b curves.
+ */
+export const LEDGER_FASTEST_ONLY_MAX_BITS = 64;
+
+export const LEDGER_FASTEST_ONLY_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
+  (c) => c.bits <= LEDGER_FASTEST_ONLY_MAX_BITS
+).map((c) => c.id);
+
+export const LEDGER_ALL_PROOFS_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
+  (c) => c.bits > LEDGER_FASTEST_ONLY_MAX_BITS
+).map((c) => c.id);
+
+export function isLedgerFastestOnlyCurve(id: CurveId): boolean {
+  return getCurveMeta(id).bits <= LEDGER_FASTEST_ONLY_MAX_BITS;
+}
 
 export function isBelowProductionLine(id: CurveId): boolean {
   return getCurveMeta(id).belowProductionLine;
@@ -284,6 +303,152 @@ export const SMALL_AND_112_PARAMS: Record<
   },
 };
 
+/**
+ * Explicit version identifier for the deterministic map from daily drand quicknet seed
+ * (round + 32-byte randomness) to per-curve challenge public key Q.
+ * Bumping this constant automatically regenerates cached daily_challenges rows.
+ */
+export const H2C_DERIVATION_VERSION = "rfc9380-v1" as const;
+
+export interface PublicKeyEncodingSpec {
+  standard: string;
+  shortLabel: string;
+  formatFormula: string;
+  explanation: string;
+  compressedBytes: number;
+  uncompressedBytes: number | null;
+}
+
+/** Exact public key wire-format standard for every curve (SEC 1 v2.0 §2.3.3 or IETF RFC 8032 §5.1.2). */
+export function getPublicKeyEncodingSpec(curveId: CurveId): PublicKeyEncodingSpec {
+  if (curveId === "ed25519") {
+    return {
+      standard: "IETF RFC 8032 §5.1.2",
+      shortLabel: "RFC 8032 compressed (32B)",
+      formatFormula: "LE(y) with sign(x) in bit 255",
+      explanation:
+        "Single 32-byte little-endian Edwards y-coordinate with the parity of x packed into the top bit, per RFC 8032 §5.1.2. Also shown below as the birational X25519 Montgomery u-coordinate (RFC 7748 §4.1).",
+      compressedBytes: 32,
+      uncompressedBytes: null,
+    };
+  }
+  const meta = getCurveMeta(curveId);
+  const compBytes = 1 + meta.coordBytes;
+  const uncompBytes = 1 + 2 * meta.coordBytes;
+  return {
+    standard: "SEC 1 v2.0 §2.3.3",
+    shortLabel: `SEC 1 v2.0 compressed (${compBytes}B)`,
+    formatFormula: `02/03 || X (${meta.coordBytes}B BE)`,
+    explanation: `SEC 1 v2.0 §2.3.3 compressed point: 1-byte y-parity prefix (02 = even y, 03 = odd y) followed by the ${meta.coordBytes}-byte big-endian x-coordinate. Uncompressed 04 || X || Y (${uncompBytes}B) is also shown below and accepted by the verifier.`,
+    compressedBytes: compBytes,
+    uncompressedBytes: uncompBytes,
+  };
+}
+
+export interface Rfc9380SuiteSpec {
+  suiteId: string;
+  dst: string;
+  hash: "SHA-256" | "SHA-384" | "SHA-512";
+  map: "SSWU" | "SSWU + 3-isogeny" | "Elligator 2";
+  L: number;
+  zSigned: number;
+  rfcSection: string;
+}
+
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 10 curves (exact Rust <-> TS parity). */
+export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
+  "ecdlp-36": {
+    suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECDLP36_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 21,
+    zSigned: -5,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "ecdlp-52": {
+    suiteId: "ECDLP52_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECDLP52_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 23,
+    zSigned: -3,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "ecdlp-64": {
+    suiteId: "ECDLP64_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECDLP64_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 24,
+    zSigned: 7,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  secp112r1: {
+    suiteId: "secp112r1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-secp112r1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 30,
+    zSigned: 14,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  p160: {
+    suiteId: "secp160r1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-secp160r1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 36,
+    zSigned: 3,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  p192: {
+    suiteId: "P192_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-P192_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 40,
+    zSigned: -5,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  ed25519: {
+    suiteId: "edwards25519_XMD:SHA-512_ELL2_RO_",
+    dst: "ECDLP.LIVE-V1-with-edwards25519_XMD:SHA-512_ELL2_RO_",
+    hash: "SHA-512",
+    map: "Elligator 2",
+    L: 48,
+    zSigned: 2,
+    rfcSection: "RFC 9380 §8.5",
+  },
+  secp256k1: {
+    suiteId: "secp256k1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-secp256k1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU + 3-isogeny",
+    L: 48,
+    zSigned: -11,
+    rfcSection: "RFC 9380 §8.7",
+  },
+  p256: {
+    suiteId: "P256_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-P256_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 48,
+    zSigned: -10,
+    rfcSection: "RFC 9380 §8.2",
+  },
+  p384: {
+    suiteId: "P384_XMD:SHA-384_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-P384_XMD:SHA-384_SSWU_RO_",
+    hash: "SHA-384",
+    map: "SSWU",
+    L: 72,
+    zSigned: -12,
+    rfcSection: "RFC 9380 §8.3",
+  },
+};
+
 export const CURVE_IDS = new Set<string>(ALL_CURVES.map((c) => c.id));
 
 export function isCurveId(s: string): s is CurveId {
@@ -312,7 +477,7 @@ export const DRAND_QUICKNET = {
     "83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a",
   genesisTimeSec: 1692803367,
   periodSec: 3,
-  announcementDate: "2026-12-01",
+  announcementDate: "2026-12-06",
   minContestDate: "2023-08-24",
   endpoints: [
     "https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
