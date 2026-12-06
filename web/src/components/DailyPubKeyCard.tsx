@@ -90,7 +90,7 @@ export function DailyPubKeyCard({
 
       {isHistorical && (
         <p className="text-xs text-[#6D2222]">
-          Past challenge ({utcDate} UTC) — still open for submissions (elapsed{" "}
+          Past challenge ({utcDate} UTC), still open for submissions (elapsed{" "}
           <span className="font-mono tabular">{formatDurationMs(estElapsedMs)}</span>).
         </p>
       )}

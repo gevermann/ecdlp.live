@@ -1,7 +1,7 @@
 {
   "name": "ecdlp.live",
   "short_name": "ecdlp.live",
-  "description": "A daily speedrun and live canary tracking how fast elliptic curves can actually be broken — from a 36-bit browser warm-up to TLS and Bitcoin.",
+  "description": "A daily speedrun and live canary tracking how fast elliptic curves can actually be broken, from a 36-bit browser warm-up to TLS and Bitcoin.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F4EFE6",

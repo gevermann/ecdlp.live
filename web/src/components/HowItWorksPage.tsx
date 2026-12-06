@@ -14,6 +14,33 @@ interface HowItWorksPageProps {
   scrollProtocol?: boolean;
 }
 
+const FORMAT_ROWS: ReadonlyArray<{ label: string; spec: string }> = [
+  {
+    label: "Public keys (Weierstrass, 9 curves)",
+    spec: "Compressed 02/03 || X (SEC 1 v2.0); uncompressed 04 || X || Y also accepted.",
+  },
+  {
+    label: "Public key (ed25519)",
+    spec: "32-byte compressed y with x sign bit (RFC 8032); X25519 u-coordinate also shown (RFC 7748).",
+  },
+  {
+    label: "ECDSA signatures (9 curves)",
+    spec: "Fixed-width IEEE P1363 r || s with low-s (1 ≤ s ≤ ⌊n/2⌋). ASN.1 DER rejected. Random or RFC 6979 nonces accepted.",
+  },
+  {
+    label: "Ed25519 signatures",
+    spec: "64-byte strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification).",
+  },
+  {
+    label: "Signed message",
+    spec: "ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b, SHA-384 on P-384).",
+  },
+  {
+    label: "Handle & deduplication",
+    spec: "^[A-Za-z0-9_]{1,15}$. One accepted proof per (curve_id, round, handle); reused r or R across handles rejected (409).",
+  },
+];
+
 const API_ENDPOINTS: ReadonlyArray<{
   method: "GET" | "POST";
   path: string;
@@ -23,7 +50,7 @@ const API_ENDPOINTS: ReadonlyArray<{
   {
     method: "GET",
     path: "/api/overview?date=YYYY-MM-DD",
-    summary: "All 10 curves, verified drand beacon, all-time bests, and canary status.",
+    summary: "All 10 curves, verified drand beacon, all-time bests, and breach status.",
   },
   {
     method: "GET",
@@ -38,7 +65,7 @@ const API_ENDPOINTS: ReadonlyArray<{
   {
     method: "GET",
     path: "/api/history?end=YYYY-MM-DD&days=N",
-    summary: "Historical UTC days with verifiable drand beacons and derived challenge keys.",
+    summary: "Past UTC days with drand beacons and derived challenge keys.",
   },
   {
     method: "GET",
@@ -48,7 +75,7 @@ const API_ENDPOINTS: ReadonlyArray<{
   {
     method: "GET",
     path: "/api/proof/<id>/bundle",
-    summary: "Self-contained offline verification JSON bundle for any confirmed proof.",
+    summary: "Standalone offline verification JSON bundle for any recorded proof.",
   },
   {
     method: "POST",
@@ -60,7 +87,7 @@ const API_ENDPOINTS: ReadonlyArray<{
     method: "POST",
     path: "/api/submissions",
     body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }",
-    summary: "Submit a verified break to the permanent public ledger.",
+    summary: "Submit a verified break to the public ledger.",
   },
 ];
 
@@ -74,9 +101,9 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
   }, [scrollProtocol]);
 
   return (
-    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-12">
+    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-11">
       {/* Page header & section jump links */}
-      <section className="space-y-4 border-b border-[#1B1414]/14 pb-7">
+      <section className="space-y-4 border-b border-[#1B1414]/14 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
@@ -87,11 +114,11 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           </Link>
 
           <nav aria-label="Page sections" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[#5E504C]">
-            <a href="#the-game" className="hover:text-[#1B1414]">
-              The game
+            <a href="#overview" className="hover:text-[#1B1414]">
+              Overview
             </a>
-            <a href="#trust-model" className="hover:text-[#1B1414]">
-              Why you don&apos;t have to trust us
+            <a href="#fairness" className="hover:text-[#1B1414]">
+              Fairness &amp; verification
             </a>
             <a href="#protocol" className="editorial-link text-[#6D2222]">
               Protocol &amp; API
@@ -100,17 +127,61 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
         </div>
 
         <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-[1.15]">
-          How the daily challenge works
+          How it works
         </h1>
       </section>
 
-      {/* Section 1: The game & why it exists (warm, accessible, zero jargon prerequisite) */}
-      <section id="the-game" className="space-y-6 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
-          The daily game — and why we run it
-        </h2>
+      {/* Section 1: Overview & purpose, with the watchful canary filling the right column */}
+      <section
+        id="overview"
+        className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_224px] gap-8 md:gap-10 items-start border-b border-[#1B1414]/14 pb-10 scroll-mt-20"
+      >
+        <div className="order-2 md:order-1 space-y-4 max-w-[66ch] text-[14.5px] leading-[1.7] text-[#4C3F3B]">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+            The daily challenge
+          </h2>
 
-        <figure className="py-1 flex justify-center sm:justify-start">
+          <p>
+            Every day at 00:00 UTC, <span className="font-medium text-[#1B1414]">ecdlp.live</span>{" "}
+            publishes ten fresh elliptic-curve public keys{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">Q</code>. The ladder runs from a
+            36-bit warm-up you can solve in your browser (
+            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-36</code>) through retired
+            curves (<code className="font-mono text-[13px] text-[#1B1414]">secp112r1</code>,{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">P-160</code>,{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">P-192</code>) and past the
+            dashed <span className="font-medium text-[#6D2222]">Production Use Line</span> to the
+            four curves protecting modern HTTPS, SSH, Signal, and Bitcoin (
+            <code className="font-mono text-[13px] text-[#1B1414]">Ed25519</code>,{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">secp256k1</code>,{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">P-256</code>, and{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">P-384</code>).
+          </p>
+
+          <p>
+            Given a curve generator <code className="font-mono text-[13px] text-[#1B1414]">G</code>{" "}
+            and target point{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">Q = [d]G</code>, finding{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">d</code> is the Elliptic Curve
+            Discrete Logarithm Problem (ECDLP). To claim a solve without revealing{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">d</code>, use it to sign{" "}
+            <code className="rounded-[2px] border border-[#1B1414]/14 bg-[#FAF7F1] px-1.5 py-0.5 font-mono text-[12.5px] text-[#6D2222] break-all">
+              ecdlp.live|v1|&lt;curve&gt;|&lt;round&gt;|&lt;handle&gt;
+            </code>{" "}
+            and submit the signature. Including your handle inside the message stops anyone from
+            hijacking your submission in transit. If a valid signature ever lands on a curve below
+            the Production Use Line, the site switches into breach alert mode.
+          </p>
+
+          <p>
+            The leaderboard establishes verifiable empirical upper bounds on how long it takes to
+            break elliptic-curve cryptography across security levels. It does not establish lower
+            bounds or asymptotic complexity, and an unsolved curve only means no solution has been
+            submitted, not that no fast attack exists.
+          </p>
+        </div>
+
+        <figure className="order-1 md:order-2 md:sticky md:top-24 flex justify-center md:pt-2">
           <picture>
             <source
               srcSet="/watchful-canary-static.png"
@@ -121,144 +192,50 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
               width={358}
               height={358}
               alt="Watchful oxblood canary perched on the dashed Production Use Line"
-              className="w-[156px] h-[156px] sm:w-[176px] sm:h-[176px] object-contain mix-blend-multiply select-none [mask-image:linear-gradient(to_right,transparent_0%,#000_9%,#000_91%,transparent_100%)]"
+              className="w-[172px] h-[172px] md:w-[216px] md:h-[216px] object-contain mix-blend-multiply select-none [mask-image:linear-gradient(to_right,transparent_0%,#000_9%,#000_91%,transparent_100%)]"
             />
           </picture>
         </figure>
+      </section>
+
+      {/* Section 2: Fairness & independent verification */}
+      <section id="fairness" className="space-y-4 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+          Fairness and independent verification
+        </h2>
 
         <div className="max-w-[66ch] space-y-4 text-[14.5px] leading-[1.7] text-[#4C3F3B]">
           <p>
-            Every midnight UTC, <span className="font-medium text-[#1B1414]">ecdlp.live</span> puts
-            ten fresh elliptic-curve public keys on the board. The ladder starts with a 36-bit
-            warm-up your browser can crack before your coffee cools, climbs through retired
-            standards like <code className="font-mono text-[13px] text-[#1B1414]">secp112r1</code>{" "}
-            and <code className="font-mono text-[13px] text-[#1B1414]">P-192</code>, and crosses
-            the dashed <span className="font-medium text-[#6D2222]">Production Use Line</span> into
-            the four curves currently protecting HTTPS, SSH, Signal, Bitcoin, and passkeys:{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Ed25519</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">secp256k1</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-256</code>, and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-384</code>.
+            Every day&apos;s targets come from the League of Entropy&apos;s public{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">drand quicknet</code> randomness
+            beacon at 00:00 UTC, mapped directly onto each curve&apos;s prime-order subgroup with
+            IETF RFC 9380{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">hash_to_curve</code>. Because the
+            beacon output is unpredictable before midnight and{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">Q</code> is hashed straight onto
+            the curve instead of multiplied from a chosen scalar, nobody (including the site
+            operator) can precompute solutions or start early.
           </p>
 
           <p>
-            <strong className="font-semibold text-[#1B1414]">The puzzle itself is simple to state.</strong>{" "}
-            Taking a secret number{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">d</code> and multiplying a known
-            starting point <code className="font-mono text-[13px] text-[#1B1414]">G</code> to get a
-            public key <code className="font-mono text-[13px] text-[#1B1414]">Q = [d]G</code> takes
-            microseconds. Going backward — recovering{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">d</code> from{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Q</code> — is the Elliptic Curve
-            Discrete Logarithm Problem (ECDLP), the one-way function holding up most of the
-            internet&apos;s public-key cryptography.
-          </p>
-
-          <p>
-            <strong className="font-semibold text-[#1B1414]">You prove a break without sharing the secret.</strong>{" "}
-            If you recover <code className="font-mono text-[13px] text-[#1B1414]">d</code>, you
-            never send it to us. Instead, you use it to sign the canonical string{" "}
-            <code className="rounded-[2px] border border-[#1B1414]/14 bg-[#FAF7F1] px-1.5 py-0.5 font-mono text-[12.5px] text-[#6D2222] break-all">
-              ecdlp.live|v1|&lt;curve&gt;|&lt;round&gt;|&lt;handle&gt;
-            </code>
-            . Binding your handle inside the signature stops anyone from copying your proof on the
-            wire, and if a valid signature ever lands on a curve below the Production Use Line, the
-            site switches straight into canary breach mode.
-          </p>
-
-          <p>
-            <strong className="font-semibold text-[#1B1414]">Why keep a live scoreboard?</strong>{" "}
-            Security estimates on paper age quietly; real chips, clever solvers, and future quantum
-            hardware do not. Publishing fresh targets every day lets us observe{" "}
-            <span className="font-medium text-[#1B1414]">verifiable upper bounds</span> on how fast
-            elliptic curves can actually be broken in practice across security levels. One important
-            caveat to keep the math honest: a recorded break proves a curve{" "}
-            <em>can</em> be solved that quickly, never that it <em>cannot</em> be solved faster. The
-            leaderboard does not establish lower bounds or asymptotic complexity — and an empty row
-            only means nobody has submitted a proof yet, not that no shortcut exists.
+            Your browser checks the <code className="font-mono text-[13px] text-[#1B1414]">drand</code>{" "}
+            BLS12-381 signature and re-derives every daily public key locally. Each recorded break
+            also publishes a standalone JSON bundle containing the beacon, curve suite, public key{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">Q</code>, and signature, so
+            anyone can verify a proof offline with the open-source Rust CLI.
           </p>
         </div>
       </section>
 
-      {/* Section 2: Trust model & fairness (clear narrative, zero columns) */}
-      <section id="trust-model" className="space-y-5 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
+      {/* Section 3: Protocol & REST API (full single column, clean scannable tables) */}
+      <section id="protocol" className="space-y-8 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
         <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
-          Why you don&apos;t have to trust us
+          Protocol and REST API
         </h2>
 
-        <div className="max-w-[66ch] space-y-5 text-[14.5px] leading-[1.7] text-[#4C3F3B]">
-          <div className="space-y-1">
-            <h3 className="text-[15px] font-semibold text-[#1B1414]">
-              Nobody knows the private key — not even the operator
-            </h3>
-            <p>
-              Each day&apos;s targets are seeded by the League of Entropy&apos;s public{" "}
-              <code className="font-mono text-[13px] text-[#1B1414]">drand quicknet</code>{" "}
-              randomness beacon, signed over BLS12-381 by a decentralized threshold network. We map
-              that randomness straight onto each curve&apos;s prime-order subgroup using IETF RFC 9380{" "}
-              <code className="font-mono text-[13px] text-[#1B1414]">hash_to_curve</code>. Because
-              the point is hashed directly onto the curve instead of multiplied from a secret scalar,
-              no private key is ever generated, stored, or known by anyone — and yesterday&apos;s
-              computation can&apos;t be recycled for today&apos;s points.
-            </p>
-          </div>
-
-          <div className="space-y-1">
-            <h3 className="text-[15px] font-semibold text-[#1B1414]">
-              Deterministic or random nonces — both are accepted
-            </h3>
-            <p>
-              A verifier cannot tell whether a signature used an RFC 6979 deterministic nonce or a
-              fresh random one without knowing{" "}
-              <code className="font-mono text-[13px] text-[#1B1414]">d</code>, so{" "}
-              <span className="font-medium text-[#1B1414]">
-                any valid canonical signature verifies
-              </span>
-              , deterministic or not. Our browser and Rust CLI signers use RFC 6979 / RFC 8032 purely
-              as a signer safety practice. To prevent malleability, leaderboard spam, and accidental
-              key leaks, the server requires fixed-width low-
-              <code className="font-mono text-[13px] text-[#1B1414]">s</code> ECDSA (no ASN.1 DER)
-              and strict RFC 8032 Ed25519, allows one recorded break per handle per curve per day,
-              and rejects any signature reusing an already-published{" "}
-              <code className="font-mono text-[13px] text-[#1B1414]">r</code> /{" "}
-              <code className="font-mono text-[13px] text-[#1B1414]">R</code> nonce commitment across
-              handles (<code className="font-mono text-[13px] text-[#1B1414]">409 reused_nonce</code>).
-            </p>
-          </div>
-
-          <div className="space-y-1">
-            <h3 className="text-[15px] font-semibold text-[#1B1414]">
-              Independently verifiable offline, forever
-            </h3>
-            <p>
-              Your browser checks the drand BLS12-381 pairing signature and re-derives every public
-              key locally. Every recorded break also has a permanent certificate page and a
-              self-contained JSON verification bundle containing the drand beacon, RFC 9380 suite
-              metadata, public key <code className="font-mono text-[13px] text-[#1B1414]">Q</code>,
-              and signature — verifiable offline with the open-source Rust CLI even if this site
-              disappears.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 3: Protocol specification & REST API (full single column, zero wrapping) */}
-      <section id="protocol" className="space-y-7 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
-        <div className="space-y-1.5 max-w-[66ch]">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
-            Protocol specification &amp; REST API
-          </h2>
-          <p className="text-sm text-[#5E504C]">
-            Everything you need to derive today&apos;s points independently, wire up a custom
-            solver, or audit recorded proofs offline.
-          </p>
-        </div>
-
-        {/* Daily anchor & derivation formula — full-width single column, horizontal scroll instead of jagged wrapping */}
+        {/* Daily key derivation formula */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-[#1B1414]">
-            Daily anchor &amp; key derivation
-          </h3>
+          <h3 className="text-sm font-semibold text-[#1B1414]">Daily key derivation</h3>
           <div className="overflow-x-auto rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
             <pre className="p-4 font-mono text-[12px] leading-[1.65] text-[#1B1414] whitespace-pre">
 {`round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
@@ -273,49 +250,31 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
           </div>
         </div>
 
-        {/* Wire format & verifier summary — concise single-column list */}
-        <div className="space-y-2.5 max-w-[68ch]">
-          <h3 className="text-sm font-semibold text-[#1B1414]">
-            Wire formats &amp; verifier contract
-          </h3>
-          <ul className="space-y-2 text-[13.5px] leading-relaxed text-[#4C3F3B]">
-            <li>
-              <strong className="font-medium text-[#1B1414]">Public keys:</strong>{" "}
-              Short-Weierstrass curves publish compressed{" "}
-              <span className="text-[#1B1414]">SEC 1 v2.0 §2.3.3</span> (
-              <code className="font-mono text-[12.5px] text-[#1B1414]">02/03 || X</code>,
-              big-endian; uncompressed <code className="font-mono text-[12.5px] text-[#1B1414]">04 || X || Y</code>{" "}
-              also accepted). Ed25519 publishes{" "}
-              <span className="text-[#1B1414]">RFC 8032 §5.1.2</span> compressed 32-byte
-              little-endian <code className="font-mono text-[12.5px] text-[#1B1414]">y</code> plus
-              the birational <span className="text-[#1B1414]">RFC 7748 §4.1</span> X25519{" "}
-              <code className="font-mono text-[12.5px] text-[#1B1414]">u</code>-coordinate.
-            </li>
-            <li>
-              <strong className="font-medium text-[#1B1414]">ECDSA signatures (9 curves):</strong>{" "}
-              Fixed-width IEEE P1363 <code className="font-mono text-[12.5px] text-[#1B1414]">r || s</code>{" "}
-              with low-<code className="font-mono text-[12.5px] text-[#1B1414]">s</code>{" "}
-              (<code className="font-mono text-[12.5px] text-[#1B1414]">1 ≤ s ≤ ⌊n/2⌋</code>,
-              SHA-256 on 36–256b, SHA-384 on P-384). ASN.1 DER is rejected. Both random and RFC 6979
-              nonces verify.
-            </li>
-            <li>
-              <strong className="font-medium text-[#1B1414]">Ed25519 signatures:</strong>{" "}
-              Strict <span className="text-[#1B1414]">RFC 8032 §5.1.7</span> (canonical
-              torsion-free <code className="font-mono text-[12.5px] text-[#1B1414]">R</code>,{" "}
-              <code className="font-mono text-[12.5px] text-[#1B1414]">S &lt; L</code>,
-              cofactorless verification).
-            </li>
-            <li>
-              <strong className="font-medium text-[#1B1414]">Handles &amp; uniqueness:</strong>{" "}
-              <code className="font-mono text-[12.5px] text-[#1B1414]">^[A-Za-z0-9_]&#123;1,15&#125;$</code>.
-              Unique per <code className="font-mono text-[12.5px] text-[#1B1414]">(curve_id, round, handle)</code>{" "}
-              and per <code className="font-mono text-[12.5px] text-[#1B1414]">(curve_id, round, r/R)</code>.
-            </li>
-          </ul>
+        {/* Key & signature formats table */}
+        <div className="space-y-2.5">
+          <h3 className="text-sm font-semibold text-[#1B1414]">Key and signature formats</h3>
+          <div className="overflow-x-auto border-y border-[#1B1414]/12">
+            <table className="w-full text-left border-collapse text-xs">
+              <tbody className="divide-y divide-[#1B1414]/10">
+                {FORMAT_ROWS.map((row) => (
+                  <tr key={row.label} className="align-top">
+                    <th
+                      scope="row"
+                      className="py-2.5 pr-4 font-medium text-[#1B1414] whitespace-nowrap w-[230px]"
+                    >
+                      {row.label}
+                    </th>
+                    <td className="py-2.5 text-[#4C3F3B] font-mono text-[11.5px] leading-relaxed">
+                      {row.spec}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        {/* REST API — clean full-width list with scrollable endpoint lines (no mid-token wrapping) */}
+        {/* REST API */}
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-[#1B1414]">REST API</h3>
           <ul className="divide-y divide-[#1B1414]/10 border-y border-[#1B1414]/12 bg-[#FAF7F1]/70">

@@ -600,7 +600,7 @@ export function ChallengeBench({
                         </span>
                         {!matchesDailyChallengeKey && (
                           <span className="ml-1.5 text-[#8A5B00]">
-                            (custom test key — not today&apos;s challenge Q)
+                            (custom test key, not today&apos;s challenge Q)
                           </span>
                         )}
                       </div>

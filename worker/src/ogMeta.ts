@@ -76,7 +76,7 @@ export async function resolveRouteMetaTags(
     const description =
       curveId === "ecdlp-36"
         ? `Crack the 36-bit ECDLP-36 challenge (~${meta.expectedRhoOps}) right in your browser, or race with your own solver.`
-        : `${meta.displayName} (${meta.bits}-bit, ~${meta.expectedRhoOps}) daily challenge — a fresh public key nobody knows the private key to. Solve locally or inspect verified proofs.`;
+        : `${meta.displayName} (${meta.bits}-bit, ~${meta.expectedRhoOps}) daily challenge: a fresh public key nobody knows the private key to. Solve locally or inspect verified proofs.`;
     return {
       title: `${meta.displayName}${dateSuffix} — ecdlp.live`,
       description,
