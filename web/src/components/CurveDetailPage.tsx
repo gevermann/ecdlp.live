@@ -15,6 +15,7 @@ import { cn, formatDurationMs, formatReadableUtcDate, formatSolveCount } from "@
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import {
   DRAND_QUICKNET,
+  getCurveMeta,
   isCurveId,
   todayUtcDate,
   type CurveId,
@@ -245,6 +246,8 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
   const activeEntries =
     tab === "daily" ? (detail?.dailyEntries ?? []) : (detail?.allTimeEntries ?? []);
   const pres = CURVE_PRESENTATION[curveId];
+  const staticMeta = getCurveMeta(curveId);
+  const isPairingCurve = staticMeta.track === "pairing";
   const isStaleDetail = detail !== null && (detail.curve.id !== curveId || detail.beacon.utcDate !== utcDate);
 
   const proofsBlock = detail ? (
@@ -326,11 +329,11 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
       {/* Quiet Wayfinding & Accessible UTC Date Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <Link
-          to="/"
+          to={isPairingCurve ? "/pairings" : "/"}
           className="inline-flex items-center gap-1.5 py-1.5 text-[#524541] hover:text-[#6D2222] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to leaderboard</span>
+          <span>{isPairingCurve ? "Back to pairing-friendly ladder" : "Back to leaderboard"}</span>
         </Link>
 
         <div className="flex flex-wrap items-center gap-1 text-[#524541]">
@@ -430,7 +433,28 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             </div>
 
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[#574A45]">
-              <span>{detail.curve.bits}-bit</span>
+              <span>
+                {isPairingCurve && detail.curve.fieldBits && detail.curve.fieldBits !== detail.curve.bits
+                  ? `${detail.curve.fieldBits}-bit p · ${detail.curve.bits}-bit r`
+                  : `${detail.curve.bits}-bit`}
+              </span>
+              {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
+                <>
+                  <span>·</span>
+                  <span className="font-mono text-[#1B1414]">
+                    k={detail.curve.embeddingDegree}
+                  </span>
+                </>
+              )}
+              {isPairingCurve && detail.curve.targetFieldBits !== undefined && (
+                <>
+                  <span>·</span>
+                  <span className="font-mono">
+                    F_(p^{detail.curve.embeddingDegree}) ={" "}
+                    {detail.curve.targetFieldBits.toLocaleString("en-US")}b
+                  </span>
+                </>
+              )}
               <span>·</span>
               <span>{detail.curve.sigScheme}</span>
               {pres.specAlias && (
@@ -441,9 +465,17 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               )}
               <span>·</span>
               <span className="font-mono font-medium text-[#1B1414] tabular">
-                ~{pres.rhoShort} ops
+                {isPairingCurve ? `effective ${pres.rhoShort}` : `~${pres.rhoShort} ops`}
               </span>
             </div>
+            {pres.secondaryFrontLabel && (
+              <p className="font-mono text-[11.5px] text-[#524541]">
+                Two-front security: {pres.secondaryFrontLabel}
+                {pres.drandAnchorNote && (
+                  <span className="text-[#27543E] font-medium"> · {pres.drandAnchorNote}</span>
+                )}
+              </p>
+            )}
           </section>
 
           {/* Row 4: Tinted Q Band -> Instant 36b Cracker -> Verified Proofs -> Shelved Tools */}

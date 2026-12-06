@@ -74,7 +74,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.1.0-rc.2";
+const SERVICE_VERSION = "3.1.0-rc.3";
 const PUBLIC_CORS = cors();
 
 function isStagingEnv(env: Env, url?: URL): boolean {
@@ -515,6 +515,7 @@ export function createApp(options: AppOptions = {}) {
           return {
             curveId: meta.id,
             displayName: meta.displayName,
+            track: meta.track,
             bits: meta.bits,
             publicKey: {
               counter: pk.counter,
@@ -693,12 +694,18 @@ export function createApp(options: AppOptions = {}) {
 
     try {
       const anchor = scope === "daily" ? dailyAnchorForDate(dateParam) : null;
-      const entries = await getLeaderboardEntries(
+      const rawTrack = c.req.query("track")?.trim().toLowerCase();
+      const trackFilter = rawTrack === "prime" || rawTrack === "pairing" ? rawTrack : null;
+      const allEntries = await getLeaderboardEntries(
         c.env.DB,
         scope,
         curve,
         anchor?.round ?? null
       );
+      const entries =
+        trackFilter && curve === "all"
+          ? allEntries.filter((e) => getCurveMeta(e.curveId).track === trackFilter)
+          : allEntries;
 
       const tags: string[] = [];
       if (curve === "all") {

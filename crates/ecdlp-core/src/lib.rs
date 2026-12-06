@@ -1,5 +1,6 @@
 pub mod curves;
 pub mod h2c;
+pub mod mov;
 pub mod rfc6979;
 pub mod small_curve;
 #[cfg(feature = "full-curves")]

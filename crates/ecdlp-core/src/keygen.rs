@@ -1,9 +1,15 @@
 #[cfg(feature = "full-curves")]
-use crate::big_weierstrass::BigWeierstrassCurve;
+use crate::big_weierstrass::{BigWeierstrassCurve, H2cMapKind};
 use crate::curves::CurveId;
-use crate::h2c::{hash_to_curve_small_sswu, rfc9380_dst, rfc9380_message, H2C_DERIVATION_VERSION};
+use crate::h2c::{
+    hash_to_curve_small_sswu, hash_to_curve_small_svdw, rfc9380_dst, rfc9380_message,
+    H2C_DERIVATION_VERSION,
+};
 #[cfg(feature = "full-curves")]
-use crate::h2c::{hash_to_curve_big_sswu, hash_to_curve_edwards25519};
+use crate::h2c::{
+    hash_to_curve_big_sswu, hash_to_curve_big_svdw, hash_to_curve_bls12381_g1,
+    hash_to_curve_edwards25519,
+};
 use crate::small_curve::get_small_curve;
 #[cfg(feature = "full-curves")]
 use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
@@ -49,13 +55,14 @@ pub fn derive_public_key(
     let dst = rfc9380_dst(curve_id);
 
     if let Some(sc) = get_small_curve(curve_id) {
-        let (z_signed, l_bytes) = match curve_id {
-            CurveId::Ecdlp36 => (-5i64, 21usize),
-            CurveId::Ecdlp52 => (-3i64, 23usize),
-            CurveId::Ecdlp64 => (7i64, 24usize),
+        let (x, y) = match curve_id {
+            CurveId::Ecdlp36 => hash_to_curve_small_sswu(sc, -5, 21, &msg, dst)?,
+            CurveId::Ecdlp52 => hash_to_curve_small_sswu(sc, -3, 23, &msg, dst)?,
+            CurveId::Ecdlp64 => hash_to_curve_small_sswu(sc, 7, 24, &msg, dst)?,
+            CurveId::Ss36 => hash_to_curve_small_svdw(sc, -1, 21, &msg, dst)?,
+            CurveId::Ss52 => hash_to_curve_small_svdw(sc, -1, 23, &msg, dst)?,
             _ => unreachable!(),
         };
-        let (x, y) = hash_to_curve_small_sswu(sc, z_signed, l_bytes, &msg, dst)?;
         if x == sc.gx && y == sc.gy {
             return Err("derived point equals generator".to_string());
         }
@@ -83,20 +90,39 @@ pub fn derive_public_key(
 
     #[cfg(feature = "full-curves")]
     if let Some(c) = BigWeierstrassCurve::for_curve(curve_id) {
-        let (x, y) = hash_to_curve_big_sswu(
-            &c.p,
-            &c.a,
-            &c.b,
-            c.z_signed,
-            c.h2c_l_bytes,
-            &msg,
-            dst,
-        )?;
-        if x == c.gx && y == c.gy {
-            return Err(format!("derived {} point equals generator", curve_id.as_str()));
-        }
-        let xb = c.encode_coord(&x);
-        let yb = c.encode_coord(&y);
+        let (xb, yb) = match c.h2c_map {
+            H2cMapKind::Sswu => {
+                let (x, y) = hash_to_curve_big_sswu(
+                    &c.p,
+                    &c.a,
+                    &c.b,
+                    c.z_signed,
+                    c.h2c_l_bytes,
+                    &msg,
+                    dst,
+                )?;
+                if x == c.gx && y == c.gy {
+                    return Err(format!("derived {} point equals generator", curve_id.as_str()));
+                }
+                (c.encode_coord(&x), c.encode_coord(&y))
+            }
+            H2cMapKind::Svdw => {
+                let (x, y) = hash_to_curve_big_svdw(&c, &msg, dst)?;
+                if x == c.gx && y == c.gy {
+                    return Err(format!("derived {} point equals generator", curve_id.as_str()));
+                }
+                (c.encode_coord(&x), c.encode_coord(&y))
+            }
+            H2cMapKind::Bls12381G1 => {
+                let (x_arr, y_arr) = hash_to_curve_bls12381_g1(&msg, dst)?;
+                let gx_b = c.encode_coord(&c.gx);
+                let gy_b = c.encode_coord(&c.gy);
+                if x_arr.as_slice() == gx_b.as_slice() && y_arr.as_slice() == gy_b.as_slice() {
+                    return Err("derived bls12-381 point equals generator".to_string());
+                }
+                (x_arr.to_vec(), y_arr.to_vec())
+            }
+        };
         let (comp, uncomp) = encode_sec1(&xb, &yb);
         return Ok(DerivedPublicKey {
             curve_id,
@@ -218,8 +244,8 @@ mod tests {
     use crate::curves::ALL_CURVES;
 
     #[test]
-    fn test_derive_all_12_curves_rfc9380_for_live_beacon() {
-        assert_eq!(ALL_CURVES.len(), 12);
+    fn test_derive_all_18_curves_rfc9380_for_live_beacon() {
+        assert_eq!(ALL_CURVES.len(), 18);
         let rand: [u8; 32] = hex::decode(
             "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1",
         )

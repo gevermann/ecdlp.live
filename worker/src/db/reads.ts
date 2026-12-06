@@ -162,9 +162,14 @@ export async function getOverviewData(
     return {
       id: meta.id,
       displayName: meta.displayName,
+      track: meta.track,
       bits: meta.bits,
+      effectiveSecurityBits: meta.effectiveSecurityBits,
       belowProductionLine: meta.belowProductionLine,
       expectedRhoOps: meta.expectedRhoOps,
+      ...(meta.embeddingDegree !== undefined ? { embeddingDegree: meta.embeddingDegree } : {}),
+      ...(meta.targetFieldBits !== undefined ? { targetFieldBits: meta.targetFieldBits } : {}),
+      ...(meta.limitingFront !== undefined ? { limitingFront: meta.limitingFront } : {}),
       dailySolveCount: daily?.solve_count ?? 0,
       dailyFastestMs: daily?.fastest_solve_ms ?? null,
       dailyFirstBlood: daily
@@ -605,8 +610,10 @@ export async function getHallOfFameData(db: DbClient) {
         curveId: meta.id,
         displayName: meta.displayName,
         alias: meta.alias,
+        track: meta.track,
         tier: meta.tier,
         bits: meta.bits,
+        effectiveSecurityBits: meta.effectiveSecurityBits,
         totalSolves: 0,
         fastestRecord: null as PublicLeaderboardEntry | null,
         firstEverBreak: null as PublicLeaderboardEntry | null,
@@ -658,8 +665,10 @@ export async function getHallOfFameData(db: DbClient) {
       curveId: meta.id,
       displayName: meta.displayName,
       alias: meta.alias,
+      track: meta.track,
       tier: meta.tier,
       bits: meta.bits,
+      effectiveSecurityBits: meta.effectiveSecurityBits,
       totalSolves: r.total_solves,
       fastestRecord,
       firstEverBreak,
@@ -696,10 +705,10 @@ const DIFFICULTY_RANK_BY_ID = new Map<string, number>(
 
 const FASTEST_ONLY_IN_LIST = LEDGER_FASTEST_ONLY_CURVE_IDS.map((id) => `'${id}'`).join(", ");
 const ISOLATED_STEPPING_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
-  (c) => c.bits > 64 && c.bits <= 112
+  (c) => c.effectiveSecurityBits > 32 && c.effectiveSecurityBits <= 64
 ).map((c) => c.id);
 const HIGH_DIFFICULTY_BEYOND_112_IN_LIST = ALL_CURVES.filter(
-  (c) => c.bits > 112
+  (c) => c.effectiveSecurityBits > 64
 )
   .map((c) => `'${c.id}'`)
   .join(", ");

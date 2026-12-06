@@ -79,6 +79,9 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
   const normalized = pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const isLeaderboardSection =
     normalized === "/" ||
+    normalized === "/pairings" ||
+    normalized === "/pairing-friendly" ||
+    normalized === "/bls12-381" ||
     normalized.startsWith("/curve/") ||
     normalized.startsWith("/proof/");
 
@@ -252,7 +255,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
         <nav
           aria-label="Primary"
-          className="flex flex-wrap sm:flex-nowrap items-center gap-x-3.5 gap-y-0.5 sm:gap-x-4 md:gap-x-5 text-[12.5px] sm:text-[13.5px] max-w-full"
+          className="flex flex-nowrap items-center justify-between w-full sm:w-auto sm:justify-start gap-x-2.5 sm:gap-x-4 md:gap-x-5 text-[12px] sm:text-[13.5px] max-w-full"
         >
           <Link
             to="/"
@@ -266,9 +269,6 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
           </NavLink>
           <NavLink to="/algorithms" className={navClass}>
             Algorithms
-          </NavLink>
-          <NavLink to="/pairings" className={navClass}>
-            Pairings
           </NavLink>
           <NavLink to="/history" className={navClass}>
             History

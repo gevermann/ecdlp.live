@@ -578,7 +578,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     expect(body.history[29].solveCount).toBe(55);
   });
 
-  it("materializes all 12 daily_challenges keys on /api/history and serves slim /api/overview (<5 KB)", async () => {
+  it("materializes all 18 daily_challenges keys on /api/history and serves slim /api/overview (<7 KB)", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     seedBeacon(rawDb, "2026-12-05");
 
@@ -589,7 +589,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     );
     expect(ov.status).toBe(200);
     const ovText = await ov.text();
-    expect(ovText.length).toBeLessThan(5000);
+    expect(ovText.length).toBeLessThan(7000);
 
     const r1 = await app.fetch(
       new Request("https://ecdlp.live/api/history?end=2026-12-05&days=1"),
@@ -1537,7 +1537,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     };
     expect(health.ok).toBe(true);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(12);
+    expect(health.curveCount).toBe(18);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -1800,5 +1800,154 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].subject).toMatch(/^\[STAGING\] /);
     expect(sent[0].text).toContain("https://staging.ecdlp.live/proof/");
+  });
+
+  it("upgrades a seeded 0009 database cleanly through 0010, supports pairing curves, relaxes canary_breaches CHECK, and filters /api/leaderboard by track", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0009");
+    expect(pre).toHaveLength(9);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    // Seed a pre-0010 prime curve submission + a pre-0010 canary breach
+    const seed64 = await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-64",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "dual_tracker",
+      signatureHex: "aa112233445566778899aabbccddeeff",
+      publicKeyHex: "026175189a0e2e7f81",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 4000,
+      solveMs: 4000,
+      computeMs: 300,
+      clientMeta: "ecdlp-solver",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seed64.status).toBe("created");
+
+    // Pre-0010 trigger rejects ss-36
+    expect(() =>
+      rawDb
+        .prepare(
+          `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+           VALUES ('ss-36', ?, '2026-12-06', 'early_ss', '0102030405060708090a', '031e97988e31', 1796515201000, 1000)`
+        )
+        .run(anchor.round)
+    ).toThrow(/Invalid curve_id/);
+
+    // Apply 0010 in-place
+    const applied0010 = applyMigrations("0010");
+    expect(applied0010).toEqual(["0010_add_pairing_curves.sql"]);
+
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    // Post-0010: record ss-36, ss-128, and bls12-381 (triggers canary_breaches insert on bls12-381!)
+    const rSs36 = await recordVerifiedSubmission(d1, {
+      curveId: "ss-36",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "dual_tracker",
+      signatureHex: "11223344556677889900",
+      publicKeyHex: "031e97988e31",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 2000,
+      solveMs: 2000,
+      computeMs: 50,
+      clientMeta: "browser-wasm-mov",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(rSs36.status).toBe("created");
+
+    const rSs128 = await recordVerifiedSubmission(d1, {
+      curveId: "ss-128",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "dual_tracker",
+      signatureHex: "11".repeat(32),
+      publicKeyHex: "025609d992800186b54fdad23703477ec3",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 9000,
+      solveMs: 9000,
+      computeMs: 5000,
+      clientMeta: "cado-nfs",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(rSs128.status).toBe("created");
+
+    const rBls = await recordVerifiedSubmission(d1, {
+      curveId: "bls12-381",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "quantum_canary",
+      signatureHex: "22".repeat(64),
+      publicKeyHex:
+        "0216b7cee86a6c3c2fdbbbcbd9cd3fa4951731495daee9fbd14286ccff57e50a190fb2606aeaeccda2085bc5652c2e88b6",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 15000,
+      solveMs: 15000,
+      computeMs: null,
+      clientMeta: "test-canary",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(rBls.status).toBe("created");
+
+    // Verify canary_breaches recorded bls12-381 cleanly
+    const breachRow = rawDb
+      .prepare("SELECT curve_id, handle FROM canary_breaches WHERE curve_id = 'bls12-381'")
+      .get();
+    expect(breachRow).toEqual({ curve_id: "bls12-381", handle: "quantum_canary" });
+
+    // Verify solver_stats bitmask for dual_tracker: ecdlp-64 (4) | ss-36 (4096) | ss-128 (16384)
+    const statBeforeDel = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'dual_tracker'")
+      .get();
+    expect(statBeforeDel).toEqual({
+      curves_broken_mask: 4 | 4096 | 16384,
+      curves_broken_count: 3,
+    });
+
+    // Verify track-scoped /api/leaderboard returns isolated Prime vs Pairing proofs
+    const app = createApp();
+    const lbPairingRes = await app.fetch(
+      new Request("https://ecdlp.live/api/leaderboard?scope=daily&curve=all&track=pairing&date=2026-12-06"),
+      { DB: d1 }
+    );
+    expect(lbPairingRes.status).toBe(200);
+    const lbPairing = (await lbPairingRes.json()) as { entries: Array<{ curveId: string }> };
+    expect(lbPairing.entries.map((e) => e.curveId)).toEqual(["bls12-381", "ss-128", "ss-36"]);
+
+    const lbPrimeRes = await app.fetch(
+      new Request("https://ecdlp.live/api/leaderboard?scope=daily&curve=all&track=prime&date=2026-12-06"),
+      { DB: d1 }
+    );
+    expect(lbPrimeRes.status).toBe(200);
+    const lbPrime = (await lbPrimeRes.json()) as { entries: Array<{ curveId: string }> };
+    expect(lbPrime.entries.map((e) => e.curveId)).toEqual(["ecdlp-64"]);
+
+    // Verify deleteSubmissionAtomically recomputes dynamic pairing bitmasks accurately
+    if (rSs128.status === "created") {
+      await deleteSubmissionAtomically(d1, rSs128.id, "test_admin");
+    }
+    const statAfterDel = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'dual_tracker'")
+      .get();
+    expect(statAfterDel).toEqual({
+      curves_broken_mask: 4 | 4096,
+      curves_broken_count: 2,
+    });
   });
 });

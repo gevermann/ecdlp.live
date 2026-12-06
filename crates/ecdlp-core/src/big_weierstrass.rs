@@ -4,24 +4,39 @@ use num_bigint::BigUint;
 use num_traits::{One, Zero};
 use sha2::{Digest, Sha256};
 
-/// Unified BigUint prime-order short Weierstrass curve arithmetic (p ≡ 3 mod 4, a = p - 3, h = 1)
-/// covering all 5 mid-tier / stepping curves:
+/// RFC 9380 map family used to derive NUMS challenge points on BigWeierstrassCurve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum H2cMapKind {
+    Sswu,
+    Svdw,
+    Bls12381G1,
+}
+
+/// Unified BigUint short Weierstrass curve arithmetic (p ≡ 3 mod 4) covering:
+///   Prime track stepping stones (a = p - 3, h = 1, SSWU):
 ///   - ECDLP-80  (p = 2^80 - 65, b = 5, prime n < 2^80, Z = -4, L = 26)
 ///   - ECDLP-96  (p = 2^96 - 17, b = 73, prime n < 2^96, Z = -4, L = 28)
 ///   - secp112r1 (SEC 2 v2, Z = +14, L = 30)
 ///   - P-160     (SEC 2 secp160r1, 161-bit order n => scalar_bytes = 21, Z = +3, L = 36)
 ///   - P-192     (FIPS 186-4 secp192r1, Z = -5, L = 40)
+///   Pairing-friendly track (G1 prime-order r subgroup):
+///   - SS-128    (Supersingular y^2 = x^3 + x, k = 2, h = 4, SVDW Z = 4, L = 32)
+///   - BN-128    (Barreto-Naehrig y^2 = x^3 + 3, k = 12, h = 1, SVDW Z = 1, L = 32)
+///   - BN254     (alt_bn128 y^2 = x^3 + 3, k = 12, h = 1, SVDW Z = 1, L = 48)
+///   - BLS12-381 (IETF CFRG y^2 = x^3 + 4, k = 12, 381b p, 255b r, RFC 9380 §8.8.1 SSWU+11-iso)
 #[derive(Debug, Clone)]
 pub struct BigWeierstrassCurve {
     pub id: CurveId,
     pub coord_bytes: usize,
     pub scalar_bytes: usize,
+    pub h2c_map: H2cMapKind,
     pub z_signed: i64,
     pub h2c_l_bytes: usize,
     pub p: BigUint,
     pub a: BigUint,
     pub b: BigUint,
     pub n: BigUint,
+    pub h: BigUint,
     pub gx: BigUint,
     pub gy: BigUint,
 }
@@ -55,12 +70,14 @@ impl BigWeierstrassCurve {
                 id,
                 coord_bytes: 10,
                 scalar_bytes: 10,
+                h2c_map: H2cMapKind::Sswu,
                 z_signed: -4,
                 h2c_l_bytes: 26,
                 p: from_hex("ffffffffffffffffffbf"),
                 a: from_hex("ffffffffffffffffffbc"),
                 b: from_hex("05"),
                 n: from_hex("fffffffffe820ef79bab"),
+                h: BigUint::one(),
                 gx: from_hex("07"),
                 gy: from_hex("1112b53010172edf2664"),
             }),
@@ -71,12 +88,14 @@ impl BigWeierstrassCurve {
                 id,
                 coord_bytes: 12,
                 scalar_bytes: 12,
+                h2c_map: H2cMapKind::Sswu,
                 z_signed: -4,
                 h2c_l_bytes: 28,
                 p: from_hex("ffffffffffffffffffffffef"),
                 a: from_hex("ffffffffffffffffffffffec"),
                 b: from_hex("49"),
                 n: from_hex("ffffffffffffc9e15e67db59"),
+                h: BigUint::one(),
                 gx: from_hex("02"),
                 gy: from_hex("6eaad194bd901851b2f6cfaa"),
             }),
@@ -84,12 +103,14 @@ impl BigWeierstrassCurve {
                 id,
                 coord_bytes: 14,
                 scalar_bytes: 14,
+                h2c_map: H2cMapKind::Sswu,
                 z_signed: 14,
                 h2c_l_bytes: 30,
                 p: from_hex("db7c2abf62e35e668076bead208b"),
                 a: from_hex("db7c2abf62e35e668076bead2088"),
                 b: from_hex("659ef8ba043916eede8911702b22"),
                 n: from_hex("db7c2abf62e35e7628dfac6561c5"),
+                h: BigUint::one(),
                 gx: from_hex("09487239995a5ee76b55f9c2f098"),
                 gy: from_hex("a89ce5af8724c0a23e0e0ff77500"),
             }),
@@ -97,12 +118,14 @@ impl BigWeierstrassCurve {
                 id,
                 coord_bytes: 20,
                 scalar_bytes: 21,
+                h2c_map: H2cMapKind::Sswu,
                 z_signed: 3,
                 h2c_l_bytes: 36,
                 p: from_hex("ffffffffffffffffffffffffffffffff7fffffff"),
                 a: from_hex("ffffffffffffffffffffffffffffffff7ffffffc"),
                 b: from_hex("1c97befc54bd7a8b65acf89f81d4d4adc565fa45"),
                 n: from_hex("0100000000000000000001f4c8f927aed3ca752257"),
+                h: BigUint::one(),
                 gx: from_hex("4a96b5688ef573284664698968c38bb913cbfc82"),
                 gy: from_hex("23a628553168947d59dcc912042351377ac5fb32"),
             }),
@@ -110,14 +133,80 @@ impl BigWeierstrassCurve {
                 id,
                 coord_bytes: 24,
                 scalar_bytes: 24,
+                h2c_map: H2cMapKind::Sswu,
                 z_signed: -5,
                 h2c_l_bytes: 40,
                 p: from_hex("fffffffffffffffffffffffffffffffeffffffffffffffff"),
                 a: from_hex("fffffffffffffffffffffffffffffffefffffffffffffffc"),
                 b: from_hex("64210519e59c80e70fa7e9ab72243049feb8deecc146b9b1"),
                 n: from_hex("ffffffffffffffffffffffff99def836146bc9b1b4d22831"),
+                h: BigUint::one(),
                 gx: from_hex("188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012"),
                 gy: from_hex("07192b95ffc8da78631011ed6b24cdd573f977a11e794811"),
+            }),
+            // Supersingular k=2 pairing curve with SHA-256 NUMS non-Crandall 128-bit prime p (GNFS target F_{p^2} = 256b)
+            CurveId::Ss128 => Some(Self {
+                id,
+                coord_bytes: 16,
+                scalar_bytes: 16,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: 4,
+                h2c_l_bytes: 32,
+                p: from_hex("91e871f6ce770231df3fcc62d6ef8a9b"),
+                a: BigUint::one(),
+                b: BigUint::zero(),
+                n: from_hex("247a1c7db39dc08c77cff318b5bbe2a7"),
+                h: BigUint::from(4u32),
+                gx: from_hex("0b"),
+                gy: from_hex("144770100b24a018c5569eb310504222"),
+            }),
+            // Barreto-Naehrig k=12 mini-BN254 curve: u = 0x57e22f91, y^2 = x^3 + 3, G1 = (1, 2)
+            CurveId::Bn128 => Some(Self {
+                id,
+                coord_bytes: 16,
+                scalar_bytes: 16,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: 1,
+                h2c_l_bytes: 32,
+                p: from_hex("800035859fb80c906d94fd828a58b687"),
+                a: BigUint::zero(),
+                b: BigUint::from(3u32),
+                n: from_hex("800035859fb80c8fb88fe477193955c1"),
+                h: BigUint::one(),
+                gx: BigUint::one(),
+                gy: BigUint::from(2u32),
+            }),
+            // Production BN254 (alt_bn128, Ethereum EIP-196/197): y^2 = x^3 + 3, G1 = (1, 2)
+            CurveId::Bn254 => Some(Self {
+                id,
+                coord_bytes: 32,
+                scalar_bytes: 32,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: 1,
+                h2c_l_bytes: 48,
+                p: from_hex("30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47"),
+                a: BigUint::zero(),
+                b: BigUint::from(3u32),
+                n: from_hex("30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001"),
+                h: BigUint::one(),
+                gx: BigUint::one(),
+                gy: BigUint::from(2u32),
+            }),
+            // Production BLS12-381 G1 (IETF CFRG / drand quicknet): y^2 = x^3 + 4, 381b p, 255b r
+            CurveId::Bls12381 => Some(Self {
+                id,
+                coord_bytes: 48,
+                scalar_bytes: 32,
+                h2c_map: H2cMapKind::Bls12381G1,
+                z_signed: 11,
+                h2c_l_bytes: 64,
+                p: from_hex("1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab"),
+                a: BigUint::zero(),
+                b: BigUint::from(4u32),
+                n: from_hex("73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001"),
+                h: from_hex("396c8c005555e1568c00aaab0000aaab"),
+                gx: from_hex("17f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb"),
+                gy: from_hex("08b3f481e3aaa0f1a09e30ed741d8ae4fcf5e095d5d00af600db18cb2c04b3edd03cc744a2888ae40caa232946c5e7e1"),
             }),
             _ => None,
         }
@@ -222,8 +311,10 @@ impl BigWeierstrassCurve {
         }
     }
 
-    pub fn scalar_mul(&self, pt: &BigPoint, k: &BigUint) -> BigPoint {
-        let mut k = k % &self.n;
+    /// Unreduced scalar multiplication (does NOT reduce k mod n) — mandatory for
+    /// cofactor clearing `[h]P` and strict prime-order subgroup checks `[n]Q == Inf`.
+    pub fn scalar_mul_raw(&self, pt: &BigPoint, k: &BigUint) -> BigPoint {
+        let mut k = k.clone();
         let mut acc = BigPoint::Inf;
         let mut cur = pt.clone();
         while !k.is_zero() {
@@ -234,6 +325,22 @@ impl BigWeierstrassCurve {
             k >>= 1;
         }
         acc
+    }
+
+    pub fn scalar_mul(&self, pt: &BigPoint, k: &BigUint) -> BigPoint {
+        let reduced = k % &self.n;
+        self.scalar_mul_raw(pt, &reduced)
+    }
+
+    /// Strict prime-order subgroup membership check: Q on E(Fp) AND (h == 1 OR [n]Q == Inf).
+    pub fn is_in_subgroup(&self, x: &BigUint, y: &BigUint) -> bool {
+        if !self.is_on_curve(x, y) {
+            return false;
+        }
+        if self.h == BigUint::one() {
+            return true;
+        }
+        self.scalar_mul_raw(&BigPoint::Affine(x.clone(), y.clone()), &self.n) == BigPoint::Inf
     }
 
     pub fn hash_to_scalar(&self, msg: &[u8]) -> BigUint {
@@ -271,7 +378,7 @@ impl BigWeierstrassCurve {
     }
 
     pub fn verify(&self, qx: &BigUint, qy: &BigUint, msg: &[u8], r: &BigUint, s: &BigUint) -> bool {
-        if !self.is_on_curve(qx, qy) {
+        if !self.is_in_subgroup(qx, qy) {
             return false;
         }
         if r.is_zero() || r >= &self.n || !is_low_s(s, &self.n) {
@@ -312,11 +419,20 @@ mod tests {
             (CurveId::Secp112r1, 0xdeadbeef12345678u64),
             (CurveId::P160, 0x1122334455667788u64),
             (CurveId::P192, 0x5566778899aabbccu64),
+            (CurveId::Ss128, 0x123456789abcdef1u64),
+            (CurveId::Bn128, 0x987654321fedcba9u64),
+            (CurveId::Bn254, 0x0fedcba987654321u64),
+            (CurveId::Bls12381, 0x2468ace013579bdfu64),
         ];
         for (cid, d_u64) in cases {
             let c = BigWeierstrassCurve::for_curve(cid).expect("curve params");
             assert!(c.is_on_curve(&c.gx, &c.gy), "{} G not on curve", cid.as_str());
-            assert_eq!(c.scalar_mul(&c.generator(), &c.n), BigPoint::Inf, "{} n*G != Inf", cid.as_str());
+            assert!(c.is_in_subgroup(&c.gx, &c.gy), "{} G not in subgroup", cid.as_str());
+            assert_eq!(c.scalar_mul_raw(&c.generator(), &c.n), BigPoint::Inf, "{} n*G != Inf", cid.as_str());
+            if cid == CurveId::Ss128 {
+                assert!(c.is_on_curve(&BigUint::zero(), &BigUint::zero()));
+                assert!(!c.is_in_subgroup(&BigUint::zero(), &BigUint::zero()));
+            }
             let d = BigUint::from(d_u64);
             let BigPoint::Affine(qx, qy) = c.scalar_mul(&c.generator(), &d) else {
                 panic!("inf");

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { TelemetryHeader } from "@/components/TelemetryHeader";
 import { CanaryBreachedBanner } from "@/components/CanaryBreachedBanner";
@@ -15,9 +15,6 @@ const HowItWorksPage = lazyWithRetry(() =>
 );
 const AlgorithmsPage = lazyWithRetry(() =>
   import("@/components/AlgorithmsPage").then((m) => ({ default: m.AlgorithmsPage }))
-);
-const PairingsPage = lazyWithRetry(() =>
-  import("@/components/PairingsPage").then((m) => ({ default: m.PairingsPage }))
 );
 const HallOfFamePage = lazyWithRetry(() =>
   import("@/components/HallOfFamePage").then((m) => ({ default: m.HallOfFamePage }))
@@ -59,6 +56,7 @@ export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [breachedCanaries, setBreachedCanaries] = useState<BreachedCanaryAlert[]>([]);
+  const prevPathRef = useRef<string>("");
 
   const isStaging = isStagingEnvironment();
 
@@ -66,12 +64,15 @@ export function App() {
   const pageWidth: PageWidth =
     pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records"
       ? "xl"
-      : pathname === "/algorithms" || pathname === "/pairings" || pathname === "/admin"
+      : pathname === "/algorithms" || pathname === "/admin"
         ? "wide"
         : "default";
 
   // Sync document title & scroll position cleanly on route transitions
   useEffect(() => {
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = pathname;
+
     const prefix = isStaging ? "[STAGING] " : "";
     if (pathname === "/protocol") {
       document.title = `${prefix}Protocol & REST API | ecdlp.live`;
@@ -81,14 +82,19 @@ export function App() {
       return;
     }
 
-    window.scrollTo({ top: 0 });
+    const isTrackToggle =
+      (prevPath === "/" && pathname === "/pairings") ||
+      (prevPath === "/pairings" && pathname === "/");
+    if (!(isTrackToggle && window.scrollY < 160)) {
+      window.scrollTo({ top: 0 });
+    }
 
     if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
       document.title = `${prefix}How the challenge works | ecdlp.live`;
     } else if (pathname === "/algorithms") {
       document.title = `${prefix}ECDLP Algorithms & Visual Deep Dive | ecdlp.live`;
     } else if (pathname === "/pairings" || pathname === "/pairing-friendly" || pathname === "/bls12-381") {
-      document.title = `${prefix}Pairing-Friendly Curves & BLS12-381 | ecdlp.live`;
+      document.title = `${prefix}Pairing-Friendly Curves Ladder & BLS12-381 | ecdlp.live`;
     } else if (pathname === "/history" || pathname === "/drand") {
       document.title = `${prefix}drand History & Daily Challenges | ecdlp.live`;
     } else if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
@@ -130,7 +136,12 @@ export function App() {
       <RouteErrorBoundary resetKey={location.pathname + location.search}>
         <Suspense fallback={<RouteLoadingFallback width={pageWidth} />}>
           <Routes>
-            <Route path="/" element={<HomePage onBreachedCanaries={setBreachedCanaries} />} />
+            <Route
+              path="/"
+              element={
+                <HomePage activeTrack="prime" onBreachedCanaries={setBreachedCanaries} />
+              }
+            />
             <Route
               path="/curve/:curveId"
               element={<CurveDetailPage onBreachedCanaries={setBreachedCanaries} />}
@@ -141,7 +152,12 @@ export function App() {
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
-            <Route path="/pairings" element={<PairingsPage />} />
+            <Route
+              path="/pairings"
+              element={
+                <HomePage activeTrack="pairing" onBreachedCanaries={setBreachedCanaries} />
+              }
+            />
             <Route path="/pairing-friendly" element={<Navigate to="/pairings" replace />} />
             <Route path="/bls12-381" element={<Navigate to="/pairings" replace />} />
             <Route

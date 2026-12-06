@@ -10,22 +10,39 @@ export type CurveId =
   | "ed25519"
   | "secp256k1"
   | "p256"
-  | "p384";
+  | "p384"
+  | "ss-36"
+  | "ss-52"
+  | "ss-128"
+  | "bn-128"
+  | "bn254"
+  | "bls12-381";
 
 export type CurveTier = "daily" | "stepping" | "canary";
+export type CurveTrack = "prime" | "pairing";
+export type LimitingFront = "G1" | "GT" | "balanced";
 
 export interface CurveMetadata {
   id: CurveId;
   displayName: string;
   alias: string;
+  track: CurveTrack;
   tier: CurveTier;
   /** True for curves below the Production Use Line; first validated signature raises global alert banner. */
   belowProductionLine: boolean;
+  /** Prime subgroup order bit length (log2 r). */
   bits: number;
+  /** Effective classical security level in bits: min(G1 Pollard's rho, GT MOV/NFS/exTNFS). */
+  effectiveSecurityBits: number;
   coordBytes: number;
   sigBytes: number;
   sigScheme: "ECDSA-SHA256" | "ECDSA-SHA384" | "Ed25519";
   expectedRhoOps: string;
+  /** Pairing-only structural telemetry (undefined for prime curves with astronomical k ~ r). */
+  embeddingDegree?: number;
+  targetFieldBits?: number;
+  fieldBits?: number;
+  limitingFront?: LimitingFront;
   browserSolvable: boolean;
   webcryptoNative: boolean;
   usageNote: string;
@@ -40,19 +57,24 @@ export interface WeierstrassBigIntParams {
   a: bigint;
   b: bigint;
   n: bigint;
+  /** Subgroup cofactor h (#E(Fp) = h * n). */
+  h: bigint;
   gx: bigint;
   gy: bigint;
+  h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 12 curves ordered strictly by ascending ECDLP difficulty (easiest -> hardest). */
+/** All 18 curves (12 Prime + 6 Pairing-friendly), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
     displayName: "ECDLP-36",
     alias: "36-bit NUMS prime",
+    track: "prime",
     tier: "daily",
     belowProductionLine: false,
     bits: 36,
+    effectiveSecurityBits: 18,
     coordBytes: 5,
     sigBytes: 10,
     sigScheme: "ECDSA-SHA256",
@@ -65,9 +87,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "ecdlp-52",
     displayName: "ECDLP-52",
     alias: "52-bit NUMS prime",
+    track: "prime",
     tier: "daily",
     belowProductionLine: false,
     bits: 52,
+    effectiveSecurityBits: 26,
     coordBytes: 7,
     sigBytes: 14,
     sigScheme: "ECDSA-SHA256",
@@ -80,9 +104,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "ecdlp-64",
     displayName: "ECDLP-64",
     alias: "64-bit NUMS prime",
+    track: "prime",
     tier: "daily",
     belowProductionLine: false,
     bits: 64,
+    effectiveSecurityBits: 32,
     coordBytes: 8,
     sigBytes: 16,
     sigScheme: "ECDSA-SHA256",
@@ -95,9 +121,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "ecdlp-80",
     displayName: "ECDLP-80",
     alias: "80-bit NUMS prime",
+    track: "prime",
     tier: "stepping",
     belowProductionLine: false,
     bits: 80,
+    effectiveSecurityBits: 40,
     coordBytes: 10,
     sigBytes: 20,
     sigScheme: "ECDSA-SHA256",
@@ -110,9 +138,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "ecdlp-96",
     displayName: "ECDLP-96",
     alias: "96-bit NUMS prime",
+    track: "prime",
     tier: "stepping",
     belowProductionLine: false,
     bits: 96,
+    effectiveSecurityBits: 48,
     coordBytes: 12,
     sigBytes: 24,
     sigScheme: "ECDSA-SHA256",
@@ -125,9 +155,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "secp112r1",
     displayName: "secp112r1",
     alias: "SEC 2 112-bit",
+    track: "prime",
     tier: "stepping",
     belowProductionLine: false,
     bits: 112,
+    effectiveSecurityBits: 56,
     coordBytes: 14,
     sigBytes: 28,
     sigScheme: "ECDSA-SHA256",
@@ -140,9 +172,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "p160",
     displayName: "P-160",
     alias: "secp160r1 / SEC 2 160-bit",
+    track: "prime",
     tier: "stepping",
     belowProductionLine: false,
     bits: 160,
+    effectiveSecurityBits: 80,
     coordBytes: 20,
     sigBytes: 42,
     sigScheme: "ECDSA-SHA256",
@@ -155,9 +189,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "p192",
     displayName: "P-192",
     alias: "secp192r1 / NIST P-192",
+    track: "prime",
     tier: "stepping",
     belowProductionLine: false,
     bits: 192,
+    effectiveSecurityBits: 96,
     coordBytes: 24,
     sigBytes: 48,
     sigScheme: "ECDSA-SHA256",
@@ -170,9 +206,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "ed25519",
     displayName: "Ed25519 / X25519",
     alias: "Curve25519 (RFC 8032 / RFC 7748)",
+    track: "prime",
     tier: "canary",
     belowProductionLine: true,
     bits: 255,
+    effectiveSecurityBits: 126,
     coordBytes: 32,
     sigBytes: 64,
     sigScheme: "Ed25519",
@@ -185,9 +223,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "secp256k1",
     displayName: "secp256k1",
     alias: "SEC 2 v2.0",
+    track: "prime",
     tier: "canary",
     belowProductionLine: true,
     bits: 256,
+    effectiveSecurityBits: 128,
     coordBytes: 32,
     sigBytes: 64,
     sigScheme: "ECDSA-SHA256",
@@ -200,9 +240,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "p256",
     displayName: "P-256",
     alias: "NIST SP 800-186 / SEC 2 (secp256r1)",
+    track: "prime",
     tier: "canary",
     belowProductionLine: true,
     bits: 256,
+    effectiveSecurityBits: 128,
     coordBytes: 32,
     sigBytes: 64,
     sigScheme: "ECDSA-SHA256",
@@ -215,9 +257,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     id: "p384",
     displayName: "P-384",
     alias: "NIST SP 800-186 / SEC 2 (secp384r1)",
+    track: "prime",
     tier: "canary",
     belowProductionLine: true,
     bits: 384,
+    effectiveSecurityBits: 192,
     coordBytes: 48,
     sigBytes: 96,
     sigScheme: "ECDSA-SHA384",
@@ -226,31 +270,169 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     webcryptoNative: true,
     usageNote: "TLS, CNSA 1.0, high-assurance systems",
   },
+  // Pairing-friendly parallel track (6 curves: 4 above Production Use Line + 2 canaries)
+  {
+    id: "ss-36",
+    displayName: "SS-36",
+    alias: "Supersingular k=2 (y² = x³ + x)",
+    track: "pairing",
+    tier: "daily",
+    belowProductionLine: false,
+    bits: 36,
+    effectiveSecurityBits: 18,
+    coordBytes: 5,
+    sigBytes: 10,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2¹⁸ ops",
+    embeddingDegree: 2,
+    fieldBits: 38,
+    targetFieldBits: 76,
+    limitingFront: "balanced",
+    browserSolvable: true,
+    webcryptoNative: false,
+    usageNote: "In-browser Tate pairing MOV transfer into F_(p²) or G1 Pollard's rho warm-up",
+  },
+  {
+    id: "ss-52",
+    displayName: "SS-52",
+    alias: "Supersingular k=2 (y² = x³ + x)",
+    track: "pairing",
+    tier: "daily",
+    belowProductionLine: false,
+    bits: 52,
+    effectiveSecurityBits: 26,
+    coordBytes: 7,
+    sigBytes: 14,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2²⁶ ops",
+    embeddingDegree: 2,
+    fieldBits: 54,
+    targetFieldBits: 108,
+    limitingFront: "balanced",
+    browserSolvable: true,
+    webcryptoNative: false,
+    usageNote: "Supersingular k=2 CPU sprint (MOV crossover in 108-bit F_(p²))",
+  },
+  {
+    id: "ss-128",
+    displayName: "SS-128",
+    alias: "Supersingular k=2 (SHA-256 NUMS p)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 126,
+    effectiveSecurityBits: 42,
+    coordBytes: 16,
+    sigBytes: 32,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁴² NFS",
+    embeddingDegree: 2,
+    fieldBits: 128,
+    targetFieldBits: 256,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "GT MOV bottleneck: G1 rho is 2⁶³, but MOV into 256-bit F_(p²) falls to GNFS",
+  },
+  {
+    id: "bn-128",
+    displayName: "BN-128",
+    alias: "Barreto-Naehrig k=12 (mini-BN254)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 128,
+    effectiveSecurityBits: 64,
+    coordBytes: 16,
+    sigBytes: 32,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2⁶⁴ ops",
+    embeddingDegree: 12,
+    fieldBits: 128,
+    targetFieldBits: 1536,
+    limitingFront: "G1",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Same 128b prime as SS-128; raising k: 2 -> 12 restores G1 rho as the bottleneck",
+  },
+  {
+    id: "bn254",
+    displayName: "BN254",
+    alias: "alt_bn128 (EIP-196/197)",
+    track: "pairing",
+    tier: "canary",
+    belowProductionLine: true,
+    bits: 254,
+    effectiveSecurityBits: 100,
+    coordBytes: 32,
+    sigBytes: 64,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2¹⁰⁰ exTNFS",
+    embeddingDegree: 12,
+    fieldBits: 254,
+    targetFieldBits: 3044,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Ethereum ecPairing precompile, Groth16 zk-SNARKs (~27b exTNFS gap below G1 rho)",
+  },
+  {
+    id: "bls12-381",
+    displayName: "BLS12-381",
+    alias: "IETF CFRG (381b p, 255b r)",
+    track: "pairing",
+    tier: "canary",
+    belowProductionLine: true,
+    bits: 255,
+    effectiveSecurityBits: 124,
+    coordBytes: 48,
+    sigBytes: 64,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2¹²⁴ SexTNFS",
+    embeddingDegree: 12,
+    fieldBits: 381,
+    targetFieldBits: 4569,
+    limitingFront: "balanced",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "drand quicknet (anchors ecdlp.live), Ethereum Consensus, Zcash, Filecoin",
+  },
 ] as const;
 
-export const DIFFICULTY_ORDER: readonly CurveId[] = ALL_CURVES.map((c) => c.id);
+export const PRIME_CURVES: readonly CurveMetadata[] = ALL_CURVES.filter(
+  (c) => c.track === "prime"
+);
+
+export const PAIRING_CURVES: readonly CurveMetadata[] = ALL_CURVES.filter(
+  (c) => c.track === "pairing"
+);
+
+export const DIFFICULTY_ORDER: readonly CurveId[] = [...ALL_CURVES]
+  .sort((a, b) => a.effectiveSecurityBits - b.effectiveSecurityBits || a.bits - b.bits)
+  .map((c) => c.id);
 
 export const PRODUCTION_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
   (c) => c.belowProductionLine
 ).map((c) => c.id);
 
 /**
- * Curves at or below 64 bits (ECDLP-36, ECDLP-52, ECDLP-64) accumulate high-volume daily solves.
- * The cross-curve Verified Proof Ledger shows only the fastest verified proof per curve for <= 64b
- * (O(1) read from daily_winners / curve_records) and all verified proofs for > 64b curves.
+ * High-volume daily curves (effective classical work <= 32 bits: ECDLP-36/52/64, SS-36/52)
+ * display only the fastest verified proof per curve in the cross-curve Verified Proof Ledger
+ * (O(1) read from daily_winners / curve_records); all >32b effective curves show every proof.
  */
+export const LEDGER_FASTEST_ONLY_MAX_EFFECTIVE_BITS = 32;
 export const LEDGER_FASTEST_ONLY_MAX_BITS = 64;
 
 export const LEDGER_FASTEST_ONLY_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
-  (c) => c.bits <= LEDGER_FASTEST_ONLY_MAX_BITS
+  (c) => c.effectiveSecurityBits <= LEDGER_FASTEST_ONLY_MAX_EFFECTIVE_BITS
 ).map((c) => c.id);
 
 export const LEDGER_ALL_PROOFS_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
-  (c) => c.bits > LEDGER_FASTEST_ONLY_MAX_BITS
+  (c) => c.effectiveSecurityBits > LEDGER_FASTEST_ONLY_MAX_EFFECTIVE_BITS
 ).map((c) => c.id);
 
 export function isLedgerFastestOnlyCurve(id: CurveId): boolean {
-  return getCurveMeta(id).bits <= LEDGER_FASTEST_ONLY_MAX_BITS;
+  return getCurveMeta(id).effectiveSecurityBits <= LEDGER_FASTEST_ONLY_MAX_EFFECTIVE_BITS;
 }
 
 export function isBelowProductionLine(id: CurveId): boolean {
@@ -265,7 +447,13 @@ export type BigIntWeierstrassCurveId =
   | "ecdlp-96"
   | "secp112r1"
   | "p160"
-  | "p192";
+  | "p192"
+  | "ss-36"
+  | "ss-52"
+  | "ss-128"
+  | "bn-128"
+  | "bn254"
+  | "bls12-381";
 
 export const SMALL_AND_112_PARAMS: Record<
   BigIntWeierstrassCurveId,
@@ -280,8 +468,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xffffffff8n,
     b: 0x21n,
     n: 0xffff911cbn,
+    h: 1n,
     gx: 0x2n,
     gy: 0x3f3f2025cn,
+    h2cMap: "sswu",
   },
   "ecdlp-52": {
     id: "ecdlp-52",
@@ -292,8 +482,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xfffffffffff50n,
     b: 0x7cn,
     n: 0xffffff93b7551n,
+    h: 1n,
     gx: 0x2n,
     gy: 0xbaa6a51ea47aen,
+    h2cMap: "sswu",
   },
   "ecdlp-64": {
     id: "ecdlp-64",
@@ -304,8 +496,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xffffffffffffff40n,
     b: 0x93n,
     n: 0xfffffffff4110c1dn,
+    h: 1n,
     gx: 0x4n,
     gy: 0xc8ff979844ad4580n,
+    h2cMap: "sswu",
   },
   "ecdlp-80": {
     id: "ecdlp-80",
@@ -316,8 +510,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xffffffffffffffffffbcn,
     b: 0x5n,
     n: 0xfffffffffe820ef79babn,
+    h: 1n,
     gx: 0x7n,
     gy: 0x1112b53010172edf2664n,
+    h2cMap: "sswu",
   },
   "ecdlp-96": {
     id: "ecdlp-96",
@@ -328,8 +524,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xffffffffffffffffffffffecn,
     b: 0x49n,
     n: 0xffffffffffffc9e15e67db59n,
+    h: 1n,
     gx: 0x2n,
     gy: 0x6eaad194bd901851b2f6cfaan,
+    h2cMap: "sswu",
   },
   secp112r1: {
     id: "secp112r1",
@@ -340,8 +538,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xdb7c2abf62e35e668076bead2088n,
     b: 0x659ef8ba043916eede8911702b22n,
     n: 0xdb7c2abf62e35e7628dfac6561c5n,
+    h: 1n,
     gx: 0x09487239995a5ee76b55f9c2f098n,
     gy: 0xa89ce5af8724c0a23e0e0ff77500n,
+    h2cMap: "sswu",
   },
   p160: {
     id: "p160",
@@ -352,8 +552,10 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xffffffffffffffffffffffffffffffff7ffffffcn,
     b: 0x1c97befc54bd7a8b65acf89f81d4d4adc565fa45n,
     n: 0x0100000000000000000001f4c8f927aed3ca752257n,
+    h: 1n,
     gx: 0x4a96b5688ef573284664698968c38bb913cbfc82n,
     gy: 0x23a628553168947d59dcc912042351377ac5fb32n,
+    h2cMap: "sswu",
   },
   p192: {
     id: "p192",
@@ -364,8 +566,94 @@ export const SMALL_AND_112_PARAMS: Record<
     a: 0xfffffffffffffffffffffffffffffffefffffffffffffffcn,
     b: 0x64210519e59c80e70fa7e9ab72243049feb8deecc146b9b1n,
     n: 0xffffffffffffffffffffffff99def836146bc9b1b4d22831n,
+    h: 1n,
     gx: 0x188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012n,
     gy: 0x07192b95ffc8da78631011ed6b24cdd573f977a11e794811n,
+    h2cMap: "sswu",
+  },
+  "ss-36": {
+    id: "ss-36",
+    bits: 36,
+    coordBytes: 5,
+    scalarBytes: 5,
+    p: 0x3ffffff373n,
+    a: 1n,
+    b: 0n,
+    n: 0xffffffcddn,
+    h: 4n,
+    gx: 0x5n,
+    gy: 0x12ef4e02f8n,
+    h2cMap: "svdw",
+  },
+  "ss-52": {
+    id: "ss-52",
+    bits: 52,
+    coordBytes: 7,
+    scalarBytes: 7,
+    p: 0x3ffffffffffac3n,
+    a: 1n,
+    b: 0n,
+    n: 0xffffffffffeb1n,
+    h: 4n,
+    gx: 0x6n,
+    gy: 0x12bd3ad70c8a42n,
+    h2cMap: "svdw",
+  },
+  "ss-128": {
+    id: "ss-128",
+    bits: 126,
+    coordBytes: 16,
+    scalarBytes: 16,
+    p: 0x91e871f6ce770231df3fcc62d6ef8a9bn,
+    a: 1n,
+    b: 0n,
+    n: 0x247a1c7db39dc08c77cff318b5bbe2a7n,
+    h: 4n,
+    gx: 0xbn,
+    gy: 0x144770100b24a018c5569eb310504222n,
+    h2cMap: "svdw",
+  },
+  "bn-128": {
+    id: "bn-128",
+    bits: 128,
+    coordBytes: 16,
+    scalarBytes: 16,
+    p: 0x800035859fb80c906d94fd828a58b687n,
+    a: 0n,
+    b: 3n,
+    n: 0x800035859fb80c8fb88fe477193955c1n,
+    h: 1n,
+    gx: 1n,
+    gy: 2n,
+    h2cMap: "svdw",
+  },
+  bn254: {
+    id: "bn254",
+    bits: 254,
+    coordBytes: 32,
+    scalarBytes: 32,
+    p: 0x30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47n,
+    a: 0n,
+    b: 3n,
+    n: 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n,
+    h: 1n,
+    gx: 1n,
+    gy: 2n,
+    h2cMap: "svdw",
+  },
+  "bls12-381": {
+    id: "bls12-381",
+    bits: 255,
+    coordBytes: 48,
+    scalarBytes: 32,
+    p: 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaabn,
+    a: 0n,
+    b: 4n,
+    n: 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001n,
+    h: 0x396c8c005555e1568c00aaab0000aaabn,
+    gx: 0x17f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bbn,
+    gy: 0x08b3f481e3aaa0f1a09e30ed741d8ae4fcf5e095d5d00af600db18cb2c04b3edd03cc744a2888ae40caa232946c5e7e1n,
+    h2cMap: "bls12-381-g1",
   },
 };
 
@@ -421,13 +709,13 @@ export interface Rfc9380SuiteSpec {
   suiteId: string;
   dst: string;
   hash: "SHA-256" | "SHA-384" | "SHA-512";
-  map: "SSWU" | "SSWU + 3-isogeny" | "Elligator 2";
+  map: "SSWU" | "SSWU + 3-isogeny" | "SSWU + 11-isogeny" | "SVDW" | "Elligator 2";
   L: number;
   zSigned: number;
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 12 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 18 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -536,6 +824,60 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     L: 72,
     zSigned: -12,
     rfcSection: "RFC 9380 §8.3",
+  },
+  "ss-36": {
+    suiteId: "SS36_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS36_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 21,
+    zSigned: -1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "ss-52": {
+    suiteId: "SS52_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS52_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 23,
+    zSigned: -1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "ss-128": {
+    suiteId: "SS128_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS128_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 32,
+    zSigned: 4,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "bn-128": {
+    suiteId: "BN128G1_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-BN128G1_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 32,
+    zSigned: 1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  bn254: {
+    suiteId: "BN254G1_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-BN254G1_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 48,
+    zSigned: 1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "bls12-381": {
+    suiteId: "BLS12381G1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-BLS12381G1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU + 11-isogeny",
+    L: 64,
+    zSigned: 11,
+    rfcSection: "RFC 9380 §8.8.1",
   },
 };
 

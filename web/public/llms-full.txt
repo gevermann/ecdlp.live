@@ -3,15 +3,15 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render image:** https://ecdlp.live/og-image.png?v=5
+**Social render image:** https://ecdlp.live/og-image.png?v=6
 
 ## Summary
 
 `ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels. It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
 
-At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives twelve fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`). No private key is ever generated, known, or stored by anyone.
+At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives eighteen fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two parallel tracks: 12 plain prime-field curves and 6 pairing-friendly curves. No private key is ever generated, known, or stored by anyone.
 
-Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Any validated signature on a curve below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`) immediately triggers a site-wide canary breach banner.
+Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Any validated signature on a curve below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`, `BN254`, `BLS12-381`) immediately triggers a site-wide canary breach banner.
 
 ## Daily drand Quicknet Anchor
 
@@ -41,10 +41,16 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `secp256k1` | Production canary | 256 | `2^128` ops | `secp256k1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.7 | SSWU + 3-isogeny | 48B | -11 |
 | `p256` | Production canary | 256 | `2^128` ops | `P256_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.2 | SSWU | 48B | -10 |
 | `p384` | Production canary | 384 | `2^192` ops | `P384_XMD:SHA-384_SSWU_RO_` | RFC 9380 §8.3 | SSWU | 72B | -12 |
+| `ss-36` | Pairing warm-up (k=2) | 36 | `2^18` ops | `SS36_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 21B | -1 |
+| `ss-52` | Pairing sprint (k=2) | 52 | `2^26` ops | `SS52_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 23B | -1 |
+| `ss-128` | Pairing MOV limit (k=2) | 126 | `~2^42` NFS | `SS128_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 32B | 4 |
+| `bn-128` | Pairing stepping (k=12) | 128 | `2^64` ops | `BN128_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 32B | 1 |
+| `bn254` | Production pairing canary | 254 | `~2^100` exTNFS | `BN254_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 48B | 1 |
+| `bls12-381` | Production pairing canary | 255 | `~2^124` SexTNFS | `BLS12381G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.8.1 | SSWU + 11-iso + `[h]P` | 64B | 11 |
 
 ## Public Key Wire Formats
 
-- **Short-Weierstrass curves (11 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`.
+- **Short-Weierstrass curves (17 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`. `bls12-381` also accepts 48-byte IETF Zcash/BLS compressed points.
 - **Ed25519:** Compressed **IETF RFC 8032 §5.1.2** (32-byte little-endian `y` with `sign(x)` in bit 255), plus the birational **IETF RFC 7748 §4.1** X25519 Montgomery `u`-coordinate.
 
 ## Proof Payload, Verifier Rules & Nonce-Reuse Protection
@@ -60,19 +66,19 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 ## Ranking & Metrics
 
 - **Official ranking metric:** Elapsed wall-clock time since challenge published (`solveMs`).
-- **Ledger scaling policy:** The cross-curve Verified Proof Ledger (`/api/leaderboard`) returns only the single fastest verified proof per curve for `<= 64`-bit curves (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`) and all verified breaks for `> 64`-bit curves (`ecdlp-80` through `p384`, with isolated `LIMIT 100` buckets per 80/96/112-bit stepping stone).
+- **Ledger scaling policy:** The cross-curve Verified Proof Ledger (`/api/leaderboard`) returns only the single fastest verified proof per curve for `<= 32`-bit effective work curves (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`, `ss-36`, `ss-52`) and all verified breaks for `> 32`-bit effective work curves (with isolated `LIMIT 100` buckets per stepping stone and optional `?track=prime|pairing` filtering).
 - **Optional client telemetry:** `POST /api/submissions` accepts an optional self-reported `compute_ms` field stored only in API/offline bundle metadata (not used for ranking or shown on the main leaderboard).
 
 ## Public REST API
 
 - `GET /api/health` — Service version, current UTC date, and daily drand round.
-- `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 12 curves, verified drand beacon, and canary breach status.
-- `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&date=YYYY-MM-DD` — Tiered verified proof ledger (fastest only for `<= 64`-bit curves; all verified proofs for `> 64`-bit curves).
+- `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 18 curves, verified drand beacon, and canary breach status.
+- `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&track=prime|pairing&date=YYYY-MM-DD` — Tiered verified proof ledger.
 - `GET /api/curve/:curveId?date=YYYY-MM-DD` — Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
 - `GET /api/history?end=YYYY-MM-DD&days=N` — Verifiable drand quicknet beacon + derived key archive.
 - `GET /api/hall-of-fame` — Fastest verified breaks per curve and top solvers.
 - `GET /api/proof/:id/bundle` — Self-contained offline verification bundle JSON (drand BLS12-381 beacon, RFC 9380 metadata, public key `Q`, canonical proof).
-- `POST /api/verify` — Stateless 12-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
+- `POST /api/verify` — Stateless 18-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
 - `POST /api/submissions` — Submit a verified break (`{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }`).
 
 ## Native Rust Solver & Offline Verifier CLI

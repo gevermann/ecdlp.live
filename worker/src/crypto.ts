@@ -1,3 +1,5 @@
+import { bls12_381 } from "@noble/curves/bls12-381";
+import { bn254 } from "@noble/curves/bn254";
 import { ed25519, ed25519_hasher } from "@noble/curves/ed25519";
 import { p256, p256_hasher, p384, p384_hasher } from "@noble/curves/nist";
 import { secp256k1, secp256k1_hasher } from "@noble/curves/secp256k1";
@@ -197,7 +199,20 @@ export function hashToCurveBigSswu(
   const q0 = mapToCurveSswuBig(p, a, b, z, u0);
   const q1 = mapToCurveSswuBig(p, a, b, z, u1);
   const sum = ecAddBig(
-    { id: "p192", bits: 0, coordBytes: 0, scalarBytes: 0, p, a, b, n: 0n, gx: 0n, gy: 0n },
+    {
+      id: "p192",
+      bits: 0,
+      coordBytes: 0,
+      scalarBytes: 0,
+      p,
+      a,
+      b,
+      n: 0n,
+      h: 1n,
+      gx: 0n,
+      gy: 0n,
+      h2cMap: "sswu",
+    },
     { inf: false, x: q0.x, y: q0.y },
     { inf: false, x: q1.x, y: q1.y }
   );
@@ -207,8 +222,89 @@ export function hashToCurveBigSswu(
   return { x: sum.x, y: sum.y };
 }
 
+/** RFC 9380 §6.6.1 Shallue-van de Woestijne `map_to_curve_svdw(u)` for p ≡ 3 (mod 4). */
+function mapToCurveSvdwBig(
+  p: bigint,
+  a: bigint,
+  b: bigint,
+  z: bigint,
+  u: bigint
+): { x: bigint; y: bigint } {
+  const sqrtExp = (p + 1n) >> 2n;
+  const legExp = (p - 1n) >> 1n;
+  const g = (x: bigint) => mod(mod(x * x, p) * x + a * x + b, p);
+  const inv0 = (x: bigint) => {
+    const xm = mod(x, p);
+    return xm === 0n ? 0n : (modInv(xm, p) ?? 0n);
+  };
+  const isSq = (x: bigint) => {
+    const xm = mod(x, p);
+    return xm === 0n || modPow(xm, legExp, p) === 1n;
+  };
+  const sqrtFp = (x: bigint) => modPow(mod(x, p), sqrtExp, p);
+
+  const c1 = g(z);
+  const inv2 = modInv(2n, p)!;
+  const c2 = mod(mod(-z, p) * inv2, p);
+  const t = mod(3n * mod(z * z, p) + 4n * a, p);
+  let c3 = sqrtFp(mod(-c1 * t, p));
+  if ((c3 & 1n) === 1n) {
+    c3 = mod(-c3, p);
+  }
+  const c4 = mod(mod(-4n * c1, p) * modInv(t, p)!, p);
+
+  const tv1Init = mod(mod(u * u, p) * c1, p);
+  const tv2 = mod(1n + tv1Init, p);
+  const tv1 = mod(1n - tv1Init, p);
+  const tv3 = inv0(mod(tv1 * tv2, p));
+  const tv4 = mod(mod(mod(u * tv1, p) * tv3, p) * c3, p);
+
+  const x1 = mod(c2 - tv4, p);
+  const e1 = isSq(g(x1));
+  const x2 = mod(c2 + tv4, p);
+  const e2 = isSq(g(x2)) && !e1;
+  const x3Base = mod(mod(tv2 * tv2, p) * tv3, p);
+  const x3 = mod(mod(mod(x3Base * x3Base, p) * c4, p) + z, p);
+
+  const x = e1 ? x1 : e2 ? x2 : x3;
+  let y = sqrtFp(g(x));
+  if ((u & 1n) !== (y & 1n)) {
+    y = mod(-y, p);
+  }
+  return { x, y };
+}
+
 /**
- * Deterministic IETF RFC 9380 Nothing-Up-My-Sleeve (NUMS) public key derivation across all 10 curves —
+ * Full IETF RFC 9380 `hash_to_curve` (expand_message_xmd SHA-256 + SVDW + RO 2-point sum + `[h]P`)
+ * for pairing-friendly Weierstrass curves with a = 0 or b = 0 (ss-36, ss-52, ss-128, bn-128, bn254).
+ */
+export function hashToCurveBigSvdw(
+  c: WeierstrassBigIntParams,
+  zSigned: number,
+  lBytes: number,
+  msg: Uint8Array,
+  dst: string | Uint8Array
+): { x: bigint; y: bigint } {
+  const z = mod(BigInt(zSigned), c.p);
+  const uniform = expand_message_xmd(msg, dst, 2 * lBytes, sha256);
+  const u0 = bytesToBigInt(uniform.slice(0, lBytes)) % c.p;
+  const u1 = bytesToBigInt(uniform.slice(lBytes, 2 * lBytes)) % c.p;
+  const q0 = mapToCurveSvdwBig(c.p, c.a, c.b, z, u0);
+  const q1 = mapToCurveSvdwBig(c.p, c.a, c.b, z, u1);
+  const sum = ecAddBig(
+    c,
+    { inf: false, x: q0.x, y: q0.y },
+    { inf: false, x: q1.x, y: q1.y }
+  );
+  const cleared = c.h > 1n ? ecMulBigRaw(c, sum, c.h) : sum;
+  if (cleared.inf) {
+    throw new Error("RFC 9380 SVDW hash_to_curve produced point at infinity");
+  }
+  return { x: cleared.x, y: cleared.y };
+}
+
+/**
+ * Deterministic IETF RFC 9380 Nothing-Up-My-Sleeve (NUMS) public key derivation across all 18 curves —
  * byte-for-byte identical to Rust `ecdlp-core`. Zero try-and-increment loops; no private key is generated or known.
  */
 export function derivePublicKey(
@@ -227,7 +323,21 @@ export function derivePublicKey(
   const bigParams = getWeierstrassBigIntParams(curveId);
   if (bigParams) {
     const c = bigParams;
-    const { x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst);
+    let x: bigint;
+    let y: bigint;
+    if (c.h2cMap === "bls12-381-g1") {
+      const h2cPt = bls12_381.G1.hashToCurve(msg, { DST: spec.dst });
+      if (h2cPt.equals(bls12_381.G1.ProjectivePoint.ZERO)) {
+        throw new Error("RFC 9380 derived bls12-381 G1 point is identity");
+      }
+      const aff = h2cPt.toAffine();
+      x = aff.x;
+      y = aff.y;
+    } else if (c.h2cMap === "svdw") {
+      ({ x, y } = hashToCurveBigSvdw(c, spec.zSigned, spec.L, msg, spec.dst));
+    } else {
+      ({ x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst));
+    }
     if (x === c.gx && y === c.gy) {
       throw new Error(`RFC 9380 derived ${curveId} point equals generator`);
     }
@@ -379,7 +489,16 @@ export function parsePublicKeyHex(
     const c = bigParams;
     let x: bigint;
     let y: bigint;
-    if (bytes.length === 1 + c.coordBytes && (bytes[0] === 0x02 || bytes[0] === 0x03)) {
+    if (curveId === "bls12-381" && bytes.length === 48) {
+      // Also accept 48-byte IETF/Zcash compressed BLS12-381 G1 points and normalize canonically to 49-byte SEC 1
+      const pt = bls12_381.G1.ProjectivePoint.fromHex(bytes);
+      if (pt.equals(bls12_381.G1.ProjectivePoint.ZERO) || !pt.isTorsionFree()) {
+        throw new Error("bls12-381 public key must be a non-identity prime-order G1 subgroup point");
+      }
+      const aff = pt.toAffine();
+      x = aff.x;
+      y = aff.y;
+    } else if (bytes.length === 1 + c.coordBytes && (bytes[0] === 0x02 || bytes[0] === 0x03)) {
       x = bytesToBigInt(bytes.slice(1));
       if (x >= c.p) {
         throw new Error(`${curveId} public key x-coordinate out of field range`);
@@ -402,8 +521,8 @@ export function parsePublicKeyHex(
         `Expected ${1 + c.coordBytes}-byte compressed (02/03) or ${1 + 2 * c.coordBytes}-byte uncompressed (04) SEC 1 public key for ${curveId}`
       );
     }
-    if (!isOnWeierstrassCurve(c, x, y)) {
-      throw new Error(`${curveId} public key point is not on the curve`);
+    if (!isInWeierstrassSubgroup(c, x, y)) {
+      throw new Error(`${curveId} public key point is not in the prime-order subgroup`);
     }
     const xb = bigIntToBytes(x, c.coordBytes);
     const yb = bigIntToBytes(y, c.coordBytes);
@@ -568,8 +687,9 @@ function ecAddBig(c: WeierstrassBigIntParams, p1: BigPoint, p2: BigPoint): BigPo
   return { inf: false, x: x3, y: y3 };
 }
 
-function ecMulBig(c: WeierstrassBigIntParams, pt: BigPoint, scalar: bigint): BigPoint {
-  let k = mod(scalar, c.n);
+/** Unreduced scalar multiplication (no mod n) for cofactor clearing [h]P and strict [n]Q == Inf checks. */
+function ecMulBigRaw(c: WeierstrassBigIntParams, pt: BigPoint, scalar: bigint): BigPoint {
+  let k = scalar;
   let acc: BigPoint = { inf: true };
   let cur = pt;
   while (k > 0n) {
@@ -580,11 +700,29 @@ function ecMulBig(c: WeierstrassBigIntParams, pt: BigPoint, scalar: bigint): Big
   return acc;
 }
 
+function ecMulBig(c: WeierstrassBigIntParams, pt: BigPoint, scalar: bigint): BigPoint {
+  return ecMulBigRaw(c, pt, mod(scalar, c.n));
+}
+
 function isOnWeierstrassCurve(c: WeierstrassBigIntParams, x: bigint, y: bigint): boolean {
   if (x < 0n || x >= c.p || y < 0n || y >= c.p) return false;
   const lhs = mod(y * y, c.p);
   const rhs = mod(x * x * x + c.a * x + c.b, c.p);
   return lhs === rhs;
+}
+
+function isInWeierstrassSubgroup(c: WeierstrassBigIntParams, x: bigint, y: bigint): boolean {
+  if (!isOnWeierstrassCurve(c, x, y)) return false;
+  if (c.h === 1n) return true;
+  if (c.id === "bls12-381") {
+    try {
+      const pt = bls12_381.G1.ProjectivePoint.fromAffine({ x, y });
+      return !pt.equals(bls12_381.G1.ProjectivePoint.ZERO) && pt.isTorsionFree();
+    } catch {
+      return false;
+    }
+  }
+  return ecMulBigRaw(c, { inf: false, x, y }, c.n).inf;
 }
 
 function verifySmallOr112(
@@ -595,7 +733,7 @@ function verifySmallOr112(
   r: bigint,
   s: bigint
 ): boolean {
-  if (!isOnWeierstrassCurve(c, qx, qy)) return false;
+  if (!isInWeierstrassSubgroup(c, qx, qy)) return false;
   if (r <= 0n || r >= c.n || s <= 0n || s > (c.n >> 1n)) return false;
   const qlen = c.n.toString(2).length;
   const z = bits2intBigInt(sha256(msgBytes), qlen) % c.n;
@@ -603,6 +741,27 @@ function verifySmallOr112(
   if (w === null) return false;
   const u1 = (z * w) % c.n;
   const u2 = (r * w) % c.n;
+
+  // Fast projective path via @noble/curves for 254b BN254 and 381b BLS12-381 G1 (~6-7ms vs ~80ms affine BigInt)
+  if (c.id === "bls12-381") {
+    const G = bls12_381.G1.ProjectivePoint.BASE;
+    const Q = bls12_381.G1.ProjectivePoint.fromAffine({ x: qx, y: qy });
+    const p1 = u1 === 0n ? bls12_381.G1.ProjectivePoint.ZERO : G.multiplyUnsafe(u1);
+    const p2 = u2 === 0n ? bls12_381.G1.ProjectivePoint.ZERO : Q.multiplyUnsafe(u2);
+    const sum = p1.add(p2);
+    if (sum.equals(bls12_381.G1.ProjectivePoint.ZERO)) return false;
+    return sum.toAffine().x % c.n === r;
+  }
+  if (c.id === "bn254") {
+    const G = bn254.G1.ProjectivePoint.BASE;
+    const Q = bn254.G1.ProjectivePoint.fromAffine({ x: qx, y: qy });
+    const p1 = u1 === 0n ? bn254.G1.ProjectivePoint.ZERO : G.multiplyUnsafe(u1);
+    const p2 = u2 === 0n ? bn254.G1.ProjectivePoint.ZERO : Q.multiplyUnsafe(u2);
+    const sum = p1.add(p2);
+    if (sum.equals(bn254.G1.ProjectivePoint.ZERO)) return false;
+    return sum.toAffine().x % c.n === r;
+  }
+
   const p1 = ecMulBig(c, { inf: false, x: c.gx, y: c.gy }, u1);
   const p2 = ecMulBig(c, { inf: false, x: qx, y: qy }, u2);
   const sum = ecAddBig(c, p1, p2);

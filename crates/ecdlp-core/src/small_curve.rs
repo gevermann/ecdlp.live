@@ -2,20 +2,25 @@ use crate::curves::CurveId;
 use crate::rfc6979::{bits2int_u64, Rfc6979Sha256U64};
 use sha2::{Digest, Sha256};
 
-/// Verified NUMS prime-order short Weierstrass curves (y^2 = x^3 + a*x + b mod p)
-/// with Crandall primes p = 2^K - C ≡ 3 (mod 4), a = p - 3, cofactor = 1, prime order n != p.
+/// Verified NUMS short Weierstrass curves (y^2 = x^3 + a*x + b mod p)
+/// with Crandall primes p = 2^K - C ≡ 3 (mod 4) and prime subgroup order n.
 #[derive(Debug, Clone, Copy)]
 pub struct SmallCurve {
     pub id: CurveId,
+    /// Subgroup order bit length (36, 52, 64).
     pub bits: u32,
     pub coord_bytes: usize,
     pub p: u64,
     pub a: u64,
     pub b: u64,
     pub n: u64,
+    /// Subgroup cofactor h such that #E(Fp) = h * n (1 for prime curves, 4 for supersingular k=2).
+    pub cofactor: u64,
     pub gx: u64,
     pub gy: u64,
-    /// Crandall offset C such that p = 2^bits - C (5, 173, 189).
+    /// Crandall exponent K such that p = 2^K - crandall_c.
+    pub crandall_k: u32,
+    /// Crandall offset C such that p = 2^K - C.
     pub crandall_c: u64,
 }
 
@@ -29,8 +34,10 @@ pub const CURVE_36: SmallCurve = {
         a: p - 3,
         b: 33,
         n: 0x0000_000f_fff9_11cbu64,
+        cofactor: 1,
         gx: 0x2,
         gy: 0x0000_0003_f3f2_025cu64,
+        crandall_k: 36,
         crandall_c: 5,
     }
 };
@@ -45,8 +52,10 @@ pub const CURVE_52: SmallCurve = {
         a: p - 3,
         b: 124,
         n: 0x000f_ffff_f93b_7551u64,
+        cofactor: 1,
         gx: 0x2,
         gy: 0x000b_aa6a_51ea_47aeu64,
+        crandall_k: 52,
         crandall_c: 173,
     }
 };
@@ -61,9 +70,51 @@ pub const CURVE_64: SmallCurve = {
         a: p - 3,
         b: 147,
         n: 0xffff_ffff_f411_0c1du64,
+        cofactor: 1,
         gx: 0x4,
         gy: 0xc8ff_9798_44ad_4580u64,
+        crandall_k: 64,
         crandall_c: 189,
+    }
+};
+
+/// Supersingular k=2 pairing curve E/Fp: y^2 = x^3 + x over Crandall prime p = 2^38 - 3213 ≡ 3 (mod 4),
+/// #E(Fp) = p + 1 = 4 * r with 36-bit prime r = 0xffffffcdd.
+pub const CURVE_SS36: SmallCurve = {
+    let p = 0x0000_003f_ffff_f373u64;
+    SmallCurve {
+        id: CurveId::Ss36,
+        bits: 36,
+        coord_bytes: 5,
+        p,
+        a: 1,
+        b: 0,
+        n: 0x0000_000f_ffff_fcddu64,
+        cofactor: 4,
+        gx: 0x5,
+        gy: 0x0000_0012_ef4e_02f8u64,
+        crandall_k: 38,
+        crandall_c: 3213,
+    }
+};
+
+/// Supersingular k=2 pairing curve E/Fp: y^2 = x^3 + x over Crandall prime p = 2^54 - 1341 ≡ 3 (mod 4),
+/// #E(Fp) = p + 1 = 4 * r with 52-bit prime r = 0xffffffffffeb1.
+pub const CURVE_SS52: SmallCurve = {
+    let p = 0x003f_ffff_ffff_fac3u64;
+    SmallCurve {
+        id: CurveId::Ss52,
+        bits: 52,
+        coord_bytes: 7,
+        p,
+        a: 1,
+        b: 0,
+        n: 0x000f_ffff_ffff_feb1u64,
+        cofactor: 4,
+        gx: 0x6,
+        gy: 0x0012_bd3a_d70c_8a42u64,
+        crandall_k: 54,
+        crandall_c: 1341,
     }
 };
 
@@ -72,6 +123,8 @@ pub fn get_small_curve(id: CurveId) -> Option<&'static SmallCurve> {
         CurveId::Ecdlp36 => Some(&CURVE_36),
         CurveId::Ecdlp52 => Some(&CURVE_52),
         CurveId::Ecdlp64 => Some(&CURVE_64),
+        CurveId::Ss36 => Some(&CURVE_SS36),
+        CurveId::Ss52 => Some(&CURVE_SS52),
         _ => None,
     }
 }
@@ -301,8 +354,9 @@ impl SmallCurve {
         }
     }
 
-    pub fn scalar_mul(&self, mut pt: SmallPoint, mut k: u64) -> SmallPoint {
-        k %= self.n;
+    /// Unreduced scalar multiplication (does NOT reduce k mod n) — mandatory for
+    /// cofactor clearing `[h]P` and strict prime-order subgroup checks `[n]Q == Inf`.
+    pub fn scalar_mul_raw(&self, mut pt: SmallPoint, mut k: u64) -> SmallPoint {
         let mut acc = SmallPoint::Inf;
         while k > 0 {
             if k & 1 == 1 {
@@ -312,6 +366,21 @@ impl SmallCurve {
             k >>= 1;
         }
         acc
+    }
+
+    pub fn scalar_mul(&self, pt: SmallPoint, k: u64) -> SmallPoint {
+        self.scalar_mul_raw(pt, k % self.n)
+    }
+
+    /// Verifies (x, y) lies on E(Fp) AND belongs to the prime-order subgroup E(Fp)[n] (non-identity).
+    pub fn is_in_subgroup(&self, x: u64, y: u64) -> bool {
+        if !self.is_on_curve(x, y) {
+            return false;
+        }
+        if self.cofactor == 1 {
+            return true;
+        }
+        self.scalar_mul_raw(SmallPoint::Affine(x, y), self.n) == SmallPoint::Inf
     }
 
     pub fn generator(&self) -> SmallPoint {
@@ -367,7 +436,7 @@ impl SmallCurve {
 
     /// Strict canonical low-s ECDSA-SHA256 verification against public key Q = (qx, qy)
     pub fn verify(&self, qx: u64, qy: u64, msg: &[u8], r: u64, s: u64) -> bool {
-        if !self.is_on_curve(qx, qy) {
+        if !self.is_in_subgroup(qx, qy) {
             return false;
         }
         if r == 0 || r >= self.n || s == 0 || s > self.n / 2 {
@@ -409,12 +478,18 @@ mod tests {
 
     #[test]
     fn test_all_small_curve_invariants() {
-        for c in [&CURVE_36, &CURVE_52, &CURVE_64] {
+        for c in [&CURVE_36, &CURVE_52, &CURVE_64, &CURVE_SS36, &CURVE_SS52] {
             assert!(c.is_on_curve(c.gx, c.gy), "{} G not on curve", c.id.as_str());
-            let inf = c.scalar_mul(c.generator(), c.n);
+            assert!(c.is_in_subgroup(c.gx, c.gy), "{} G not in subgroup", c.id.as_str());
+            let inf = c.scalar_mul_raw(c.generator(), c.n);
             assert_eq!(inf, SmallPoint::Inf, "{} n*G != Inf", c.id.as_str());
             let neg_g = c.scalar_mul(c.generator(), c.n - 1);
             assert_eq!(neg_g, SmallPoint::Affine(c.gx, c.p - c.gy));
+            // For h=4 supersingular curves, (0, 0) is an order-2 torsion point and MUST fail subgroup check
+            if c.cofactor > 1 {
+                assert!(c.is_on_curve(0, 0));
+                assert!(!c.is_in_subgroup(0, 0), "{} must reject order-2 torsion point (0,0)", c.id.as_str());
+            }
         }
     }
 
@@ -452,6 +527,8 @@ mod tests {
         check::<36, 5>(&CURVE_36);
         check::<52, 173>(&CURVE_52);
         check::<64, 189>(&CURVE_64);
+        check::<38, 3213>(&CURVE_SS36);
+        check::<54, 1341>(&CURVE_SS52);
     }
 
     #[test]
@@ -478,7 +555,7 @@ mod tests {
 
     #[test]
     fn test_ecdsa_roundtrip() {
-        for c in [&CURVE_36, &CURVE_52, &CURVE_64] {
+        for c in [&CURVE_36, &CURVE_52, &CURVE_64, &CURVE_SS36, &CURVE_SS52] {
             let d = (c.n / 3) | 1;
             let SmallPoint::Affine(qx, qy) = c.scalar_mul(c.generator(), d) else {
                 panic!("Q is inf");

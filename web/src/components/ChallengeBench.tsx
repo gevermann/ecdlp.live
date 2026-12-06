@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DailyPubKeyCard } from "@/components/DailyPubKeyCard";
-import { RhoCanvas, type RhoSolvedPayload } from "@/components/RhoCanvas";
+import {
+  RhoCanvas,
+  type BrowserSolvableCurveId,
+  type RhoSolvedPayload,
+} from "@/components/RhoCanvas";
 import { RustCliQuickstart } from "@/components/RustCliQuickstart";
 import { cn, formatDurationMs } from "@/lib/format";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
@@ -250,7 +254,7 @@ export function ChallengeBench({
       : `${siteOrigin}/curve/${curve.id}?date=${utcDate}`;
     const text = [
       `ecdlp.live · ${utcDate} UTC (${curve.displayName})`,
-      `Solved in ${formatDurationMs(rhoSolved.elapsedMs)} local browser WASM (${rhoSolved.ops.toLocaleString("en-US")} steps).`,
+      `Solved in ${formatDurationMs(rhoSolved.elapsedMs)} local browser WASM ${rhoSolved.mode === "mov" ? "Tate pairing MOV" : "Pollard's rho"} (${rhoSolved.ops.toLocaleString("en-US")} steps).`,
       submitSuccess
         ? `Verified proof #${submitSuccess.submission.id} · Solve time: ${formatDurationMs(submitSuccess.submission.solveMs)}`
         : `At this speed, a 256-bit curve would take ~${yearsToCrackBitcoinAtRate(rhoSolved.opsPerSec)} years.`,
@@ -260,12 +264,16 @@ export function ChallengeBench({
   }
 
   const pk = browserPubKey ?? curve.publicKey;
-  const isInstantBrowserCurve = curve.id === "ecdlp-36";
-  const isShelvedBrowserCurve = curve.id === "ecdlp-52";
+  const isInstantBrowserCurve = curve.id === "ecdlp-36" || curve.id === "ss-36";
+  const isShelvedBrowserCurve = curve.id === "ecdlp-52" || curve.id === "ss-52";
   const isNativeCliCurve =
-    curve.id === "ecdlp-36" || curve.id === "ecdlp-52" || curve.id === "ecdlp-64";
+    curve.id === "ecdlp-36" ||
+    curve.id === "ecdlp-52" ||
+    curve.id === "ecdlp-64" ||
+    curve.id === "ss-36" ||
+    curve.id === "ss-52";
 
-  function renderBrowserSolverControls(curveKey: "ecdlp-36" | "ecdlp-52") {
+  function renderBrowserSolverControls(curveKey: BrowserSolvableCurveId) {
     return (
       <div className="space-y-3">
         <RhoCanvas
@@ -293,22 +301,30 @@ export function ChallengeBench({
             if (!safeHandle) setHandle(h);
             setRhoSolved(payload);
             setSignatureHex(payload.signatureHex);
+            const engineTag = payload.mode === "mov" ? "browser-wasm-mov" : "browser-wasm-rho";
             setSolveMeta(
-              `browser-wasm-rho (${payload.ops.toLocaleString("en-US")} ops, ${formatDurationMs(payload.elapsedMs)}, ${Math.round(payload.opsPerSec / 1000)}k/s)`
+              `${engineTag} (${payload.ops.toLocaleString("en-US")} ops, ${formatDurationMs(payload.elapsedMs)}, ${Math.round(payload.opsPerSec / 1000)}k/s)`
             );
             void handleCheck(payload.signatureHex, h);
           }}
         />
 
         {rhoSolved && (
-          <div className="animate-reveal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-[3px] border border-[#27543E]/30 bg-[#27543E]/6 px-4 py-3 text-xs">
+          <div
+            data-testid="browser-solve-ready"
+            className="animate-reveal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-[3px] border border-[#27543E]/30 bg-[#27543E]/6 px-4 py-3 text-xs"
+          >
             <div className="space-y-0.5 text-[#5E504C]">
               <div className="text-[#1B1414] font-medium">
-                Solved in{" "}
+                Solved via{" "}
+                <span className="font-mono text-[#6D2222]">
+                  {rhoSolved.mode === "mov" ? "MOV (G_T)" : "Pollard's rho (G₁)"}
+                </span>{" "}
+                in{" "}
                 <span className="font-mono text-[#27543E]">
                   {formatDurationMs(rhoSolved.elapsedMs)}
                 </span>{" "}
-                · signature verified locally
+                · G₁ ECDSA signature verified locally
               </div>
               <div>
                 At this speed, a 256-bit curve takes ~
@@ -382,11 +398,15 @@ export function ChallengeBench({
         keyMatchVerified={keyMatchVerified}
       />
 
-      {/* Instant In-Browser Cracker (prominent on 36-bit only; idle canvas stays collapsed until Run) */}
+      {/* Instant In-Browser Cracker (prominent on 36-bit Prime & Supersingular; idle canvas stays collapsed until Run) */}
       {isInstantBrowserCurve && (
         <section className="space-y-2.5">
-          <h2 className="text-sm font-semibold text-[#1B1414]">Solve in your browser</h2>
-          {renderBrowserSolverControls("ecdlp-36")}
+          <h2 className="text-sm font-semibold text-[#1B1414]">
+            {curve.id === "ss-36"
+              ? "Solve in your browser (Tate pairing MOV or G₁ rho)"
+              : "Solve in your browser"}
+          </h2>
+          {renderBrowserSolverControls(curve.id as BrowserSolvableCurveId)}
         </section>
       )}
 
@@ -423,7 +443,7 @@ export function ChallengeBench({
             {browserShelfOpen && (
               <div className="animate-reveal pb-4">
                 <div className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] p-4">
-                  {renderBrowserSolverControls("ecdlp-52")}
+                  {renderBrowserSolverControls(curve.id as BrowserSolvableCurveId)}
                 </div>
               </div>
             )}
@@ -557,7 +577,9 @@ export function ChallengeBench({
                         Test public key Q (
                         {curve.id === "ed25519"
                           ? "32B RFC 8032 compressed hex"
-                          : "SEC 1 compressed 02/03 or uncompressed 04 hex"}
+                          : curve.id === "bls12-381"
+                            ? "SEC 1 compressed 02/03 (49B), IETF 48B compressed, or uncompressed 04 (97B) hex"
+                            : "SEC 1 compressed 02/03 or uncompressed 04 hex"}
                         )
                       </label>
                       <input

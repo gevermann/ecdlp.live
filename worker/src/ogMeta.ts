@@ -156,9 +156,9 @@ export async function resolveRouteMetaTags(
   ) {
     return applyEnvironmentMeta(
       {
-        title: "Pairing-Friendly Curves & BLS12-381 Security | ecdlp.live",
+        title: "Pairing-Friendly Curves | ecdlp.live",
         description:
-          "Why pairing-friendly elliptic curves (BN254, BLS12-381, BLS12-377, BW6-761, MNT4/6, BLS24) face two-front min(rho, exTNFS) security, live MOV pairing transfer demo, and how BLS12-381 secures ecdlp.live.",
+          "Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (SS-36, SS-52, SS-128, BN-128) to BN254 and BLS12-381 canaries on two-front min(rho, exTNFS) security.",
         canonicalUrl: `${origin}/pairings`,
         heading: "Pairing-Friendly Elliptic Curves",
       },

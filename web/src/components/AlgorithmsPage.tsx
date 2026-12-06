@@ -104,12 +104,12 @@ export function AlgorithmsPage() {
             Existing algorithms for solving ECDLP
           </h2>
           <p className="text-sm text-[#5E504C]">
-            In the prime-order elliptic-curve subgroups used here, no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all {ALL_CURVES.length} curves, and the GLV automorphism on secp256k1).
+            In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
           </p>
           <p className="text-xs text-[#574A45]">
-            Looking for pairing-friendly curves like BLS12-381 or BN254? Bilinear maps open a second sub-exponential attack front in F_(p^k)*:{" "}
+            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in F_(p^k)*:{" "}
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
-              read pairing-friendly curve security &amp; live MOV demo →
+              open the parallel pairing-friendly challenge ladder &amp; live MOV bench →
             </Link>
           </p>
         </div>
@@ -223,8 +223,10 @@ export function AlgorithmsPage() {
                       {custom ? (
                         <div>
                           <div>
-                            p=0x{custom.p.toString(16)}, a=p−3, b=0x{custom.b.toString(16)}, n=0x
-                            {custom.n.toString(16)}
+                            p=0x{custom.p.toString(16)}, a=
+                            {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
+                            {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
+                            {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
                           </div>
                           <div className="text-[10.5px] text-[#6D5D57]">
                             {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}

@@ -145,20 +145,24 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           <p>
             Every day at 00:00 UTC, <span className="font-medium text-[#1B1414]">ecdlp.live</span>{" "}
             publishes {ALL_CURVES.length} fresh elliptic-curve public keys{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Q</code>. The ladder runs from a
-            36-bit warm-up you can solve in your browser (
-            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-36</code>) through GPU and
-            cluster marathons (<code className="font-mono text-[13px] text-[#1B1414]">ECDLP-80</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-96</code>) and retired
-            curves (<code className="font-mono text-[13px] text-[#1B1414]">secp112r1</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-160</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-192</code>) and past the
-            dashed <span className="font-medium text-[#6D2222]">Production Use Line</span> to the
-            four curves protecting modern HTTPS, SSH, Signal, and Bitcoin (
+            <code className="font-mono text-[13px] text-[#1B1414]">Q</code> across two parallel
+            tracks: 12 plain prime-field curves (from{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-36</code> through GPU
+            marathons <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-80</code> and{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-96</code> and legacy
+            stepping stones to{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">Ed25519</code>,{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">secp256k1</code>,{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">P-256</code>, and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-384</code>).
+            <code className="font-mono text-[13px] text-[#1B1414]">P-384</code>) and 6{" "}
+            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+              pairing-friendly curves
+            </Link>{" "}
+            (from <code className="font-mono text-[13px] text-[#1B1414]">SS-36</code> through{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">SS-128</code> and{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">BN-128</code> to production
+            canaries <code className="font-mono text-[13px] text-[#1B1414]">BN254</code> and{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">BLS12-381</code>).
           </p>
 
           <p>
@@ -352,18 +356,17 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                 <code className="font-mono text-[#1B1414]">
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
-                . For the {Object.keys(SMALL_AND_112_PARAMS).length} §6.6.2 curves (<code className="font-mono">a = p − 3</code>,{" "}
-                <code className="font-mono">p ≡ 3 mod 4</code>, <code className="font-mono">h = 1</code>
-                ), <code className="font-mono">Z</code> is selected via RFC 9380 Appendix H.2{" "}
-                <code className="font-mono">find_z_sswu</code> with{" "}
-                <code className="font-mono">k = 128</code>.
+                . Non-standard prime curves use §6.6.2 SSWU ({" "}
+                <code className="font-mono">a = p − 3</code>); supersingular and BN curves use §6.6.1
+                SVDW with cofactor clearing <code className="font-mono">[h]P</code>; BLS12-381 G₁
+                uses the official §8.8.1 suite.
               </p>
             </div>
           </details>
 
           <details className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] px-4 py-3 text-xs">
             <summary className="cursor-pointer font-medium text-[#1B1414] select-none">
-              Non-standard &amp; stepping-stone curve parameters (a = p − 3)
+              Weierstrass curve parameters (prime &amp; pairing-friendly)
             </summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
@@ -371,21 +374,27 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                   <tr className="border-b border-[#1B1414]/12 text-[#6D5D57]">
                     <th className="py-1.5 pr-3 font-normal">Curve</th>
                     <th className="py-1.5 px-3 font-normal">Prime p</th>
-                    <th className="py-1.5 px-3 font-normal">b</th>
-                    <th className="py-1.5 pl-3 font-normal">Order n</th>
+                    <th className="py-1.5 px-3 font-normal">a, b</th>
+                    <th className="py-1.5 pl-3 font-normal">Order n (h)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1B1414]/8 text-[#1B1414]">
                   {(Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]).map((id) => {
                     const c = SMALL_AND_112_PARAMS[id];
+                    const aLabel = c.a === c.p - 3n ? "p−3" : `0x${c.a.toString(16)}`;
                     return (
                       <tr key={id}>
                         <td className="py-1.5 pr-3 text-[#6D2222] font-medium whitespace-nowrap">
                           {id}
                         </td>
                         <td className="py-1.5 px-3 whitespace-nowrap">0x{c.p.toString(16)}</td>
-                        <td className="py-1.5 px-3 whitespace-nowrap">0x{c.b.toString(16)}</td>
-                        <td className="py-1.5 pl-3 whitespace-nowrap">0x{c.n.toString(16)}</td>
+                        <td className="py-1.5 px-3 whitespace-nowrap">
+                          a={aLabel}, b=0x{c.b.toString(16)}
+                        </td>
+                        <td className="py-1.5 pl-3 whitespace-nowrap">
+                          0x{c.n.toString(16)}
+                          {c.h > 1n ? ` (h=0x${c.h.toString(16)})` : ""}
+                        </td>
                       </tr>
                     );
                   })}

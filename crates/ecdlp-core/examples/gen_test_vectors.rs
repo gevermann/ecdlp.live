@@ -51,11 +51,13 @@ fn main() {
     let handle = "sig_test";
     let mut vectors: Vec<CurveTestVector> = Vec::new();
 
-    // 1..3: ecdlp-36, ecdlp-52, ecdlp-64
+    // 1..5: ecdlp-36, ecdlp-52, ecdlp-64, ss-36, ss-52
     let small_cases: &[(CurveId, u64)] = &[
         (CurveId::Ecdlp36, 0x0000_000a_1b2c_3d4eu64),
         (CurveId::Ecdlp52, 0x0009_8765_4321_fedcu64),
         (CurveId::Ecdlp64, 0xcafe_babe_dead_beefu64),
+        (CurveId::Ss36, 0x0000_0007_1357_9bdfu64),
+        (CurveId::Ss52, 0x0006_5432_10fe_dcabu64),
     ];
     for &(cid, d) in small_cases {
         let sc = get_small_curve(cid).unwrap();
@@ -84,13 +86,17 @@ fn main() {
         });
     }
 
-    // 4..8: ecdlp-80, ecdlp-96, secp112r1, p160, p192
+    // 6..14: ecdlp-80, ecdlp-96, secp112r1, p160, p192, ss-128, bn-128, bn254, bls12-381
     let big_cases: &[(CurveId, &str)] = &[
         (CurveId::Ecdlp80, "1a2b3c4d5e6f708192a3"),
         (CurveId::Ecdlp96, "0123456789abcdef01234567"),
         (CurveId::Secp112r1, "7a1b2c3d4e5f60718293a4b5c6d7"),
         (CurveId::P160, "00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4"),
         (CurveId::P192, "5566778899aabbccddeeff00112233445566778899aabbcc"),
+        (CurveId::Ss128, "123456789abcdef0123456789abcdef1"),
+        (CurveId::Bn128, "2468ace013579bdf2468ace013579bdf"),
+        (CurveId::Bn254, "102030405060708090a0b0c0d0e0f001102030405060708090a0b0c0d0e0f001"),
+        (CurveId::Bls12381, "2030405060708090a0b0c0d0e0f001122030405060708090a0b0c0d0e0f00112"),
     ];
     for &(cid, d_hex) in big_cases {
         let c = BigWeierstrassCurve::for_curve(cid).unwrap();

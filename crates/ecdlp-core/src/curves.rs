@@ -26,6 +26,18 @@ pub enum CurveId {
     Ed25519,
     #[serde(rename = "p384")]
     P384,
+    #[serde(rename = "ss-36")]
+    Ss36,
+    #[serde(rename = "ss-52")]
+    Ss52,
+    #[serde(rename = "ss-128")]
+    Ss128,
+    #[serde(rename = "bn-128")]
+    Bn128,
+    #[serde(rename = "bn254")]
+    Bn254,
+    #[serde(rename = "bls12-381")]
+    Bls12381,
 }
 
 impl CurveId {
@@ -43,6 +55,12 @@ impl CurveId {
             CurveId::P256 => "p256",
             CurveId::Ed25519 => "ed25519",
             CurveId::P384 => "p384",
+            CurveId::Ss36 => "ss-36",
+            CurveId::Ss52 => "ss-52",
+            CurveId::Ss128 => "ss-128",
+            CurveId::Bn128 => "bn-128",
+            CurveId::Bn254 => "bn254",
+            CurveId::Bls12381 => "bls12-381",
         }
     }
 
@@ -60,6 +78,12 @@ impl CurveId {
             "p256" => Some(CurveId::P256),
             "ed25519" => Some(CurveId::Ed25519),
             "p384" => Some(CurveId::P384),
+            "ss-36" => Some(CurveId::Ss36),
+            "ss-52" => Some(CurveId::Ss52),
+            "ss-128" => Some(CurveId::Ss128),
+            "bn-128" => Some(CurveId::Bn128),
+            "bn254" => Some(CurveId::Bn254),
+            "bls12-381" => Some(CurveId::Bls12381),
             _ => None,
         }
     }
@@ -256,6 +280,91 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: true,
         usage_note: "TLS, CNSA 1.0, high-assurance systems",
+    },
+    // Pairing-friendly parallel track (6 curves: 4 above Production Use Line + 2 canaries)
+    CurveSpec {
+        id: CurveId::Ss36,
+        display_name: "SS-36",
+        alias: "Supersingular k=2 (38b p, 36b r)",
+        tier: "daily",
+        bits: 36,
+        coord_bytes: 5,
+        sig_bytes: 10,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^18 ops",
+        browser_solvable: true,
+        webcrypto_native: false,
+        usage_note: "In-browser Tate pairing MOV transfer or G1 Pollard's rho warm-up",
+    },
+    CurveSpec {
+        id: CurveId::Ss52,
+        display_name: "SS-52",
+        alias: "Supersingular k=2 (54b p, 52b r)",
+        tier: "daily",
+        bits: 52,
+        coord_bytes: 7,
+        sig_bytes: 14,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^26 ops",
+        browser_solvable: true,
+        webcrypto_native: false,
+        usage_note: "Supersingular k=2 CPU sprint (MOV crossover in 108b F_p^2)",
+    },
+    CurveSpec {
+        id: CurveId::Ss128,
+        display_name: "SS-128",
+        alias: "Supersingular k=2 (128b p, 256b F_p^2)",
+        tier: "stepping",
+        bits: 126,
+        coord_bytes: 16,
+        sig_bytes: 32,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^42 NFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "GT MOV bottleneck: G1 rho is 2^63, but MOV into 256b F_p^2 falls to GNFS",
+    },
+    CurveSpec {
+        id: CurveId::Bn128,
+        display_name: "BN-128",
+        alias: "Barreto-Naehrig k=12 (128b p, 1536b F_p^12)",
+        tier: "stepping",
+        bits: 128,
+        coord_bytes: 16,
+        sig_bytes: 32,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^64 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Mini-BN254: same 128b prime as SS-128, raising k=2->12 restores G1 rho bottleneck",
+    },
+    CurveSpec {
+        id: CurveId::Bn254,
+        display_name: "BN254",
+        alias: "alt_bn128 (EIP-196/197, k=12)",
+        tier: "canary",
+        bits: 254,
+        coord_bytes: 32,
+        sig_bytes: 64,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^100 exTNFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Ethereum ecPairing precompile, Groth16 zk-SNARKs (~27b exTNFS gap below G1 rho)",
+    },
+    CurveSpec {
+        id: CurveId::Bls12381,
+        display_name: "BLS12-381",
+        alias: "IETF CFRG k=12 (381b p, 255b r)",
+        tier: "canary",
+        bits: 255,
+        coord_bytes: 48,
+        sig_bytes: 64,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^124 SexTNFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "drand quicknet (anchors ecdlp.live), Ethereum Consensus, Zcash, Filecoin",
     },
 ];
 

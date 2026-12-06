@@ -2,7 +2,7 @@
 name = "ecdlp-core"
 version.workspace = true
 edition.workspace = true
-description = "Cryptographic core for ecdlp.live: 12-curve NUMS keygen, verification, and Crandall batched Pollard's rho"
+description = "Cryptographic core for ecdlp.live: 18-curve NUMS keygen (12 prime + 6 pairing), verification, Crandall Pollard's rho, and MOV Tate pairing"
 
 [features]
 default = ["full-curves"]
@@ -12,6 +12,7 @@ full-curves = [
     "dep:p384",
     "dep:ed25519-dalek",
     "dep:curve25519-dalek",
+    "dep:bls12_381",
     "dep:num-bigint",
     "dep:num-traits",
 ]
@@ -25,6 +26,7 @@ p256 = { version = "0.13", default-features = false, features = ["arithmetic", "
 p384 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdsa", "sha384", "alloc", "hash2curve"], optional = true }
 ed25519-dalek = { version = "2", default-features = false, features = ["alloc"], optional = true }
 curve25519-dalek = { version = "4", default-features = false, features = ["alloc"], optional = true }
+bls12_381 = { version = "0.9", features = ["experimental"], optional = true }
 num-bigint = { version = "0.4", optional = true }
 num-traits = { version = "0.2", optional = true }
 
