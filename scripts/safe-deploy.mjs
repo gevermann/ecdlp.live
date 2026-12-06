@@ -86,6 +86,12 @@ function getLatestActiveVersionId() {
   }
 }
 
+function errorOutputText(err) {
+  if (!err || typeof err !== "object") return String(err);
+  const parts = [err.message, err.stdout, err.stderr].filter(Boolean);
+  return parts.map((p) => (Buffer.isBuffer(p) ? p.toString("utf8") : String(p))).join("\n");
+}
+
 function readCoreCounts({ allowMissingTables = false } = {}) {
   const selectExprs = CORE_TABLES.map((t) => `(SELECT COUNT(*) FROM ${t}) AS ${t}`).join(", ");
   try {
@@ -98,8 +104,8 @@ function readCoreCounts({ allowMissingTables = false } = {}) {
     }
     return counts;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (allowMissingTables && msg.includes("no such table")) {
+    const msg = errorOutputText(err);
+    if (allowMissingTables && /no such table/i.test(msg)) {
       return Object.fromEntries(CORE_TABLES.map((t) => [t, 0]));
     }
     throw err;
@@ -118,8 +124,8 @@ function getRemoteMigrations({ allowBootstrap = false } = {}) {
     const [res] = d1Query("SELECT name FROM d1_migrations ORDER BY id ASC;");
     return (res?.results ?? []).map((r) => String(r.name));
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (allowBootstrap && msg.includes("no such table")) {
+    const msg = errorOutputText(err);
+    if (allowBootstrap && /no such table/i.test(msg)) {
       return [];
     }
     throw err;
