@@ -66,7 +66,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.0.6";
+const SERVICE_VERSION = "3.0.7";
 const PUBLIC_CORS = cors();
 
 /** Constant-time token comparison via SHA-256 + XOR accumulation (no length leak). */
@@ -83,6 +83,36 @@ async function timingSafeTokenEqual(provided: string, expected: string): Promise
     diff |= a[i] ^ b[i];
   }
   return diff === 0;
+}
+
+async function deriveAnonHandleForRequest(req: Request, secret?: string): Promise<string> {
+  const rawIp =
+    req.headers.get("cf-connecting-ip")?.trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "";
+  if (!rawIp) {
+    const rnd = new Uint8Array(4);
+    crypto.getRandomValues(rnd);
+    return `anon_${bytesToHex(rnd)}`;
+  }
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.digest(
+    "SHA-256",
+    enc.encode(`ecdlp.live:anon-handle-key:v1:${secret?.trim() || "ecdlp-dev-anon-salt"}`)
+  );
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    keyMaterial,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    hmacKey,
+    enc.encode(`ecdlp.live:anon-handle:v1:${rawIp}`)
+  );
+  return `anon_${bytesToHex(new Uint8Array(mac)).slice(0, 8)}`;
 }
 
 async function hashClientKey(req: Request, prefix: string): Promise<string> {
@@ -214,6 +244,13 @@ export function createApp(options: AppOptions = {}) {
       beaconTimeSec: anchor.beaconTimeSec,
       serverNowMs: Date.now(),
     });
+  });
+
+  app.get("/api/anon-handle", async (c) => {
+    c.header("Cache-Control", "no-store, private");
+    c.header("Vary", "CF-Connecting-IP");
+    const handle = await deriveAnonHandleForRequest(c.req.raw, c.env.ADMIN_TOKEN);
+    return c.json({ handle });
   });
 
   app.get("/api/beacon/daily", async (c) => {

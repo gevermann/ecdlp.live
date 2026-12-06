@@ -1362,4 +1362,51 @@ describe("Database preservation & non-destructive migration invariants", () => {
       [3, "s112_d2_slow"],
     ]);
   });
+
+  it("derives non-cacheable keyed IP-hashed default handles on GET /api/anon-handle", async () => {
+    const { d1 } = createSqliteTestD1();
+    const app = createApp();
+
+    const r1a = await app.fetch(
+      new Request("https://ecdlp.live/api/anon-handle", {
+        headers: { "cf-connecting-ip": "198.51.100.10" },
+      }),
+      { DB: d1, ADMIN_TOKEN: "salt-secret-A" }
+    );
+    expect(r1a.status).toBe(200);
+    expect(r1a.headers.get("cache-control")).toContain("no-store");
+    const j1a = (await r1a.json()) as { handle: string };
+    expect(j1a.handle).toMatch(/^anon_[0-9a-f]{8}$/);
+
+    // Same IP + same secret => deterministic
+    const r1b = await app.fetch(
+      new Request("https://ecdlp.live/api/anon-handle", {
+        headers: { "cf-connecting-ip": "198.51.100.10" },
+      }),
+      { DB: d1, ADMIN_TOKEN: "salt-secret-A" }
+    );
+    const j1b = (await r1b.json()) as { handle: string };
+    expect(j1b.handle).toBe(j1a.handle);
+
+    // Different IP => different handle
+    const r2 = await app.fetch(
+      new Request("https://ecdlp.live/api/anon-handle", {
+        headers: { "cf-connecting-ip": "198.51.100.11" },
+      }),
+      { DB: d1, ADMIN_TOKEN: "salt-secret-A" }
+    );
+    const j2 = (await r2.json()) as { handle: string };
+    expect(j2.handle).toMatch(/^anon_[0-9a-f]{8}$/);
+    expect(j2.handle).not.toBe(j1a.handle);
+
+    // Different secret => different handle for same IP (proves keyed HMAC, not unsalted IP hash)
+    const r3 = await app.fetch(
+      new Request("https://ecdlp.live/api/anon-handle", {
+        headers: { "cf-connecting-ip": "198.51.100.10" },
+      }),
+      { DB: d1, ADMIN_TOKEN: "salt-secret-B" }
+    );
+    const j3 = (await r3.json()) as { handle: string };
+    expect(j3.handle).not.toBe(j1a.handle);
+  });
 });

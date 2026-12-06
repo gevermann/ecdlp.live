@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   AlertCircle,
@@ -22,7 +22,14 @@ import {
   signWithScalarInBrowser,
   type BrowserCheckResult,
 } from "@/lib/crypto";
-import { submitProof, type CurveOverviewItem, type SubmitResponse } from "@/lib/api";
+import {
+  fetchAnonHandle,
+  getCachedAnonHandle,
+  randomFallbackAnonHandle,
+  submitProof,
+  type CurveOverviewItem,
+  type SubmitResponse,
+} from "@/lib/api";
 import { yearsToCrackBitcoinAtRate } from "@/lib/humanCopy";
 import { canonicalMessage, validateHandle } from "@worker/curves";
 import type { DerivedPublicKey } from "@worker/crypto";
@@ -48,7 +55,30 @@ export function ChallengeBench({
   proofsSlot,
   onSubmitted,
 }: ChallengeBenchProps) {
-  const [handle, setHandle] = useState("anon_solver");
+  const userEditedHandleRef = useRef(false);
+  const [defaultAnonHandle, setDefaultAnonHandle] = useState<string>(
+    () => getCachedAnonHandle() ?? randomFallbackAnonHandle()
+  );
+  const [handle, setHandle] = useState<string>(() => getCachedAnonHandle() ?? "");
+
+  useEffect(() => {
+    let active = true;
+    fetchAnonHandle().then((derived) => {
+      if (!active) return;
+      setDefaultAnonHandle(derived);
+      if (!userEditedHandleRef.current) {
+        setHandle(derived);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function updateUserHandle(next: string) {
+    userEditedHandleRef.current = true;
+    setHandle(next);
+  }
   const [signatureHex, setSignatureHex] = useState("");
   const [useCustomTestKey, setUseCustomTestKey] = useState(false);
   const [customPubKeyHex, setCustomPubKeyHex] = useState("");
@@ -240,7 +270,7 @@ export function ChallengeBench({
           curveId={curveKey}
           round={round}
           randomnessHex={randomnessHex}
-          handle={safeHandle || "anon_solver"}
+          handle={safeHandle || defaultAnonHandle}
           leadingControl={
             <label className="inline-flex items-center gap-2 text-xs text-[#5E504C]">
               <span>Handle</span>
@@ -249,15 +279,15 @@ export function ChallengeBench({
                 maxLength={15}
                 pattern="[A-Za-z0-9_]{1,15}"
                 value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                placeholder="your_handle"
+                onChange={(e) => updateUserHandle(e.target.value)}
+                placeholder={defaultAnonHandle}
                 spellCheck={false}
                 className="h-9 w-44 rounded-[3px] border border-[#1B1414]/22 bg-[#FAF7F1] px-2.5 font-mono text-xs text-[#1B1414] focus:border-[#6D2222]"
               />
             </label>
           }
           onSolved={(payload) => {
-            const h = safeHandle || "anon_solver";
+            const h = safeHandle || defaultAnonHandle;
             if (!safeHandle) setHandle(h);
             setRhoSolved(payload);
             setSignatureHex(payload.signatureHex);
@@ -304,7 +334,7 @@ export function ChallengeBench({
               <span>
                 {submitting
                   ? "Submitting…"
-                  : `Submit as ${safeHandle || "anon_solver"}`}
+                  : `Submit as ${safeHandle || defaultAnonHandle}`}
               </span>
             </Button>
           </div>
@@ -404,7 +434,7 @@ export function ChallengeBench({
             displayName={curve.displayName}
             round={round}
             handle={handle}
-            onHandleChange={setHandle}
+            onHandleChange={updateUserHandle}
             showHandleInput={!isInstantBrowserCurve}
           />
         )}
@@ -447,7 +477,7 @@ export function ChallengeBench({
                     maxLength={15}
                     pattern="[A-Za-z0-9_]{1,15}"
                     value={handle}
-                    onChange={(e) => setHandle(e.target.value)}
+                    onChange={(e) => updateUserHandle(e.target.value)}
                     placeholder="satoshi"
                     autoComplete="off"
                     spellCheck={false}

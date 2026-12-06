@@ -285,7 +285,7 @@ export function RhoCanvas({
       curveId,
       round,
       randomnessHex,
-      handle: handle.trim() || "anon_solver",
+      handle: handle.trim() || `anon_${seed.toString(16).padStart(8, "0")}`,
       seed,
     });
   }

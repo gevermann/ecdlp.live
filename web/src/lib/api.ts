@@ -450,3 +450,46 @@ export async function fetchProofBundle(
   }
   return data;
 }
+
+let cachedAnonHandle: string | null = null;
+let inFlightAnonHandle: Promise<string> | null = null;
+
+export function randomFallbackAnonHandle(): string {
+  const buf = new Uint8Array(4);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(buf);
+  } else {
+    for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  }
+  const hex = Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `anon_${hex}`;
+}
+
+export function getCachedAnonHandle(): string | null {
+  return cachedAnonHandle;
+}
+
+export async function fetchAnonHandle(): Promise<string> {
+  if (cachedAnonHandle) return cachedAnonHandle;
+  if (!inFlightAnonHandle) {
+    inFlightAnonHandle = fetch("/api/anon-handle", { cache: "no-store" })
+      .then(async (resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = (await resp.json()) as { handle?: string };
+        if (data.handle && /^[A-Za-z0-9_]{1,15}$/.test(data.handle)) {
+          cachedAnonHandle = data.handle;
+          return data.handle;
+        }
+        throw new Error("Invalid handle payload");
+      })
+      .catch(() => {
+        const fallback = randomFallbackAnonHandle();
+        cachedAnonHandle = fallback;
+        return fallback;
+      })
+      .finally(() => {
+        inFlightAnonHandle = null;
+      });
+  }
+  return inFlightAnonHandle;
+}
