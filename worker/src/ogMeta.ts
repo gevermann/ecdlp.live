@@ -1,9 +1,7 @@
 import {
   DRAND_QUICKNET,
   getCurveMeta,
-  H2C_DERIVATION_VERSION,
   isCurveId,
-  RFC9380_SPECS,
   todayUtcDate,
 } from "./curves";
 import { getProofBundleRecord } from "./db/reads";
@@ -47,16 +45,9 @@ export async function resolveRouteMetaTags(
         const sub = record.submission;
         const meta = getCurveMeta(sub.curve_id as Parameters<typeof getCurveMeta>[0]);
         const elapsed = formatDurationCompact(sub.solve_ms);
-        const category = meta.belowProductionLine
-          ? "Production canary"
-          : meta.tier === "stepping"
-            ? "Legacy stepping stone"
-            : meta.id === "ecdlp-36"
-              ? "Browser warm-up"
-              : "Daily sprint";
         return {
           title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) — ecdlp.live`,
-          description: `Verified ${category} proof #${sub.id} on ${meta.displayName}: ${elapsed} elapsed since challenge published (${sub.utc_date} UTC). Independently verifiable via drand round #${sub.round} and RFC 9380 (${H2C_DERIVATION_VERSION}).`,
+          description: `Verified proof #${sub.id}: ${sub.handle} broke ${meta.displayName} in ${elapsed} (${sub.utc_date} UTC, elapsed since challenge published). Inspect the signature or download the offline verification bundle.`,
           canonicalUrl: `https://ecdlp.live/proof/${sub.id}`,
           ogType: "article",
           heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
@@ -71,7 +62,6 @@ export async function resolveRouteMetaTags(
   if (curveMatch && isCurveId(curveMatch[1])) {
     const curveId = curveMatch[1];
     const meta = getCurveMeta(curveId);
-    const h2c = RFC9380_SPECS[curveId];
     const rawDate = url.searchParams.get("date")?.trim();
     const today = todayUtcDate();
     const validDate =
@@ -83,9 +73,13 @@ export async function resolveRouteMetaTags(
         : null;
     const dateSuffix = validDate ? ` (${validDate} UTC)` : "";
     const qs = validDate ? `?date=${encodeURIComponent(validDate)}` : "";
+    const description =
+      curveId === "ecdlp-36"
+        ? `Crack the 36-bit ECDLP-36 challenge (~${meta.expectedRhoOps}) right in your browser, or race with your own solver.`
+        : `${meta.displayName} (${meta.bits}-bit, ~${meta.expectedRhoOps}) daily challenge — a fresh public key nobody knows the private key to. Solve locally or inspect verified proofs.`;
     return {
       title: `${meta.displayName}${dateSuffix} — ecdlp.live`,
-      description: `${meta.displayName} (${meta.bits}-bit, ${meta.expectedRhoOps} Pollard's rho work) daily elliptic-curve challenge. Derived via ${h2c.rfcSection} (${h2c.suiteId}, ${H2C_DERIVATION_VERSION}) with zero private keys.`,
+      description,
       canonicalUrl: `https://ecdlp.live/curve/${curveId}${qs}`,
       heading: `${meta.displayName}${dateSuffix} Challenge`,
       imageAlt: `${meta.displayName} daily elliptic-curve discrete logarithm challenge on ecdlp.live.`,
@@ -104,9 +98,9 @@ export async function resolveRouteMetaTags(
 
   if (pathname === "/how-it-works" || pathname === "/protocol") {
     return {
-      title: "How ecdlp.live works — drand BLS12-381 & RFC 9380",
+      title: "How ecdlp.live works",
       description:
-        "Verifiable empirical upper bounds on breaking elliptic-curve cryptography using drand quicknet (BLS12-381) and IETF RFC 9380 hash-to-curve with zero private keys.",
+        "How daily elliptic-curve challenges are generated without anyone knowing the private key, why we track real-world breaking times, and the REST API.",
       canonicalUrl: "https://ecdlp.live/how-it-works",
       heading: "How the daily elliptic-curve challenge works",
     };
@@ -114,9 +108,9 @@ export async function resolveRouteMetaTags(
 
   if (pathname === "/algorithms" || pathname === "/algo") {
     return {
-      title: "ECDLP Algorithms & Interactive Pollard's Rho — ecdlp.live",
+      title: "ECDLP Algorithms & Visual Deep Dive — ecdlp.live",
       description:
-        "Compare Baby-Step Giant-Step, Pollard's rho, GLV endomorphism (secp256k1), distinguished points, and Shor's quantum algorithm with an interactive Pollard's rho explorer.",
+        "Interactive walkthrough of elliptic-curve math and Pollard's rho, plus a comparison of classical and quantum ECDLP algorithms.",
       canonicalUrl: "https://ecdlp.live/algorithms",
       heading: "ECDLP Algorithms & Pollard's Rho Explorer",
     };
@@ -124,11 +118,11 @@ export async function resolveRouteMetaTags(
 
   if (pathname === "/history" || pathname === "/drand") {
     return {
-      title: "drand Quicknet Beacon & Daily Key History — ecdlp.live",
+      title: "Daily Challenge History — ecdlp.live",
       description:
-        "Archive of daily 00:00 UTC League of Entropy drand quicknet BLS12-381 beacons and RFC 9380 derived elliptic-curve public keys across all 10 curves.",
+        "Archive of past daily challenges, public keys across all 10 curves, and verifiable drand randomness beacons.",
       canonicalUrl: "https://ecdlp.live/history",
-      heading: "drand Quicknet Beacon & Daily Key Archive",
+      heading: "Daily Challenge & drand Beacon History",
     };
   }
 

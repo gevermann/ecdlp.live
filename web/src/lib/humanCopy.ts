@@ -25,8 +25,6 @@ export interface CurvePresentation {
   log2Work: number;
   /** Compact mobile-safe context line that never truncates mid-word at 390px */
   mobileSummary: string;
-  /** Concrete real-world expected Pollard's rho time estimate */
-  rhoTimeEstimate: string;
 }
 
 export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
@@ -43,7 +41,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 14,
     rhoShort: "2¹⁸",
     log2Work: 18,
-    rhoTimeEstimate: "Est. < 1s in browser · ~2ms on 8-core CPU",
   },
   "ecdlp-52": {
     curveName: "ECDLP-52",
@@ -58,7 +55,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 22,
     rhoShort: "2²⁶",
     log2Work: 26,
-    rhoTimeEstimate: "Est. ~1–2m in browser · ~0.5s on 8-core CPU",
   },
   "ecdlp-64": {
     curveName: "ECDLP-64",
@@ -73,7 +69,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 30,
     rhoShort: "2³²",
     log2Work: 32,
-    rhoTimeEstimate: "Est. ~15–75s on 8-core CPU · ~2s on GPU",
   },
   secp112r1: {
     curveName: "secp112r1",
@@ -88,12 +83,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 46,
     rhoShort: "2⁵⁶",
     log2Work: 56,
-    rhoTimeEstimate: "Est. ~16 yrs on 8-core CPU (200 PS3s took 6 mo in 2009)",
   },
   p160: {
     curveName: "P-160",
     specAlias: "secp160r1",
-    useCase: "Historic SEC 2 mobile & smartcard curve",
+    useCase: "Historic SEC 2 160-bit curve",
     mobileSummary: "Historic 160-bit SEC 2 curve",
     bandLabel: "Legacy",
     accent: "#9E4008",
@@ -103,7 +97,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 60,
     rhoShort: "2⁸⁰",
     log2Work: 80,
-    rhoTimeEstimate: "Est. ~275M yrs on 8-core CPU (~16k yrs on 1,000 GPUs)",
   },
   p192: {
     curveName: "P-192",
@@ -118,7 +111,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 71,
     rhoShort: "2⁹⁶",
     log2Work: 96,
-    rhoTimeEstimate: "Est. ~57T yrs on 8-core CPU (~4,000× age of universe)",
   },
   ed25519: {
     curveName: "Ed25519 / X25519",
@@ -133,7 +125,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 83,
     rhoShort: "2¹²⁶",
     log2Work: 126,
-    rhoTimeEstimate: "Est. ~6×10²¹ yrs on 8-core CPU (classically infeasible)",
   },
   secp256k1: {
     curveName: "secp256k1",
@@ -148,7 +139,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 86,
     rhoShort: "2¹²⁸",
     log2Work: 128,
-    rhoTimeEstimate: "Est. ~2.4×10²² yrs on 8-core CPU (classically infeasible)",
   },
   p256: {
     curveName: "P-256",
@@ -163,13 +153,12 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 88,
     rhoShort: "2¹²⁸",
     log2Work: 128,
-    rhoTimeEstimate: "Est. ~2.4×10²² yrs on 8-core CPU (classically infeasible)",
   },
   p384: {
     curveName: "P-384",
     specAlias: "NIST secp384r1",
-    useCase: "CNSA government & high-assurance fallback",
-    mobileSummary: "CNSA government & high-assurance",
+    useCase: "TLS, CNSA 1.0, high-assurance systems",
+    mobileSummary: "TLS · CNSA 1.0 · high-assurance",
     bandLabel: "Production",
     accent: "#441452",
     tint: "rgba(68, 20, 82, 0.18)",
@@ -178,7 +167,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     difficultyPct: 100,
     rhoShort: "2¹⁹²",
     log2Work: 192,
-    rhoTimeEstimate: "Est. ~4.5×10⁴¹ yrs on 8-core CPU (classically infeasible)",
   },
 };
 

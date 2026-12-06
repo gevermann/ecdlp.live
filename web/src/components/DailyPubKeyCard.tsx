@@ -148,7 +148,7 @@ export function DailyPubKeyCard({
           </div>
 
           <p className="text-[#524541] leading-relaxed">
-            Derived from {utcDate} 00:00 UTC drand seed. No private key exists.{" "}
+            Derived from the {utcDate} 00:00 UTC drand beacon; no private key was generated or is known.{" "}
             {encoding.explanation}
             {pk.curveId !== "ed25519" && (
               <>

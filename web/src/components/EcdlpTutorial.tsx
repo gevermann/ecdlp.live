@@ -612,7 +612,7 @@ export function EcdlpTutorial() {
             How the one-way curve works
           </h2>
           <p className="mt-1 text-xs text-[#5E504C]">
-            Going forward (<code className="font-mono text-[#1B1414]">Q = [d]G</code>) takes microseconds. Going backward takes <code className="font-mono text-[#6D2222]">O(√n)</code> work.
+            Going forward (<code className="font-mono text-[#1B1414]">Q = [d]G</code>) takes microseconds. The best known classical algorithms for going backward take <code className="font-mono text-[#6D2222]">O(√n)</code> work.
           </p>
         </div>
 

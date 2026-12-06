@@ -209,7 +209,7 @@ export function hashToCurveBigSswu(
 
 /**
  * Deterministic IETF RFC 9380 Nothing-Up-My-Sleeve (NUMS) public key derivation across all 10 curves —
- * byte-for-byte identical to Rust `ecdlp-core`. Zero try-and-increment loops, zero private keys.
+ * byte-for-byte identical to Rust `ecdlp-core`. Zero try-and-increment loops; no private key is generated or known.
  */
 export function derivePublicKey(
   curveId: CurveId,
@@ -636,7 +636,7 @@ export async function verifySignatureWithPublicKey(
   signatureHex: string
 ): Promise<VerificationResult> {
   if (!validateHandle(handle)) {
-    throw new Error("Handle must match ^[A-Za-z0-9_]{1,15}$ (Twitter/X handle rules)");
+    throw new Error("Handle must match ^[A-Za-z0-9_]{1,15}$");
   }
   const message = canonicalMessage(curveId, round, handle);
   const msgBytes = textEncoder.encode(message);

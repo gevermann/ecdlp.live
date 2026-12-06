@@ -1,12 +1,12 @@
 # ecdlp.live
 
-> Daily elliptic-curve discrete logarithm (ECDLP) speedrun leaderboard and live production-curve cryptographic canary, built by cryptography.consulting. ecdlp.live establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels (not lower bounds or asymptotic complexity; the absence of a submitted solution does not mean no solution exists). Every day at 00:00:00 UTC, public drand quicknet BLS12-381 randomness derives ten fresh elliptic-curve public keys via IETF RFC 9380 hash-to-curve (`rfc9380-v1`) with zero private keys ever generated or stored.
+> Daily elliptic-curve discrete logarithm (ECDLP) speedrun leaderboard and live production-curve cryptographic canary, built by cryptography.consulting. ecdlp.live establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels (not lower bounds or asymptotic complexity; the absence of a submitted solution does not mean no solution exists). Every day at 00:00:00 UTC, public drand quicknet BLS12-381 randomness derives ten fresh elliptic-curve public keys via IETF RFC 9380 hash-to-curve (`rfc9380-v1`) with no private key ever generated or known.
 
 ## Core Pages
 
 - [Daily Leaderboard](https://ecdlp.live/): Live ladder of all 10 elliptic curves ordered from 36-bit browser warm-ups (`ECDLP-36`) through legacy stepping stones (`secp112r1`, `P-160`, `P-192`) down to the Production Use Line (`Ed25519`, `secp256k1`, `P-256`, `P-384`).
 - [How It Works & Protocol Specification](https://ecdlp.live/how-it-works): Empirical upper-bounds goal, challenge lifecycle, drand quicknet BLS12-381 anchor formula, RFC 9380 suites & Z constants, SEC 1 v2.0 / RFC 8032 / RFC 7748 public key encodings, verifier rules, and REST API reference.
-- [ECDLP Algorithms & Interactive Pollard's Rho](https://ecdlp.live/algorithms): Generic ECDLP algorithms (Brute force, Baby-Step Giant-Step, Pollard's rho + Distinguished Points, Pollard's Kangaroo, Shor's quantum algorithm) plus curve-specific GLV endomorphism speedup for secp256k1.
+- [ECDLP Algorithms & Interactive Pollard's Rho](https://ecdlp.live/algorithms): Generic ECDLP algorithms (Brute force, Baby-Step Giant-Step, Pollard's rho, Pollard's Kangaroo, Shor's quantum algorithm) plus the secp256k1 GLV automorphism speedup.
 - [drand Beacon History](https://ecdlp.live/history): Historical UTC days with verifiable League of Entropy drand quicknet BLS12-381 beacons and derived daily public keys.
 - [Hall of Fame](https://ecdlp.live/hall-of-fame): Fastest verified breaks across every curve, ranked by elapsed time since challenge published.
 - [Full Technical Reference (Markdown)](https://ecdlp.live/llms-full.txt): Complete self-contained specification of all 10 curves, RFC 9380 suites, wire formats, API endpoints, and offline verification commands.

@@ -60,7 +60,7 @@ export function App() {
   const pageWidth: PageWidth =
     pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records"
       ? "xl"
-      : pathname === "/algorithms" || pathname === "/architecture" || pathname === "/admin"
+      : pathname === "/algorithms" || pathname === "/admin"
         ? "wide"
         : "default";
 
@@ -78,7 +78,7 @@ export function App() {
 
     if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
       document.title = "How the challenge works — ecdlp.live";
-    } else if (pathname === "/algorithms" || pathname === "/architecture") {
+    } else if (pathname === "/algorithms") {
       document.title = "ECDLP Algorithms & Visual Deep Dive — ecdlp.live";
     } else if (pathname === "/history" || pathname === "/drand") {
       document.title = "drand History & Daily Challenges — ecdlp.live";
@@ -130,7 +130,6 @@ export function App() {
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
-            <Route path="/architecture" element={<Navigate to="/algorithms" replace />} />
             <Route
               path="/history"
               element={<DrandHistoryPage onBreachedCanaries={setBreachedCanaries} />}

@@ -356,7 +356,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
     expect(highSRes.error).toMatch(/high-s/i);
   });
 
-  it("enforces Twitter/X handle rules ([A-Za-z0-9_]{1,15}) to prevent injection", () => {
+  it("enforces strict handle format ([A-Za-z0-9_]{1,15}) to prevent injection", () => {
     expect(validateHandle("a")).toBe(true);
     expect(validateHandle("grittygrease")).toBe(true);
     expect(validateHandle("User_Name_12345")).toBe(true);

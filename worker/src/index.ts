@@ -66,7 +66,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.0.4";
+const SERVICE_VERSION = "3.0.5";
 const PUBLIC_CORS = cors();
 
 /** Constant-time token comparison via SHA-256 + XOR accumulation (no length leak). */
@@ -724,7 +724,7 @@ export function createApp(options: AppOptions = {}) {
         return c.json(
           {
             error:
-              "Handle must match Twitter/X rules: 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
+              "Handle must be 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
           },
           400
         );
@@ -892,7 +892,7 @@ export function createApp(options: AppOptions = {}) {
         return c.json(
           {
             error:
-              "Handle must match Twitter/X rules: 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
+              "Handle must be 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])",
           },
           400
         );

@@ -482,7 +482,7 @@ export function ChallengeBench({
                       Signature hex (
                       {curve.id === "ed25519"
                         ? "64B canonical RFC 8032 R||S"
-                        : `${curve.sigBytes}B IEEE P1363 r||s, BIP 62 low-s`}
+                        : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
                       )
                     </label>
                     <span className="font-mono text-[11px] text-[#6D5D57] tabular">

@@ -108,7 +108,7 @@
               "priceCurrency": "USD"
             },
             "creator": { "@id": "https://cryptography.consulting/#organization" },
-            "description": "In-browser Rust/WebAssembly Pollard's rho solver and verifiable daily ECDLP benchmark across 10 elliptic curves from ECDLP-36 to P-384.",
+            "description": "A daily elliptic-curve speedrun and live canary tracking how fast real curves can be broken, with an in-browser 36-bit Pollard's rho solver.",
             "screenshot": "https://ecdlp.live/og-image.png?v=4",
             "softwareHelp": "https://ecdlp.live/how-it-works"
           },
@@ -129,7 +129,7 @@
                 "name": "How are daily public keys derived without anyone knowing the private key?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every curve via constant-time IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using the official §8 suites on Ed25519, secp256k1, P-256, and P-384 and §6.6.2 SSWU on the six smaller curves. No private key is ever generated, stored, or known by the site operator."
+                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every curve via IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using the official §8 suites on Ed25519, secp256k1, P-256, and P-384 and §6.6.2 SSWU on the six smaller curves. No private key is ever generated, stored, or known by the site operator."
                 }
               },
               {

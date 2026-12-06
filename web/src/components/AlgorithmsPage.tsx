@@ -20,42 +20,42 @@ const ALGORITHMS: AlgoEntry[] = [
     time: "O(n)",
     memory: "O(1)",
     model: "Generic (classical)",
-    notes: "Checks G, 2G, 3G, … one step at a time. Practical only on toy curves below ~30 bits.",
+    notes: "Tests G, 2G, 3G, … sequentially; expected n/2 group operations.",
   },
   {
     name: "Baby-Step Giant-Step (BSGS)",
     time: "O(√n)",
     memory: "O(√n)",
     model: "Generic (classical)",
-    notes: "Deterministic meet-in-the-middle table lookup. Reaches the square-root bound, but RAM requirements explode past ~44 bits.",
+    notes: "Deterministic meet-in-the-middle lookup storing ⌈√n⌉ points. Achieves square-root time, but O(√n) memory becomes the bottleneck long before time does.",
   },
   {
-    name: "Pollard's rho + Distinguished Points",
-    time: "O(√(πn / 2))",
-    memory: "O(1)",
+    name: "Pollard's rho",
+    time: "O(√n)",
+    memory: "O(1) serial · tunable (DP)",
     model: "Generic (classical)",
-    notes: "Standard collision search for ECDLP and the engine inside ecdlp.live's browser WASM and multi-core Rust CLI. Storing only points with k trailing zero bits enables linear speedup across CPUs and GPUs; elliptic-curve negation maps (−P) apply to all 10 curves and cut work by √2 to √(πn / 4).",
+    notes: "Randomized collision search with expected ~√(πn / 2) group operations. Storing distinguished points (k trailing zero bits) trades tunable memory O(√n / 2ᵏ) for linear parallel speedup across workers; point negation (−P) halves the search space to ~√(πn / 4) ops.",
   },
   {
-    name: "Pollard's rho + GLV endomorphism",
-    time: "O(√(πn / 12))",
-    memory: "O(1)",
+    name: "Pollard's rho + GLV automorphism",
+    time: "O(√n)",
+    memory: "O(1) serial · tunable (DP)",
     model: "secp256k1-specific",
-    notes: "secp256k1 (y² = x³ + 7, j = 0) admits an efficient degree-3 endomorphism φ(x, y) = (βx, y) = λ(x, y). Combining φ with negation partitions the group into 6-element equivalence classes, reducing Pollard's rho work on secp256k1 by √6 ≈ 2.45× over plain rho (√3 ≈ 1.73× over negation-only rho).",
+    notes: "secp256k1 (y² = x³ + 7, j = 0) admits an efficiently computable order-3 automorphism φ(x, y) = (βx, y) = [λ](x, y). Combining φ with negation partitions the group into 6-element equivalence classes, reducing expected Pollard's rho work to ~√(πn / 12) ops (√6 ≈ 2.45× over plain rho; √3 ≈ 1.73× over negation-only rho).",
   },
   {
     name: "Pollard's Kangaroo (Lambda)",
     time: "O(√w)",
-    memory: "O(1)",
-    model: "Generic (bounded)",
-    notes: "Generic collision search when the secret scalar d is known to lie in a narrow interval of width w. Does not improve over Pollard's rho here because RFC 9380 hash_to_curve scatters d uniformly across [1, n − 1].",
+    memory: "O(1) serial · tunable (DP)",
+    model: "Generic (bounded interval)",
+    notes: "Collision search for when the secret scalar d is known to lie in a bounded interval [a, b] of width w ≪ n (expected ~2√w ops in the basic form; ~1.36√w with equivalence-class variants).",
   },
   {
     name: "Shor's algorithm",
-    time: "O((log n)³)",
-    memory: "~2,330+ logical qubits (256b)",
+    time: "O((log n)³) gates",
+    memory: "O(log n) qubits",
     model: "Generic (quantum)",
-    notes: "Breaks 256-bit and 384-bit curves in polynomial time once large fault-tolerant quantum computers exist. That threat is why the four production curves remain under daily watch.",
+    notes: "Solves ECDLP in polynomial quantum circuit size on a large fault-tolerant quantum computer (~2,100–2,330 logical qubits for a 256-bit curve in Roetteler et al. / Häner et al. resource estimates).",
   },
 ];
 
@@ -101,7 +101,7 @@ export function AlgorithmsPage() {
             Existing algorithms for solving ECDLP
           </h2>
           <p className="text-sm text-[#5E504C]">
-            On these ten prime-order curves, no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (negation across all ten curves, and the GLV endomorphism on secp256k1).
+            In the prime-order elliptic-curve subgroups used here, no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all ten curves, and the GLV automorphism on secp256k1).
           </p>
         </div>
 
@@ -113,7 +113,7 @@ export function AlgorithmsPage() {
                 <th className="py-2.5 px-3 font-normal">Time</th>
                 <th className="py-2.5 px-3 font-normal">Memory</th>
                 <th className="py-2.5 px-3 font-normal">Model</th>
-                <th className="py-2.5 pl-3 font-normal">Relevance to ecdlp.live</th>
+                <th className="py-2.5 pl-3 font-normal">Notes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1B1414]/10">
@@ -176,8 +176,8 @@ export function AlgorithmsPage() {
               <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#6D5D57]">
                 <th className="py-2 pr-3 font-normal">Curve</th>
                 <th className="py-2 px-3 font-normal">Bits</th>
-                <th className="py-2 px-3 font-normal">Expected strength</th>
-                <th className="py-2 px-3 font-normal">Verifier</th>
+                <th className="py-2 px-3 font-normal">Expected ops</th>
+                <th className="py-2 px-3 font-normal">Signature</th>
                 <th className="py-2 pl-3 font-normal">Parameters / Standard</th>
               </tr>
             </thead>
@@ -216,7 +216,7 @@ export function AlgorithmsPage() {
                       {c.expectedRhoOps}
                     </td>
                     <td className="py-3 px-3 font-mono text-[#5E504C] whitespace-nowrap">
-                      {c.sigScheme} · {c.webcryptoNative ? "WebCrypto" : "Rust/WASM"}
+                      {c.sigScheme}
                     </td>
                     <td className="py-3 pl-3 font-mono text-[11px] text-[#5E504C]">
                       {custom ? (

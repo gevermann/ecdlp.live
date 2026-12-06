@@ -150,7 +150,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             microseconds. Going backward — recovering{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">d</code> from{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">Q</code> — is the Elliptic Curve
-            Discrete Logarithm Problem (ECDLP), the one-way trapdoor holding up most of the
+            Discrete Logarithm Problem (ECDLP), the one-way function holding up most of the
             internet&apos;s public-key cryptography.
           </p>
 
@@ -195,8 +195,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
               Each day&apos;s targets are seeded by the League of Entropy&apos;s public{" "}
               <code className="font-mono text-[13px] text-[#1B1414]">drand quicknet</code>{" "}
               randomness beacon, signed over BLS12-381 by a decentralized threshold network. We map
-              that randomness straight onto each curve&apos;s prime-order subgroup using constant-time
-              IETF RFC 9380{" "}
+              that randomness straight onto each curve&apos;s prime-order subgroup using IETF RFC 9380{" "}
               <code className="font-mono text-[13px] text-[#1B1414]">hash_to_curve</code>. Because
               the point is hashed directly onto the curve instead of multiplied from a secret scalar,
               no private key is ever generated, stored, or known by anyone — and yesterday&apos;s
@@ -263,7 +262,8 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           <div className="overflow-x-auto rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
             <pre className="p-4 font-mono text-[12px] leading-[1.65] text-[#1B1414] whitespace-pre">
 {`round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
-chain    = ${DRAND_QUICKNET.chainHash}  (drand quicknet, bls-unchained-g1-rfc9380)
+drand    = quicknet (bls-unchained-g1-rfc9380)
+chain    = ${DRAND_QUICKNET.chainHash}
 map_ver  = ${H2C_DERIVATION_VERSION}
 h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B_hex
 Q        = RFC9380_hash_to_curve(h2c_msg, "ECDLP.LIVE-V1-with-<SUITE_ID>")

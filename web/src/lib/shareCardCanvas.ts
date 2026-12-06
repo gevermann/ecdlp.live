@@ -124,11 +124,11 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   const badgeY = 456;
   ctx.fillStyle = "#27543E";
   ctx.font = '600 15px "IBM Plex Mono", monospace';
-  const sigBadge = input.signatureVerified === false ? "● Signature unverified" : "✓ Signature verified";
+  const sigBadge = input.signatureVerified === true ? "✓ Signature verified" : "● Signature unchecked";
   const randBadge =
-    input.randomnessVerified === false
-      ? "● drand beacon unchecked"
-      : "✓ Randomness verified (BLS12-381)";
+    input.randomnessVerified === true
+      ? "✓ Randomness verified (BLS12-381)"
+      : "● drand beacon unchecked";
   ctx.fillText(sigBadge, 68, badgeY);
   ctx.fillText(randBadge, 68, badgeY + 28);
 
@@ -184,7 +184,7 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.font = '500 14px "IBM Plex Mono", monospace';
   ctx.fillText(`https://ecdlp.live/proof/${input.proofId}`, 68, H - 58);
 
-  const footerRight = "ZERO PRIVATE KEYS · CRYPTOGRAPHY.CONSULTING";
+  const footerRight = "CRYPTOGRAPHY.CONSULTING";
   const fw = ctx.measureText(footerRight).width;
   ctx.fillText(footerRight, W - 68 - fw, H - 58);
 

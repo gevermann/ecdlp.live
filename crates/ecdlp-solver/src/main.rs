@@ -38,7 +38,7 @@ enum Commands {
         #[arg(long, default_value = "ecdlp-52")]
         curve: String,
 
-        /// Competitor handle (^[A-Za-z0-9_]{1,15}$, Twitter/X handle rules; leading @ is stripped)
+        /// Competitor handle (^[A-Za-z0-9_]{1,15}$; leading @ is stripped)
         #[arg(long)]
         handle: String,
 
@@ -349,7 +349,7 @@ fn main() {
             let clean_handle = handle.trim().trim_start_matches('@').to_string();
             if !validate_handle(&clean_handle) {
                 die(&format!(
-                    "Invalid handle '{}': must match ^[A-Za-z0-9_]{{1,15}}$ (Twitter/X handle rules)",
+                    "Invalid handle '{}': must match ^[A-Za-z0-9_]{{1,15}}$",
                     clean_handle
                 ));
             }

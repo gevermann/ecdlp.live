@@ -389,7 +389,7 @@ export function AdminPage() {
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <div className="font-mono text-[#1B1414]">
-                            {row.submitter.ip ?? <span className="text-[#6D5D57]">pre-v1.2</span>}
+                            {row.submitter.ip ?? <span className="text-[#6D5D57]">—</span>}
                           </div>
                           <div className="text-[11px] text-[#5E504C]">{geo || "—"}</div>
                         </td>

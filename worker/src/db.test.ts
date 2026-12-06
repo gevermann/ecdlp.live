@@ -1124,7 +1124,8 @@ describe("Database preservation & non-destructive migration invariants", () => {
       d1
     );
     expect(curveMeta?.title).toContain("P-256");
-    expect(curveMeta?.description).toContain(H2C_DERIVATION_VERSION);
+    expect(curveMeta?.description).toContain("P-256");
+    expect(curveMeta?.description).not.toContain("zero private keys");
     expect(curveMeta?.canonicalUrl).toBe("https://ecdlp.live/curve/p256?date=2026-12-06");
 
     const kp = makeTestEcdlp36Keypair(0x2468an, anchor.round);
@@ -1156,7 +1157,6 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(proofMeta?.title).toContain("og_tester solved ECDLP-36");
     expect(proofMeta?.description).toContain("elapsed since challenge published");
     expect(proofMeta?.description).not.toContain("local compute");
-    expect(proofMeta?.description).toContain(H2C_DERIVATION_VERSION);
     expect(proofMeta?.canonicalUrl).toBe(`https://ecdlp.live/proof/${created.submission.id}`);
 
     // Verify SEO/AEO metadata coverage on /algorithms, /history, /admin, plus valid JSON-LD & AEO assets

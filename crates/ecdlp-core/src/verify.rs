@@ -51,7 +51,7 @@ pub fn verify_signature(
     signature_hex: &str,
 ) -> Result<VerifyResult, String> {
     if !validate_handle(handle) {
-        return Err("handle must match ^[A-Za-z0-9_]{1,15}$ (Twitter/X handle rules)".to_string());
+        return Err("handle must match ^[A-Za-z0-9_]{1,15}$".to_string());
     }
     let pk = derive_public_key(curve_id, round, randomness)?;
     let msg = canonical_message(curve_id, round, handle);
