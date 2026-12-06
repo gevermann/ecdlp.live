@@ -48,7 +48,16 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export function buildSolutionEmail(payload: SolutionNotificationPayload): {
+export interface NotifyEmailOptions {
+  environment?: string;
+  publicOrigin?: string;
+  enabled?: boolean;
+}
+
+export function buildSolutionEmail(
+  payload: SolutionNotificationPayload,
+  opts: NotifyEmailOptions = {}
+): {
   subject: string;
   text: string;
   html: string;
@@ -57,17 +66,20 @@ export function buildSolutionEmail(payload: SolutionNotificationPayload): {
   const solveStr = formatNotifyDurationMs(payload.solveMs);
   const computeStr =
     payload.computeMs !== null ? formatNotifyDurationMs(payload.computeMs) : "not reported";
+  const isStaging = (opts.environment ?? "production") !== "production";
+  const origin = (opts.publicOrigin || "https://ecdlp.live").replace(/\/+$/, "");
+  const envPrefix = isStaging ? "[STAGING] " : "";
 
   let subject: string;
   if (payload.isProductionBreach) {
     const recTag = payload.isAllTimeRecord ? " [NEW RECORD]" : "";
-    subject = `[ecdlp.live] PRODUCTION BREACH (${meta.displayName}): ${payload.handle} in ${solveStr}${recTag}`;
+    subject = `${envPrefix}[ecdlp.live] PRODUCTION BREACH (${meta.displayName}): ${payload.handle} in ${solveStr}${recTag}`;
   } else if (payload.isAllTimeRecord) {
-    subject = `[ecdlp.live] ${meta.displayName} NEW RECORD: ${payload.handle} in ${solveStr}`;
+    subject = `${envPrefix}[ecdlp.live] ${meta.displayName} NEW RECORD: ${payload.handle} in ${solveStr}`;
   } else if (payload.isFirstBlood) {
-    subject = `[ecdlp.live] ${meta.displayName} (daily #1, not record): ${payload.handle} in ${solveStr}`;
+    subject = `${envPrefix}[ecdlp.live] ${meta.displayName} (daily #1, not record): ${payload.handle} in ${solveStr}`;
   } else {
-    subject = `[ecdlp.live] ${meta.displayName} (#${payload.dailyRank} today, not record): ${payload.handle} in ${solveStr}`;
+    subject = `${envPrefix}[ecdlp.live] ${meta.displayName} (#${payload.dailyRank} today, not record): ${payload.handle} in ${solveStr}`;
   }
 
   const recordStatus = payload.isAllTimeRecord
@@ -78,10 +90,10 @@ export function buildSolutionEmail(payload: SolutionNotificationPayload): {
     .filter(Boolean)
     .join(" / ") || "unknown";
 
-  const proofUrl = `https://ecdlp.live/proof/${payload.submissionId}`;
-  const bundleUrl = `https://ecdlp.live/api/proof/${payload.submissionId}/bundle`;
-  const curveUrl = `https://ecdlp.live/curve/${payload.curveId}?date=${payload.utcDate}`;
-  const adminUrl = "https://ecdlp.live/admin";
+  const proofUrl = `${origin}/proof/${payload.submissionId}`;
+  const bundleUrl = `${origin}/api/proof/${payload.submissionId}/bundle`;
+  const curveUrl = `${origin}/curve/${payload.curveId}?date=${payload.utcDate}`;
+  const adminUrl = `${origin}/admin`;
 
   const textLines = [
     payload.isProductionBreach
@@ -109,11 +121,13 @@ export function buildSolutionEmail(payload: SolutionNotificationPayload): {
     : payload.isAllTimeRecord
       ? "#6D2222"
       : "#27543E";
-  const bannerLabel = payload.isProductionBreach
-    ? `PRODUCTION CURVE BREACHED: ${escapeHtml(meta.displayName)}`
-    : payload.isAllTimeRecord
-      ? `NEW ALL-TIME RECORD: ${escapeHtml(meta.displayName)}`
-      : `New verified solve: ${escapeHtml(meta.displayName)}`;
+  const bannerLabel = `${envPrefix}${
+    payload.isProductionBreach
+      ? `PRODUCTION CURVE BREACHED: ${escapeHtml(meta.displayName)}`
+      : payload.isAllTimeRecord
+        ? `NEW ALL-TIME RECORD: ${escapeHtml(meta.displayName)}`
+        : `New verified solve: ${escapeHtml(meta.displayName)}`
+  }`;
 
   const html = `<!doctype html>
 <html>
@@ -147,10 +161,22 @@ export function buildSolutionEmail(payload: SolutionNotificationPayload): {
 
 export async function sendSolutionNotificationEmail(
   emailBinding: SendEmail | undefined,
-  payload: SolutionNotificationPayload
+  payload: SolutionNotificationPayload,
+  opts: NotifyEmailOptions = {}
 ): Promise<void> {
   if (!emailBinding) return;
-  const { subject, text, html } = buildSolutionEmail(payload);
+  if (opts.enabled === false) {
+    console.log(
+      JSON.stringify({
+        event: "notify_email_skipped",
+        environment: opts.environment ?? "production",
+        submissionId: payload.submissionId,
+        curveId: payload.curveId,
+      })
+    );
+    return;
+  }
+  const { subject, text, html } = buildSolutionEmail(payload, opts);
   try {
     const res = await emailBinding.send({
       from: NOTIFY_FROM,

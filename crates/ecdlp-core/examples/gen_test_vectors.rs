@@ -1,9 +1,7 @@
 use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
 use curve25519_dalek::scalar::Scalar as EdScalar;
+use ecdlp_core::big_weierstrass::{BigPoint, BigWeierstrassCurve};
 use ecdlp_core::curves::{canonical_message, CurveId};
-use ecdlp_core::p160::{Point160, Secp160r1};
-use ecdlp_core::p192::{Point192, Secp192r1};
-use ecdlp_core::secp112::{Point112, Secp112r1};
 use ecdlp_core::small_curve::{get_small_curve, SmallPoint};
 use ecdlp_core::verify::sign_with_scalar;
 use num_bigint::BigUint;
@@ -86,26 +84,32 @@ fn main() {
         });
     }
 
-    // 4: secp112r1
-    {
-        let c = Secp112r1::params();
-        let d_hex = "7a1b2c3d4e5f60718293a4b5c6d7";
+    // 4..8: ecdlp-80, ecdlp-96, secp112r1, p160, p192
+    let big_cases: &[(CurveId, &str)] = &[
+        (CurveId::Ecdlp80, "1a2b3c4d5e6f708192a3"),
+        (CurveId::Ecdlp96, "0123456789abcdef01234567"),
+        (CurveId::Secp112r1, "7a1b2c3d4e5f60718293a4b5c6d7"),
+        (CurveId::P160, "00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4"),
+        (CurveId::P192, "5566778899aabbccddeeff00112233445566778899aabbcc"),
+    ];
+    for &(cid, d_hex) in big_cases {
+        let c = BigWeierstrassCurve::for_curve(cid).unwrap();
         let d = BigUint::parse_bytes(d_hex.as_bytes(), 16).unwrap();
-        let Point112::Affine(qx, qy) = c.scalar_mul(&c.generator(), &d) else {
-            panic!("secp112r1 inf");
+        let BigPoint::Affine(qx, qy) = c.scalar_mul(&c.generator(), &d) else {
+            panic!("{} inf", cid.as_str());
         };
-        let Point112::Affine(wx, wy) = c.scalar_mul(&c.generator(), &(&d + 1u32)) else {
-            panic!("secp112r1 wrong inf");
+        let BigPoint::Affine(wx, wy) = c.scalar_mul(&c.generator(), &(&d + 1u32)) else {
+            panic!("{} wrong inf", cid.as_str());
         };
-        let (comp, uncomp) = sec1_from_xy(&Secp112r1::encode_coord(&qx), &Secp112r1::encode_coord(&qy));
-        let (wrong_comp, _) = sec1_from_xy(&Secp112r1::encode_coord(&wx), &Secp112r1::encode_coord(&wy));
-        let sig_hex = sign_with_scalar(CurveId::Secp112r1, round, handle, d_hex).unwrap();
-        let mal_hex = malleate_ecdsa_high_s(&sig_hex, 14, &c.n.to_str_radix(16));
+        let (comp, uncomp) = sec1_from_xy(&c.encode_coord(&qx), &c.encode_coord(&qy));
+        let (wrong_comp, _) = sec1_from_xy(&c.encode_coord(&wx), &c.encode_coord(&wy));
+        let sig_hex = sign_with_scalar(cid, round, handle, d_hex).unwrap();
+        let mal_hex = malleate_ecdsa_high_s(&sig_hex, c.scalar_bytes, &c.n.to_str_radix(16));
         vectors.push(CurveTestVector {
-            curve_id: "secp112r1".to_string(),
+            curve_id: cid.as_str().to_string(),
             round,
             handle: handle.to_string(),
-            message: canonical_message(CurveId::Secp112r1, round, handle),
+            message: canonical_message(cid, round, handle),
             scalar_hex: d_hex.to_string(),
             public_key_compressed_hex: comp,
             public_key_uncompressed_hex: Some(uncomp),
@@ -115,65 +119,7 @@ fn main() {
         });
     }
 
-    // 5: p160 (secp160r1 — 161-bit order n, 42-byte signature)
-    {
-        let c = Secp160r1::params();
-        let d_hex = "00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4";
-        let d = BigUint::parse_bytes(d_hex.as_bytes(), 16).unwrap();
-        let Point160::Affine(qx, qy) = c.scalar_mul(&c.generator(), &d) else {
-            panic!("p160 inf");
-        };
-        let Point160::Affine(wx, wy) = c.scalar_mul(&c.generator(), &(&d + 1u32)) else {
-            panic!("p160 wrong inf");
-        };
-        let (comp, uncomp) = sec1_from_xy(&Secp160r1::encode_coord(&qx), &Secp160r1::encode_coord(&qy));
-        let (wrong_comp, _) = sec1_from_xy(&Secp160r1::encode_coord(&wx), &Secp160r1::encode_coord(&wy));
-        let sig_hex = sign_with_scalar(CurveId::P160, round, handle, d_hex).unwrap();
-        let mal_hex = malleate_ecdsa_high_s(&sig_hex, 21, &c.n.to_str_radix(16));
-        vectors.push(CurveTestVector {
-            curve_id: "p160".to_string(),
-            round,
-            handle: handle.to_string(),
-            message: canonical_message(CurveId::P160, round, handle),
-            scalar_hex: d_hex.to_string(),
-            public_key_compressed_hex: comp,
-            public_key_uncompressed_hex: Some(uncomp),
-            wrong_public_key_compressed_hex: wrong_comp,
-            signature_hex: sig_hex,
-            malleated_signature_hex: mal_hex,
-        });
-    }
-
-    // 6: p192
-    {
-        let c = Secp192r1::params();
-        let d_hex = "5566778899aabbccddeeff00112233445566778899aabbcc";
-        let d = BigUint::parse_bytes(d_hex.as_bytes(), 16).unwrap();
-        let Point192::Affine(qx, qy) = c.scalar_mul(&c.generator(), &d) else {
-            panic!("p192 inf");
-        };
-        let Point192::Affine(wx, wy) = c.scalar_mul(&c.generator(), &(&d + 1u32)) else {
-            panic!("p192 wrong inf");
-        };
-        let (comp, uncomp) = sec1_from_xy(&Secp192r1::encode_coord(&qx), &Secp192r1::encode_coord(&qy));
-        let (wrong_comp, _) = sec1_from_xy(&Secp192r1::encode_coord(&wx), &Secp192r1::encode_coord(&wy));
-        let sig_hex = sign_with_scalar(CurveId::P192, round, handle, d_hex).unwrap();
-        let mal_hex = malleate_ecdsa_high_s(&sig_hex, 24, &c.n.to_str_radix(16));
-        vectors.push(CurveTestVector {
-            curve_id: "p192".to_string(),
-            round,
-            handle: handle.to_string(),
-            message: canonical_message(CurveId::P192, round, handle),
-            scalar_hex: d_hex.to_string(),
-            public_key_compressed_hex: comp,
-            public_key_uncompressed_hex: Some(uncomp),
-            wrong_public_key_compressed_hex: wrong_comp,
-            signature_hex: sig_hex,
-            malleated_signature_hex: mal_hex,
-        });
-    }
-
-    // 7: ed25519 (strict RFC 8032 prime-order subgroup scalar)
+    // 9: ed25519 (strict RFC 8032 prime-order subgroup scalar)
     {
         let d_hex = "0c1d2e3f4a5b6c7d8e9f0123456789abcdef0123456789abcdef0123456789ab";
         let mut be: [u8; 32] = hex::decode(d_hex).unwrap().try_into().unwrap();
@@ -199,7 +145,7 @@ fn main() {
         });
     }
 
-    // 8: secp256k1
+    // 10: secp256k1
     {
         use k256::ecdsa::SigningKey;
         let d_hex = "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff";
@@ -229,7 +175,7 @@ fn main() {
         });
     }
 
-    // 9: p256
+    // 11: p256
     {
         use p256::ecdsa::SigningKey;
         let d_hex = "223344556677889900aabbccddeeff11223344556677889900aabbccddeeff11";
@@ -259,7 +205,7 @@ fn main() {
         });
     }
 
-    // 10: p384
+    // 12: p384
     {
         use p384::ecdsa::SigningKey;
         let d_hex = "3344556677889900aabbccddeeff11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff1122";

@@ -84,7 +84,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "inline-flex items-center py-1.5 transition-colors whitespace-nowrap",
+      "inline-flex items-center py-2 md:py-1.5 transition-colors whitespace-nowrap",
       isActive
         ? "text-[#1B1414] font-semibold underline underline-offset-[5px] decoration-[1.5px] decoration-[#6D2222]"
         : "text-[#524541] hover:text-[#1B1414]"
@@ -92,7 +92,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 w-full bg-[#F4EFE6]/95 backdrop-blur-sm border-b border-[#1B1414]/12">
-      <div className="mx-auto max-w-[920px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 sm:py-0 sm:h-15 px-5 sm:px-8">
+      <div className="mx-auto max-w-[920px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 md:py-0 md:h-15 px-5 sm:px-8">
         <Link
           to="/"
           aria-label="ecdlp.live home"
@@ -252,7 +252,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
 
         <nav
           aria-label="Primary"
-          className="flex items-center gap-x-3 sm:gap-x-5 overflow-x-auto text-[12px] sm:text-[13.5px] max-w-full"
+          className="flex items-center gap-x-2.5 sm:gap-x-4 md:gap-x-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-[12px] sm:text-[13.5px] max-w-full"
         >
           <Link
             to="/"
@@ -266,6 +266,9 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
           </NavLink>
           <NavLink to="/algorithms" className={navClass}>
             Algorithms
+          </NavLink>
+          <NavLink to="/pairings" className={navClass}>
+            Pairings
           </NavLink>
           <NavLink to="/history" className={navClass}>
             History

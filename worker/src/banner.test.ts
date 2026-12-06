@@ -56,6 +56,8 @@ const TEST_SCALARS: Record<CurveId, string> = {
   "ecdlp-36": "05a7b3c91d",
   "ecdlp-52": "003b7f2c91a45e",
   "ecdlp-64": "1f3a9b7c4d2e6f01",
+  "ecdlp-80": "1a2b3c4d5e6f708192a3",
+  "ecdlp-96": "0123456789abcdef01234567",
   secp112r1: "4b7d9a1c3e5f708291a3b5c7d9e1",
   p160: "aa374ffc3ce144e6b073307972cb6d57b2a4e982",
   p192: "1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f70819",
@@ -69,6 +71,8 @@ const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes
   "ecdlp-36": { n: SMALL_AND_112_PARAMS["ecdlp-36"].n, scalarBytes: 5 },
   "ecdlp-52": { n: SMALL_AND_112_PARAMS["ecdlp-52"].n, scalarBytes: 7 },
   "ecdlp-64": { n: SMALL_AND_112_PARAMS["ecdlp-64"].n, scalarBytes: 8 },
+  "ecdlp-80": { n: SMALL_AND_112_PARAMS["ecdlp-80"].n, scalarBytes: 10 },
+  "ecdlp-96": { n: SMALL_AND_112_PARAMS["ecdlp-96"].n, scalarBytes: 12 },
   secp112r1: { n: SMALL_AND_112_PARAMS.secp112r1.n, scalarBytes: 14 },
   p160: { n: SMALL_AND_112_PARAMS.p160.n, scalarBytes: 21 },
   p192: { n: SMALL_AND_112_PARAMS.p192.n, scalarBytes: 24 },
@@ -255,6 +259,8 @@ function testPublicKeyForScalar(
     curveId === "ecdlp-36" ||
     curveId === "ecdlp-52" ||
     curveId === "ecdlp-64" ||
+    curveId === "ecdlp-80" ||
+    curveId === "ecdlp-96" ||
     curveId === "secp112r1" ||
     curveId === "p160" ||
     curveId === "p192"
@@ -364,11 +370,13 @@ function createTestD1(): D1Database {
 }
 
 describe("Difficulty sorting & Production Use Line invariants", () => {
-  it("orders all 10 curves strictly by ascending bit difficulty with 6 above and 4 below the production line", () => {
+  it("orders all 12 curves strictly by ascending bit difficulty with 8 above and 4 below the production line", () => {
     expect(ALL_CURVES.map((c) => c.id)).toEqual([
       "ecdlp-36",
       "ecdlp-52",
       "ecdlp-64",
+      "ecdlp-80",
+      "ecdlp-96",
       "secp112r1",
       "p160",
       "p192",
@@ -385,7 +393,16 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
 
     const above = ALL_CURVES.filter((c) => !c.belowProductionLine).map((c) => c.id);
     const below = ALL_CURVES.filter((c) => c.belowProductionLine).map((c) => c.id);
-    expect(above).toEqual(["ecdlp-36", "ecdlp-52", "ecdlp-64", "secp112r1", "p160", "p192"]);
+    expect(above).toEqual([
+      "ecdlp-36",
+      "ecdlp-52",
+      "ecdlp-64",
+      "ecdlp-80",
+      "ecdlp-96",
+      "secp112r1",
+      "p160",
+      "p192",
+    ]);
     expect(below).toEqual(["ed25519", "secp256k1", "p256", "p384"]);
     expect(PRODUCTION_CURVE_IDS).toEqual(["ed25519", "secp256k1", "p256", "p384"]);
 
@@ -594,12 +611,14 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     return { app, DB, postSubmission, getJson };
   }
 
-  it("keeps banner OFF when validated signatures are submitted for ALL 6 curves above the production line", async () => {
+  it("keeps banner OFF when validated signatures are submitted for ALL 8 curves above the production line", async () => {
     const { postSubmission, getJson } = createWiredTestHarness();
     const aboveLineCurves: CurveId[] = [
       "ecdlp-36",
       "ecdlp-52",
       "ecdlp-64",
+      "ecdlp-80",
+      "ecdlp-96",
       "secp112r1",
       "p160",
       "p192",
@@ -623,7 +642,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       breachedCanaries: unknown[];
     }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
     expect(overview.status).toBe(200);
-    expect(overview.body.totalVerifiedBreaks).toBe(6);
+    expect(overview.body.totalVerifiedBreaks).toBe(8);
     expect(overview.body.breachedCanaries).toEqual([]);
 
     const history = await getJson<{ breachedCanaries: unknown[] }>(

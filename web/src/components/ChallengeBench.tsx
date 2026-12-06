@@ -243,9 +243,11 @@ export function ChallengeBench({
 
   function copyShareCard() {
     if (!rhoSolved) return;
+    const siteOrigin =
+      typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
     const shareUrl = submitSuccess
-      ? `https://ecdlp.live/proof/${submitSuccess.submission.id}`
-      : `https://ecdlp.live/curve/${curve.id}?date=${utcDate}`;
+      ? `${siteOrigin}/proof/${submitSuccess.submission.id}`
+      : `${siteOrigin}/curve/${curve.id}?date=${utcDate}`;
     const text = [
       `ecdlp.live · ${utcDate} UTC (${curve.displayName})`,
       `Solved in ${formatDurationMs(rhoSolved.elapsedMs)} local browser WASM (${rhoSolved.ops.toLocaleString("en-US")} steps).`,

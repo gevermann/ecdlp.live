@@ -8,8 +8,8 @@ export interface CurvePresentation {
   /** Concise secondary use-case / domain context */
   useCase: string;
   /** Short complexity band label */
-  bandLabel: "Warm-up" | "Sprint" | "Legacy" | "Production";
-  /** WCAG AA (>=4.5:1) mineral-pigment difficulty color across the 10-curve ladder */
+  bandLabel: "Warm-up" | "Sprint" | "Marathon" | "Legacy" | "Production";
+  /** WCAG AA (>=4.5:1) mineral-pigment difficulty color across the 12-curve ladder */
   accent: string;
   /** Soft translucent wash used for subtle inline badges */
   tint: string;
@@ -70,16 +70,44 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2³²",
     log2Work: 32,
   },
+  "ecdlp-80": {
+    curveName: "ECDLP-80",
+    specAlias: null,
+    useCase: "Single GPU / workstation · est. ~15–60m on 1 GPU",
+    mobileSummary: "Est. ~15–60m on 1 GPU",
+    bandLabel: "Marathon",
+    accent: "#615F08",
+    tint: "rgba(97, 95, 8, 0.15)",
+    rowBg: "rgba(97, 95, 8, 0.10)",
+    rowBorder: "rgba(97, 95, 8, 0.33)",
+    difficultyPct: 36,
+    rhoShort: "2⁴⁰",
+    log2Work: 40,
+  },
+  "ecdlp-96": {
+    curveName: "ECDLP-96",
+    specAlias: null,
+    useCase: "Multi-GPU / cluster · est. hours to days on 8 GPUs",
+    mobileSummary: "Multi-GPU · est. hours–days",
+    bandLabel: "Marathon",
+    accent: "#7B5700",
+    tint: "rgba(123, 87, 0, 0.15)",
+    rowBg: "rgba(123, 87, 0, 0.105)",
+    rowBorder: "rgba(123, 87, 0, 0.34)",
+    difficultyPct: 41,
+    rhoShort: "2⁴⁸",
+    log2Work: 48,
+  },
   secp112r1: {
     curveName: "secp112r1",
     specAlias: "SEC 2",
     useCase: "Cluster benchmark · 2009 record on 200 PS3s",
     mobileSummary: "Cluster benchmark (2009 PS3 record)",
     bandLabel: "Legacy",
-    accent: "#8A5B00",
-    tint: "rgba(138, 91, 0, 0.15)",
-    rowBg: "rgba(138, 91, 0, 0.105)",
-    rowBorder: "rgba(138, 91, 0, 0.34)",
+    accent: "#8E4B00",
+    tint: "rgba(142, 75, 0, 0.15)",
+    rowBg: "rgba(142, 75, 0, 0.11)",
+    rowBorder: "rgba(142, 75, 0, 0.35)",
     difficultyPct: 46,
     rhoShort: "2⁵⁶",
     log2Work: 56,

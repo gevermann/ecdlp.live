@@ -97,14 +97,14 @@ export function HomePage({ onBreachedCanaries }: HomePageProps) {
 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 sm:px-8">
-      <section className="pt-6 pb-4 sm:pt-7 sm:pb-5 space-y-2.5">
-        <h1 className="text-[clamp(1.65rem,3.3vw,2.3rem)] font-semibold tracking-[-0.025em] leading-[1.12] text-[#1B1414]">
+      <section className="pt-4 pb-3 sm:pt-5 sm:pb-3.5 space-y-1.5">
+        <h1 className="text-[clamp(1.6rem,3.1vw,2.15rem)] font-semibold tracking-[-0.025em] leading-[1.10] text-[#1B1414]">
           How fast can{" "}
           <em className="italic font-bold text-[#6D2222] pr-0.5">you</em> break an
           elliptic curve?
         </h1>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#574A45]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] leading-[1.35] text-[#574A45]">
           <span className="font-medium text-[#1B1414]">
             {formatReadableUtcDate(today)}
           </span>
@@ -129,11 +129,11 @@ export function HomePage({ onBreachedCanaries }: HomePageProps) {
       )}
 
       {loadingOverview && !overview ? (
-        <div className="space-y-1.5 py-2" aria-label="Loading daily challenge ladder">
-          {[0, 1, 2, 3, 4, 5].map((n) => (
+        <div className="space-y-1.5 sm:space-y-[5px] py-2" aria-label="Loading daily challenge ladder">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
             <div
               key={`pre-${n}`}
-              className="h-[66px] rounded-[3px] border border-[#1B1414]/10 bg-[#EBE3D5]/35 animate-pulse"
+              className="h-[55px] rounded-[3px] border border-[#1B1414]/10 bg-[#EBE3D5]/35 animate-pulse"
             />
           ))}
           <div className="py-3">
@@ -142,7 +142,7 @@ export function HomePage({ onBreachedCanaries }: HomePageProps) {
           {[0, 1, 2, 3].map((n) => (
             <div
               key={`prod-${n}`}
-              className="h-[66px] rounded-[3px] border border-[#1B1414]/10 bg-[#EBE3D5]/35 animate-pulse"
+              className="h-[55px] rounded-[3px] border border-[#1B1414]/10 bg-[#EBE3D5]/35 animate-pulse"
             />
           ))}
         </div>

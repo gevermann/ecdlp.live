@@ -8,9 +8,9 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
   canonicalMessage,
   CurveId,
+  getWeierstrassBigIntParams,
   H2C_DERIVATION_VERSION,
   RFC9380_SPECS,
-  SMALL_AND_112_PARAMS,
   validateHandle,
   WeierstrassBigIntParams,
 } from "./curves";
@@ -224,15 +224,9 @@ export function derivePublicKey(
   const msg = concatBytes(textEncoder.encode(`ecdlp.live:v1:round:${round}:`), randBytes);
   const spec = RFC9380_SPECS[curveId];
 
-  if (
-    curveId === "ecdlp-36" ||
-    curveId === "ecdlp-52" ||
-    curveId === "ecdlp-64" ||
-    curveId === "secp112r1" ||
-    curveId === "p160" ||
-    curveId === "p192"
-  ) {
-    const c = SMALL_AND_112_PARAMS[curveId];
+  const bigParams = getWeierstrassBigIntParams(curveId);
+  if (bigParams) {
+    const c = bigParams;
     const { x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst);
     if (x === c.gx && y === c.gy) {
       throw new Error(`RFC 9380 derived ${curveId} point equals generator`);
@@ -380,15 +374,9 @@ export function parsePublicKeyHex(
 ): DerivedPublicKey {
   const bytes = cleanHexBytes(publicKeyHex);
 
-  if (
-    curveId === "ecdlp-36" ||
-    curveId === "ecdlp-52" ||
-    curveId === "ecdlp-64" ||
-    curveId === "secp112r1" ||
-    curveId === "p160" ||
-    curveId === "p192"
-  ) {
-    const c = SMALL_AND_112_PARAMS[curveId];
+  const bigParams = getWeierstrassBigIntParams(curveId);
+  if (bigParams) {
+    const c = bigParams;
     let x: bigint;
     let y: bigint;
     if (bytes.length === 1 + c.coordBytes && (bytes[0] === 0x02 || bytes[0] === 0x03)) {
@@ -658,15 +646,9 @@ export async function verifySignatureWithPublicKey(
     };
   }
 
-  if (
-    curveId === "ecdlp-36" ||
-    curveId === "ecdlp-52" ||
-    curveId === "ecdlp-64" ||
-    curveId === "secp112r1" ||
-    curveId === "p160" ||
-    curveId === "p192"
-  ) {
-    const c = SMALL_AND_112_PARAMS[curveId];
+  const bigParams = getWeierstrassBigIntParams(curveId);
+  if (bigParams) {
+    const c = bigParams;
     const expected = c.scalarBytes * 2;
     if (sigBytes.length !== expected) {
       return {

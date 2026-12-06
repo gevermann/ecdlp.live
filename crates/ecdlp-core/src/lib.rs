@@ -3,11 +3,7 @@ pub mod h2c;
 pub mod rfc6979;
 pub mod small_curve;
 #[cfg(feature = "full-curves")]
-pub mod secp112;
-#[cfg(feature = "full-curves")]
-pub mod p160;
-#[cfg(feature = "full-curves")]
-pub mod p192;
+pub mod big_weierstrass;
 pub mod keygen;
 pub mod verify;
 pub mod rho;

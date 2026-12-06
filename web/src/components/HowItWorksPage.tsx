@@ -8,6 +8,7 @@ import {
   H2C_DERIVATION_VERSION,
   RFC9380_SPECS,
   SMALL_AND_112_PARAMS,
+  type BigIntWeierstrassCurveId,
 } from "@worker/curves";
 
 interface HowItWorksPageProps {
@@ -16,7 +17,7 @@ interface HowItWorksPageProps {
 
 const FORMAT_ROWS: ReadonlyArray<{ label: string; spec: string }> = [
   {
-    label: "Public keys (Weierstrass, 9 curves)",
+    label: `Public keys (Weierstrass, ${ALL_CURVES.length - 1} curves)`,
     spec: "Compressed 02/03 || X (SEC 1 v2.0); uncompressed 04 || X || Y also accepted.",
   },
   {
@@ -24,7 +25,7 @@ const FORMAT_ROWS: ReadonlyArray<{ label: string; spec: string }> = [
     spec: "32-byte compressed y with x sign bit (RFC 8032); X25519 u-coordinate also shown (RFC 7748).",
   },
   {
-    label: "ECDSA signatures (9 curves)",
+    label: `ECDSA signatures (${ALL_CURVES.length - 1} curves)`,
     spec: "Fixed-width IEEE P1363 r || s with low-s (1 ≤ s ≤ ⌊n/2⌋). ASN.1 DER rejected. Random or RFC 6979 nonces accepted.",
   },
   {
@@ -50,7 +51,7 @@ const API_ENDPOINTS: ReadonlyArray<{
   {
     method: "GET",
     path: "/api/overview?date=YYYY-MM-DD",
-    summary: "All 10 curves, verified drand beacon, all-time bests, and breach status.",
+    summary: `All ${ALL_CURVES.length} curves, verified drand beacon, all-time bests, and breach status.`,
   },
   {
     method: "GET",
@@ -81,7 +82,7 @@ const API_ENDPOINTS: ReadonlyArray<{
     method: "POST",
     path: "/api/verify",
     body: "{ curve_id, round, handle, signature_hex, public_key_hex? }",
-    summary: "Stateless 10-curve verifier for dry-running signatures against daily or custom keys.",
+    summary: `Stateless ${ALL_CURVES.length}-curve verifier for dry-running signatures against daily or custom keys.`,
   },
   {
     method: "POST",
@@ -143,10 +144,12 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
           <p>
             Every day at 00:00 UTC, <span className="font-medium text-[#1B1414]">ecdlp.live</span>{" "}
-            publishes ten fresh elliptic-curve public keys{" "}
+            publishes {ALL_CURVES.length} fresh elliptic-curve public keys{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">Q</code>. The ladder runs from a
             36-bit warm-up you can solve in your browser (
-            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-36</code>) through retired
+            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-36</code>) through GPU and
+            cluster marathons (<code className="font-mono text-[13px] text-[#1B1414]">ECDLP-80</code>,{" "}
+            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-96</code>) and retired
             curves (<code className="font-mono text-[13px] text-[#1B1414]">secp112r1</code>,{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">P-160</code>,{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">P-192</code>) and past the
@@ -219,7 +222,10 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
           <p>
             Your browser checks the <code className="font-mono text-[13px] text-[#1B1414]">drand</code>{" "}
-            BLS12-381 signature and re-derives every daily public key locally. Each recorded break
+            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+              BLS12-381
+            </Link>{" "}
+            signature and re-derives every daily public key locally. Each recorded break
             also publishes a standalone JSON bundle containing the beacon, curve suite, public key{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">Q</code>, and signature, so
             anyone can verify a proof offline with the open-source Rust CLI.
@@ -305,7 +311,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
         <div className="space-y-2.5">
           <details className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] px-4 py-3 text-xs">
             <summary className="cursor-pointer font-medium text-[#1B1414] select-none">
-              RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all 10 curves)
+              RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all {ALL_CURVES.length} curves)
             </summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
@@ -346,7 +352,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                 <code className="font-mono text-[#1B1414]">
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
-                . For the six §6.6.2 curves (<code className="font-mono">a = p − 3</code>,{" "}
+                . For the {Object.keys(SMALL_AND_112_PARAMS).length} §6.6.2 curves (<code className="font-mono">a = p − 3</code>,{" "}
                 <code className="font-mono">p ≡ 3 mod 4</code>, <code className="font-mono">h = 1</code>
                 ), <code className="font-mono">Z</code> is selected via RFC 9380 Appendix H.2{" "}
                 <code className="font-mono">find_z_sswu</code> with{" "}
@@ -370,9 +376,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1B1414]/8 text-[#1B1414]">
-                  {(
-                    ["ecdlp-36", "ecdlp-52", "ecdlp-64", "secp112r1", "p160", "p192"] as const
-                  ).map((id) => {
+                  {(Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]).map((id) => {
                     const c = SMALL_AND_112_PARAMS[id];
                     return (
                       <tr key={id}>
@@ -401,6 +405,9 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
           >
             <span>Explore ECDLP algorithms &amp; Pollard&apos;s rho</span>
             <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <Link to="/pairings" className="editorial-link text-[#5E504C]">
+            Pairing-friendly curves &amp; BLS12-381
           </Link>
           <Link to="/hall-of-fame" className="editorial-link text-[#5E504C]">
             View the Hall of Fame

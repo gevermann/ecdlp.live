@@ -1,4 +1,4 @@
-//! Full IETF RFC 9380 hash-to-curve across all 10 ecdlp.live curves:
+//! Full IETF RFC 9380 hash-to-curve across all 12 ecdlp.live curves:
 //! - Production curves: official RFC 9380 §8 suites
 //!   - P-256:      P256_XMD:SHA-256_SSWU_RO_       (§8.2, Z = -10, L = 48)
 //!   - P-384:      P384_XMD:SHA-384_SSWU_RO_       (§8.3, Z = -12, L = 72)
@@ -9,6 +9,8 @@
 //!   - ecdlp-36:   Z = -5, L = 21
 //!   - ecdlp-52:   Z = -3, L = 23
 //!   - ecdlp-64:   Z = +7, L = 24
+//!   - ecdlp-80:   Z = -4, L = 26
+//!   - ecdlp-96:   Z = -4, L = 28
 //!   - secp112r1:  Z = +14, L = 30
 //!   - p160:       Z = +3, L = 36
 //!   - p192:       Z = -5, L = 40
@@ -34,6 +36,8 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ecdlp36 => b"ECDLP.LIVE-V1-with-ECDLP36_XMD:SHA-256_SSWU_RO_",
         CurveId::Ecdlp52 => b"ECDLP.LIVE-V1-with-ECDLP52_XMD:SHA-256_SSWU_RO_",
         CurveId::Ecdlp64 => b"ECDLP.LIVE-V1-with-ECDLP64_XMD:SHA-256_SSWU_RO_",
+        CurveId::Ecdlp80 => b"ECDLP.LIVE-V1-with-ECDLP80_XMD:SHA-256_SSWU_RO_",
+        CurveId::Ecdlp96 => b"ECDLP.LIVE-V1-with-ECDLP96_XMD:SHA-256_SSWU_RO_",
         CurveId::Secp112r1 => b"ECDLP.LIVE-V1-with-secp112r1_XMD:SHA-256_SSWU_RO_",
         CurveId::P160 => b"ECDLP.LIVE-V1-with-secp160r1_XMD:SHA-256_SSWU_RO_",
         CurveId::P192 => b"ECDLP.LIVE-V1-with-P192_XMD:SHA-256_SSWU_RO_",

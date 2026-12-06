@@ -2,7 +2,7 @@
 name = "ecdlp-core"
 version.workspace = true
 edition.workspace = true
-description = "Cryptographic core for ecdlp.live: 10-curve NUMS keygen, verification, and Crandall batched Pollard's rho"
+description = "Cryptographic core for ecdlp.live: 12-curve NUMS keygen, verification, and Crandall batched Pollard's rho"
 
 [features]
 default = ["full-curves"]

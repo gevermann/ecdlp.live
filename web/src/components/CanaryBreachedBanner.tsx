@@ -5,6 +5,7 @@ import type { CurveId } from "@worker/curves";
 
 interface CanaryBreachedBannerProps {
   breaches: BreachedCanaryAlert[];
+  isStaging?: boolean;
   onOpenCurve: (curveId: CurveId, utcDate?: string) => void;
 }
 
@@ -15,6 +16,7 @@ interface CanaryBreachedBannerProps {
  */
 export function CanaryBreachedBanner({
   breaches,
+  isStaging = false,
   onOpenCurve,
 }: CanaryBreachedBannerProps) {
   if (breaches.length === 0) return null;
@@ -32,6 +34,7 @@ export function CanaryBreachedBanner({
         <div className="space-y-0.5 min-w-0">
           <div className="text-base sm:text-lg font-semibold tracking-[-0.015em] text-[#FAF7F1]">
             Production curve breached: {primary.displayName} validated signature recorded
+            {isStaging ? " (Staging test)" : ""}
           </div>
           <p className="text-xs text-[#F4EFE6]/85 font-mono tabular">
             First break below production line by {primary.handle} · round #{primary.round} (

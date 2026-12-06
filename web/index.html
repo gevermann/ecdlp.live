@@ -32,8 +32,8 @@
       property="og:description"
       content="A daily speedrun and live canary tracking how fast elliptic curves can actually be broken, from a 36-bit browser warm-up to TLS and Bitcoin."
     />
-    <meta property="og:image" content="https://ecdlp.live/og-image.png?v=4" />
-    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png?v=4" />
+    <meta property="og:image" content="https://ecdlp.live/og-image.png?v=5" />
+    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png?v=5" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -49,7 +49,7 @@
       name="twitter:description"
       content="A daily speedrun and live canary tracking how fast elliptic curves can actually be broken, from a 36-bit browser warm-up to TLS and Bitcoin."
     />
-    <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=4" />
+    <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=5" />
     <meta
       name="twitter:image:alt"
       content="ecdlp.live — Daily elliptic-curve challenges from ECDLP-36 through the Production Use Line canary to Ed25519, secp256k1, P-256, and P-384."
@@ -89,7 +89,7 @@
             "publisher": { "@id": "https://cryptography.consulting/#organization" },
             "image": {
               "@type": "ImageObject",
-              "url": "https://ecdlp.live/og-image.png?v=4",
+              "url": "https://ecdlp.live/og-image.png?v=5",
               "width": 1200,
               "height": 630
             }
@@ -109,7 +109,7 @@
             },
             "creator": { "@id": "https://cryptography.consulting/#organization" },
             "description": "A daily elliptic-curve speedrun and live canary tracking how fast real curves can be broken, with an in-browser 36-bit Pollard's rho solver.",
-            "screenshot": "https://ecdlp.live/og-image.png?v=4",
+            "screenshot": "https://ecdlp.live/og-image.png?v=5",
             "softwareHelp": "https://ecdlp.live/how-it-works"
           },
           {
@@ -121,7 +121,7 @@
                 "name": "What is ecdlp.live?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "ecdlp.live establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels (it does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists). Built by cryptography.consulting, it publishes ten fresh public keys every day at 00:00 UTC from a 36-bit browser warm-up (ECDLP-36) through legacy stepping stones (secp112r1, P-160, P-192) to the four production curves securing Bitcoin, SSH, Signal, and TLS (Ed25519, secp256k1, P-256, and P-384)."
+                  "text": "ecdlp.live establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels (it does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists). Built by cryptography.consulting, it publishes twelve fresh public keys every day at 00:00 UTC from a 36-bit browser warm-up (ECDLP-36) through GPU and cluster marathons (ECDLP-80, ECDLP-96) and legacy stepping stones (secp112r1, P-160, P-192) to the four production curves securing Bitcoin, SSH, Signal, and TLS (Ed25519, secp256k1, P-256, and P-384)."
                 }
               },
               {
@@ -129,7 +129,7 @@
                 "name": "How are daily public keys derived without anyone knowing the private key?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every curve via IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using the official §8 suites on Ed25519, secp256k1, P-256, and P-384 and §6.6.2 SSWU on the six smaller curves. No private key is ever generated, stored, or known by the site operator."
+                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every curve via IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using the official §8 suites on Ed25519, secp256k1, P-256, and P-384 and §6.6.2 SSWU on the eight smaller curves. No private key is ever generated, stored, or known by the site operator."
                 }
               },
               {
@@ -180,6 +180,7 @@
               <a href="/" style="color:#1B1414">Leaderboard</a>
               <a href="/how-it-works" style="color:#524541">How it works</a>
               <a href="/algorithms" style="color:#524541">Algorithms</a>
+              <a href="/pairings" style="color:#524541">Pairings</a>
               <a href="/history" style="color:#524541">History</a>
               <a href="/hall-of-fame" style="color:#524541">Hall of Fame</a>
               <a href="/llms.txt" style="color:#524541">llms.txt</a>
@@ -206,6 +207,8 @@
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-36" style="color:#1B1414">ECDLP-36</a></td><td style="padding:6px 8px">Browser warm-up</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-52" style="color:#1B1414">ECDLP-52</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-64" style="color:#1B1414">ECDLP-64</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^32 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-80" style="color:#1B1414">ECDLP-80</a></td><td style="padding:6px 8px">Single-GPU marathon</td><td style="padding:6px 8px">2^40 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-96" style="color:#1B1414">ECDLP-96</a></td><td style="padding:6px 8px">Multi-GPU marathon</td><td style="padding:6px 8px">2^48 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp112r1" style="color:#1B1414">secp112r1</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^56 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p160" style="color:#1B1414">P-160</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^80 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p192" style="color:#1B1414">P-192</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^96 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>

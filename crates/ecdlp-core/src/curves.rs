@@ -8,6 +8,10 @@ pub enum CurveId {
     Ecdlp52,
     #[serde(rename = "ecdlp-64")]
     Ecdlp64,
+    #[serde(rename = "ecdlp-80")]
+    Ecdlp80,
+    #[serde(rename = "ecdlp-96")]
+    Ecdlp96,
     #[serde(rename = "secp112r1")]
     Secp112r1,
     #[serde(rename = "p160")]
@@ -30,6 +34,8 @@ impl CurveId {
             CurveId::Ecdlp36 => "ecdlp-36",
             CurveId::Ecdlp52 => "ecdlp-52",
             CurveId::Ecdlp64 => "ecdlp-64",
+            CurveId::Ecdlp80 => "ecdlp-80",
+            CurveId::Ecdlp96 => "ecdlp-96",
             CurveId::Secp112r1 => "secp112r1",
             CurveId::P160 => "p160",
             CurveId::P192 => "p192",
@@ -45,6 +51,8 @@ impl CurveId {
             "ecdlp-36" => Some(CurveId::Ecdlp36),
             "ecdlp-52" => Some(CurveId::Ecdlp52),
             "ecdlp-64" => Some(CurveId::Ecdlp64),
+            "ecdlp-80" => Some(CurveId::Ecdlp80),
+            "ecdlp-96" => Some(CurveId::Ecdlp96),
             "secp112r1" => Some(CurveId::Secp112r1),
             "p160" => Some(CurveId::P160),
             "p192" => Some(CurveId::P192),
@@ -122,6 +130,34 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Multi-core CPU / GPU sprint",
+    },
+    CurveSpec {
+        id: CurveId::Ecdlp80,
+        display_name: "ECDLP-80",
+        alias: "80-bit NUMS prime",
+        tier: "stepping",
+        bits: 80,
+        coord_bytes: 10,
+        sig_bytes: 20,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^40 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Single-GPU / Metal / FPGA marathon (p = 2^80 - 65)",
+    },
+    CurveSpec {
+        id: CurveId::Ecdlp96,
+        display_name: "ECDLP-96",
+        alias: "96-bit NUMS prime",
+        tier: "stepping",
+        bits: 96,
+        coord_bytes: 12,
+        sig_bytes: 24,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^48 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Multi-GPU / cluster marathon (p = 2^96 - 17)",
     },
     CurveSpec {
         id: CurveId::Secp112r1,

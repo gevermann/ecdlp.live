@@ -45,23 +45,23 @@ export function CanaryMatrix({
             backgroundColor: p.rowBg,
             borderColor: p.rowBorder,
           }}
-          className="group block sm:grid sm:grid-cols-[minmax(0,1fr)_168px_206px] sm:items-center gap-x-4 rounded-[3px] border py-3 px-4 transition-colors duration-150 hover:brightness-[0.97]"
+          className="group block sm:grid sm:grid-cols-[minmax(0,1fr)_168px_206px] sm:items-center gap-x-4 rounded-[3px] border py-2.5 sm:py-2 px-4 transition-colors duration-150 hover:brightness-[0.97]"
         >
           {/* Mobile + Desktop Col 1: Curve identity, category & estimated runtime */}
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                <span className="font-mono text-[15px] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
+                <span className="font-mono text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
                   {p.curveName}
                 </span>
                 <span
                   style={{ color: p.accent }}
-                  className="text-[11.5px] font-medium whitespace-nowrap"
+                  className="text-[11.5px] leading-[1.25] font-medium whitespace-nowrap"
                 >
                   {p.bandLabel}
                 </span>
                 {p.specAlias && (
-                  <span className="hidden md:inline text-xs text-[#574A45]">
+                  <span className="hidden md:inline text-xs leading-[1.25] text-[#574A45]">
                     · {p.specAlias}
                   </span>
                 )}
@@ -77,7 +77,7 @@ export function CanaryMatrix({
               </span>
             </div>
 
-            <p className="hidden sm:block mt-0.5 text-[13px] text-[#4C3F3B] truncate">
+            <p className="hidden sm:block mt-0.5 text-[12.5px] leading-[1.25] text-[#4C3F3B] truncate">
               {p.useCase}
             </p>
             <p className="sm:hidden mt-0.5 text-[12.5px] text-[#4C3F3B] leading-snug">
@@ -125,10 +125,10 @@ export function CanaryMatrix({
                 </>
               ) : best ? (
                 <>
-                  <div className="font-mono text-[13.5px] font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                  <div className="font-mono text-[13px] leading-[1.25] font-semibold text-[#1B1414] tabular whitespace-nowrap">
                     {formatDurationMs(best.solveMs)}
                   </div>
-                  <div className="text-[11.5px] text-[#4C3F3B] whitespace-nowrap">
+                  <div className="mt-0.5 text-[11.5px] leading-[1.25] text-[#4C3F3B] whitespace-nowrap">
                     <span>{best.handle}</span>
                     {" · "}
                     <span className="text-[#574A45]">{best.utcDate}</span>
@@ -152,15 +152,15 @@ export function CanaryMatrix({
   const lineColor = anyProductionBreached ? "#A61C24" : "#7F1226";
 
   return (
-    <section aria-labelledby="speedrun-ladder-heading" className="space-y-2">
+    <section aria-labelledby="speedrun-ladder-heading" className="space-y-1.5">
       {/* Clean column headers aligned flush with row px-4 padding */}
-      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_168px_206px] items-baseline gap-x-4 px-4 pb-1 text-xs font-medium text-[#574A45]">
+      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_168px_206px] items-baseline gap-x-4 px-4 pb-0.5 leading-4 text-xs font-medium text-[#574A45]">
         <h2 id="speedrun-ladder-heading" className="font-medium">
           Curve
         </h2>
         <span
           className="metric-dotted justify-self-start"
-          title="Expected Pollard's rho operations (√n). Bar width uses a logarithmic scale (log₂ ops) so all 10 curves fit on one ladder."
+          title={`Expected Pollard's rho operations (√n). Bar width uses a logarithmic scale (log₂ ops) so all ${sortedCurves.length} curves fit on one ladder.`}
         >
           Expected ops
         </span>
@@ -179,14 +179,14 @@ export function CanaryMatrix({
       </div>
 
       {/* Above Production Use Line */}
-      <ul className="space-y-1.5">{aboveLine.map(renderRow)}</ul>
+      <ul className="space-y-1.5 sm:space-y-[5px]">{aboveLine.map(renderRow)}</ul>
 
       {/* Production Use Line — single continuous dashed rule passing directly under perched canary */}
       <div
         role="separator"
         aria-label="Production use threshold — curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
         data-testid="production-use-line"
-        className="pt-2 pb-1.5 space-y-1"
+        className="pt-0.5 pb-1 space-y-1"
       >
         <div className="flex items-end gap-3">
           <span
@@ -220,7 +220,7 @@ export function CanaryMatrix({
       </div>
 
       {/* Below Production Use Line */}
-      <ul className="space-y-1.5 pt-0.5">{belowLine.map(renderRow)}</ul>
+      <ul className="space-y-1.5 sm:space-y-[5px] pt-0.5">{belowLine.map(renderRow)}</ul>
     </section>
   );
 }

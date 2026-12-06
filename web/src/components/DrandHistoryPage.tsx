@@ -229,7 +229,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
             drand History
           </h1>
           <p className="text-sm leading-relaxed text-[#5E504C]">
-            Daily 00:00 UTC drand seeds and derived public keys across all ten curves.
+            Daily 00:00 UTC drand seeds and derived public keys across all {DISPLAY_ORDER.length} curves.
           </p>
         </div>
 
@@ -281,7 +281,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                 : "text-[#5E504C] hover:text-[#1B1414]"
             )}
           >
-            All 10 curves
+            All {DISPLAY_ORDER.length} curves
           </button>
           {DISPLAY_ORDER.map((id) => (
             <button

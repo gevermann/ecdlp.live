@@ -9,6 +9,7 @@ import {
   DRAND_QUICKNET,
   getCurveMeta,
   getPublicKeyEncodingSpec,
+  getWeierstrassBigIntParams,
   H2C_DERIVATION_VERSION,
   isBelowProductionLine,
   isCurveId,
@@ -73,8 +74,18 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.0.9";
+const SERVICE_VERSION = "3.1.0-rc.1";
 const PUBLIC_CORS = cors();
+
+function isStagingEnv(env: Env, url?: URL): boolean {
+  return env.ENVIRONMENT === "staging" || url?.hostname === "staging.ecdlp.live";
+}
+
+function resolvePublicOrigin(env: Env, url?: URL): string {
+  if (env.PUBLIC_ORIGIN?.trim()) return env.PUBLIC_ORIGIN.trim().replace(/\/+$/, "");
+  if (isStagingEnv(env, url)) return "https://staging.ecdlp.live";
+  return "https://ecdlp.live";
+}
 
 /** Constant-time token comparison via SHA-256 + XOR accumulation (no length leak). */
 async function timingSafeTokenEqual(provided: string, expected: string): Promise<boolean> {
@@ -186,6 +197,14 @@ export function createApp(options: AppOptions = {}) {
   const derivePkFn = options.derivePublicKeyFn ?? derivePublicKey;
   const usePersistedChallenges = !options.derivePublicKeyFn;
   const app = new Hono<{ Bindings: Env }>();
+
+  // Global staging anti-indexing header across all routes
+  app.use("*", async (c, next) => {
+    await next();
+    if (isStagingEnv(c.env, new URL(c.req.url))) {
+      c.header("X-Robots-Tag", "noindex, nofollow");
+    }
+  });
 
   // Global security headers on all /api/* responses
   app.use("/api/*", async (c, next) => {
@@ -580,22 +599,15 @@ export function createApp(options: AppOptions = {}) {
     const derivedPk =
       challenge ?? derivePkFn(curveId, row.round, beacon.randomness_hex);
     const message = canonicalMessage(curveId, row.round, row.handle);
-    const customParams =
-      curveId === "ecdlp-36" ||
-      curveId === "ecdlp-52" ||
-      curveId === "ecdlp-64" ||
-      curveId === "secp112r1" ||
-      curveId === "p160" ||
-      curveId === "p192"
-        ? SMALL_AND_112_PARAMS[curveId]
-        : null;
+    const customParams = getWeierstrassBigIntParams(curveId);
 
     const verifiedIso = new Date(row.verified_at_ms).toISOString();
     const h2cSpec = RFC9380_SPECS[curveId];
     const pubkeyEncoding = getPublicKeyEncodingSpec(curveId);
+    const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
     const bundle = {
       schema: "ecdlp.live/offline-verification-bundle/v1",
-      canonicalUrl: `https://ecdlp.live/proof/${row.id}`,
+      canonicalUrl: `${publicOrigin}/proof/${row.id}`,
       exportedAtUtc: verifiedIso,
       isProductionCanaryBreach: isBelowProductionLine(curveId),
       derivation: {
@@ -1113,24 +1125,33 @@ export function createApp(options: AppOptions = {}) {
       });
 
       // 7. Fire-and-forget backend email notification via Cloudflare Email Service
+      const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
       safeWaitUntil(
         c,
-        sendSolutionNotificationEmail(c.env.NOTIFY_EMAIL, {
-          submissionId: writeResult.id,
-          curveId: curveRaw,
-          round,
-          utcDate: anchor.utcDate,
-          handle,
-          solveMs,
-          computeMs,
-          clientMeta,
-          dailyRank: writeResult.dailyRank,
-          isFirstBlood: writeResult.isFirstBlood,
-          isAllTimeRecord: writeResult.isAllTimeRecord,
-          isProductionBreach: writeResult.isProductionBreach,
-          country: telemetry.country,
-          colo: telemetry.colo,
-        })
+        sendSolutionNotificationEmail(
+          c.env.NOTIFY_EMAIL,
+          {
+            submissionId: writeResult.id,
+            curveId: curveRaw,
+            round,
+            utcDate: anchor.utcDate,
+            handle,
+            solveMs,
+            computeMs,
+            clientMeta,
+            dailyRank: writeResult.dailyRank,
+            isFirstBlood: writeResult.isFirstBlood,
+            isAllTimeRecord: writeResult.isAllTimeRecord,
+            isProductionBreach: writeResult.isProductionBreach,
+            country: telemetry.country,
+            colo: telemetry.colo,
+          },
+          {
+            environment: c.env.ENVIRONMENT ?? "production",
+            publicOrigin: notifyOrigin,
+            enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
+          }
+        )
       );
 
       return c.json(
@@ -1230,6 +1251,35 @@ export function createApp(options: AppOptions = {}) {
     return c.json({ ok: true, purged });
   });
 
+  // Explicit crawler isolation for staging (intercepted via env.staging.assets.run_worker_first)
+  app.get("/robots.txt", async (c) => {
+    const reqUrl = new URL(c.req.url);
+    if (isStagingEnv(c.env, reqUrl)) {
+      c.header("Cache-Control", "public, max-age=300");
+      c.header("X-Robots-Tag", "noindex, nofollow");
+      return c.text("User-agent: *\nDisallow: /\n", 200);
+    }
+    if (c.env.ASSETS) {
+      return c.env.ASSETS.fetch(c.req.raw);
+    }
+    return c.text("Not Found", 404);
+  });
+
+  for (const crawlPath of ["/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
+    app.get(crawlPath, async (c) => {
+      const reqUrl = new URL(c.req.url);
+      if (isStagingEnv(c.env, reqUrl)) {
+        c.header("Cache-Control", "no-store");
+        c.header("X-Robots-Tag", "noindex, nofollow");
+        return c.text("Not Found", 404);
+      }
+      if (c.env.ASSETS) {
+        return c.env.ASSETS.fetch(c.req.raw);
+      }
+      return c.text("Not Found", 404);
+    });
+  }
+
   // Explicit JSON 404 for unknown /api/* routes (never fall through to 200 SPA HTML)
   app.all("/api/*", (c) => {
     c.header("Cache-Control", "no-store");
@@ -1271,13 +1321,20 @@ export function createApp(options: AppOptions = {}) {
       const contentType = assetRes.headers.get("content-type") ?? "";
       if (c.req.method === "GET" && contentType.includes("text/html")) {
         try {
-          const routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB);
+          const staging = isStagingEnv(c.env, reqUrl);
+          const routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB, {
+            publicOrigin: resolvePublicOrigin(c.env, reqUrl),
+            isStaging: staging,
+          });
           if (routeMeta) {
             const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta);
             const headers = new Headers(rewritten.headers);
             // Rewritten HTML differs from raw dist/index.html, so drop the static ETag
             headers.delete("etag");
             headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+            if (staging) {
+              headers.set("X-Robots-Tag", "noindex, nofollow");
+            }
             return new Response(rewritten.body, {
               status: rewritten.status,
               statusText: rewritten.statusText,
@@ -1291,6 +1348,9 @@ export function createApp(options: AppOptions = {}) {
 
       const headers = new Headers(assetRes.headers);
       headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+      if (isStagingEnv(c.env, reqUrl)) {
+        headers.set("X-Robots-Tag", "noindex, nofollow");
+      }
       return new Response(assetRes.body, {
         status: assetRes.status,
         statusText: assetRes.statusText,

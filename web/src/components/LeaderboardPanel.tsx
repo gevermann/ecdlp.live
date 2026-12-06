@@ -96,7 +96,7 @@ export function LeaderboardPanel({
 
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[11.5px] text-[#6D5D57]">
         {curveFilter === "all" ? (
-          <span>Fastest proof only for ≤64-bit curves · all verified proofs for 112-bit and larger.</span>
+          <span>Fastest proof only for ≤64-bit curves · all verified proofs for 80-bit and larger.</span>
         ) : isLedgerFastestOnlyCurve(curveFilter) ? (
           <>
             <span>Fastest verified proof only for {getCurveMeta(curveFilter).displayName}.</span>

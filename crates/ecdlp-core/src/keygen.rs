@@ -1,13 +1,9 @@
+#[cfg(feature = "full-curves")]
+use crate::big_weierstrass::BigWeierstrassCurve;
 use crate::curves::CurveId;
 use crate::h2c::{hash_to_curve_small_sswu, rfc9380_dst, rfc9380_message, H2C_DERIVATION_VERSION};
 #[cfg(feature = "full-curves")]
 use crate::h2c::{hash_to_curve_big_sswu, hash_to_curve_edwards25519};
-#[cfg(feature = "full-curves")]
-use crate::p160::Secp160r1;
-#[cfg(feature = "full-curves")]
-use crate::p192::Secp192r1;
-#[cfg(feature = "full-curves")]
-use crate::secp112::Secp112r1;
 use crate::small_curve::get_small_curve;
 #[cfg(feature = "full-curves")]
 use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
@@ -86,70 +82,37 @@ pub fn derive_public_key(
     }
 
     #[cfg(feature = "full-curves")]
+    if let Some(c) = BigWeierstrassCurve::for_curve(curve_id) {
+        let (x, y) = hash_to_curve_big_sswu(
+            &c.p,
+            &c.a,
+            &c.b,
+            c.z_signed,
+            c.h2c_l_bytes,
+            &msg,
+            dst,
+        )?;
+        if x == c.gx && y == c.gy {
+            return Err(format!("derived {} point equals generator", curve_id.as_str()));
+        }
+        let xb = c.encode_coord(&x);
+        let yb = c.encode_coord(&y);
+        let (comp, uncomp) = encode_sec1(&xb, &yb);
+        return Ok(DerivedPublicKey {
+            curve_id,
+            round,
+            derivation_version: H2C_DERIVATION_VERSION.to_string(),
+            counter: 0,
+            compressed_hex: hex::encode(&comp),
+            uncompressed_hex: Some(hex::encode(&uncomp)),
+            x_hex: hex::encode(&xb),
+            y_hex: Some(hex::encode(&yb)),
+            x25519_u_hex: None,
+        });
+    }
+
+    #[cfg(feature = "full-curves")]
     match curve_id {
-        CurveId::Secp112r1 => {
-            let c = Secp112r1::params();
-            let (x, y) = hash_to_curve_big_sswu(&c.p, &c.a, &c.b, 14, 30, &msg, dst)?;
-            if x == c.gx && y == c.gy {
-                return Err("derived secp112r1 point equals generator".to_string());
-            }
-            let xb = Secp112r1::encode_coord(&x);
-            let yb = Secp112r1::encode_coord(&y);
-            let (comp, uncomp) = encode_sec1(&xb, &yb);
-            Ok(DerivedPublicKey {
-                curve_id,
-                round,
-                derivation_version: H2C_DERIVATION_VERSION.to_string(),
-                counter: 0,
-                compressed_hex: hex::encode(&comp),
-                uncompressed_hex: Some(hex::encode(&uncomp)),
-                x_hex: hex::encode(&xb),
-                y_hex: Some(hex::encode(&yb)),
-                x25519_u_hex: None,
-            })
-        }
-        CurveId::P160 => {
-            let c = Secp160r1::params();
-            let (x, y) = hash_to_curve_big_sswu(&c.p, &c.a, &c.b, 3, 36, &msg, dst)?;
-            if x == c.gx && y == c.gy {
-                return Err("derived P-160 point equals generator".to_string());
-            }
-            let xb = Secp160r1::encode_coord(&x);
-            let yb = Secp160r1::encode_coord(&y);
-            let (comp, uncomp) = encode_sec1(&xb, &yb);
-            Ok(DerivedPublicKey {
-                curve_id,
-                round,
-                derivation_version: H2C_DERIVATION_VERSION.to_string(),
-                counter: 0,
-                compressed_hex: hex::encode(&comp),
-                uncompressed_hex: Some(hex::encode(&uncomp)),
-                x_hex: hex::encode(&xb),
-                y_hex: Some(hex::encode(&yb)),
-                x25519_u_hex: None,
-            })
-        }
-        CurveId::P192 => {
-            let c = Secp192r1::params();
-            let (x, y) = hash_to_curve_big_sswu(&c.p, &c.a, &c.b, -5, 40, &msg, dst)?;
-            if x == c.gx && y == c.gy {
-                return Err("derived P-192 point equals generator".to_string());
-            }
-            let xb = Secp192r1::encode_coord(&x);
-            let yb = Secp192r1::encode_coord(&y);
-            let (comp, uncomp) = encode_sec1(&xb, &yb);
-            Ok(DerivedPublicKey {
-                curve_id,
-                round,
-                derivation_version: H2C_DERIVATION_VERSION.to_string(),
-                counter: 0,
-                compressed_hex: hex::encode(&comp),
-                uncompressed_hex: Some(hex::encode(&uncomp)),
-                x_hex: hex::encode(&xb),
-                y_hex: Some(hex::encode(&yb)),
-                x25519_u_hex: None,
-            })
-        }
         CurveId::Secp256k1 => {
             use k256::elliptic_curve::group::prime::PrimeCurveAffine;
             use k256::elliptic_curve::hash2curve::{ExpandMsgXmd, GroupDigest};
@@ -255,7 +218,8 @@ mod tests {
     use crate::curves::ALL_CURVES;
 
     #[test]
-    fn test_derive_all_10_curves_rfc9380_for_live_beacon() {
+    fn test_derive_all_12_curves_rfc9380_for_live_beacon() {
+        assert_eq!(ALL_CURVES.len(), 12);
         let rand: [u8; 32] = hex::decode(
             "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1",
         )

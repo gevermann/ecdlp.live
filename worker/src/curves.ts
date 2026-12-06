@@ -2,6 +2,8 @@ export type CurveId =
   | "ecdlp-36"
   | "ecdlp-52"
   | "ecdlp-64"
+  | "ecdlp-80"
+  | "ecdlp-96"
   | "secp112r1"
   | "p160"
   | "p192"
@@ -42,7 +44,7 @@ export interface WeierstrassBigIntParams {
   gy: bigint;
 }
 
-/** All 10 curves ordered strictly by ascending ECDLP difficulty (easiest -> hardest). */
+/** All 12 curves ordered strictly by ascending ECDLP difficulty (easiest -> hardest). */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -88,6 +90,36 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     browserSolvable: false,
     webcryptoNative: false,
     usageNote: "Multi-core CPU / GPU daily sprint",
+  },
+  {
+    id: "ecdlp-80",
+    displayName: "ECDLP-80",
+    alias: "80-bit NUMS prime",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 80,
+    coordBytes: 10,
+    sigBytes: 20,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2⁴⁰ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Single-GPU / Metal / FPGA marathon (p = 2⁸⁰ - 65)",
+  },
+  {
+    id: "ecdlp-96",
+    displayName: "ECDLP-96",
+    alias: "96-bit NUMS prime",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 96,
+    coordBytes: 12,
+    sigBytes: 24,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2⁴⁸ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Multi-GPU / cluster marathon (p = 2⁹⁶ - 17)",
   },
   {
     id: "secp112r1",
@@ -225,8 +257,18 @@ export function isBelowProductionLine(id: CurveId): boolean {
   return getCurveMeta(id).belowProductionLine;
 }
 
+export type BigIntWeierstrassCurveId =
+  | "ecdlp-36"
+  | "ecdlp-52"
+  | "ecdlp-64"
+  | "ecdlp-80"
+  | "ecdlp-96"
+  | "secp112r1"
+  | "p160"
+  | "p192";
+
 export const SMALL_AND_112_PARAMS: Record<
-  "ecdlp-36" | "ecdlp-52" | "ecdlp-64" | "secp112r1" | "p160" | "p192",
+  BigIntWeierstrassCurveId,
   WeierstrassBigIntParams
 > = {
   "ecdlp-36": {
@@ -265,6 +307,30 @@ export const SMALL_AND_112_PARAMS: Record<
     gx: 0x4n,
     gy: 0xc8ff979844ad4580n,
   },
+  "ecdlp-80": {
+    id: "ecdlp-80",
+    bits: 80,
+    coordBytes: 10,
+    scalarBytes: 10,
+    p: 0xffffffffffffffffffbfn,
+    a: 0xffffffffffffffffffbcn,
+    b: 0x5n,
+    n: 0xfffffffffe820ef79babn,
+    gx: 0x7n,
+    gy: 0x1112b53010172edf2664n,
+  },
+  "ecdlp-96": {
+    id: "ecdlp-96",
+    bits: 96,
+    coordBytes: 12,
+    scalarBytes: 12,
+    p: 0xffffffffffffffffffffffefn,
+    a: 0xffffffffffffffffffffffecn,
+    b: 0x49n,
+    n: 0xffffffffffffc9e15e67db59n,
+    gx: 0x2n,
+    gy: 0x6eaad194bd901851b2f6cfaan,
+  },
   secp112r1: {
     id: "secp112r1",
     bits: 112,
@@ -302,6 +368,12 @@ export const SMALL_AND_112_PARAMS: Record<
     gy: 0x07192b95ffc8da78631011ed6b24cdd573f977a11e794811n,
   },
 };
+
+export function getWeierstrassBigIntParams(
+  id: CurveId
+): WeierstrassBigIntParams | null {
+  return (SMALL_AND_112_PARAMS as Partial<Record<CurveId, WeierstrassBigIntParams>>)[id] ?? null;
+}
 
 /**
  * Explicit version identifier for the deterministic map from daily drand quicknet seed
@@ -355,7 +427,7 @@ export interface Rfc9380SuiteSpec {
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 10 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 12 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -382,6 +454,24 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     map: "SSWU",
     L: 24,
     zSigned: 7,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "ecdlp-80": {
+    suiteId: "ECDLP80_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECDLP80_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 26,
+    zSigned: -4,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "ecdlp-96": {
+    suiteId: "ECDLP96_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECDLP96_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 28,
+    zSigned: -4,
     rfcSection: "RFC 9380 §6.6.2",
   },
   secp112r1: {

@@ -695,6 +695,9 @@ const DIFFICULTY_RANK_BY_ID = new Map<string, number>(
 );
 
 const FASTEST_ONLY_IN_LIST = LEDGER_FASTEST_ONLY_CURVE_IDS.map((id) => `'${id}'`).join(", ");
+const ISOLATED_STEPPING_CURVE_IDS: readonly CurveId[] = ALL_CURVES.filter(
+  (c) => c.bits > 64 && c.bits <= 112
+).map((c) => c.id);
 const HIGH_DIFFICULTY_BEYOND_112_IN_LIST = ALL_CURVES.filter(
   (c) => c.bits > 112
 )
@@ -705,8 +708,9 @@ const HIGH_DIFFICULTY_BEYOND_112_IN_LIST = ALL_CURVES.filter(
  * Fetches scalable Verified Proof Ledger entries without scanning high-volume small-curve rows:
  * - Curves <= 64 bits (ecdlp-36, ecdlp-52, ecdlp-64): fastest verified proof only, read in O(1)
  *   directly from materialized `daily_winners` (daily) or `curve_records` (all-time).
- * - Curves > 64 bits (secp112r1 .. P-384): all verified proofs via exact `(curve_id, ...)`
- *   indexes (isolated caps for secp112r1 vs >=160-bit curves so stepping stones never crowd canaries).
+ * - Curves 65..112 bits (ecdlp-80, ecdlp-96, secp112r1): each gets an isolated LIMIT 100 bucket
+ *   in the same single D1 batch RTT so 80-bit GPU solves never crowd out 96-bit, secp112r1, or canaries.
+ * - Curves > 112 bits (P-160 .. P-384): all verified proofs up to LIMIT 250.
  *
  * Results are ordered hardest curve first, then fastest solve within each curve, with per-curve rank.
  */
@@ -785,16 +789,18 @@ export async function getLeaderboardEntries(
            WHERE dw.round = ? AND dw.curve_id IN (${FASTEST_ONLY_IN_LIST})`
         )
         .bind(anchorRound),
-      db
-        .prepare(
-          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-           FROM submissions s
-           INNER JOIN beacons b ON b.round = s.round
-           WHERE s.curve_id = 'secp112r1' AND s.round = ?
-           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
-           LIMIT 100`
-        )
-        .bind(anchorRound),
+      ...ISOLATED_STEPPING_CURVE_IDS.map((cid) =>
+        db
+          .prepare(
+            `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+             FROM submissions s
+             INNER JOIN beacons b ON b.round = s.round
+             WHERE s.curve_id = ? AND s.round = ?
+             ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+             LIMIT 100`
+          )
+          .bind(cid, anchorRound)
+      ),
       db
         .prepare(
           `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
@@ -806,11 +812,7 @@ export async function getLeaderboardEntries(
         )
         .bind(anchorRound),
     ]);
-    rows = [
-      ...((batchRes[0]?.results ?? []) as PublicSubmissionRow[]),
-      ...((batchRes[1]?.results ?? []) as PublicSubmissionRow[]),
-      ...((batchRes[2]?.results ?? []) as PublicSubmissionRow[]),
-    ];
+    rows = batchRes.flatMap((r) => (r?.results ?? []) as PublicSubmissionRow[]);
   } else {
     const batchRes = await db.batch([
       db.prepare(
@@ -821,13 +823,17 @@ export async function getLeaderboardEntries(
          WHERE cr.fastest_submission_id IS NOT NULL
            AND cr.curve_id IN (${FASTEST_ONLY_IN_LIST})`
       ),
-      db.prepare(
-        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-         FROM submissions s
-         INNER JOIN beacons b ON b.round = s.round
-         WHERE s.curve_id = 'secp112r1'
-         ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
-         LIMIT 100`
+      ...ISOLATED_STEPPING_CURVE_IDS.map((cid) =>
+        db
+          .prepare(
+            `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+             FROM submissions s
+             INNER JOIN beacons b ON b.round = s.round
+             WHERE s.curve_id = ?
+             ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+             LIMIT 100`
+          )
+          .bind(cid)
       ),
       db.prepare(
         `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
@@ -838,11 +844,7 @@ export async function getLeaderboardEntries(
          LIMIT 250`
       ),
     ]);
-    rows = [
-      ...((batchRes[0]?.results ?? []) as PublicSubmissionRow[]),
-      ...((batchRes[1]?.results ?? []) as PublicSubmissionRow[]),
-      ...((batchRes[2]?.results ?? []) as PublicSubmissionRow[]),
-    ];
+    rows = batchRes.flatMap((r) => (r?.results ?? []) as PublicSubmissionRow[]);
   }
 
   rows.sort((a, b) => {

@@ -15,6 +15,11 @@ import {
   validateHandle,
 } from "./curves";
 import {
+  TOY_PAIRING_CURVES,
+  runMovTransferBenchmark,
+  verifyBilinearity,
+} from "../../web/src/lib/toyPairing";
+import {
   bigIntToBytes,
   derivePublicKey,
   hashToCurveBigSswu,
@@ -88,9 +93,11 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
-  it("derives valid NUMS public keys on all 10 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit curves", () => {
-    expect(ALL_CURVES.length).toBe(10);
+describe("Rust WASM <-> TypeScript Worker parity & 12-curve coverage", () => {
+  it("derives valid NUMS public keys on all 12 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit curves", () => {
+    expect(ALL_CURVES.length).toBe(12);
+    expect(ALL_CURVES.some((c) => c.id === "ecdlp-80")).toBe(true);
+    expect(ALL_CURVES.some((c) => c.id === "ecdlp-96")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p160")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p192")).toBe(true);
     const wasmCurves = new Set(["ecdlp-36", "ecdlp-52", "ecdlp-64"]);
@@ -128,7 +135,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
     }
   });
 
-  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 10 curves and official Appendix J.1.1 P-256", () => {
+  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 12 curves and official Appendix J.1.1 P-256", () => {
     // 1. Official RFC 9380 Appendix J.1.1 P-256 test vector ("abc") via our generic BigInt SSWU implementation
     const p256P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
     const p256A = p256P - 3n;
@@ -147,10 +154,10 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
       "020bb8b87485551aa43ed54f009230450b492fead5f1cc91658775dac4a3388a0f"
     );
 
-    // 2. Live 2026-12-06 beacon (round 34570612) — exact byte-for-byte Rust ecdlp-core RFC 9380 output for ALL 10 curves
+    // 2. Live 2026-12-06 beacon (round 34570612) — exact byte-for-byte Rust ecdlp-core RFC 9380 output for ALL 12 curves
     const round = 34570612;
     const randHex = "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1";
-    const RUST_RFC9380_ALL_10 = [
+    const RUST_RFC9380_ALL_12 = [
       {
         curveId: "ecdlp-36" as const,
         compressedHex: "030a32fd4c1f",
@@ -173,6 +180,22 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
         uncompressedHex: "046175189a0e2e7f819f173b1450deb3e2",
         xHex: "6175189a0e2e7f81",
         yHex: "9f173b1450deb3e2",
+        x25519UHex: null,
+      },
+      {
+        curveId: "ecdlp-80" as const,
+        compressedHex: "02e68f86163ce53be70ee5",
+        uncompressedHex: "04e68f86163ce53be70ee5a65e7632d7111b61a302",
+        xHex: "e68f86163ce53be70ee5",
+        yHex: "a65e7632d7111b61a302",
+        x25519UHex: null,
+      },
+      {
+        curveId: "ecdlp-96" as const,
+        compressedHex: "03e7c721a92ff58061e4561b4f",
+        uncompressedHex: "04e7c721a92ff58061e4561b4f3c4f2cee4aeb4fa9f85ccf15",
+        xHex: "e7c721a92ff58061e4561b4f",
+        yHex: "3c4f2cee4aeb4fa9f85ccf15",
         x25519UHex: null,
       },
       {
@@ -232,8 +255,8 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
         x25519UHex: null,
       },
     ];
-    expect(RUST_RFC9380_ALL_10.length).toBe(ALL_CURVES.length);
-    for (const expected of RUST_RFC9380_ALL_10) {
+    expect(RUST_RFC9380_ALL_12.length).toBe(ALL_CURVES.length);
+    for (const expected of RUST_RFC9380_ALL_12) {
       const tsPk = derivePublicKey(expected.curveId, round, randHex);
       expect(tsPk.counter, `${expected.curveId} counter`).toBe(0);
       expect(tsPk.compressedHex, `${expected.curveId} compressedHex`).toBe(expected.compressedHex);
@@ -328,7 +351,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
     expect(wrongHandle.valid).toBe(false);
   });
 
-  it("rejects random garbage signatures on all 10 curves and enforces 42-byte low-s P-160", async () => {
+  it("rejects random garbage signatures on all 12 curves and enforces 42-byte low-s P-160", async () => {
     for (const c of ALL_CURVES) {
       const bogusSig = "11".repeat(c.sigBytes);
       const res = await verifyChallengeSignature(
@@ -466,8 +489,8 @@ describe("Rust WASM <-> TypeScript Worker parity & 10-curve coverage", () => {
 });
 
 // Deterministic test vectors generated independently by Rust `ecdlp-core` (`examples/gen_test_vectors.rs`)
-// covering all 10 curves (including both 02 even-y and 03 odd-y SEC 1 compressed points + RFC 8032 Ed25519).
-const RUST_TEN_CURVE_TEST_VECTORS = [
+// covering all 12 curves (including both 02 even-y and 03 odd-y SEC 1 compressed points + RFC 8032 Ed25519).
+const RUST_TWELVE_CURVE_TEST_VECTORS = [
   {
     curveId: "ecdlp-36" as const,
     round: 34570612,
@@ -497,6 +520,26 @@ const RUST_TEN_CURVE_TEST_VECTORS = [
     wrongPubComp: "036a2a80e5acea8137",
     sigHex: "1003cbb31bf89d987350b1687cf46a77",
     malSigHex: "1003cbb31bf89d988caf4e97771ca1a6",
+  },
+  {
+    curveId: "ecdlp-80" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "035ee0bcb7ebc46999581f",
+    pubUncomp: "045ee0bcb7ebc46999581fb324c5336ea9623591e3",
+    wrongPubComp: "032297a24d7fe98b577116",
+    sigHex: "4df78c44269c77744a2e42045e1ecd67afa836d3",
+    malSigHex: "4df78c44269c77744a2ebdfba1e1311a5f4f64d8",
+  },
+  {
+    curveId: "ecdlp-96" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "03f9e200290957b889fb2f8fdc",
+    pubUncomp: "04f9e200290957b889fb2f8fdc85da8047d10ade71b7433cdf",
+    wrongPubComp: "02bb3b8f03715f1f305c669131",
+    sigHex: "6fc3cc349b4270f5ef15965856ba9ef05ef0f57a22743af9",
+    malSigHex: "6fc3cc349b4270f5ef159658a945610fa10ed4673bf3a060",
   },
   {
     curveId: "secp112r1" as const,
@@ -570,11 +613,11 @@ const RUST_TEN_CURVE_TEST_VECTORS = [
   },
 ];
 
-describe("All 10 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
-  it("validates every curve (10/10) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
-    expect(RUST_TEN_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
+describe("All 12 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
+  it("validates every curve (12/12) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
+    expect(RUST_TWELVE_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
 
-    for (const v of RUST_TEN_CURVE_TEST_VECTORS) {
+    for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {
       // 1. Parse compressed Q_test and verify real signature -> MUST PASS
       const pkComp = parsePublicKeyHex(v.curveId, v.pubComp, v.round);
       expect(pkComp.compressedHex).toBe(v.pubComp);
@@ -590,7 +633,7 @@ describe("All 10 curves: real Rust-signed test vectors verified against explicit
       );
       expect(okComp.valid, `${v.curveId} compressed valid check: ${okComp.error}`).toBe(true);
 
-      // 2. Parse uncompressed SEC1 Q_test (all 9 Weierstrass curves) -> MUST PASS
+      // 2. Parse uncompressed SEC1 Q_test (all 11 Weierstrass curves) -> MUST PASS
       if (v.pubUncomp) {
         const pkUncomp = parsePublicKeyHex(v.curveId, v.pubUncomp, v.round);
         expect(pkUncomp.compressedHex).toBe(v.pubComp);
@@ -637,10 +680,10 @@ describe("All 10 curves: real Rust-signed test vectors verified against explicit
     }
   });
 
-  it("verifies all 10 curves through stateless POST /api/verify with custom public_key_hex and rejects wrong/invalid keys", async () => {
+  it("verifies all 12 curves through stateless POST /api/verify with custom public_key_hex and rejects wrong/invalid keys", async () => {
     const app = createApp();
 
-    for (const v of RUST_TEN_CURVE_TEST_VECTORS) {
+    for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {
       const dailyPk = derivePublicKey(v.curveId, v.round, LIVE_BEACON_2026_12_05.randomnessHex);
       const mockDb = {
         prepare: () => ({
@@ -732,6 +775,25 @@ describe("All 10 curves: real Rust-signed test vectors verified against explicit
       };
       expect(dailyJson.valid, `${v.curveId} /api/verify daily Q must reject test sig`).toBe(false);
       expect(dailyJson.matchesDailyChallengeKey).toBe(true);
+    }
+  });
+});
+
+describe("Interactive supersingular Tate pairing & MOV transfer demo (toyPairing.ts)", () => {
+  it("verifies bilinearity and exact MOV discrete-log transfer across all 3 supersingular toy curves", () => {
+    expect(TOY_PAIRING_CURVES.length).toBe(3);
+    for (const curve of TOY_PAIRING_CURVES) {
+      const bilin = verifyBilinearity(curve, 13n, 29n);
+      expect(bilin.matches, `${curve.id} bilinearity`).toBe(true);
+      expect(bilin.nonDegenerate, `${curve.id} non-degenerate`).toBe(true);
+
+      const secret = (curve.r / 3n) + 7n;
+      const bench = runMovTransferBenchmark(curve, secret);
+      expect(bench.exactMatch, `${curve.id} exact match`).toBe(true);
+      expect(bench.g1Solve.recoveredD, `${curve.id} G1 recovered`).toBe(bench.secretD);
+      expect(bench.gtSolve.recoveredD, `${curve.id} GT recovered`).toBe(bench.secretD);
+      expect(bench.g1Solve.groupOps).toBeGreaterThan(0);
+      expect(bench.gtSolve.fieldOps).toBeGreaterThan(0);
     }
   });
 });
