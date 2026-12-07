@@ -116,7 +116,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
         </p>
       </section>
 
-      {/* Track Switcher so Prime (12) and Pairing-friendly (6) never cram into 18 narrow columns */}
+      {/* Track Switcher so Prime (13) and Pairing-friendly (6) never cram into 19 narrow columns */}
       <div
         role="tablist"
         aria-label="Hall of Fame track"

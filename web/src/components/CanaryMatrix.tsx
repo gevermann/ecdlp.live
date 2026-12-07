@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Pow2 } from "@/components/MathText";
 import { WatchfulCanary } from "@/components/WatchfulCanary";
-import { cn, formatDurationMs } from "@/lib/format";
+import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import type { CurveOverviewItem } from "@/lib/api";
 import {
@@ -41,17 +41,13 @@ export function CanaryMatrix({
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
     const logWidthPct = Math.max(9, Math.round((p.log2Work / 192) * 100));
-    const rhoGhostPct =
-      p.rhoLog2Work && p.rhoLog2Work > p.log2Work
-        ? Math.min(99, Math.round((p.rhoLog2Work / 192) * 100))
-        : null;
     // Subtle micro-rhythm tier breathing on the Prime ladder so Marathon (80/96b) & Legacy stand out
     const addTierBreathing =
       !isPairingTrack && (curve.id === "ecdlp-80" || curve.id === "eccp-109");
 
     const meterTooltip = p.secondaryFrontLabel
-      ? `Effective classical security: ${p.rhoShort} (${p.log2Work}-bit on shared /192 log₂ scale). ${p.secondaryFrontLabel}.`
-      : `Estimated Pollard's rho work: ${p.rhoShort} ops (${p.log2Work}-bit log₂ scale, not a completion or safety percentage)`;
+      ? `Effective classical security: ${p.log2Work}-bit on shared /192 log2 scale (${p.secondaryFrontLabel}).`
+      : `Estimated Pollard's rho work: ${p.log2Work}-bit on shared /192 log2 scale (not a completion or safety percentage)`;
 
     return (
       <li
@@ -117,22 +113,14 @@ export function CanaryMatrix({
               role="meter"
               aria-label={
                 isPairingTrack
-                  ? `Effective classical security: ${p.rhoShort} (shared log2 scale)`
-                  : `Estimated Pollard's rho work: ${p.rhoShort} operations (logarithmic scale)`
+                  ? `Effective classical security: ${p.log2Work}-bit (shared /192 log2 scale)`
+                  : `Estimated Pollard's rho work: ${p.log2Work}-bit (shared /192 log2 scale)`
               }
               aria-valuemin={0}
               aria-valuemax={192}
               aria-valuenow={p.log2Work}
               className="relative flex-1 h-[6px] rounded-full bg-[#1B1414]/12 overflow-hidden"
             >
-              {/* Ghost upper front showing G1 Pollard's rho when target-field MOV/exTNFS is weaker */}
-              {rhoGhostPct !== null && (
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-y-0 left-0 rounded-full border-r-[2px] border-[#1B1414]/45 bg-[#1B1414]/10"
-                  style={{ width: `${rhoGhostPct}%` }}
-                />
-              )}
               <div
                 className="relative h-full rounded-full transition-all duration-300"
                 style={{
@@ -155,7 +143,7 @@ export function CanaryMatrix({
                     Breached · {formatDurationMs(best.solveMs)}
                   </div>
                   <div className="text-[11.5px] text-[#4C3F3B] whitespace-nowrap">
-                    {best.handle} · {best.utcDate}
+                    {best.handle} · {formatReadableUtcDate(best.utcDate)}
                   </div>
                 </>
               ) : best ? (
@@ -166,7 +154,7 @@ export function CanaryMatrix({
                   <div className="mt-0.5 text-[11.5px] leading-[1.25] text-[#4C3F3B] whitespace-nowrap">
                     <span>{best.handle}</span>
                     {" · "}
-                    <span className="text-[#574A45]">{best.utcDate}</span>
+                    <span className="text-[#574A45]">{formatReadableUtcDate(best.utcDate)}</span>
                   </div>
                 </>
               ) : (
@@ -199,8 +187,8 @@ export function CanaryMatrix({
           className="metric-dotted justify-self-start"
           title={
             isPairingTrack
-              ? "Effective classical work: min(G₁ Pollard's rho, target-field MOV/exTNFS), plotted on the same /192 log₂ scale as Prime curves. Faint bar extension marks G₁ rho when the pairing target group is weaker."
-              : `Expected Pollard's rho operations (√n). Bar width uses a logarithmic scale (log₂ ops) so all ${sortedCurves.length} curves fit on one ladder.`
+              ? "Effective classical work on the shared /192 log2 scale across both tracks: min(curve Pollard's rho, pairing target-field MOV/exTNFS)."
+              : `Expected Pollard's rho operations (√n) on the shared /192 log2 scale across all ${sortedCurves.length} curves.`
           }
         >
           Expected ops

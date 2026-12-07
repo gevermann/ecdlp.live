@@ -550,7 +550,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
 
     expect(html).toContain("All-time best");
     expect(html).toContain("alltime_goat");
-    expect(html).toContain("2026-12-05");
+    expect(html).toContain("Dec 5, 2026");
     expect(html).not.toContain("today_slower");
     expect(html).not.toContain("8ms CPU");
     expect(html).not.toContain("12ms CPU");

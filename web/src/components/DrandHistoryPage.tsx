@@ -23,7 +23,7 @@ import {
   type HistoryChallengeItem,
   type HistoryDayItem,
 } from "@/lib/api";
-import { cn, formatDurationMs, formatSolveCount, middleTruncate } from "@/lib/format";
+import { cn, formatDurationMs, formatReadableUtcDate, formatSolveCount, middleTruncate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
@@ -413,7 +413,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                       id={`day-${day.utcDate}`}
                       className="text-base font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular"
                     >
-                      {day.utcDate}
+                      {formatReadableUtcDate(day.utcDate)}
                     </h2>
                     <span className="text-xs text-[#6D2222] tabular">
                       #{day.beacon.round.toLocaleString("en-US")}
@@ -640,7 +640,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                 <span>Fetching earlier days…</span>
               </>
             ) : (
-              <span>Load 7 earlier days</span>
+              <span>Load earlier days</span>
             )}
           </Button>
         </section>

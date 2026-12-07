@@ -1,5 +1,5 @@
 import { ArrowUpRight, Download } from "lucide-react";
-import { formatDurationMs } from "@/lib/format";
+import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { proofBundleUrl, type BreachedCanaryAlert } from "@/lib/api";
 import type { CurveId } from "@worker/curves";
 
@@ -38,7 +38,7 @@ export function CanaryBreachedBanner({
           </div>
           <p className="text-xs text-[#F4EFE6]/85 tabular">
             First break below production line by {primary.handle} · round #{primary.round} (
-            {primary.utcDate}) · {formatDurationMs(primary.solveMs)}
+            {formatReadableUtcDate(primary.utcDate)}) · {formatDurationMs(primary.solveMs)}
             {others.length > 0 && (
               <>
                 {` · +${others.length} other production ${others.length === 1 ? "curve" : "curves"} (`}

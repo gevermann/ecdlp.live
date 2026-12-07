@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { AlertCircle, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import type { LeaderboardEntry } from "@/lib/api";
-import { formatDurationMs } from "@/lib/format";
+import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useProofAudit } from "@/lib/useProofAudit";
 import type { CurveId } from "@worker/curves";
@@ -78,7 +78,7 @@ export function ProofLedgerTable({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-[11.5px]">
-                <span className="text-[#574A45] tabular">{entry.utcDate} UTC</span>
+                <span className="text-[#574A45] tabular">{formatReadableUtcDate(entry.utcDate)} UTC</span>
 
                 <div className="inline-flex items-center gap-3">
                   {audit?.status === "valid" ? (
@@ -152,7 +152,7 @@ export function ProofLedgerTable({
                       </span>
                       {showDateSubtitle && (
                         <span className="text-[11.5px] text-[#574A45] tabular shrink-0">
-                          {entry.utcDate} UTC
+                          {formatReadableUtcDate(entry.utcDate)}
                         </span>
                       )}
                     </div>

@@ -62,7 +62,7 @@ function HistoricalTrendChart({
         </h3>
         {activePoint && (
           <div className="text-xs text-[#5E504C] tabular">
-            <span className="text-[#1B1414]">{activePoint.utcDate}</span> ·{" "}
+            <span className="text-[#1B1414]">{formatReadableUtcDate(activePoint.utcDate)}</span> ·{" "}
             <span className="text-[#6D2222] font-medium">
               {formatDurationMs(activePoint.fastestSolveMs)}
             </span>{" "}
@@ -426,7 +426,13 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             </div>
 
             <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs text-[#574A45]">
-              <span>{detail.curve.bits}-bit</span>
+              <span>
+                {isPairingCurve &&
+                detail.curve.fieldBits &&
+                detail.curve.fieldBits !== detail.curve.bits
+                  ? `${detail.curve.bits}-bit order`
+                  : `${detail.curve.bits}-bit`}
+              </span>
               {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
                 <>
                   <span className="text-[#1B1414]/35">·</span>
@@ -443,13 +449,13 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               )}
               <span className="text-[#1B1414]/35">·</span>
               <span className="font-medium text-[#1B1414] tabular">
-                <Pow2 exp={pres.log2Work} approx suffix="ops" />
+                <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} suffix="ops" />
               </span>
             </div>
             {pres.pairingComparison && (
               <div
                 className="pt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
-                aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve rho`}
+                aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve rho (shared /192 scale)`}
               >
                 <div
                   className="h-[6px] w-36 rounded-full bg-[#1B1414]/12 overflow-hidden shrink-0"
@@ -459,12 +465,8 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                     className="h-full rounded-full"
                     style={{
                       width: `${Math.max(
-                        12,
-                        Math.round(
-                          (pres.pairingComparison.targetBits /
-                            pres.pairingComparison.groupBits) *
-                            100
-                        )
+                        9,
+                        Math.round((pres.pairingComparison.targetBits / 192) * 100)
                       )}%`,
                       backgroundColor: pres.accent,
                     }}

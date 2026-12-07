@@ -17,16 +17,12 @@ export interface CurvePresentation {
   rowBg: string;
   /** Crisp border tint framing each difficulty band */
   rowBorder: string;
-  /** Visual meter fill percentage (14%..100%) proportional to effective security bits */
-  difficultyPct: number;
   /** Effective work label shown beside the log2 meter (pure power-of-two) */
   rhoShort: string;
   /** True when effective work is an asymptotic NFS/exTNFS estimate (prefixed with ~) */
   rhoApprox?: boolean;
-  /** Effective classical log2 work (min(G1 rho, GT MOV/exTNFS)) on shared /192 log scale */
+  /** Effective classical log2 work on the shared /192 log scale across both tracks */
   log2Work: number;
-  /** Optional G1 Pollard's rho log2 work when distinct from effective work (two-front ghost tick) */
-  rhoLog2Work?: number;
   /** Pairing embedding degree k (shown on curve detail masthead, omitted on ladder) */
   embeddingDegree?: number;
   /** Optional pairing-front tooltip summary for ladder meter hover */
@@ -52,7 +48,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(12, 99, 92, 0.14)",
     rowBg: "rgba(12, 99, 92, 0.08)",
     rowBorder: "rgba(12, 99, 92, 0.28)",
-    difficultyPct: 14,
     rhoShort: "2¹⁸",
     log2Work: 18,
   },
@@ -66,7 +61,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(22, 107, 58, 0.14)",
     rowBg: "rgba(22, 107, 58, 0.09)",
     rowBorder: "rgba(22, 107, 58, 0.30)",
-    difficultyPct: 22,
     rhoShort: "2²⁶",
     log2Work: 26,
   },
@@ -80,7 +74,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(47, 106, 27, 0.15)",
     rowBg: "rgba(47, 106, 27, 0.09)",
     rowBorder: "rgba(47, 106, 27, 0.31)",
-    difficultyPct: 30,
     rhoShort: "2³²",
     log2Work: 32,
   },
@@ -94,7 +87,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(122, 91, 0, 0.15)",
     rowBg: "rgba(122, 91, 0, 0.10)",
     rowBorder: "rgba(122, 91, 0, 0.34)",
-    difficultyPct: 36,
     rhoShort: "2⁴⁰",
     log2Work: 40,
   },
@@ -108,7 +100,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(148, 74, 0, 0.15)",
     rowBg: "rgba(148, 74, 0, 0.105)",
     rowBorder: "rgba(148, 74, 0, 0.35)",
-    difficultyPct: 41,
     rhoShort: "2⁴⁸",
     log2Work: 48,
   },
@@ -122,7 +113,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(155, 66, 5, 0.15)",
     rowBg: "rgba(155, 66, 5, 0.108)",
     rowBorder: "rgba(155, 66, 5, 0.35)",
-    difficultyPct: 44,
     rhoShort: "2⁵⁴",
     log2Work: 54,
   },
@@ -136,7 +126,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(160, 59, 11, 0.15)",
     rowBg: "rgba(160, 59, 11, 0.11)",
     rowBorder: "rgba(160, 59, 11, 0.36)",
-    difficultyPct: 46,
     rhoShort: "2⁵⁶",
     log2Work: 56,
   },
@@ -150,7 +139,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(163, 44, 18, 0.15)",
     rowBg: "rgba(163, 44, 18, 0.115)",
     rowBorder: "rgba(163, 44, 18, 0.36)",
-    difficultyPct: 60,
     rhoShort: "2⁸⁰",
     log2Work: 80,
   },
@@ -164,7 +152,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(157, 30, 29, 0.16)",
     rowBg: "rgba(157, 30, 29, 0.125)",
     rowBorder: "rgba(157, 30, 29, 0.38)",
-    difficultyPct: 71,
     rhoShort: "2⁹⁶",
     log2Work: 96,
   },
@@ -178,7 +165,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(150, 21, 36, 0.16)",
     rowBg: "rgba(150, 21, 36, 0.13)",
     rowBorder: "rgba(150, 21, 36, 0.38)",
-    difficultyPct: 83,
     rhoShort: "2¹²⁶",
     log2Work: 126,
   },
@@ -192,7 +178,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(127, 18, 38, 0.17)",
     rowBg: "rgba(127, 18, 38, 0.14)",
     rowBorder: "rgba(127, 18, 38, 0.40)",
-    difficultyPct: 86,
     rhoShort: "2¹²⁸",
     log2Work: 128,
   },
@@ -206,7 +191,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(100, 18, 60, 0.17)",
     rowBg: "rgba(100, 18, 60, 0.145)",
     rowBorder: "rgba(100, 18, 60, 0.40)",
-    difficultyPct: 88,
     rhoShort: "2¹²⁸",
     log2Work: 128,
   },
@@ -220,7 +204,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(68, 20, 82, 0.18)",
     rowBg: "rgba(68, 20, 82, 0.155)",
     rowBorder: "rgba(68, 20, 82, 0.42)",
-    difficultyPct: 100,
     rhoShort: "2¹⁹²",
     log2Work: 192,
   },
@@ -235,7 +218,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(12, 99, 92, 0.14)",
     rowBg: "rgba(12, 99, 92, 0.08)",
     rowBorder: "rgba(12, 99, 92, 0.28)",
-    difficultyPct: 14,
     rhoShort: "2¹⁸",
     log2Work: 18,
     embeddingDegree: 2,
@@ -250,7 +232,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(22, 107, 58, 0.14)",
     rowBg: "rgba(22, 107, 58, 0.09)",
     rowBorder: "rgba(22, 107, 58, 0.30)",
-    difficultyPct: 22,
     rhoShort: "2²⁶",
     log2Work: 26,
     embeddingDegree: 2,
@@ -265,11 +246,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(122, 91, 0, 0.15)",
     rowBg: "rgba(122, 91, 0, 0.10)",
     rowBorder: "rgba(122, 91, 0, 0.34)",
-    difficultyPct: 37,
     rhoShort: "~2⁴²",
     rhoApprox: true,
     log2Work: 42,
-    rhoLog2Work: 63,
     embeddingDegree: 2,
     secondaryFrontLabel: "63-bit curve rho vs. 42-bit MOV (256-bit field)",
     pairingComparison: {
@@ -288,7 +267,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(156, 68, 8, 0.15)",
     rowBg: "rgba(156, 68, 8, 0.11)",
     rowBorder: "rgba(156, 68, 8, 0.36)",
-    difficultyPct: 50,
     rhoShort: "2⁶⁴",
     log2Work: 64,
     embeddingDegree: 12,
@@ -303,11 +281,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(157, 30, 29, 0.16)",
     rowBg: "rgba(157, 30, 29, 0.125)",
     rowBorder: "rgba(157, 30, 29, 0.38)",
-    difficultyPct: 73,
     rhoShort: "~2¹⁰⁰",
     rhoApprox: true,
     log2Work: 100,
-    rhoLog2Work: 127,
     embeddingDegree: 12,
     secondaryFrontLabel: "127-bit curve rho vs. 100-bit exTNFS (3,044-bit field)",
     pairingComparison: {
@@ -326,11 +302,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     tint: "rgba(127, 18, 38, 0.17)",
     rowBg: "rgba(127, 18, 38, 0.14)",
     rowBorder: "rgba(127, 18, 38, 0.40)",
-    difficultyPct: 84,
     rhoShort: "~2¹²⁴",
     rhoApprox: true,
     log2Work: 124,
-    rhoLog2Work: 127,
     embeddingDegree: 12,
     secondaryFrontLabel: "127-bit curve rho vs. 124-bit SexTNFS (4,569-bit field)",
     pairingComparison: {

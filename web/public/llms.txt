@@ -30,12 +30,12 @@
 
 ## Pairing-Friendly Track (6 Curves)
 
-- [SS-36](https://ecdlp.live/curve/ss-36): Supersingular k=2 warm-up (36b r, 38b p, 76b F_(p^2), live in-browser Tate pairing MOV transfer + Pollard's rho).
-- [SS-52](https://ecdlp.live/curve/ss-52): Supersingular k=2 sprint (52b r, 54b p, 108b F_(p^2), native Rust CLI + browser MOV).
-- [SS-128](https://ecdlp.live/curve/ss-128): Supersingular k=2 MOV bottleneck (126b r, 128b p, 256b F_(p^2); G1 rho 2^63 collapses to ~2^42 GNFS in GT).
-- [BN-128](https://ecdlp.live/curve/bn-128): Barreto-Naehrig k=12 mini-BN254 (128b p/r, 1,536b F_(p^12); k=12 restores 2^64 G1 rho as the bottleneck).
-- [BN254](https://ecdlp.live/curve/bn254): Production pairing canary (`alt_bn128`, Ethereum EIP-196/197, Groth16; G1 rho 2^127 vs. GT exTNFS ~2^100).
-- [BLS12-381](https://ecdlp.live/curve/bls12-381): Production pairing canary (381b p, 255b r, 4,569b F_(p^12); ~2^120-2^126 SexTNFS; anchors drand quicknet).
+- [SS-36](https://ecdlp.live/curve/ss-36): Supersingular k=2 warm-up (36b r, 38b p, 76b GF(p^2), live in-browser Tate pairing MOV transfer + Pollard's rho).
+- [SS-52](https://ecdlp.live/curve/ss-52): Supersingular k=2 sprint (52b r, 54b p, 108b GF(p^2), native Rust CLI + browser MOV).
+- [SS-128](https://ecdlp.live/curve/ss-128): Supersingular k=2 MOV bottleneck (126b r, 128b p, 256b GF(p^2); 63-bit curve rho collapses to ~2^42 GNFS).
+- [BN-128](https://ecdlp.live/curve/bn-128): Barreto-Naehrig k=12 stepping stone (128b p/r, 1,536b GF(p^12); k=12 restores 2^64 curve rho as the bottleneck).
+- [BN254](https://ecdlp.live/curve/bn254): Production pairing canary (`alt_bn128`, Ethereum EIP-196/197, Groth16; 127-bit curve rho vs. ~2^100 exTNFS).
+- [BLS12-381](https://ecdlp.live/curve/bls12-381): Production pairing canary (381b p, 255b r, 4,569b GF(p^12); ~2^124 SexTNFS; anchors drand quicknet).
 
 ## Public Read/Verify API & Open Source
 

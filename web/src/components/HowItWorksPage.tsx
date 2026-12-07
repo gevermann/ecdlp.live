@@ -59,7 +59,7 @@ const API_ENDPOINTS: ReadonlyArray<{
   {
     method: "GET",
     path: "/api/leaderboard?scope=daily|alltime&curve=all|<curve_id>&date=YYYY-MM-DD",
-    summary: "Tiered proof ledger (fastest only for ≤64-bit curves; all proofs for >64-bit).",
+    summary: "Tiered proof ledger (fastest only for ≤32-bit effective work: ECDLP-36/52/64, SS-36/52; all proofs for larger curves).",
   },
   {
     method: "GET",

@@ -308,7 +308,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     limitingFront: "balanced",
     browserSolvable: true,
     webcryptoNative: false,
-    usageNote: "In-browser Tate pairing MOV transfer into F_(p²) or G1 Pollard's rho warm-up",
+    usageNote: "In-browser Tate pairing MOV transfer into GF(p²) or G1 Pollard's rho warm-up",
   },
   {
     id: "ss-52",
@@ -329,7 +329,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     limitingFront: "balanced",
     browserSolvable: true,
     webcryptoNative: false,
-    usageNote: "Supersingular k=2 CPU sprint (MOV crossover in 108-bit F_(p²))",
+    usageNote: "Supersingular k=2 CPU sprint (MOV crossover in 108-bit GF(p²))",
   },
   {
     id: "ss-128",
@@ -350,7 +350,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     limitingFront: "GT",
     browserSolvable: false,
     webcryptoNative: false,
-    usageNote: "GT MOV bottleneck: G1 rho is 2⁶³, but MOV into 256-bit F_(p²) falls to GNFS",
+    usageNote: "MOV bottleneck: 63-bit curve rho collapses to 42-bit GNFS in 256-bit GF(p²)",
   },
   {
     id: "bn-128",

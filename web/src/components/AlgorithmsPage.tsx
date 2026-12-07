@@ -56,14 +56,14 @@ const ALGORITHMS: AlgoEntry[] = [
     time: "L[1/3, c]",
     memory: "Sub-exponential",
     model: "Pairing-friendly (small k)",
-    notes: "Maps G₁ ECDLP into the multiplicative target field of degree k via Weil/Tate pairings e(Q, T) = e(G, T)^d. On supersingular k = 2 curves (SS-36, SS-52, SS-128), finite-field index calculus / NFS solves the target field dramatically faster than O(√r) rho on G₁.",
+    notes: "Maps G₁ ECDLP into the multiplicative target field of degree k via Weil/Tate pairings e(Q, T) = e(G, T)^d. On supersingular k=2 curves (SS-36, SS-52, SS-128), finite-field index calculus / NFS solves the target field dramatically faster than O(√r) rho on G₁.",
   },
   {
     name: "exTNFS / SexTNFS",
     time: "L[1/3, c]",
     memory: "Sub-exponential",
     model: "Composite k (BN, BLS12)",
-    notes: "Kim & Barbulescu (2016) extended Tower NFS exploits composite embedding degrees such as k = 12. It cut BN254 (3,044-bit target field) from ~128 bits to ~100 bits, motivating BLS12-381's 381-bit prime (4,569-bit target field, ~120–126 bits effective security).",
+    notes: "Kim & Barbulescu (2016) extended Tower NFS exploits composite embedding degrees such as k=12. It cut BN254 (3,044-bit target field) from ~128 bits to ~100 bits, motivating BLS12-381's 381-bit prime (4,569-bit target field, ~120–126 bits effective security).",
   },
   {
     name: "Shor's algorithm",
@@ -196,7 +196,7 @@ export function AlgorithmsPage() {
             Why pairing-friendly curves have two attack fronts
           </h2>
           <p className="text-sm text-[#5E504C]">
-            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G<Sub>1</Sub> × G<Sub>2</Sub> → G<Sub>T</Sub> ⊂ GF(p<Sup>k</Sup>)* exists. Effective classical security is therefore min(G<Sub>1</Sub> Pollard&apos;s rho, target-field NFS/exTNFS).
+            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k=2 on supersingular curves or k=12 on BN/BLS12) so an efficiently computable map e: G<Sub>1</Sub> × G<Sub>2</Sub> → G<Sub>T</Sub> ⊂ GF(p<Sup>k</Sup>)* exists. Effective classical security is therefore min(G<Sub>1</Sub> Pollard&apos;s rho, target-field NFS/exTNFS).
           </p>
         </div>
 
@@ -204,7 +204,7 @@ export function AlgorithmsPage() {
           <div className="py-3 sm:pr-4 space-y-0.5">
             <div className="text-xs font-semibold text-[#1B1414]">
               <Link to="/curve/ss-128" className="hover:text-[#6D2222]">
-                SS-128 (k = 2)
+                SS-128 (k=2)
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
