@@ -102,7 +102,7 @@ export interface AppOptions {
   xFetchFn?: typeof fetch;
 }
 
-const SERVICE_VERSION = "3.5.0";
+const SERVICE_VERSION = "3.5.1";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1701,6 +1701,7 @@ export function createApp(options: AppOptions = {}) {
           const routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB, {
             publicOrigin: resolvePublicOrigin(c.env, reqUrl),
             isStaging: staging,
+            twitterHandle: c.env.X_ACCOUNT_HANDLE ?? null,
           });
           if (routeMeta) {
             const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta);

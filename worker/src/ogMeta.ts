@@ -8,6 +8,9 @@ import {
 import { getProofBundleRecord } from "./db/reads";
 import type { DbClient } from "./db/types";
 
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=7";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=1";
+
 export interface RouteMetaTags {
   title: string;
   description: string;
@@ -15,13 +18,21 @@ export interface RouteMetaTags {
   ogType?: string;
   robots?: string;
   heading?: string;
+  imageUrl?: string;
   imageAlt?: string;
+  twitterSite?: string;
   envMeta?: "staging" | "production";
 }
 
 export interface ResolveMetaOptions {
   publicOrigin?: string;
   isStaging?: boolean;
+  twitterHandle?: string | null;
+}
+
+function formatWorkAscii(meta: ReturnType<typeof getCurveMeta>): string {
+  const approx = meta.expectedRhoOps.startsWith("~") ? "~" : "";
+  return `${approx}2^${meta.effectiveSecurityBits} ops`;
 }
 
 function formatDurationCompact(ms: number): string {
@@ -37,10 +48,15 @@ function formatDurationCompact(ms: number): string {
 }
 
 function applyEnvironmentMeta(meta: RouteMetaTags, opts?: ResolveMetaOptions): RouteMetaTags {
-  if (!opts?.isStaging) return meta;
+  const rawHandle = (opts?.twitterHandle ?? "").trim().replace(/^@+/, "");
+  const twitterSite = rawHandle ? `@${rawHandle}` : undefined;
+  const withTwitter = twitterSite ? { ...meta, twitterSite } : meta;
+  if (!opts?.isStaging) return withTwitter;
   return {
-    ...meta,
-    title: meta.title.startsWith("[STAGING]") ? meta.title : `[STAGING] ${meta.title}`,
+    ...withTwitter,
+    title: withTwitter.title.startsWith("[STAGING]")
+      ? withTwitter.title
+      : `[STAGING] ${withTwitter.title}`,
     robots: "noindex, nofollow",
     envMeta: "staging",
   };
@@ -64,14 +80,21 @@ export async function resolveRouteMetaTags(
         const sub = record.submission;
         const meta = getCurveMeta(sub.curve_id as Parameters<typeof getCurveMeta>[0]);
         const elapsed = formatDurationCompact(sub.solve_ms);
+        const computeNote =
+          sub.compute_ms !== null
+            ? ` (self-reported compute: ${formatDurationCompact(sub.compute_ms)})`
+            : "";
+        const imagePath =
+          meta.track === "pairing" ? OG_PAIRING_IMAGE_PATH : OG_PRIME_IMAGE_PATH;
         return applyEnvironmentMeta(
           {
             title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) | ecdlp.live`,
-            description: `Verified proof #${sub.id}: ${sub.handle} broke ${meta.displayName} in ${elapsed} (${sub.utc_date} UTC, elapsed since challenge published). Inspect the signature or download the offline verification bundle.`,
+            description: `Verified proof #${sub.id}: ${sub.handle} broke ${meta.displayName} in ${elapsed} elapsed since 00:00 UTC${computeNote}. Inspect the signature or download the offline verification bundle.`,
             canonicalUrl: `${origin}/proof/${sub.id}`,
             ogType: "article",
             heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
-            imageAlt: `Verified ${meta.displayName} proof #${sub.id} by ${sub.handle} on ${sub.utc_date} UTC (${elapsed} solve time).`,
+            imageUrl: `${origin}${imagePath}`,
+            imageAlt: `Verified ${meta.displayName} proof #${sub.id} by ${sub.handle} on ${sub.utc_date} UTC (${elapsed} verified elapsed solve time).`,
           },
           opts
         );
@@ -95,17 +118,22 @@ export async function resolveRouteMetaTags(
         : null;
     const dateSuffix = validDate ? ` (${validDate} UTC)` : "";
     const qs = validDate ? `?date=${encodeURIComponent(validDate)}` : "";
-    const description =
-      curveId === "ecdlp-36"
-        ? `Crack the 36-bit ECDLP-36 challenge (~${meta.expectedRhoOps}) right in your browser, or race with your own solver.`
-        : `${meta.displayName} (${meta.bits}-bit, ~${meta.expectedRhoOps}) daily challenge: a fresh public key derived deterministically from drand. Solve locally or inspect verified proofs.`;
+    const work = formatWorkAscii(meta);
+    const description = meta.browserSolvable
+      ? `Crack the ${meta.bits}-bit ${meta.displayName} challenge (${work}) right in your browser, or race with your own solver.`
+      : meta.track === "pairing"
+        ? `${meta.displayName} (${meta.bits}-bit pairing curve, ${work}) daily challenge: a fresh public key derived deterministically from drand. Solve locally or inspect verified proofs.`
+        : `${meta.displayName} (${meta.bits}-bit, ${work}) daily challenge: a fresh public key derived deterministically from drand. Solve locally or inspect verified proofs.`;
+    const imagePath =
+      meta.track === "pairing" ? OG_PAIRING_IMAGE_PATH : OG_PRIME_IMAGE_PATH;
     return applyEnvironmentMeta(
       {
         title: `${meta.displayName}${dateSuffix} | ecdlp.live`,
         description,
         canonicalUrl: `${origin}/curve/${curveId}${qs}`,
         heading: `${meta.displayName}${dateSuffix} Challenge`,
-        imageAlt: `${meta.displayName} daily elliptic-curve discrete logarithm challenge on ecdlp.live.`,
+        imageUrl: `${origin}${imagePath}`,
+        imageAlt: `${meta.displayName} (${work}) daily elliptic-curve discrete logarithm challenge on ecdlp.live.`,
       },
       opts
     );
@@ -161,6 +189,9 @@ export async function resolveRouteMetaTags(
           "Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (SS-36, SS-52, SS-128, SS-192, SS-256, MNT4-126, BN-128) to BN254 and BLS12-381 canaries on the shared log2 security scale.",
         canonicalUrl: `${origin}/pairings`,
         heading: "Pairing-Friendly Elliptic Curves",
+        imageUrl: `${origin}${OG_PAIRING_IMAGE_PATH}`,
+        imageAlt:
+          "ecdlp.live pairing-friendly elliptic-curve ladder across 9 curves: SS-36, SS-52, SS-128, SS-192, SS-256, MNT4-126, BN-128, BN254, and BLS12-381.",
       },
       opts
     );
@@ -199,6 +230,21 @@ export async function resolveRouteMetaTags(
           "Staging environment for ecdlp.live (separate D1 database, not indexed for search).",
         canonicalUrl: `${origin}${pathname === "/" ? "/" : pathname}`,
         robots: "noindex, nofollow",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+      },
+      opts
+    );
+  }
+
+  const rawHandle = (opts?.twitterHandle ?? "").trim().replace(/^@+/, "");
+  if (rawHandle && pathname === "/") {
+    return applyEnvironmentMeta(
+      {
+        title: "ecdlp.live — Daily Elliptic Curve Speedrun Leaderboard & Canary",
+        description:
+          "A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381.",
+        canonicalUrl: `${origin}/`,
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
       },
       opts
     );
@@ -258,6 +304,16 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
         if (meta.ogType) el.setAttribute("content", meta.ogType);
       },
     })
+    .on('meta[property="og:image"]', {
+      element(el) {
+        if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
+      },
+    })
+    .on('meta[property="og:image:secure_url"]', {
+      element(el) {
+        if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
+      },
+    })
     .on('meta[property="og:image:alt"]', {
       element(el) {
         if (meta.imageAlt) el.setAttribute("content", meta.imageAlt);
@@ -271,6 +327,11 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
     .on('meta[name="twitter:description"]', {
       element(el) {
         el.setAttribute("content", meta.description);
+      },
+    })
+    .on('meta[name="twitter:image"]', {
+      element(el) {
+        if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
       },
     })
     .on('meta[name="twitter:image:alt"]', {
@@ -289,11 +350,20 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
       },
     });
 
-  if (meta.envMeta) {
+  if (meta.envMeta || meta.twitterSite) {
     const envVal = meta.envMeta;
+    const siteVal = meta.twitterSite;
     rewriter = rewriter.on("head", {
       element(el) {
-        el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
+        if (envVal) {
+          el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
+        }
+        if (siteVal) {
+          const safeSite = siteVal.replace(/[^@A-Za-z0-9_]/g, "");
+          if (safeSite.length > 1) {
+            el.append(`<meta name="twitter:site" content="${safeSite}" />`, { html: true });
+          }
+        }
       },
     });
   }

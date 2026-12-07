@@ -1129,15 +1129,34 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(updatedRow?.derivation_version).toBe(H2C_DERIVATION_VERSION);
     expect(updatedRow?.compressed_hex).toBe(curveJson.curve.publicKey.compressedHex);
 
-    // Verify dynamic OG crawler metadata resolution for /curve/:id and /proof/:id
+    // Verify dynamic OG crawler metadata resolution for /curve/:id, /pairings, and /proof/:id
     const curveMeta = await resolveRouteMetaTags(
       new URL("https://ecdlp.live/curve/p256?date=2026-12-06"),
       d1
     );
     expect(curveMeta?.title).toContain("P-256");
     expect(curveMeta?.description).toContain("P-256");
+    expect(curveMeta?.description).not.toContain("~~");
     expect(curveMeta?.description).not.toContain("zero private keys");
     expect(curveMeta?.canonicalUrl).toBe("https://ecdlp.live/curve/p256?date=2026-12-06");
+    expect(curveMeta?.imageUrl).toBe("https://ecdlp.live/og-image.png?v=7");
+
+    const pairingCurveMeta = await resolveRouteMetaTags(
+      new URL("https://ecdlp.live/curve/mnt4-126"),
+      d1,
+      { twitterHandle: "ecdlplive" }
+    );
+    expect(pairingCurveMeta?.title).toContain("MNT4-126");
+    expect(pairingCurveMeta?.description).toContain("~2^58 ops");
+    expect(pairingCurveMeta?.description).not.toContain("~~");
+    expect(pairingCurveMeta?.imageUrl).toBe("https://ecdlp.live/og-pairings.png?v=1");
+    expect(pairingCurveMeta?.twitterSite).toBe("@ecdlplive");
+
+    const pairingsPageMeta = await resolveRouteMetaTags(
+      new URL("https://ecdlp.live/pairings"),
+      d1
+    );
+    expect(pairingsPageMeta?.imageUrl).toBe("https://ecdlp.live/og-pairings.png?v=1");
 
     const kp = makeTestEcdlp36Keypair(0x2468an, anchor.round);
     const appTestKey = createApp({
@@ -1166,9 +1185,11 @@ describe("Database preservation & non-destructive migration invariants", () => {
       d1
     );
     expect(proofMeta?.title).toContain("og_tester solved ECDLP-36");
-    expect(proofMeta?.description).toContain("elapsed since challenge published");
+    expect(proofMeta?.description).toContain("elapsed since 00:00 UTC");
+    expect(proofMeta?.description).toContain("self-reported compute: 19ms");
     expect(proofMeta?.description).not.toContain("local compute");
     expect(proofMeta?.canonicalUrl).toBe(`https://ecdlp.live/proof/${created.submission.id}`);
+    expect(proofMeta?.imageUrl).toBe("https://ecdlp.live/og-image.png?v=7");
 
     // Verify SEO/AEO metadata coverage on /algorithms, /history, /admin, plus valid JSON-LD & AEO assets
     const algoMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/algorithms"), d1);
@@ -1192,6 +1213,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/llms.txt"))).toBe(true);
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/llms-full.txt"))).toBe(true);
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/og-image.png"))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/og-pairings.png"))).toBe(true);
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/site.webmanifest"))).toBe(true);
   });
 
