@@ -4,6 +4,7 @@ export type CurveId =
   | "ecdlp-64"
   | "ecdlp-80"
   | "ecdlp-96"
+  | "eccp-109"
   | "secp112r1"
   | "p160"
   | "p192"
@@ -64,7 +65,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 18 curves (12 Prime + 6 Pairing-friendly), ordered by ascending difficulty within each track. */
+/** All 19 curves (13 Prime + 6 Pairing-friendly), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -150,6 +151,23 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     browserSolvable: false,
     webcryptoNative: false,
     usageNote: "Multi-GPU / cluster marathon (p = 2⁹⁶ - 17)",
+  },
+  {
+    id: "eccp-109",
+    displayName: "ECCp-109",
+    alias: "Certicom 109-bit (1997)",
+    track: "prime",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 109,
+    effectiveSecurityBits: 54.5,
+    coordBytes: 14,
+    sigBytes: 28,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2⁵⁴·⁵ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Certicom 1997 Level I Challenge (broken 2002 on ~10,000 PCs in 549 days)",
   },
   {
     id: "secp112r1",
@@ -445,6 +463,7 @@ export type BigIntWeierstrassCurveId =
   | "ecdlp-64"
   | "ecdlp-80"
   | "ecdlp-96"
+  | "eccp-109"
   | "secp112r1"
   | "p160"
   | "p192"
@@ -527,6 +546,20 @@ export const SMALL_AND_112_PARAMS: Record<
     h: 1n,
     gx: 0x2n,
     gy: 0x6eaad194bd901851b2f6cfaan,
+    h2cMap: "sswu",
+  },
+  "eccp-109": {
+    id: "eccp-109",
+    bits: 109,
+    coordBytes: 14,
+    scalarBytes: 14,
+    p: 0x1bd579792b380b5b521e6d9fb599n,
+    a: 0x0fd4c926fd178e9805e663021744n,
+    b: 0x153d3cbb508ffe3a7f31ff4faffdn,
+    n: 0x1bd579792b380b049c4d13a75ae5n,
+    h: 1n,
+    gx: 0x04cc974ebbcbfdc3636feb9f11c7n,
+    gy: 0x07611b0eb1229c0bfc5f35521692n,
     h2cMap: "sswu",
   },
   secp112r1: {
@@ -715,7 +748,7 @@ export interface Rfc9380SuiteSpec {
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 18 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 19 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -760,6 +793,15 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     map: "SSWU",
     L: 28,
     zSigned: -4,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "eccp-109": {
+    suiteId: "ECCp109_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECCp109_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 30,
+    zSigned: 3,
     rfcSection: "RFC 9380 §6.6.2",
   },
   secp112r1: {

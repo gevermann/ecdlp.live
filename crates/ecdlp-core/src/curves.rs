@@ -12,6 +12,8 @@ pub enum CurveId {
     Ecdlp80,
     #[serde(rename = "ecdlp-96")]
     Ecdlp96,
+    #[serde(rename = "eccp-109")]
+    Eccp109,
     #[serde(rename = "secp112r1")]
     Secp112r1,
     #[serde(rename = "p160")]
@@ -48,6 +50,7 @@ impl CurveId {
             CurveId::Ecdlp64 => "ecdlp-64",
             CurveId::Ecdlp80 => "ecdlp-80",
             CurveId::Ecdlp96 => "ecdlp-96",
+            CurveId::Eccp109 => "eccp-109",
             CurveId::Secp112r1 => "secp112r1",
             CurveId::P160 => "p160",
             CurveId::P192 => "p192",
@@ -71,6 +74,7 @@ impl CurveId {
             "ecdlp-64" => Some(CurveId::Ecdlp64),
             "ecdlp-80" => Some(CurveId::Ecdlp80),
             "ecdlp-96" => Some(CurveId::Ecdlp96),
+            "eccp-109" => Some(CurveId::Eccp109),
             "secp112r1" => Some(CurveId::Secp112r1),
             "p160" => Some(CurveId::P160),
             "p192" => Some(CurveId::P192),
@@ -182,6 +186,20 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Multi-GPU / cluster marathon (p = 2^96 - 17)",
+    },
+    CurveSpec {
+        id: CurveId::Eccp109,
+        display_name: "ECCp-109",
+        alias: "Certicom 109-bit (1997)",
+        tier: "stepping",
+        bits: 109,
+        coord_bytes: 14,
+        sig_bytes: 28,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^54.5 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Certicom 1997 Level I Challenge (broken 2002 on ~10,000 PCs in 549 days)",
     },
     CurveSpec {
         id: CurveId::Secp112r1,

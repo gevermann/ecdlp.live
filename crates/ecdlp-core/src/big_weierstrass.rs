@@ -99,6 +99,23 @@ impl BigWeierstrassCurve {
                 gx: from_hex("02"),
                 gy: from_hex("6eaad194bd901851b2f6cfaa"),
             }),
+            // Historic 1997 Certicom ECCp-109 Level I Challenge (broken Nov 2002 by Monico et al.):
+            // 109-bit prime p ≡ 1 (mod 8), prime order n (h = 1), RFC 9380 SSWU Z = +3, L = 30.
+            CurveId::Eccp109 => Some(Self {
+                id,
+                coord_bytes: 14,
+                scalar_bytes: 14,
+                h2c_map: H2cMapKind::Sswu,
+                z_signed: 3,
+                h2c_l_bytes: 30,
+                p: from_hex("1bd579792b380b5b521e6d9fb599"),
+                a: from_hex("0fd4c926fd178e9805e663021744"),
+                b: from_hex("153d3cbb508ffe3a7f31ff4faffd"),
+                n: from_hex("1bd579792b380b049c4d13a75ae5"),
+                h: BigUint::one(),
+                gx: from_hex("04cc974ebbcbfdc3636feb9f11c7"),
+                gy: from_hex("07611b0eb1229c0bfc5f35521692"),
+            }),
             CurveId::Secp112r1 => Some(Self {
                 id,
                 coord_bytes: 14,
@@ -244,14 +261,56 @@ impl BigWeierstrassCurve {
     }
 
     pub fn sqrt_mod_p(&self, v: &BigUint) -> Option<BigUint> {
-        let v = v % &self.p;
-        if v.is_zero() {
+        let a = v % &self.p;
+        if a.is_zero() {
             return Some(BigUint::zero());
         }
-        // All 5 curves satisfy p ≡ 3 (mod 4)
-        let exp = (&self.p + BigUint::one()) >> 2;
-        let r = v.modpow(&exp, &self.p);
-        if Self::mul_mod(&r, &r, &self.p) == v {
+        let one = BigUint::one();
+        let four = BigUint::from(4u32);
+        if (&self.p % &four) == BigUint::from(3u32) {
+            let exp = (&self.p + &one) >> 2;
+            let r = a.modpow(&exp, &self.p);
+            return if Self::mul_mod(&r, &r, &self.p) == a {
+                Some(r)
+            } else {
+                None
+            };
+        }
+        // General Tonelli-Shanks for odd primes p ≡ 1 (mod 4) (e.g. Certicom ECCp-109)
+        let half = (&self.p - &one) >> 1;
+        if a.modpow(&half, &self.p) != one {
+            return None;
+        }
+        let mut q = &self.p - &one;
+        let mut s: u32 = 0;
+        while !q.bit(0) {
+            q >>= 1;
+            s += 1;
+        }
+        let p_minus_one = &self.p - &one;
+        let mut z = BigUint::from(2u32);
+        while z.modpow(&half, &self.p) != p_minus_one {
+            z += &one;
+        }
+        let mut m = s;
+        let mut c = z.modpow(&q, &self.p);
+        let mut t = a.modpow(&q, &self.p);
+        let mut r = a.modpow(&((&q + &one) >> 1), &self.p);
+        while t != one {
+            let mut i = 1u32;
+            let mut t2i = Self::mul_mod(&t, &t, &self.p);
+            while t2i != one {
+                t2i = Self::mul_mod(&t2i, &t2i, &self.p);
+                i += 1;
+            }
+            let shift_exp = BigUint::one() << (m - i - 1);
+            let b = c.modpow(&shift_exp, &self.p);
+            r = Self::mul_mod(&r, &b, &self.p);
+            c = Self::mul_mod(&b, &b, &self.p);
+            t = Self::mul_mod(&t, &c, &self.p);
+            m = i;
+        }
+        if Self::mul_mod(&r, &r, &self.p) == a {
             Some(r)
         } else {
             None
@@ -416,6 +475,7 @@ mod tests {
         let cases = [
             (CurveId::Ecdlp80, 0xdeadbeef12345678u64),
             (CurveId::Ecdlp96, 0xcafebabe87654321u64),
+            (CurveId::Eccp109, 0x123456789abcdef0u64),
             (CurveId::Secp112r1, 0xdeadbeef12345678u64),
             (CurveId::P160, 0x1122334455667788u64),
             (CurveId::P192, 0x5566778899aabbccu64),

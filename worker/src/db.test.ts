@@ -579,7 +579,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     expect(body.history[29].solveCount).toBe(55);
   });
 
-  it("materializes all 18 daily_challenges keys on /api/history and serves slim /api/overview (<7 KB)", async () => {
+  it("materializes all 19 daily_challenges keys on /api/history and serves slim /api/overview (<7.5 KB)", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     seedBeacon(rawDb, "2026-12-05");
 
@@ -590,7 +590,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     );
     expect(ov.status).toBe(200);
     const ovText = await ov.text();
-    expect(ovText.length).toBeLessThan(7000);
+    expect(ovText.length).toBeLessThan(7500);
 
     const r1 = await app.fetch(
       new Request("https://ecdlp.live/api/history?end=2026-12-05&days=1"),
@@ -1539,7 +1539,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     };
     expect(health.ok).toBe(true);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(18);
+    expect(health.curveCount).toBe(19);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -2059,5 +2059,75 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(stagingFeed.status).toBe(200);
     expect(stagingFeed.headers.get("x-robots-tag")).toContain("noindex");
     expect(stagingFeed.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("upgrades a seeded 0010 database cleanly through 0011 and supports eccp-109 submissions and bitmask 262144", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0010");
+    expect(pre).toHaveLength(10);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const seed96 = await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-96",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "monico_fan",
+      signatureHex: "aa".repeat(24),
+      publicKeyHex: "03e7c721a92ff58061e4561b4f",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 5000,
+      solveMs: 5000,
+      computeMs: 1200,
+      clientMeta: "gpu-rig",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seed96.status).toBe("created");
+
+    // Pre-0011 trigger rejects eccp-109
+    expect(() =>
+      rawDb
+        .prepare(
+          `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+           VALUES ('eccp-109', ?, '2026-12-06', 'monico_fan', '187dbaa13a9f1518db199a67da28090d926509b68f8799113a838a2a', '0206397ee7304bb109d1ef3856fb91', 1796515209000, 9000)`
+        )
+        .run(anchor.round)
+    ).toThrow(/Invalid curve_id/);
+
+    // Apply 0011 in-place (trigger swap only, zero table rebuild)
+    const applied0011 = applyMigrations("0011");
+    expect(applied0011).toEqual(["0011_add_eccp109.sql"]);
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    // Post-0011: record eccp-109 cleanly and verify bitmask 2048 | 262144
+    const rec109 = await recordVerifiedSubmission(d1, {
+      curveId: "eccp-109",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "monico_fan",
+      signatureHex: "187dbaa13a9f1518db199a67da28090d926509b68f8799113a838a2a",
+      publicKeyHex: "0206397ee7304bb109d1ef3856fb91",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 9000,
+      solveMs: 9000,
+      computeMs: 4200,
+      clientMeta: "certicom-109-gpu",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(rec109.status).toBe("created");
+    const stats = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'monico_fan'")
+      .get();
+    expect(stats).toEqual({
+      curves_broken_mask: 2048 | 262144,
+      curves_broken_count: 2,
+    });
   });
 });

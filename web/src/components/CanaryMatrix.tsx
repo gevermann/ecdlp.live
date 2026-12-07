@@ -46,7 +46,7 @@ export function CanaryMatrix({
         : null;
     // Subtle micro-rhythm tier breathing on the Prime ladder so Marathon (80/96b) & Legacy stand out
     const addTierBreathing =
-      !isPairingTrack && (curve.id === "ecdlp-80" || curve.id === "secp112r1");
+      !isPairingTrack && (curve.id === "ecdlp-80" || curve.id === "eccp-109");
 
     const meterTooltip = p.secondaryFrontLabel
       ? `Effective classical security: ${p.rhoShort} (${p.log2Work}-bit on shared /192 log₂ scale). ${p.secondaryFrontLabel}.`

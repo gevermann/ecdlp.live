@@ -59,6 +59,7 @@ const TEST_SCALARS: Record<CurveId, string> = {
   "ecdlp-64": "1f3a9b7c4d2e6f01",
   "ecdlp-80": "1a2b3c4d5e6f708192a3",
   "ecdlp-96": "0123456789abcdef01234567",
+  "eccp-109": "0d1e2f3a4b5c6d7e8f90a1b2c3d4",
   secp112r1: "4b7d9a1c3e5f708291a3b5c7d9e1",
   p160: "aa374ffc3ce144e6b073307972cb6d57b2a4e982",
   p192: "1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f70819",
@@ -80,6 +81,7 @@ const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes
   "ecdlp-64": { n: SMALL_AND_112_PARAMS["ecdlp-64"].n, scalarBytes: 8 },
   "ecdlp-80": { n: SMALL_AND_112_PARAMS["ecdlp-80"].n, scalarBytes: 10 },
   "ecdlp-96": { n: SMALL_AND_112_PARAMS["ecdlp-96"].n, scalarBytes: 12 },
+  "eccp-109": { n: SMALL_AND_112_PARAMS["eccp-109"].n, scalarBytes: 14 },
   secp112r1: { n: SMALL_AND_112_PARAMS.secp112r1.n, scalarBytes: 14 },
   p160: { n: SMALL_AND_112_PARAMS.p160.n, scalarBytes: 21 },
   p192: { n: SMALL_AND_112_PARAMS.p192.n, scalarBytes: 24 },
@@ -380,14 +382,15 @@ function createTestD1(): D1Database {
 }
 
 describe("Difficulty sorting & Production Use Line invariants", () => {
-  it("orders 12 prime curves (8 above / 4 below) and 6 pairing-friendly curves (4 above / 2 below) strictly by ascending effective security", () => {
-    expect(ALL_CURVES).toHaveLength(18);
+  it("orders 13 prime curves (9 above / 4 below) and 6 pairing-friendly curves (4 above / 2 below) strictly by ascending effective security", () => {
+    expect(ALL_CURVES).toHaveLength(19);
     expect(PRIME_CURVES.map((c) => c.id)).toEqual([
       "ecdlp-36",
       "ecdlp-52",
       "ecdlp-64",
       "ecdlp-80",
       "ecdlp-96",
+      "eccp-109",
       "secp112r1",
       "p160",
       "p192",
@@ -424,6 +427,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "ecdlp-64",
       "ecdlp-80",
       "ecdlp-96",
+      "eccp-109",
       "secp112r1",
       "p160",
       "p192",
@@ -551,7 +555,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
   });
 });
 
-describe("Real cryptographic verification test vectors across all 18 curves", () => {
+describe("Real cryptographic verification test vectors across all 19 curves", () => {
   it.each(ALL_CURVES.map((c) => c.id))(
     "accepts canonical RFC 6979/8032 signature and rejects forged/malleated signatures on %s",
     async (curveId) => {
@@ -671,12 +675,12 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     return { app, DB, postSubmission, getJson };
   }
 
-  it("keeps banner OFF when validated signatures are submitted for ALL 12 curves above the production line", async () => {
+  it("keeps banner OFF when validated signatures are submitted for ALL 13 curves above the production line", async () => {
     const { postSubmission, getJson } = createWiredTestHarness();
     const aboveLineCurves: CurveId[] = ALL_CURVES.filter((c) => !c.belowProductionLine).map(
       (c) => c.id
     );
-    expect(aboveLineCurves).toHaveLength(12);
+    expect(aboveLineCurves).toHaveLength(13);
 
     for (const curveId of aboveLineCurves) {
       const sig = signTestScalar(curveId, LIVE_BEACON.round, "speed_runner", TEST_SCALARS[curveId]);
@@ -696,7 +700,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       breachedCanaries: unknown[];
     }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
     expect(overview.status).toBe(200);
-    expect(overview.body.totalVerifiedBreaks).toBe(12);
+    expect(overview.body.totalVerifiedBreaks).toBe(13);
     expect(overview.body.breachedCanaries).toEqual([]);
 
     const history = await getJson<{ breachedCanaries: unknown[] }>(
