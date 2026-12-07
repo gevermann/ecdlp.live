@@ -429,8 +429,16 @@ export function ProofDetailPage() {
               </div>
 
               <div className="space-y-1 md:col-span-2">
-                <dt className="font-sans text-xs text-[#574A45]">
-                  Verify completely offline with Rust CLI
+                <dt className="flex flex-wrap items-baseline justify-between gap-2 font-sans text-xs text-[#574A45]">
+                  <span>Verify completely offline with ecdlp-solver CLI</span>
+                  <a
+                    href="https://github.com/grittygrease/ecdlp.live/releases/latest"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="editorial-link text-[#6D2222]"
+                  >
+                    Download prebuilt binary ↗
+                  </a>
                 </dt>
                 <dd className="rounded-[2px] border border-[#1B1414]/12 bg-[#F4EFE6] p-2.5 text-[#1B1414] whitespace-pre-wrap break-all select-all">
                   {bundle.offlineVerifyCommands.verifyWithRustCli}

@@ -86,10 +86,16 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 - `POST /api/verify` — Stateless 22-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
 - `POST /api/submissions` — Submit a verified break (`{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }`).
 
-## Native Rust Solver & Offline Verifier CLI
+## Native Solver & Offline Verifier CLI (`ecdlp-solver`)
+
+- **Prebuilt executables (macOS arm64/x64, static Linux x64/arm64, Windows x64 + `SHA256SUMS.txt` & SLSA provenance):** https://github.com/grittygrease/ecdlp.live/releases/latest
 
 ```bash
+# Download prebuilt binary (example: macOS Apple Silicon)
+curl -fsSL https://github.com/grittygrease/ecdlp.live/releases/latest/download/ecdlp-solver-darwin-arm64.tar.gz | tar -xz
+./ecdlp-solver solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
+./ecdlp-solver verify --bundle ecdlp-proof-1-ecdlp-36-your_handle.json
+
+# Or compile from source via Cargo
 cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver
-ecdlp-solver solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
-ecdlp-solver verify --bundle ecdlp-proof-1-ecdlp-36-your_handle.json
 ```

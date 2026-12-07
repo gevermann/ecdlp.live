@@ -614,6 +614,7 @@ export interface ProofBundleResponse {
   };
   offlineVerifyCommands: {
     fetchDrandBeacon: string;
+    downloadPrebuiltBinaries?: string;
     installRustCli: string;
     verifyWithRustCli: string;
   };

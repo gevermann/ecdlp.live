@@ -110,7 +110,7 @@ export interface AppOptions {
   xFetchFn?: typeof fetch;
 }
 
-const SERVICE_VERSION = "3.6.0";
+const SERVICE_VERSION = "3.6.1";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -792,6 +792,7 @@ export function createApp(options: AppOptions = {}) {
       },
       offlineVerifyCommands: {
         fetchDrandBeacon: `curl -sS https://api.drand.sh/${DRAND_QUICKNET.chainHash}/public/${beacon.round}`,
+        downloadPrebuiltBinaries: "https://github.com/grittygrease/ecdlp.live/releases/latest",
         installRustCli:
           "cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver",
         verifyBundleWithRustCli: `ecdlp-solver verify --bundle ecdlp-proof-${row.id}-${curveId}-${row.handle}.json`,

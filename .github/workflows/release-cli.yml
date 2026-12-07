@@ -1,0 +1,197 @@
+name: Release ecdlp-solver binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing Git tag to build and publish (defaults to current ref tag or package version)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+            asset: ecdlp-solver-darwin-arm64
+            archive: tar.gz
+            bin: ecdlp-solver
+            native_test: true
+          - os: macos-14
+            target: x86_64-apple-darwin
+            asset: ecdlp-solver-darwin-x64
+            archive: tar.gz
+            bin: ecdlp-solver
+            native_test: false
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            asset: ecdlp-solver-linux-x64
+            archive: tar.gz
+            bin: ecdlp-solver
+            musl: true
+            native_test: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            asset: ecdlp-solver-linux-arm64
+            archive: tar.gz
+            bin: ecdlp-solver
+            musl: true
+            native_test: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: ecdlp-solver-windows-x64
+            archive: zip
+            bin: ecdlp-solver.exe
+            native_test: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install Rust target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install musl-tools (static Linux build)
+        if: matrix.musl == true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build release binary
+        shell: bash
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
+        run: |
+          cargo build --release --locked -p ecdlp-solver --target "${{ matrix.target }}"
+
+      - name: Smoke-test native executable
+        if: matrix.native_test == true
+        shell: bash
+        run: |
+          BIN="target/${{ matrix.target }}/release/${{ matrix.bin }}"
+          "$BIN" --version
+          "$BIN" --help > /dev/null
+
+      - name: Package tar.gz archive (macOS / Linux)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist-cli
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist-cli/${{ matrix.bin }}"
+          chmod +x "dist-cli/${{ matrix.bin }}"
+          tar -C dist-cli -czf "${{ matrix.asset }}.tar.gz" "${{ matrix.bin }}"
+
+      - name: Package zip archive (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-cli | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist-cli/${{ matrix.bin }}"
+          Compress-Archive -Path "dist-cli/${{ matrix.bin }}" -DestinationPath "${{ matrix.asset }}.zip" -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}.${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release & SLSA Provenance
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Download all platform archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum ecdlp-solver-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/*
+
+      - name: Resolve release tag
+        id: tag
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v$(node -p 'require("./package.json").version')"
+          fi
+          echo "value=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          NOTES=$(cat <<EOF
+          Prebuilt native \`ecdlp-solver\` executables for **${TAG}** — multi-threaded Crandall-batched Pollard's rho & MOV solver plus offline 22-curve BLS12-381 proof verifier for [ecdlp.live](https://ecdlp.live).
+
+          ### Downloads
+          | Platform | Archive |
+          | --- | --- |
+          | macOS (Apple Silicon) | \`ecdlp-solver-darwin-arm64.tar.gz\` |
+          | macOS (Intel) | \`ecdlp-solver-darwin-x64.tar.gz\` |
+          | Linux (x86_64, static musl) | \`ecdlp-solver-linux-x64.tar.gz\` |
+          | Linux (ARM64, static musl) | \`ecdlp-solver-linux-arm64.tar.gz\` |
+          | Windows (x86_64) | \`ecdlp-solver-windows-x64.zip\` |
+
+          ### Verify integrity & provenance
+          \`\`\`bash
+          # Verify SHA-256 checksum
+          shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+
+          # Optional: verify GitHub SLSA build provenance attestation
+          gh attestation verify ecdlp-solver-darwin-arm64.tar.gz --repo grittygrease/ecdlp.live
+          \`\`\`
+
+          > **macOS note:** If downloaded via a web browser, clear Gatekeeper quarantine once with \`xattr -d com.apple.quarantine ./ecdlp-solver\`.
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "ecdlp-solver ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi

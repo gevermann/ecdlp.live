@@ -1,9 +1,9 @@
 # ecdlp.live
 
 **Daily Elliptic Curve Discrete Logarithm Arena & Cryptographic Canary**  
-Live site: **[https://ecdlp.live](https://ecdlp.live)** · Built by **[cryptography.consulting](https://cryptography.consulting)**
+Live site: **[https://ecdlp.live](https://ecdlp.live)** · X tracker: **[@ecdlplive](https://x.com/ecdlplive)** · Built by **[cryptography.consulting](https://cryptography.consulting)**
 
-`ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across 18 daily challenges on two parallel tracks: 12 plain prime-field curves (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`, `ecdlp-80`, `ecdlp-96`, `secp112r1`, `P-160`, `P-192`, `Ed25519 / X25519`, `secp256k1`, `P-256`, `P-384`) and 6 pairing-friendly curves (`/pairings`: `SS-36`, `SS-52`, `SS-128`, `BN-128`, `BN254`, `BLS12-381`). It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
+`ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across 22 daily challenges on two parallel tracks: 13 plain prime-field curves (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`, `ecdlp-80`, `ecdlp-96`, `ECCp-109`, `secp112r1`, `P-160`, `P-192`, `Ed25519 / X25519`, `secp256k1`, `P-256`, `P-384`) and 9 pairing-friendly curves (`/pairings`: `SS-36`, `SS-52`, `SS-128`, `SS-192`, `SS-256`, `MNT4-126`, `BN-128`, `BN254`, `BLS12-381`). It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
 
 ## How It Works
 
@@ -26,7 +26,22 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · Built by **[cryptogra
 
 ## Quickstart
 
-### Install & run the native Rust solver CLI
+### Download a prebuilt `ecdlp-solver` executable (no Rust toolchain required)
+
+Prebuilt stripped release binaries (with `SHA256SUMS.txt` and GitHub SLSA build provenance attestations) are published on **[GitHub Releases](https://github.com/grittygrease/ecdlp.live/releases/latest)** for macOS (`arm64` / `x64`), static Linux (`x64` / `arm64`), and Windows (`x64`):
+
+```bash
+# macOS (Apple Silicon) — swap darwin-arm64 for darwin-x64, linux-x64, or linux-arm64
+curl -fsSL https://github.com/grittygrease/ecdlp.live/releases/latest/download/ecdlp-solver-darwin-arm64.tar.gz | tar -xz
+
+# Solve today's 52-bit (or 36-bit / 64-bit / ss-36 / ss-52) challenge and submit
+./ecdlp-solver solve --curve ecdlp-52 --handle your_handle --submit https://ecdlp.live
+
+# Verify any proof bundle completely offline
+./ecdlp-solver verify --bundle ecdlp-proof-1-ecdlp-36-your_handle.json
+```
+
+### Or install from source with Rust (`cargo`)
 
 ```bash
 # 1. Install Rust (if you don't have cargo yet): https://rustup.rs
