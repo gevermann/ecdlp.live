@@ -159,12 +159,21 @@ export function buildSolutionEmail(
   return { subject, text, html };
 }
 
+/**
+ * Suppresses outbound notification emails for high-volume in-browser solvable curves
+ * (ecdlp-36, ecdlp-52, ss-36, ss-52) while keeping alerts active for all CLI/GPU/cluster/canary curves.
+ */
+export function shouldNotifyByEmail(curveId: CurveId): boolean {
+  return !getCurveMeta(curveId).browserSolvable;
+}
+
 export async function sendSolutionNotificationEmail(
   emailBinding: SendEmail | undefined,
   payload: SolutionNotificationPayload,
   opts: NotifyEmailOptions = {}
 ): Promise<void> {
   if (!emailBinding) return;
+  if (!shouldNotifyByEmail(payload.curveId)) return;
   if (opts.enabled === false) {
     console.log(
       JSON.stringify({

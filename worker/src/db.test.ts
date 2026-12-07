@@ -82,14 +82,18 @@ function smallMul(
   return acc!;
 }
 
-function makeTestEcdlp36Keypair(scalar: bigint, round: number) {
-  const c = SMALL_AND_112_PARAMS["ecdlp-36"];
+function makeTestSmallCurveKeypair(
+  curveId: "ecdlp-36" | "ecdlp-52" | "ecdlp-64" | "ss-36" | "ss-52",
+  scalar: bigint,
+  round: number
+) {
+  const c = SMALL_AND_112_PARAMS[curveId];
   const Q = smallMul(scalar, [c.gx, c.gy], c.p, c.a);
   const xHex = Q[0].toString(16).padStart(c.coordBytes * 2, "0");
   const yHex = Q[1].toString(16).padStart(c.coordBytes * 2, "0");
   const prefix = (Q[1] & 1n) === 0n ? "02" : "03";
   const pk: DerivedPublicKey = {
-    curveId: "ecdlp-36",
+    curveId,
     round,
     compressedHex: prefix + xHex,
     uncompressedHex: "04" + xHex + yHex,
@@ -100,7 +104,7 @@ function makeTestEcdlp36Keypair(scalar: bigint, round: number) {
   };
 
   function sign(round: number, handle: string, fixedK?: bigint): string {
-    const msg = new TextEncoder().encode(canonicalMessage("ecdlp-36", round, handle));
+    const msg = new TextEncoder().encode(canonicalMessage(curveId, round, handle));
     const h = sha256(msg);
     const nBits = c.n.toString(2).length;
     const zFull = BigInt("0x" + bytesToHex(h));
@@ -116,6 +120,10 @@ function makeTestEcdlp36Keypair(scalar: bigint, round: number) {
   }
 
   return { pk, sign };
+}
+
+function makeTestEcdlp36Keypair(scalar: bigint, round: number) {
+  return makeTestSmallCurveKeypair("ecdlp-36", scalar, round);
 }
 
 function seedBeacon(
@@ -1413,15 +1421,23 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(j3.handle).not.toBe(j1a.handle);
   });
 
-  it("emails on every verified submission with curve & record status in subject, without blocking 201 on send errors", async () => {
+  it("skips emails for all in-browser curves and emails on non-browser verified submissions without blocking 201 on send errors", async () => {
     const { d1, rawDb } = createSqliteTestD1();
     const utcDate = "2026-12-06";
     const anchor = seedBeacon(rawDb, utcDate);
 
-    const kp = makeTestEcdlp36Keypair(0x55aa5n, anchor.round);
+    const kps = {
+      "ecdlp-36": makeTestSmallCurveKeypair("ecdlp-36", 0x55aa5n, anchor.round),
+      "ecdlp-52": makeTestSmallCurveKeypair("ecdlp-52", 0x123456789an, anchor.round),
+      "ss-36": makeTestSmallCurveKeypair("ss-36", 0x44332n, anchor.round),
+      "ss-52": makeTestSmallCurveKeypair("ss-52", 0x987654321n, anchor.round),
+      "ecdlp-64": makeTestSmallCurveKeypair("ecdlp-64", 0x1122334455667788n, anchor.round),
+    } as const;
     const app = createApp({
       derivePublicKeyFn: (cid, round, rand) =>
-        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+        round === anchor.round && cid in kps
+          ? kps[cid as keyof typeof kps].pk
+          : derivePublicKey(cid, round, rand),
     });
 
     const sent: Array<{ from: unknown; to: unknown; subject: string; text?: string; html?: string }> = [];
@@ -1432,16 +1448,36 @@ describe("Database preservation & non-destructive migration invariants", () => {
       },
     } as unknown as SendEmail;
 
-    // 1. First solve => all-time record
+    // 0. All four in-browser curves (ecdlp-36, ecdlp-52, ss-36, ss-52) MUST NOT send emails
+    for (const browserCurve of ["ecdlp-36", "ecdlp-52", "ss-36", "ss-52"] as const) {
+      const resBrowser = await app.fetch(
+        new Request("https://ecdlp.live/api/submissions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: browserCurve,
+            round: anchor.round,
+            handle: "browser_runner",
+            signature_hex: kps[browserCurve].sign(anchor.round, "browser_runner"),
+          }),
+        }),
+        { DB: d1, NOTIFY_EMAIL: mockEmail }
+      );
+      expect(resBrowser.status, `${browserCurve} submission`).toBe(201);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toHaveLength(0);
+
+    // 1. First non-browser solve (ecdlp-64) => all-time record email sent
     const res1 = await app.fetch(
       new Request("https://ecdlp.live/api/submissions", {
         method: "POST",
         headers: { "content-type": "application/json", "cf-ipcountry": "US" },
         body: JSON.stringify({
-          curve_id: "ecdlp-36",
+          curve_id: "ecdlp-64",
           round: anchor.round,
           handle: "record_setter",
-          signature_hex: kp.sign(anchor.round, "record_setter"),
+          signature_hex: kps["ecdlp-64"].sign(anchor.round, "record_setter"),
           compute_ms: 22,
           client_meta: "<script>alert(1)</script>",
         }),
@@ -1452,22 +1488,22 @@ describe("Database preservation & non-destructive migration invariants", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("alerts@example.com");
-    expect(sent[0].subject).toContain("ECDLP-36");
+    expect(sent[0].subject).toContain("ECDLP-64");
     expect(sent[0].subject).toContain("NEW RECORD");
     expect(sent[0].subject).toContain("record_setter");
     expect(sent[0].html).not.toContain("<script>");
     expect(sent[0].html).toContain("&lt;script&gt;");
 
-    // 2. Second solve (slower) => not record
+    // 2. Second non-browser solve (slower) => not record
     const res2 = await app.fetch(
       new Request("https://ecdlp.live/api/submissions", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          curve_id: "ecdlp-36",
+          curve_id: "ecdlp-64",
           round: anchor.round,
           handle: "second_solver",
-          signature_hex: kp.sign(anchor.round, "second_solver"),
+          signature_hex: kps["ecdlp-64"].sign(anchor.round, "second_solver"),
         }),
       }),
       { DB: d1, NOTIFY_EMAIL: mockEmail }
@@ -1475,7 +1511,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(res2.status).toBe(201);
     await new Promise((r) => setTimeout(r, 20));
     expect(sent).toHaveLength(2);
-    expect(sent[1].subject).toContain("ECDLP-36");
+    expect(sent[1].subject).toContain("ECDLP-64");
     expect(sent[1].subject).toContain("not record");
     expect(sent[1].subject).toContain("#2 today");
 
@@ -1511,10 +1547,10 @@ describe("Database preservation & non-destructive migration invariants", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          curve_id: "ecdlp-36",
+          curve_id: "ecdlp-64",
           round: anchor.round,
           handle: "resilient_user",
-          signature_hex: kp.sign(anchor.round, "resilient_user"),
+          signature_hex: kps["ecdlp-64"].sign(anchor.round, "resilient_user"),
         }),
       }),
       { DB: d1, NOTIFY_EMAIL: failingEmail }
@@ -1696,10 +1732,10 @@ describe("Database preservation & non-destructive migration invariants", () => {
   it("enforces staging SEO isolation, /pairings OG metadata, and NOTIFY_EMAIL_ENABLED gating", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     const anchor = seedBeacon(rawDb, "2026-12-06");
-    const kp = makeTestEcdlp36Keypair(0x77777n, anchor.round);
+    const kp = makeTestSmallCurveKeypair("ecdlp-64", 0x777777777n, anchor.round);
     const app = createApp({
       derivePublicKeyFn: (cid, round, rand) =>
-        cid === "ecdlp-36" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
+        cid === "ecdlp-64" && round === anchor.round ? kp.pk : derivePublicKey(cid, round, rand),
     });
 
     const mockAssets = {
@@ -1771,7 +1807,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          curve_id: "ecdlp-36",
+          curve_id: "ecdlp-64",
           round: anchor.round,
           handle: "staging_muted",
           signature_hex: kp.sign(anchor.round, "staging_muted"),
@@ -1789,7 +1825,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          curve_id: "ecdlp-36",
+          curve_id: "ecdlp-64",
           round: anchor.round,
           handle: "staging_loud",
           signature_hex: kp.sign(anchor.round, "staging_loud"),

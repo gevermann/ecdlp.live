@@ -20,7 +20,7 @@ import {
   validateHandle,
 } from "./curves";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
-import { sendSolutionNotificationEmail } from "./notify";
+import { sendSolutionNotificationEmail, shouldNotifyByEmail } from "./notify";
 import {
   derivePublicKey,
   parsePublicKeyHex,
@@ -75,7 +75,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.4.0";
+const SERVICE_VERSION = "3.4.1";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1222,35 +1222,37 @@ export function createApp(options: AppOptions = {}) {
         isProductionBreach: writeResult.isProductionBreach,
       });
 
-      // 7. Fire-and-forget backend email notification via Cloudflare Email Service
-      const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
-      safeWaitUntil(
-        c,
-        sendSolutionNotificationEmail(
-          c.env.NOTIFY_EMAIL,
-          {
-            submissionId: writeResult.id,
-            curveId: curveRaw,
-            round,
-            utcDate: anchor.utcDate,
-            handle,
-            solveMs,
-            computeMs,
-            clientMeta,
-            dailyRank: writeResult.dailyRank,
-            isFirstBlood: writeResult.isFirstBlood,
-            isAllTimeRecord: writeResult.isAllTimeRecord,
-            isProductionBreach: writeResult.isProductionBreach,
-            country: telemetry.country,
-            colo: telemetry.colo,
-          },
-          {
-            environment: c.env.ENVIRONMENT ?? "production",
-            publicOrigin: notifyOrigin,
-            enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
-          }
-        )
-      );
+      // 7. Fire-and-forget backend email notification via Cloudflare Email Service (non-browser curves only)
+      if (shouldNotifyByEmail(curveRaw)) {
+        const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+        safeWaitUntil(
+          c,
+          sendSolutionNotificationEmail(
+            c.env.NOTIFY_EMAIL,
+            {
+              submissionId: writeResult.id,
+              curveId: curveRaw,
+              round,
+              utcDate: anchor.utcDate,
+              handle,
+              solveMs,
+              computeMs,
+              clientMeta,
+              dailyRank: writeResult.dailyRank,
+              isFirstBlood: writeResult.isFirstBlood,
+              isAllTimeRecord: writeResult.isAllTimeRecord,
+              isProductionBreach: writeResult.isProductionBreach,
+              country: telemetry.country,
+              colo: telemetry.colo,
+            },
+            {
+              environment: c.env.ENVIRONMENT ?? "production",
+              publicOrigin: notifyOrigin,
+              enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
+            }
+          )
+        );
+      }
 
       return c.json(
         {
