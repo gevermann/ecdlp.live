@@ -72,7 +72,7 @@ export function CanaryMatrix({
           }}
           className="group block sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 rounded-[3px] border py-2.5 sm:py-2 px-4 transition-colors duration-150 hover:brightness-[0.97]"
         >
-          {/* Mobile + Desktop Col 1: Curve identity, category & estimated runtime */}
+          {/* Mobile + Desktop Col 1: Curve identity, category & solver/domain context */}
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">

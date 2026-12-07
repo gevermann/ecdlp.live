@@ -192,25 +192,19 @@ export function HomePage({
           </Link>
         </div>
 
-        <p className="hidden md:block pb-2 font-mono text-[11px] text-[#574A45]">
-          {isPairing ? (
-            <>
-              Two-front min(G₁ rho, G_T exTNFS) ·{" "}
-              <Link to="/algorithms#pairings" className="editorial-link text-[#6D2222]">
-                how pairings weaken ECDLP
-              </Link>
-            </>
-          ) : hardestBrokenPairing ? (
-            <>
-              1D Pollard&apos;s rho hardness ·{" "}
-              <Link to="/pairings" className="editorial-link text-[#6D2222]">
-                {hardestBrokenPairing.displayName.split(" ")[0]} cracked on Pairings →
-              </Link>
-            </>
-          ) : (
-            "1D Pollard's rho hardness · k ≈ r"
-          )}
-        </p>
+        {isPairing ? (
+          <p className="hidden md:block pb-2 text-xs text-[#574A45]">
+            <Link to="/algorithms#pairings" className="editorial-link text-[#6D2222]">
+              How pairings weaken ECDLP →
+            </Link>
+          </p>
+        ) : hardestBrokenPairing ? (
+          <p className="hidden md:block pb-2 text-xs text-[#574A45]">
+            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+              {hardestBrokenPairing.displayName.split(" ")[0]} cracked on Pairings →
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       {overviewError && (

@@ -73,7 +73,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 ## Public REST API
 
 - `GET /api/health` — Service version, current UTC date, and daily drand round.
-- `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 18 curves, verified drand beacon, and canary breach status.
+- `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 19 curves, verified drand beacon, and canary breach status.
 - `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&track=prime|pairing&date=YYYY-MM-DD` — Tiered verified proof ledger.
 - `GET /api/curve/:curveId?date=YYYY-MM-DD` — Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
 - `GET /api/history?end=YYYY-MM-DD&days=N` — Verifiable drand quicknet beacon + derived key archive.
