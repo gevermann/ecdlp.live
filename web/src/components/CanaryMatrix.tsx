@@ -81,7 +81,7 @@ export function CanaryMatrix({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                 <span
                   aria-hidden="true"
-                  className="inline-block h-[6px] w-[6px] rounded-full shrink-0"
+                  className="inline-block h-[7px] w-[7px] rounded-full shrink-0"
                   style={{ backgroundColor: p.accent }}
                 />
                 <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
@@ -110,10 +110,10 @@ export function CanaryMatrix({
               </span>
             </div>
 
-            <p className="hidden sm:block mt-0.5 pl-[14px] text-[12.5px] leading-[1.25] text-ink-body truncate">
+            <p className="hidden sm:block mt-0.5 pl-[15px] text-[12.5px] leading-[1.25] text-ink-body truncate">
               {p.useCase}
             </p>
-            <p className="sm:hidden mt-0.5 pl-[14px] text-[12.5px] text-ink-body leading-snug">
+            <p className="sm:hidden mt-0.5 pl-[15px] text-[12.5px] text-ink-body leading-snug">
               {p.mobileSummary}
             </p>
           </div>
@@ -130,16 +130,16 @@ export function CanaryMatrix({
               aria-valuemin={0}
               aria-valuemax={192}
               aria-valuenow={p.log2Work}
-              className="relative flex-1 h-[4px] rounded-[1px] bg-ink/10 overflow-visible"
+              className="relative flex-1 h-[5px] rounded-[1px] bg-ink/12 overflow-visible"
             >
               {/* Delicate vernier calibration hairlines at 2^64 (33.3%) and 2^128 (66.7%) */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/3 -top-[2px] h-[8px] w-px bg-ink/14"
+                className="pointer-events-none absolute left-1/3 -top-[2px] h-[9px] w-px bg-ink/16"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2/3 -top-[2px] h-[8px] w-px bg-ink/14"
+                className="pointer-events-none absolute left-2/3 -top-[2px] h-[9px] w-px bg-ink/16"
               />
               <div
                 className="relative h-full rounded-[1px] transition-all duration-300"
@@ -155,7 +155,7 @@ export function CanaryMatrix({
           </div>
 
           {/* Mobile + Desktop Col 3: All-time fastest verified proof */}
-          <div className="mt-2 pt-2 pl-[14px] border-t border-ink/8 sm:mt-0 sm:pt-0 sm:pl-0 sm:border-t-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
+          <div className="mt-2 pt-2 pl-[15px] border-t border-ink/8 sm:mt-0 sm:pt-0 sm:pl-0 sm:border-t-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
             <div className="min-w-0">
               {isBreachedProduction && best ? (
                 <>
@@ -202,7 +202,7 @@ export function CanaryMatrix({
     >
       {/* Clean column headers aligned flush with specimen ledger rows */}
       <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-3.5 pb-1 leading-4 text-xs font-medium text-ink-muted">
-        <h2 id="speedrun-ladder-heading" className="font-medium pl-[14px]">
+        <h2 id="speedrun-ladder-heading" className="font-medium pl-[15px]">
           Curve
         </h2>
         <span
