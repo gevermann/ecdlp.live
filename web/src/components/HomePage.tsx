@@ -257,9 +257,7 @@ export function HomePage({
               <span className="editorial-link">
                 {ledgerOpen
                   ? "Hide verified proof ledger"
-                  : isPairing
-                    ? "View pairing verified proof ledger"
-                    : "View verified proof ledger"}
+                  : "View verified proof ledger"}
               </span>
               {ledgerOpen ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -268,15 +266,6 @@ export function HomePage({
               )}
             </button>
           ) : null}
-
-          {isPairing && (
-            <Link
-              to="/algorithms#pairings"
-              className="text-xs text-[#574A45] hover:text-[#6D2222] transition-colors"
-            >
-              MOV, exTNFS &amp; pairing parameters →
-            </Link>
-          )}
         </div>
 
         {ledgerOpen && (

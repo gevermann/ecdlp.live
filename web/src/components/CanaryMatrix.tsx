@@ -85,19 +85,9 @@ export function CanaryMatrix({
                 >
                   {p.bandLabel}
                 </span>
-                {p.embeddingDegree !== undefined && (
-                  <span className="font-mono text-[11px] leading-[1.25] text-[#574A45] whitespace-nowrap">
-                    k={p.embeddingDegree}
-                  </span>
-                )}
                 {p.specAlias && (
                   <span className="hidden md:inline text-xs leading-[1.25] text-[#574A45]">
                     · {p.specAlias}
-                  </span>
-                )}
-                {p.drandAnchorNote && (
-                  <span className="hidden md:inline font-mono text-[11px] leading-[1.25] font-medium text-[#27543E] whitespace-nowrap">
-                    · {p.drandAnchorNote}
                   </span>
                 )}
               </div>
@@ -108,8 +98,7 @@ export function CanaryMatrix({
                 style={{ color: p.accent }}
                 title={meterTooltip}
               >
-                {p.rhoShort}
-                {isPairingTrack ? "" : " ops"}
+                {p.rhoShort} ops
               </span>
             </div>
 
@@ -122,45 +111,38 @@ export function CanaryMatrix({
           </div>
 
           {/* Desktop Col 2: Explicit logarithmic work meter (shared /192 log2 scale across both tracks) */}
-          <div className="hidden sm:flex flex-col justify-center gap-1" title={meterTooltip}>
-            <div className="flex items-center gap-2.5">
-              <div
-                role="meter"
-                aria-label={
-                  isPairingTrack
-                    ? `Effective classical security: ${p.rhoShort} (shared log2 scale)`
-                    : `Estimated Pollard's rho work: ${p.rhoShort} operations (logarithmic scale)`
-                }
-                aria-valuemin={0}
-                aria-valuemax={192}
-                aria-valuenow={p.log2Work}
-                className="relative flex-1 h-[6px] rounded-full bg-[#1B1414]/12 overflow-hidden"
-              >
-                {/* Ghost upper front showing G1 Pollard's rho when GT MOV/exTNFS is the tighter limit */}
-                {rhoGhostPct !== null && (
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-y-0 left-0 rounded-full border-r-[2px] border-[#1B1414]/45 bg-[#1B1414]/10"
-                    style={{ width: `${rhoGhostPct}%` }}
-                  />
-                )}
+          <div className="hidden sm:flex items-center gap-2.5" title={meterTooltip}>
+            <div
+              role="meter"
+              aria-label={
+                isPairingTrack
+                  ? `Effective classical security: ${p.rhoShort} (shared log2 scale)`
+                  : `Estimated Pollard's rho work: ${p.rhoShort} operations (logarithmic scale)`
+              }
+              aria-valuemin={0}
+              aria-valuemax={192}
+              aria-valuenow={p.log2Work}
+              className="relative flex-1 h-[6px] rounded-full bg-[#1B1414]/12 overflow-hidden"
+            >
+              {/* Ghost upper front showing G1 Pollard's rho when target-field MOV/exTNFS is weaker */}
+              {rhoGhostPct !== null && (
                 <div
-                  className="relative h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${logWidthPct}%`,
-                    backgroundColor: p.accent,
-                  }}
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 rounded-full border-r-[2px] border-[#1B1414]/45 bg-[#1B1414]/10"
+                  style={{ width: `${rhoGhostPct}%` }}
                 />
-              </div>
-              <span className="font-mono text-xs font-semibold text-[#1B1414] tabular w-12 text-right shrink-0">
-                {p.rhoShort}
-              </span>
+              )}
+              <div
+                className="relative h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${logWidthPct}%`,
+                  backgroundColor: p.accent,
+                }}
+              />
             </div>
-            {p.bottleneckLabel && (
-              <div className="font-mono text-[10px] leading-none text-[#574A45] truncate">
-                {p.bottleneckLabel}
-              </div>
-            )}
+            <span className="font-mono text-xs font-semibold text-[#1B1414] tabular w-12 text-right shrink-0">
+              {p.rhoShort}
+            </span>
           </div>
 
           {/* Mobile + Desktop Col 3: All-time fastest verified proof */}
@@ -210,17 +192,17 @@ export function CanaryMatrix({
       {/* Clean column headers aligned flush with row px-4 padding */}
       <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-4 pb-0.5 leading-4 text-xs font-medium text-[#574A45]">
         <h2 id="speedrun-ladder-heading" className="font-medium">
-          {isPairingTrack ? "Pairing curve (G₁)" : "Curve"}
+          Curve
         </h2>
         <span
           className="metric-dotted justify-self-start"
           title={
             isPairingTrack
-              ? "Effective classical work: min(G₁ Pollard's rho, G_T MOV/exTNFS), plotted on the exact same /192 log₂ scale as Prime curves. Faint bar extension marks G₁ rho when G_T is weaker."
+              ? "Effective classical work: min(G₁ Pollard's rho, target-field MOV/exTNFS), plotted on the same /192 log₂ scale as Prime curves. Faint bar extension marks G₁ rho when the pairing target group is weaker."
               : `Expected Pollard's rho operations (√n). Bar width uses a logarithmic scale (log₂ ops) so all ${sortedCurves.length} curves fit on one ladder.`
           }
         >
-          {isPairingTrack ? "Effective work" : "Expected ops"}
+          Expected ops
         </span>
         <span
           className="metric-dotted text-right justify-self-end pr-6"
@@ -231,7 +213,7 @@ export function CanaryMatrix({
       </div>
       <div className="sm:hidden flex items-baseline justify-between px-0.5 pb-1 text-xs font-medium text-[#574A45]">
         <h2 id="speedrun-ladder-heading-mobile" className="font-medium">
-          {isPairingTrack ? "Pairing ladder" : "Curve ladder"}
+          Curve ladder
         </h2>
         <span className="text-[11.5px]">All-time best</span>
       </div>

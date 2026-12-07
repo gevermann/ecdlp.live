@@ -446,13 +446,13 @@ export function ChallengeBench({
               <div className="text-[#1B1414] font-medium">
                 Solved via{" "}
                 <span className="font-mono text-[#6D2222]">
-                  {rhoSolved.mode === "mov" ? "MOV (G_T)" : "Pollard's rho (G₁)"}
+                  {rhoSolved.mode === "mov" ? "Tate pairing MOV" : "Pollard's rho"}
                 </span>{" "}
                 in{" "}
                 <span className="font-mono text-[#27543E]">
                   {formatDurationMs(rhoSolved.elapsedMs)}
                 </span>{" "}
-                · G₁ ECDSA signature verified locally
+                · ECDSA signature verified locally
               </div>
               <div>
                 At this speed, a 256-bit curve takes ~
@@ -582,9 +582,7 @@ export function ChallengeBench({
         <section className="space-y-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#1B1414]">
-              {curve.id === "ss-36" || curve.id === "ss-52"
-                ? "Solve in your browser (Tate pairing MOV or G₁ rho)"
-                : "Solve in your browser"}
+              Solve in your browser
             </h2>
             {isFiftyTwoBrowserCurve && (
               <span className="font-mono text-[11px] text-[#574A45]">

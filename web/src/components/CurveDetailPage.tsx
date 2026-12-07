@@ -433,26 +433,11 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             </div>
 
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[#574A45]">
-              <span>
-                {isPairingCurve && detail.curve.fieldBits && detail.curve.fieldBits !== detail.curve.bits
-                  ? `${detail.curve.fieldBits}-bit p · ${detail.curve.bits}-bit r`
-                  : `${detail.curve.bits}-bit`}
-              </span>
+              <span>{detail.curve.bits}-bit</span>
               {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
                 <>
                   <span>·</span>
-                  <span className="font-mono text-[#1B1414]">
-                    k={detail.curve.embeddingDegree}
-                  </span>
-                </>
-              )}
-              {isPairingCurve && detail.curve.targetFieldBits !== undefined && (
-                <>
-                  <span>·</span>
-                  <span className="font-mono">
-                    F_(p^{detail.curve.embeddingDegree}) ={" "}
-                    {detail.curve.targetFieldBits.toLocaleString("en-US")}b
-                  </span>
+                  <span>k={detail.curve.embeddingDegree}</span>
                 </>
               )}
               <span>·</span>
@@ -465,15 +450,14 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               )}
               <span>·</span>
               <span className="font-mono font-medium text-[#1B1414] tabular">
-                {isPairingCurve ? `effective ${pres.rhoShort}` : `~${pres.rhoShort} ops`}
+                {pres.rhoShort.startsWith("~")
+                  ? `${pres.rhoShort} ops`
+                  : `~${pres.rhoShort} ops`}
               </span>
             </div>
             {pres.secondaryFrontLabel && (
-              <p className="font-mono text-[11.5px] text-[#524541]">
-                Two-front security: {pres.secondaryFrontLabel}
-                {pres.drandAnchorNote && (
-                  <span className="text-[#27543E] font-medium"> · {pres.drandAnchorNote}</span>
-                )}
+              <p className="text-xs text-[#574A45]">
+                {pres.secondaryFrontLabel}
               </p>
             )}
           </section>

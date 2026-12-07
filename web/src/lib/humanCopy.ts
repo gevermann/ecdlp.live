@@ -25,14 +25,10 @@ export interface CurvePresentation {
   log2Work: number;
   /** Optional G1 Pollard's rho log2 work when distinct from effective work (two-front ghost tick) */
   rhoLog2Work?: number;
-  /** Pairing embedding degree k (omitted for plain prime curves where k ~ r) */
+  /** Pairing embedding degree k (shown on curve detail masthead, omitted on ladder) */
   embeddingDegree?: number;
-  /** Concise 1-line bottleneck note rendered beneath pairing meter bar */
-  bottleneckLabel?: string;
-  /** Optional secondary front detail for tooltips & mastheads */
+  /** Optional secondary front detail for tooltips & asymmetric pairing curve mastheads */
   secondaryFrontLabel?: string;
-  /** Highlighted anchor badge for BLS12-381 (anchors drand quicknet) */
-  drandAnchorNote?: string;
   /** Compact mobile-safe context line that never truncates mid-word at 390px */
   mobileSummary: string;
 }
@@ -223,9 +219,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   // Pairing-friendly parallel track (6 curves: 4 above Production Use Line + 2 canaries)
   "ss-36": {
     curveName: "SS-36",
-    specAlias: "y² = x³ + x",
-    useCase: "In-browser Tate pairing MOV transfer into F_(p²)",
-    mobileSummary: "k=2 · In-browser MOV transfer",
+    specAlias: null,
+    useCase: "In-browser Tate pairing MOV warm-up",
+    mobileSummary: "In-browser MOV warm-up",
     bandLabel: "Warm-up",
     accent: "#0C635C",
     tint: "rgba(12, 99, 92, 0.14)",
@@ -235,14 +231,12 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2¹⁸",
     log2Work: 18,
     embeddingDegree: 2,
-    bottleneckLabel: "MOV → F_(p²) · 76b",
-    secondaryFrontLabel: "G₁ rho 2¹⁸ · G_T 2¹⁸ (76-bit F_p²)",
   },
   "ss-52": {
     curveName: "SS-52",
-    specAlias: "y² = x³ + x",
-    useCase: "Browser MOV transfer or native CPU solver",
-    mobileSummary: "k=2 · Browser MOV or CPU · 108b F_(p²)",
+    specAlias: null,
+    useCase: "In-browser MOV or native CPU solver",
+    mobileSummary: "Browser MOV or native CPU",
     bandLabel: "Sprint",
     accent: "#166B3A",
     tint: "rgba(22, 107, 58, 0.14)",
@@ -252,14 +246,12 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2²⁶",
     log2Work: 26,
     embeddingDegree: 2,
-    bottleneckLabel: "MOV → F_(p²) · 108b",
-    secondaryFrontLabel: "G₁ rho 2²⁶ · G_T 2²⁶ (108-bit F_p²)",
   },
   "ss-128": {
     curveName: "SS-128",
-    specAlias: "256-bit F_(p²)",
-    useCase: "MOV collapse: 126b curve falls to 256-bit finite-field NFS",
-    mobileSummary: "k=2 · MOV → 256-bit F_(p²) NFS",
+    specAlias: null,
+    useCase: "Supersingular k=2 · MOV reduction to 256-bit finite field",
+    mobileSummary: "MOV reduction to 256-bit field",
     bandLabel: "Marathon",
     accent: "#7A5B00",
     tint: "rgba(122, 91, 0, 0.15)",
@@ -270,14 +262,13 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 42,
     rhoLog2Work: 63,
     embeddingDegree: 2,
-    bottleneckLabel: "MOV limit · rho 2⁶³",
-    secondaryFrontLabel: "G₁ rho 2⁶³ vs. G_T MOV/GNFS ~2⁴² (256-bit F_p²)",
+    secondaryFrontLabel: "G₁ rho 2⁶³ · MOV/GNFS ~2⁴² (256-bit extension field)",
   },
   "bn-128": {
     curveName: "BN-128",
-    specAlias: "Mini-BN254",
-    useCase: "Same 128b prime as SS-128; k=12 lifts F_(p¹²) to 1,536 bits",
-    mobileSummary: "k=12 · G₁ rho limit (1,536b F_p¹²)",
+    specAlias: null,
+    useCase: "128-bit Barreto-Naehrig k=12 stepping stone",
+    mobileSummary: "128-bit BN stepping stone",
     bandLabel: "Legacy",
     accent: "#9C4408",
     tint: "rgba(156, 68, 8, 0.15)",
@@ -287,8 +278,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2⁶⁴",
     log2Work: 64,
     embeddingDegree: 12,
-    bottleneckLabel: "G₁ rho limit · 1,536b",
-    secondaryFrontLabel: "G₁ rho 2⁶⁴ vs. G_T STNFS ~2⁷² (1,536-bit F_p¹²)",
   },
   bn254: {
     curveName: "BN254",
@@ -305,12 +294,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 100,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    bottleneckLabel: "exTNFS limit · rho 2¹²⁷",
-    secondaryFrontLabel: "G₁ rho 2¹²⁷ vs. G_T exTNFS ~2¹⁰⁰ (3,044-bit F_p¹²)",
+    secondaryFrontLabel: "G₁ rho 2¹²⁷ · exTNFS ~2¹⁰⁰ (3,044-bit extension field)",
   },
   "bls12-381": {
     curveName: "BLS12-381",
-    specAlias: "381b p · 255b r",
+    specAlias: null,
     useCase: "drand quicknet, Ethereum Consensus, Zcash, Filecoin",
     mobileSummary: "drand · Ethereum · Zcash · Filecoin",
     bandLabel: "Production",
@@ -323,9 +311,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 124,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    bottleneckLabel: "SexTNFS · rho 2¹²⁷",
-    secondaryFrontLabel: "G₁ rho 2¹²⁷ vs. G_T SexTNFS ~2¹²⁰–2¹²⁶ (4,569-bit F_p¹²)",
-    drandAnchorNote: "anchors ecdlp.live drand",
+    secondaryFrontLabel: "G₁ rho 2¹²⁷ · SexTNFS ~2¹²⁰–2¹²⁶ (4,569-bit extension field)",
   },
 };
 

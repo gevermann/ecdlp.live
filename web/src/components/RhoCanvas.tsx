@@ -47,8 +47,8 @@ export function RhoCanvas({
   const defaultLabel =
     mode === "mov"
       ? curveId === "ss-36"
-        ? "Transfer via Tate pairing & solve in G_T"
-        : "Run MOV solver in G_T (~5–15s)"
+        ? "Run Tate pairing MOV"
+        : "Run Tate pairing MOV (~5–15s)"
       : curveId === "ecdlp-36" || curveId === "ss-36"
         ? "Run Pollard's rho"
         : "Run Pollard's rho (~5–15s)";
@@ -360,7 +360,7 @@ export function RhoCanvas({
                 : "border-transparent text-[#574A45] hover:text-[#1B1414]"
             )}
           >
-            Front 2: MOV attack in G_T (Tate pairing → F_(p²)*)
+            Tate pairing MOV
           </button>
           <button
             type="button"
@@ -375,7 +375,7 @@ export function RhoCanvas({
                 : "border-transparent text-[#574A45] hover:text-[#1B1414]"
             )}
           >
-            Front 1: G₁ Pollard&apos;s rho
+            Pollard&apos;s rho
           </button>
         </div>
       )}
@@ -409,11 +409,11 @@ export function RhoCanvas({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1B1414]/10 font-sans text-xs">
             <span className="font-medium text-[#1B1414]">
-              Tate pairing transfer into G_T = μ_r ⊂ F_(p²)*
+              Tate pairing transfer into F<sub>p²</sub>*
             </span>
             <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]">
               <CheckCircle2 className="h-3 w-3" />
-              {transferInfo.bilinearityOk ? "μ_r order verified" : "transferred"} ·{" "}
+              {transferInfo.bilinearityOk ? "order verified" : "transferred"} ·{" "}
               {transferInfo.transferMs}ms
             </span>
           </div>
@@ -435,7 +435,7 @@ export function RhoCanvas({
       {ops > 0 && (
         <div className="text-xs text-[#5E504C] font-mono tabular">
           <span>
-            {formatCompactOps(ops)} {mode === "mov" ? "F_(p²) steps" : "steps"}
+            {formatCompactOps(ops)} {mode === "mov" ? "field steps" : "steps"}
           </span>
           <span className="mx-1.5 text-[#1B1414]/25">·</span>
           <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
