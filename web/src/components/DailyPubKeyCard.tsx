@@ -45,10 +45,10 @@ export function DailyPubKeyCard({
     <section
       aria-labelledby="daily-pubkey-heading"
       style={{
-        backgroundColor: pres.rowBg,
-        borderColor: pres.rowBorder,
+        backgroundImage: pres.rowWash,
+        borderTopColor: pres.accent,
       }}
-      className="rounded-[3px] border px-3.5 py-2.5 sm:px-5 sm:py-4 space-y-2 sm:space-y-2.5"
+      className="border-t-2 border-b border-b-ink/14 px-3.5 py-3 sm:px-5 sm:py-4 space-y-2 sm:space-y-2.5"
     >
       <div className="flex items-center justify-between gap-3">
         <h2

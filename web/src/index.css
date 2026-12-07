@@ -1,11 +1,12 @@
 @import "tailwindcss";
 
 @theme {
+  --font-editorial: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
   --font-display: "Archivo", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Archivo", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-paper: #f4efe6;
+  --color-paper: #f5f0e7;
   --color-paper-lift: #faf7f1;
   --color-linen: #ebe3d5;
   --color-ink: #1b1414;
@@ -20,7 +21,7 @@
   --color-oxblood-lift: #7f2929;
   --color-oxblood-btn: #6d2222;
   --color-oxblood-btn-hover: #561919;
-  --color-oxblood-btn-text: #f4efe6;
+  --color-oxblood-btn-text: #f5f0e7;
   --color-moss: #27543e;
   --color-ochre: #8a5a19;
   --color-crimson: #a61c24;
@@ -30,12 +31,14 @@
 }
 
 :root {
-  --bg-paper: #f4efe6;
+  --bg-paper: #f5f0e7;
   --bg-paper-lift: #faf7f1;
   --bg-linen: #ebe3d5;
-  --bg-radial-top: #faf7f1;
+  --bg-radial-top: #f8f4ec;
   --bg-radial-mid: #f4efe6;
   --bg-radial-edge: #ece4d7;
+  --paper-grain-opacity: 0.036;
+  --paper-grain-blend: multiply;
   --ink-primary: #1b1414;
   --ink-body: #4c3f3b;
   --ink-secondary: #524541;
@@ -52,273 +55,265 @@
   --accent-ochre: #8a5a19;
   --accent-crimson: #a61c24;
   --accent-prod-line: #7f1226;
+  --hero-curve-stroke: rgba(127, 18, 38, 0.24);
   --btn-primary-shadow: rgba(79, 24, 24, 0.18);
   --selection-bg: #6d2222;
-  --selection-text: #f4efe6;
+  --selection-text: #f5f0e7;
 
   /* LIVE incandescent sign housing */
   --live-sign-bg: #171412;
   --live-sign-stroke: transparent;
 
-  /* WatchfulCanary daytime ornithological oxblood plumage */
-  --canary-crown-0: #8b3530;
-  --canary-crown-1: #6d2222;
-  --canary-crown-2: #4f1717;
-  --canary-breast-0: #762624;
-  --canary-breast-1: #8e3d37;
-  --canary-breast-2: #cca08f;
-  --canary-breast-3: #efe6d8;
-  --canary-wing-0: #782825;
-  --canary-wing-1: #4a1414;
-  --canary-tail-0: #662020;
-  --canary-tail-1: #8d443b;
-  --canary-tail-stroke: #481414;
-  --canary-tail-spine: #3d1111;
-  --canary-beak-0: #4f423e;
-  --canary-beak-1: #1b1414;
-  --canary-beak-highlight: #8c7e79;
-  --canary-leg: #261d1b;
-  --canary-toe-back: #221917;
-  --canary-toe-0: #1e1615;
-  --canary-toe-1: #1b1414;
-  --canary-toe-2: #2b201e;
-  --canary-belly-soft: #f2e9dc;
-  --canary-wingbar: #efe6d8;
-  --canary-wingbar-mark: #6d2222;
-  --canary-eye-rim: #e5d8c8;
-  --canary-eye-iris: #1b1414;
-  --canary-breached-body: #a61c24;
-  --canary-breached-wing: #7d141c;
-  --canary-breached-tail: #8c1822;
-  --canary-breached-leg: #1b1414;
-
-  /* Mineral-pigment difficulty ladder bands (Daylight — WCAG AA >= 4.5:1 on rag paper) */
+  /* Mineral-pigment difficulty ladder bands (Daylight — warm watercolor on cotton rag) */
   --tone-teal-accent: #0c635c;
-  --tone-teal-tint: rgba(12, 99, 92, 0.14);
-  --tone-teal-bg: rgba(12, 99, 92, 0.08);
-  --tone-teal-border: rgba(12, 99, 92, 0.28);
+  --tone-teal-tint: rgba(12, 99, 92, 0.13);
+  --tone-teal-bg: rgba(12, 99, 92, 0.065);
+  --tone-teal-wash: linear-gradient(90deg, rgba(12, 99, 92, 0.075) 0%, rgba(12, 99, 92, 0.03) 56%, rgba(12, 99, 92, 0.008) 100%);
+  --tone-teal-wash-hover: rgba(12, 99, 92, 0.10);
+  --tone-teal-border: rgba(12, 99, 92, 0.24);
 
   --tone-forest-accent: #166b3a;
-  --tone-forest-tint: rgba(22, 107, 58, 0.14);
-  --tone-forest-bg: rgba(22, 107, 58, 0.09);
-  --tone-forest-border: rgba(22, 107, 58, 0.30);
+  --tone-forest-tint: rgba(22, 107, 58, 0.13);
+  --tone-forest-bg: rgba(22, 107, 58, 0.07);
+  --tone-forest-wash: linear-gradient(90deg, rgba(22, 107, 58, 0.08) 0%, rgba(22, 107, 58, 0.032) 56%, rgba(22, 107, 58, 0.008) 100%);
+  --tone-forest-wash-hover: rgba(22, 107, 58, 0.105);
+  --tone-forest-border: rgba(22, 107, 58, 0.25);
 
   --tone-olive-accent: #2f6a1b;
-  --tone-olive-tint: rgba(47, 106, 27, 0.15);
-  --tone-olive-bg: rgba(47, 106, 27, 0.09);
-  --tone-olive-border: rgba(47, 106, 27, 0.31);
+  --tone-olive-tint: rgba(47, 106, 27, 0.14);
+  --tone-olive-bg: rgba(47, 106, 27, 0.07);
+  --tone-olive-wash: linear-gradient(90deg, rgba(47, 106, 27, 0.08) 0%, rgba(47, 106, 27, 0.032) 56%, rgba(47, 106, 27, 0.008) 100%);
+  --tone-olive-wash-hover: rgba(47, 106, 27, 0.105);
+  --tone-olive-border: rgba(47, 106, 27, 0.26);
 
   --tone-ochre-accent: #7a5b00;
-  --tone-ochre-tint: rgba(122, 91, 0, 0.15);
-  --tone-ochre-bg: rgba(122, 91, 0, 0.10);
-  --tone-ochre-border: rgba(122, 91, 0, 0.34);
+  --tone-ochre-tint: rgba(122, 91, 0, 0.14);
+  --tone-ochre-bg: rgba(122, 91, 0, 0.08);
+  --tone-ochre-wash: linear-gradient(90deg, rgba(122, 91, 0, 0.088) 0%, rgba(122, 91, 0, 0.036) 56%, rgba(122, 91, 0, 0.01) 100%);
+  --tone-ochre-wash-hover: rgba(122, 91, 0, 0.115);
+  --tone-ochre-border: rgba(122, 91, 0, 0.28);
 
   --tone-amber-accent: #944a00;
-  --tone-amber-tint: rgba(148, 74, 0, 0.15);
-  --tone-amber-bg: rgba(148, 74, 0, 0.105);
-  --tone-amber-border: rgba(148, 74, 0, 0.35);
+  --tone-amber-tint: rgba(148, 74, 0, 0.14);
+  --tone-amber-bg: rgba(148, 74, 0, 0.085);
+  --tone-amber-wash: linear-gradient(90deg, rgba(148, 74, 0, 0.092) 0%, rgba(148, 74, 0, 0.038) 56%, rgba(148, 74, 0, 0.01) 100%);
+  --tone-amber-wash-hover: rgba(148, 74, 0, 0.12);
+  --tone-amber-border: rgba(148, 74, 0, 0.29);
 
   --tone-sienna-accent: #9b4205;
-  --tone-sienna-tint: rgba(155, 66, 5, 0.15);
-  --tone-sienna-bg: rgba(155, 66, 5, 0.108);
-  --tone-sienna-border: rgba(155, 66, 5, 0.35);
+  --tone-sienna-tint: rgba(155, 66, 5, 0.14);
+  --tone-sienna-bg: rgba(155, 66, 5, 0.088);
+  --tone-sienna-wash: linear-gradient(90deg, rgba(155, 66, 5, 0.095) 0%, rgba(155, 66, 5, 0.04) 56%, rgba(155, 66, 5, 0.01) 100%);
+  --tone-sienna-wash-hover: rgba(155, 66, 5, 0.125);
+  --tone-sienna-border: rgba(155, 66, 5, 0.29);
 
   --tone-terracotta-accent: #a03b0b;
-  --tone-terracotta-tint: rgba(160, 59, 11, 0.15);
-  --tone-terracotta-bg: rgba(160, 59, 11, 0.11);
-  --tone-terracotta-border: rgba(160, 59, 11, 0.36);
+  --tone-terracotta-tint: rgba(160, 59, 11, 0.14);
+  --tone-terracotta-bg: rgba(160, 59, 11, 0.09);
+  --tone-terracotta-wash: linear-gradient(90deg, rgba(160, 59, 11, 0.098) 0%, rgba(160, 59, 11, 0.042) 56%, rgba(160, 59, 11, 0.01) 100%);
+  --tone-terracotta-wash-hover: rgba(160, 59, 11, 0.128);
+  --tone-terracotta-border: rgba(160, 59, 11, 0.30);
 
   --tone-vermilion-accent: #a32c12;
-  --tone-vermilion-tint: rgba(163, 44, 18, 0.15);
-  --tone-vermilion-bg: rgba(163, 44, 18, 0.115);
-  --tone-vermilion-border: rgba(163, 44, 18, 0.36);
+  --tone-vermilion-tint: rgba(163, 44, 18, 0.14);
+  --tone-vermilion-bg: rgba(163, 44, 18, 0.095);
+  --tone-vermilion-wash: linear-gradient(90deg, rgba(163, 44, 18, 0.102) 0%, rgba(163, 44, 18, 0.044) 56%, rgba(163, 44, 18, 0.012) 100%);
+  --tone-vermilion-wash-hover: rgba(163, 44, 18, 0.132);
+  --tone-vermilion-border: rgba(163, 44, 18, 0.31);
 
   --tone-carmine-accent: #9d1e1d;
-  --tone-carmine-tint: rgba(157, 30, 29, 0.16);
-  --tone-carmine-bg: rgba(157, 30, 29, 0.125);
-  --tone-carmine-border: rgba(157, 30, 29, 0.38);
+  --tone-carmine-tint: rgba(157, 30, 29, 0.15);
+  --tone-carmine-bg: rgba(157, 30, 29, 0.10);
+  --tone-carmine-wash: linear-gradient(90deg, rgba(157, 30, 29, 0.108) 0%, rgba(157, 30, 29, 0.048) 56%, rgba(157, 30, 29, 0.014) 100%);
+  --tone-carmine-wash-hover: rgba(157, 30, 29, 0.138);
+  --tone-carmine-border: rgba(157, 30, 29, 0.32);
 
   --tone-rose-accent: #961524;
-  --tone-rose-tint: rgba(150, 21, 36, 0.16);
-  --tone-rose-bg: rgba(150, 21, 36, 0.13);
-  --tone-rose-border: rgba(150, 21, 36, 0.38);
+  --tone-rose-tint: rgba(150, 21, 36, 0.15);
+  --tone-rose-bg: rgba(150, 21, 36, 0.108);
+  --tone-rose-wash: linear-gradient(90deg, rgba(150, 21, 36, 0.115) 0%, rgba(150, 21, 36, 0.055) 60%, rgba(150, 21, 36, 0.02) 100%);
+  --tone-rose-wash-hover: rgba(150, 21, 36, 0.145);
+  --tone-rose-border: rgba(150, 21, 36, 0.34);
 
   --tone-burgundy-accent: #7f1226;
-  --tone-burgundy-tint: rgba(127, 18, 38, 0.17);
-  --tone-burgundy-bg: rgba(127, 18, 38, 0.14);
-  --tone-burgundy-border: rgba(127, 18, 38, 0.40);
+  --tone-burgundy-tint: rgba(127, 18, 38, 0.16);
+  --tone-burgundy-bg: rgba(127, 18, 38, 0.115);
+  --tone-burgundy-wash: linear-gradient(90deg, rgba(127, 18, 38, 0.122) 0%, rgba(127, 18, 38, 0.06) 60%, rgba(127, 18, 38, 0.022) 100%);
+  --tone-burgundy-wash-hover: rgba(127, 18, 38, 0.15);
+  --tone-burgundy-border: rgba(127, 18, 38, 0.36);
 
   --tone-plum-accent: #64123c;
-  --tone-plum-tint: rgba(100, 18, 60, 0.17);
-  --tone-plum-bg: rgba(100, 18, 60, 0.145);
-  --tone-plum-border: rgba(100, 18, 60, 0.40);
+  --tone-plum-tint: rgba(100, 18, 60, 0.16);
+  --tone-plum-bg: rgba(100, 18, 60, 0.12);
+  --tone-plum-wash: linear-gradient(90deg, rgba(100, 18, 60, 0.125) 0%, rgba(100, 18, 60, 0.062) 60%, rgba(100, 18, 60, 0.022) 100%);
+  --tone-plum-wash-hover: rgba(100, 18, 60, 0.155);
+  --tone-plum-border: rgba(100, 18, 60, 0.36);
 
   --tone-amethyst-accent: #441452;
-  --tone-amethyst-tint: rgba(68, 20, 82, 0.18);
-  --tone-amethyst-bg: rgba(68, 20, 82, 0.155);
-  --tone-amethyst-border: rgba(68, 20, 82, 0.42);
+  --tone-amethyst-tint: rgba(68, 20, 82, 0.17);
+  --tone-amethyst-bg: rgba(68, 20, 82, 0.125);
+  --tone-amethyst-wash: linear-gradient(90deg, rgba(68, 20, 82, 0.13) 0%, rgba(68, 20, 82, 0.065) 60%, rgba(68, 20, 82, 0.025) 100%);
+  --tone-amethyst-wash-hover: rgba(68, 20, 82, 0.16);
+  --tone-amethyst-border: rgba(68, 20, 82, 0.38);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
 
 /*
- * Nocturnal Archival Observatory ("Candlelit Espresso Paper & Warm Tungsten")
- * Automatically engaged by the Cloudflare edge whenever the sun is below the
- * horizon (-0.833 deg) at the visitor's IP location. Zero cold blues, zero neon,
- * WCAG AA >= 5.1:1 across every foreground ink and mineral pigment band.
+ * Nocturnal Specimen Folio ("Smoked Charcoal Rag Paper & Mineral Gouache")
+ * Automatically engaged at the Cloudflare edge whenever the sun is below -0.833 deg
+ * at the visitor's IP location. Warm carbon-umber paper tooth, earthy gouache pigments,
+ * WCAG AA >= 4.7:1 across every foreground ink and mineral band, zero neon glare.
  */
 :root[data-theme="night"] {
-  --color-paper: #151110;
-  --color-paper-lift: #1e1816;
-  --color-linen: #28201d;
-  --color-ink: #efe8dc;
-  --color-ink-body: #d0c5b7;
-  --color-ink-secondary: #beb2a4;
-  --color-ink-muted: #9c8f82;
-  --color-ink-subtle: #a99c8f;
-  --color-ink-faint: #9c8f82;
-  --color-oxblood: #e06e63;
-  --color-oxblood-deep: #b84b42;
-  --color-oxblood-hover: #ed8277;
-  --color-oxblood-lift: #e87e73;
-  --color-oxblood-btn: #8e2e2b;
-  --color-oxblood-btn-hover: #a63834;
-  --color-oxblood-btn-text: #faf7f1;
-  --color-moss: #64b68a;
-  --color-ochre: #dfaa52;
-  --color-crimson: #f06e72;
-  --color-prod-line: #df6774;
-  --color-staging-bg: #231b12;
-  --color-staging-label: #e6c386;
+  --color-paper: #141110;
+  --color-paper-lift: #1c1816;
+  --color-linen: #26201d;
+  --color-ink: #ede6da;
+  --color-ink-body: #ccc1b3;
+  --color-ink-secondary: #bdb1a3;
+  --color-ink-muted: #9a8d80;
+  --color-ink-subtle: #a79a8d;
+  --color-ink-faint: #988b7e;
+  --color-oxblood: #d46d64;
+  --color-oxblood-deep: #ad4941;
+  --color-oxblood-hover: #e28077;
+  --color-oxblood-lift: #de7a70;
+  --color-oxblood-btn: #882d2a;
+  --color-oxblood-btn-hover: #9f3632;
+  --color-oxblood-btn-text: #f8f4ec;
+  --color-moss: #6ca87f;
+  --color-ochre: #d1a554;
+  --color-crimson: #e06d70;
+  --color-prod-line: #cf6774;
+  --color-staging-bg: #221a12;
+  --color-staging-label: #dfc088;
 
-  --bg-paper: #151110;
-  --bg-paper-lift: #1e1816;
-  --bg-linen: #28201d;
-  --bg-radial-top: #1c1715;
-  --bg-radial-mid: #151110;
-  --bg-radial-edge: #100c0b;
-  --ink-primary: #efe8dc;
-  --ink-body: #d0c5b7;
-  --ink-secondary: #beb2a4;
-  --ink-muted: #9c8f82;
-  --ink-faint: #9c8f82;
-  --rule-hairline: rgba(239, 232, 220, 0.12);
-  --rule-strong: rgba(239, 232, 220, 0.28);
-  --rule-dotted: rgba(239, 232, 220, 0.34);
-  --scrollbar-thumb: rgba(239, 232, 220, 0.18);
-  --scrollbar-thumb-hover: rgba(224, 110, 99, 0.48);
-  --accent-oxblood: #e06e63;
-  --accent-oxblood-deep: #b84b42;
-  --accent-moss: #64b68a;
-  --accent-ochre: #dfaa52;
-  --accent-crimson: #f06e72;
-  --accent-prod-line: #df6774;
+  --bg-paper: #141110;
+  --bg-paper-lift: #1c1816;
+  --bg-linen: #26201d;
+  --bg-radial-top: #181412;
+  --bg-radial-mid: #141110;
+  --bg-radial-edge: #100d0c;
+  --paper-grain-opacity: 0.048;
+  --paper-grain-blend: soft-light;
+  --ink-primary: #ede6da;
+  --ink-body: #ccc1b3;
+  --ink-secondary: #bdb1a3;
+  --ink-muted: #9a8d80;
+  --ink-faint: #988b7e;
+  --rule-hairline: rgba(237, 230, 218, 0.11);
+  --rule-strong: rgba(237, 230, 218, 0.26);
+  --rule-dotted: rgba(237, 230, 218, 0.32);
+  --scrollbar-thumb: rgba(237, 230, 218, 0.18);
+  --scrollbar-thumb-hover: rgba(212, 109, 100, 0.48);
+  --accent-oxblood: #d46d64;
+  --accent-oxblood-deep: #ad4941;
+  --accent-moss: #6ca87f;
+  --accent-ochre: #d1a554;
+  --accent-crimson: #e06d70;
+  --accent-prod-line: #cf6774;
+  --hero-curve-stroke: rgba(207, 103, 116, 0.28);
   --btn-primary-shadow: rgba(0, 0, 0, 0.42);
-  --selection-bg: #8e2e2b;
-  --selection-text: #faf7f1;
+  --selection-bg: #882d2a;
+  --selection-text: #f8f4ec;
 
-  /* LIVE sign deepens to matte soot obsidian with whisper-thin warm edge */
+  /* LIVE sign deepens to matte soot obsidian */
   --live-sign-bg: #0c0908;
-  --live-sign-stroke: rgba(245, 158, 50, 0.18);
+  --live-sign-stroke: rgba(245, 158, 50, 0.16);
 
-  /* WatchfulCanary candlelit nocturnal plumage — warm illuminated oxblood & pale horn toes */
-  --canary-crown-0: #c45950;
-  --canary-crown-1: #9e3d38;
-  --canary-crown-2: #752725;
-  --canary-breast-0: #a8443d;
-  --canary-breast-1: #c46a5f;
-  --canary-breast-2: #dfbca9;
-  --canary-breast-3: #efe6d8;
-  --canary-wing-0: #a13f39;
-  --canary-wing-1: #6b2423;
-  --canary-tail-0: #933632;
-  --canary-tail-1: #bb6255;
-  --canary-tail-stroke: #5c1e1d;
-  --canary-tail-spine: #4e1717;
-  --canary-beak-0: #9d8d84;
-  --canary-beak-1: #685b55;
-  --canary-beak-highlight: #c9bbb2;
-  --canary-leg: #9e8e83;
-  --canary-toe-back: #86776d;
-  --canary-toe-0: #9c8c81;
-  --canary-toe-1: #b5a599;
-  --canary-toe-2: #8c7d73;
-  --canary-belly-soft: #efe6d8;
-  --canary-wingbar: #f2e9dc;
-  --canary-wingbar-mark: #7c2a28;
-  --canary-eye-rim: #f2e9dc;
-  --canary-eye-iris: #151110;
-  --canary-breached-body: #e85d63;
-  --canary-breached-wing: #b5343c;
-  --canary-breached-tail: #c9444c;
-  --canary-breached-leg: #a8998e;
+  /* Matte mineral gouache pigments (Nocturnal — earthy, muted, WCAG AA >= 4.7:1) */
+  --tone-teal-accent: #5ba9a0;
+  --tone-teal-tint: rgba(91, 169, 160, 0.15);
+  --tone-teal-bg: rgba(91, 169, 160, 0.08);
+  --tone-teal-wash: linear-gradient(90deg, rgba(91, 169, 160, 0.105) 0%, rgba(91, 169, 160, 0.042) 58%, rgba(91, 169, 160, 0.01) 100%);
+  --tone-teal-wash-hover: rgba(91, 169, 160, 0.14);
+  --tone-teal-border: rgba(91, 169, 160, 0.26);
 
-  /* Illuminated mineral pigments (Nocturnal — WCAG AA >= 5.2:1 on warm obsidian) */
-  --tone-teal-accent: #4fc0b5;
-  --tone-teal-tint: rgba(79, 192, 181, 0.16);
-  --tone-teal-bg: rgba(79, 192, 181, 0.095);
-  --tone-teal-border: rgba(79, 192, 181, 0.28);
+  --tone-forest-accent: #6ca87c;
+  --tone-forest-tint: rgba(108, 168, 124, 0.15);
+  --tone-forest-bg: rgba(108, 168, 124, 0.08);
+  --tone-forest-wash: linear-gradient(90deg, rgba(108, 168, 124, 0.105) 0%, rgba(108, 168, 124, 0.042) 58%, rgba(108, 168, 124, 0.01) 100%);
+  --tone-forest-wash-hover: rgba(108, 168, 124, 0.14);
+  --tone-forest-border: rgba(108, 168, 124, 0.26);
 
-  --tone-forest-accent: #62c384;
-  --tone-forest-tint: rgba(98, 195, 132, 0.16);
-  --tone-forest-bg: rgba(98, 195, 132, 0.095);
-  --tone-forest-border: rgba(98, 195, 132, 0.28);
+  --tone-olive-accent: #92aa67;
+  --tone-olive-tint: rgba(146, 170, 103, 0.15);
+  --tone-olive-bg: rgba(146, 170, 103, 0.08);
+  --tone-olive-wash: linear-gradient(90deg, rgba(146, 170, 103, 0.105) 0%, rgba(146, 170, 103, 0.042) 58%, rgba(146, 170, 103, 0.01) 100%);
+  --tone-olive-wash-hover: rgba(146, 170, 103, 0.14);
+  --tone-olive-border: rgba(146, 170, 103, 0.26);
 
-  --tone-olive-accent: #8ec45f;
-  --tone-olive-tint: rgba(142, 196, 95, 0.16);
-  --tone-olive-bg: rgba(142, 196, 95, 0.095);
-  --tone-olive-border: rgba(142, 196, 95, 0.28);
+  --tone-ochre-accent: #d0a652;
+  --tone-ochre-tint: rgba(208, 166, 82, 0.16);
+  --tone-ochre-bg: rgba(208, 166, 82, 0.085);
+  --tone-ochre-wash: linear-gradient(90deg, rgba(208, 166, 82, 0.11) 0%, rgba(208, 166, 82, 0.046) 58%, rgba(208, 166, 82, 0.012) 100%);
+  --tone-ochre-wash-hover: rgba(208, 166, 82, 0.145);
+  --tone-ochre-border: rgba(208, 166, 82, 0.28);
 
-  --tone-ochre-accent: #dfb04a;
-  --tone-ochre-tint: rgba(223, 176, 74, 0.17);
-  --tone-ochre-bg: rgba(223, 176, 74, 0.10);
-  --tone-ochre-border: rgba(223, 176, 74, 0.30);
+  --tone-amber-accent: #d48e51;
+  --tone-amber-tint: rgba(212, 142, 81, 0.16);
+  --tone-amber-bg: rgba(212, 142, 81, 0.088);
+  --tone-amber-wash: linear-gradient(90deg, rgba(212, 142, 81, 0.112) 0%, rgba(212, 142, 81, 0.048) 58%, rgba(212, 142, 81, 0.012) 100%);
+  --tone-amber-wash-hover: rgba(212, 142, 81, 0.15);
+  --tone-amber-border: rgba(212, 142, 81, 0.29);
 
-  --tone-amber-accent: #e69748;
-  --tone-amber-tint: rgba(230, 151, 72, 0.17);
-  --tone-amber-bg: rgba(230, 151, 72, 0.105);
-  --tone-amber-border: rgba(230, 151, 72, 0.31);
+  --tone-sienna-accent: #d78154;
+  --tone-sienna-tint: rgba(215, 129, 84, 0.16);
+  --tone-sienna-bg: rgba(215, 129, 84, 0.09);
+  --tone-sienna-wash: linear-gradient(90deg, rgba(215, 129, 84, 0.115) 0%, rgba(215, 129, 84, 0.048) 58%, rgba(215, 129, 84, 0.012) 100%);
+  --tone-sienna-wash-hover: rgba(215, 129, 84, 0.152);
+  --tone-sienna-border: rgba(215, 129, 84, 0.30);
 
-  --tone-sienna-accent: #ea884b;
-  --tone-sienna-tint: rgba(234, 136, 75, 0.17);
-  --tone-sienna-bg: rgba(234, 136, 75, 0.108);
-  --tone-sienna-border: rgba(234, 136, 75, 0.32);
+  --tone-terracotta-accent: #d67658;
+  --tone-terracotta-tint: rgba(214, 118, 88, 0.17);
+  --tone-terracotta-bg: rgba(214, 118, 88, 0.092);
+  --tone-terracotta-wash: linear-gradient(90deg, rgba(214, 118, 88, 0.118) 0%, rgba(214, 118, 88, 0.05) 58%, rgba(214, 118, 88, 0.012) 100%);
+  --tone-terracotta-wash-hover: rgba(214, 118, 88, 0.155);
+  --tone-terracotta-border: rgba(214, 118, 88, 0.31);
 
-  --tone-terracotta-accent: #ec7d52;
-  --tone-terracotta-tint: rgba(236, 125, 82, 0.18);
-  --tone-terracotta-bg: rgba(236, 125, 82, 0.11);
-  --tone-terracotta-border: rgba(236, 125, 82, 0.33);
+  --tone-vermilion-accent: #d46d5e;
+  --tone-vermilion-tint: rgba(212, 109, 94, 0.17);
+  --tone-vermilion-bg: rgba(212, 109, 94, 0.095);
+  --tone-vermilion-wash: linear-gradient(90deg, rgba(212, 109, 94, 0.12) 0%, rgba(212, 109, 94, 0.052) 58%, rgba(212, 109, 94, 0.014) 100%);
+  --tone-vermilion-wash-hover: rgba(212, 109, 94, 0.158);
+  --tone-vermilion-border: rgba(212, 109, 94, 0.32);
 
-  --tone-vermilion-accent: #ec725b;
-  --tone-vermilion-tint: rgba(236, 114, 91, 0.18);
-  --tone-vermilion-bg: rgba(236, 114, 91, 0.115);
-  --tone-vermilion-border: rgba(236, 114, 91, 0.34);
+  --tone-carmine-accent: #d0676a;
+  --tone-carmine-tint: rgba(208, 103, 106, 0.17);
+  --tone-carmine-bg: rgba(208, 103, 106, 0.10);
+  --tone-carmine-wash: linear-gradient(90deg, rgba(208, 103, 106, 0.125) 0%, rgba(208, 103, 106, 0.055) 58%, rgba(208, 103, 106, 0.015) 100%);
+  --tone-carmine-wash-hover: rgba(208, 103, 106, 0.165);
+  --tone-carmine-border: rgba(208, 103, 106, 0.33);
 
-  --tone-carmine-accent: #eb6b68;
-  --tone-carmine-tint: rgba(235, 107, 104, 0.18);
-  --tone-carmine-bg: rgba(235, 107, 104, 0.12);
-  --tone-carmine-border: rgba(235, 107, 104, 0.35);
+  --tone-rose-accent: #cd6674;
+  --tone-rose-tint: rgba(205, 102, 116, 0.18);
+  --tone-rose-bg: rgba(205, 102, 116, 0.108);
+  --tone-rose-wash: linear-gradient(90deg, rgba(205, 102, 116, 0.135) 0%, rgba(205, 102, 116, 0.062) 60%, rgba(205, 102, 116, 0.018) 100%);
+  --tone-rose-wash-hover: rgba(205, 102, 116, 0.175);
+  --tone-rose-border: rgba(205, 102, 116, 0.34);
 
-  --tone-rose-accent: #e96874;
-  --tone-rose-tint: rgba(233, 104, 116, 0.19);
-  --tone-rose-bg: rgba(233, 104, 116, 0.125);
-  --tone-rose-border: rgba(233, 104, 116, 0.36);
+  --tone-burgundy-accent: #c66a7f;
+  --tone-burgundy-tint: rgba(198, 106, 127, 0.18);
+  --tone-burgundy-bg: rgba(198, 106, 127, 0.112);
+  --tone-burgundy-wash: linear-gradient(90deg, rgba(198, 106, 127, 0.14) 0%, rgba(198, 106, 127, 0.065) 60%, rgba(198, 106, 127, 0.02) 100%);
+  --tone-burgundy-wash-hover: rgba(198, 106, 127, 0.18);
+  --tone-burgundy-border: rgba(198, 106, 127, 0.35);
 
-  --tone-burgundy-accent: #e0687f;
-  --tone-burgundy-tint: rgba(224, 104, 127, 0.19);
-  --tone-burgundy-bg: rgba(224, 104, 127, 0.13);
-  --tone-burgundy-border: rgba(224, 104, 127, 0.37);
+  --tone-plum-accent: #b97499;
+  --tone-plum-tint: rgba(185, 116, 153, 0.18);
+  --tone-plum-bg: rgba(185, 116, 153, 0.112);
+  --tone-plum-wash: linear-gradient(90deg, rgba(185, 116, 153, 0.14) 0%, rgba(185, 116, 153, 0.065) 60%, rgba(185, 116, 153, 0.02) 100%);
+  --tone-plum-wash-hover: rgba(185, 116, 153, 0.18);
+  --tone-plum-border: rgba(185, 116, 153, 0.35);
 
-  --tone-plum-accent: #d576a5;
-  --tone-plum-tint: rgba(213, 118, 165, 0.19);
-  --tone-plum-bg: rgba(213, 118, 165, 0.13);
-  --tone-plum-border: rgba(213, 118, 165, 0.37);
-
-  --tone-amethyst-accent: #bc85d6;
-  --tone-amethyst-tint: rgba(188, 133, 214, 0.20);
-  --tone-amethyst-bg: rgba(188, 133, 214, 0.135);
-  --tone-amethyst-border: rgba(188, 133, 214, 0.38);
+  --tone-amethyst-accent: #a77fb7;
+  --tone-amethyst-tint: rgba(167, 127, 183, 0.19);
+  --tone-amethyst-bg: rgba(167, 127, 183, 0.118);
+  --tone-amethyst-wash: linear-gradient(90deg, rgba(167, 127, 183, 0.145) 0%, rgba(167, 127, 183, 0.068) 60%, rgba(167, 127, 183, 0.022) 100%);
+  --tone-amethyst-wash-hover: rgba(167, 127, 183, 0.185);
+  --tone-amethyst-border: rgba(167, 127, 183, 0.36);
 
   color-scheme: dark;
 }
@@ -327,9 +322,9 @@ html,
 body {
   background-color: var(--bg-paper);
   background-image: radial-gradient(
-    110% 75% at 50% 18%,
+    115% 80% at 50% 16%,
     var(--bg-radial-top) 0%,
-    var(--bg-radial-mid) 55%,
+    var(--bg-radial-mid) 56%,
     var(--bg-radial-edge) 100%
   );
   background-attachment: fixed;
@@ -337,6 +332,19 @@ body {
   font-family: var(--font-sans);
   overflow-x: clip;
   min-height: 100%;
+}
+
+/* Tactile fine cotton-rag paper fiber tooth — static zero-network inline SVG grain */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  opacity: var(--paper-grain-opacity);
+  mix-blend-mode: var(--paper-grain-blend);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
 }
 
 /* Smooth cross-fade applied transiently only during automatic live sunrise/sunset shifts */
@@ -352,6 +360,11 @@ html.solar-transition section {
     background-color 850ms ease,
     color 850ms ease,
     border-color 850ms ease;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+  font-optical-sizing: auto;
 }
 
 .font-display {
@@ -390,19 +403,14 @@ textarea {
   transform: scale(0.985);
 }
 
-.ladder-row {
-  transition:
-    filter 150ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease;
+/* Open-paper specimen ledger row: breathable watercolor mineral wash, deepening softly on hover */
+.ledger-specimen-row {
+  background-image: var(--row-wash);
+  transition: background-color 160ms ease;
 }
 
-.ladder-row:hover {
-  filter: brightness(0.97);
-}
-
-:root[data-theme="night"] .ladder-row:hover {
-  filter: brightness(1.13);
+.ledger-specimen-row:hover {
+  background-color: var(--row-wash-hover);
 }
 
 .editorial-link {
@@ -524,63 +532,47 @@ textarea {
   animation: tungsten-breathe 7.1s ease-in-out infinite 2.4s;
 }
 
-/* Watchful canary — restrained breathing, occasional head tilt & tail settling flick (toes stay anchored) */
-@keyframes canary-breathe {
+/* Naturalist finch perched on Production Use Line — pivots cleanly around its gripping talons (56% 87%) */
+@keyframes finch-perch-sway {
   0%,
+  64%,
   100% {
-    transform: translateY(0) scaleY(1);
+    transform: rotate(0deg) scaleY(1);
   }
-  50% {
-    transform: translateY(-0.28px) scaleY(1.016);
+  32% {
+    transform: rotate(0deg) scaleY(1.012);
   }
-}
-
-@keyframes canary-head-tilt {
-  0%,
-  68%,
-  100% {
-    transform: rotate(0deg);
+  70%,
+  77% {
+    transform: rotate(-2.2deg) scaleY(1.008);
   }
-  74%,
-  81% {
-    transform: rotate(-3.1deg);
-  }
-  86%,
-  90% {
-    transform: rotate(1.6deg);
-  }
-}
-
-@keyframes canary-tail-flick {
-  0%,
-  78%,
-  100% {
-    transform: rotate(0deg);
-  }
-  82% {
-    transform: rotate(-2.5deg);
-  }
+  83%,
   87% {
-    transform: rotate(0.6deg);
+    transform: rotate(1.1deg) scaleY(1);
   }
 }
 
-.canary-torso {
-  transform-box: view-box;
-  transform-origin: 58px 40.5px;
-  animation: canary-breathe 4.2s ease-in-out infinite;
+.finch-perched {
+  transform-origin: 56% 87%;
+  animation: finch-perch-sway 10.6s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  transition: transform 240ms var(--ease-out);
 }
 
-.canary-head {
-  transform-box: view-box;
-  transform-origin: 65px 21px;
-  animation: canary-head-tilt 11.4s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+.finch-perched-alert {
+  transform: rotate(-3.2deg) translateY(-1px);
 }
 
-.canary-tail {
-  transform-box: view-box;
-  transform-origin: 41px 38px;
-  animation: canary-tail-flick 8.7s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+.finch-day-img {
+  display: block;
+}
+.finch-night-img {
+  display: none;
+}
+:root[data-theme="night"] .finch-day-img {
+  display: none;
+}
+:root[data-theme="night"] .finch-night-img {
+  display: block;
 }
 
 /* Quiet archival scrollbars */
@@ -621,9 +613,8 @@ textarea {
     opacity: 1 !important;
   }
 
-  .canary-torso,
-  .canary-head,
-  .canary-tail {
+  .finch-perched,
+  .finch-perched-alert {
     animation: none !important;
     transform: none !important;
   }

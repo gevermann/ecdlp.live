@@ -199,15 +199,14 @@ export function ProofDetailPage() {
         </div>
       ) : bundle && pres && h2c && enc ? (
         <>
-          {/* Editorial Verified Result Certificate Card */}
+          {/* Archival Verified Result Specimen Plate */}
           <section
             aria-labelledby="proof-cert-heading"
             style={{
-              backgroundColor: pres.rowBg,
-              borderColor: pres.rowBorder,
+              backgroundImage: pres.rowWash,
               borderTopColor: pres.accent,
             }}
-            className="rounded-[3px] border border-t-[4px] p-5 sm:p-6 space-y-5"
+            className="border-t-[3px] border-b border-b-ink/14 py-5 px-4 sm:py-6 sm:px-5 space-y-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
@@ -219,7 +218,7 @@ export function ProofDetailPage() {
 
                 <h1
                   id="proof-cert-heading"
-                  className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-tight"
+                  className="font-editorial text-2xl sm:text-[34px] font-medium tracking-[-0.02em] text-ink leading-tight"
                 >
                   {bundle.proof.handle} solved {pres.curveName}
                 </h1>

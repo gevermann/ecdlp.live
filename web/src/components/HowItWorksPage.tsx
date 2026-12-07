@@ -130,7 +130,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           </nav>
         </div>
 
-        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-[1.15]">
+        <h1 className="font-editorial text-[28px] sm:text-[36px] font-medium tracking-[-0.02em] text-ink leading-[1.12]">
           How it works
         </h1>
       </section>

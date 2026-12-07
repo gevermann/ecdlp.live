@@ -31,8 +31,8 @@ export interface CanvasThemePalette {
 }
 
 const THEME_CHANGE_EVENT = "ecdlp-theme-change";
-const DAY_THEME_COLOR = "#F4EFE6";
-const NIGHT_THEME_COLOR = "#151110";
+const DAY_THEME_COLOR = "#F5F0E7";
+const NIGHT_THEME_COLOR = "#141110";
 const MAX_TIMER_MS = 6 * 60 * 60 * 1000; // 6h ceiling prevents 32-bit timer drift & handles polar regions
 const TRANSITION_BUFFER_MS = 5_000; // Re-query 5s past predicted sunrise/sunset
 
@@ -46,23 +46,23 @@ export function getCanvasThemePalette(
 ): CanvasThemePalette {
   if (theme === "night") {
     return {
-      paperBg: "#1E1816",
-      gridHairline: "rgba(239, 232, 220, 0.075)",
-      axisHairline: "rgba(239, 232, 220, 0.22)",
-      frameBorder: "rgba(239, 232, 220, 0.18)",
-      subtlePoint: "rgba(239, 232, 220, 0.26)",
-      subtlePointLight: "rgba(239, 232, 220, 0.20)",
-      walkRgb: "239, 232, 220",
-      ochreRgb: "223, 170, 82",
-      ochre: "#DFAA52",
-      moss: "#64B68A",
-      mossStroke: "rgba(100, 182, 138, 0.72)",
-      oxblood: "#E06E63",
-      oxbloodCrosshair: "rgba(224, 110, 99, 0.45)",
-      oxbloodStroke: "rgba(224, 110, 99, 0.55)",
-      inkPrimary: "#EFE8DC",
-      inkFaint: "#9C8F82",
-      labelBg: "rgba(21, 17, 16, 0.94)",
+      paperBg: "#1C1816",
+      gridHairline: "rgba(237, 230, 218, 0.07)",
+      axisHairline: "rgba(237, 230, 218, 0.20)",
+      frameBorder: "rgba(237, 230, 218, 0.16)",
+      subtlePoint: "rgba(237, 230, 218, 0.24)",
+      subtlePointLight: "rgba(237, 230, 218, 0.18)",
+      walkRgb: "237, 230, 218",
+      ochreRgb: "209, 165, 84",
+      ochre: "#D1A554",
+      moss: "#6CA87F",
+      mossStroke: "rgba(108, 168, 127, 0.72)",
+      oxblood: "#D46D64",
+      oxbloodCrosshair: "rgba(212, 109, 100, 0.45)",
+      oxbloodStroke: "rgba(212, 109, 100, 0.55)",
+      inkPrimary: "#EDE6DA",
+      inkFaint: "#988B7E",
+      labelBg: "rgba(20, 17, 16, 0.94)",
     };
   }
 

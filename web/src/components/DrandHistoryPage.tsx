@@ -259,7 +259,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
-          <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-[1.15]">
+          <h1 className="font-editorial text-[28px] sm:text-[36px] font-medium tracking-[-0.02em] text-ink leading-[1.12]">
             drand History
           </h1>
           <p className="text-sm leading-relaxed text-ink-subtle">

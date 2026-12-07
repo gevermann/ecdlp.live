@@ -8,16 +8,31 @@ export function Footer(_props: FooterProps) {
   return (
     <footer className="mt-20">
       <div className="mx-auto max-w-[920px] border-t border-ink/12 px-5 py-7 sm:px-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-ink-muted">
-        <div>
-          Built by{" "}
-          <a
-            href="https://cryptography.consulting"
-            target="_blank"
-            rel="noreferrer"
-            className="editorial-link text-oxblood font-medium"
+        <div className="inline-flex items-center gap-2 font-editorial text-[13px] text-ink-muted">
+          <svg
+            viewBox="0 0 28 16"
+            aria-hidden="true"
+            className="h-[11px] w-[19px] shrink-0 opacity-75"
           >
-            cryptography.consulting
-          </a>
+            <path
+              d="M 27 14.8 C 21 11.4 17.5 10.6 14 11.8 C 9 13.4 2.5 12.2 2.5 8 C 2.5 3.8 9 2.6 14 4.2 C 17.5 5.4 21 4.6 27 1.2"
+              fill="none"
+              stroke="var(--accent-oxblood)"
+              strokeWidth="1.35"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span>
+            <em className="italic">Built by</em>{" "}
+            <a
+              href="https://cryptography.consulting"
+              target="_blank"
+              rel="noreferrer"
+              className="editorial-link text-oxblood font-medium not-italic"
+            >
+              cryptography.consulting
+            </a>
+          </span>
         </div>
 
         <nav aria-label="Footer" className="flex items-center gap-x-6">

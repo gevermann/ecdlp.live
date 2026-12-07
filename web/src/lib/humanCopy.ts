@@ -32,6 +32,10 @@ export interface CurvePresentation {
   tint: string;
   /** Distinct tinted band surface fill emphasizing difficulty tier */
   rowBg: string;
+  /** Open-paper horizontal watercolor wash for ledger rows */
+  rowWash: string;
+  /** Subtle deeper hover wash for open-paper ledger rows */
+  rowWashHover: string;
   /** Crisp border tint framing each difficulty band */
   rowBorder: string;
   /** Effective work label shown beside the log2 meter (pure power-of-two) */
@@ -60,6 +64,8 @@ function toneTokens(tone: CurveTone, accentHex: string) {
     accentHex,
     tint: `var(--tone-${tone}-tint)`,
     rowBg: `var(--tone-${tone}-bg)`,
+    rowWash: `var(--tone-${tone}-wash)`,
+    rowWashHover: `var(--tone-${tone}-wash-hover)`,
     rowBorder: `var(--tone-${tone}-border)`,
   };
 }

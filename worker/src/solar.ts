@@ -18,8 +18,8 @@ export type SolarSource = "ip" | "unknown";
 /** Standard USNO/NOAA geometric sunrise/sunset altitude (refraction + solar semi-diameter). */
 export const SUN_HORIZON_DEG = -0.833;
 
-export const DAY_THEME_COLOR = "#F4EFE6";
-export const NIGHT_THEME_COLOR = "#151110";
+export const DAY_THEME_COLOR = "#F5F0E7";
+export const NIGHT_THEME_COLOR = "#141110";
 
 export interface SolarComputation {
   theme: SolarTheme;
