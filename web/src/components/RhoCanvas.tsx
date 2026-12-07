@@ -164,10 +164,10 @@ export function RhoCanvas({
 
     if (points.length === 0 && !collision) {
       ctx.fillStyle = "#6D5D57";
-      ctx.font = '11px "IBM Plex Mono", monospace';
+      ctx.font = '11.5px "Archivo", sans-serif';
       ctx.fillText(
         mode === "mov"
-          ? "Evaluating Tate pairing e(Q, G1) -> F_(p^2)* and starting 64 GT trails in Rust/WASM"
+          ? "Evaluating Tate pairing and starting 64 field trails in Rust/WASM"
           : "Waiting for walk · 128 parallel Pollard's rho trails in Rust/WASM",
         12,
         h - 12
@@ -225,9 +225,9 @@ export function RhoCanvas({
       ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.font = '500 10.5px "IBM Plex Mono", monospace';
-      const label = "COLLISION FOUND";
-      const labelW = 114;
+      ctx.font = '600 11px "Archivo", sans-serif';
+      const label = "Collision found";
+      const labelW = 94;
       const labelH = 18;
       const textX =
         cx + 14 + labelW < w - 8 ? cx + 14 : Math.max(8, cx - labelW - 14);
@@ -411,7 +411,7 @@ export function RhoCanvas({
             <span className="font-medium text-[#1B1414]">
               Tate pairing transfer into F<sub>p²</sub>*
             </span>
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#27543E] tabular">
               <CheckCircle2 className="h-3 w-3" />
               {transferInfo.bilinearityOk ? "order verified" : "transferred"} ·{" "}
               {transferInfo.transferMs}ms
@@ -433,7 +433,7 @@ export function RhoCanvas({
       )}
 
       {ops > 0 && (
-        <div className="text-xs text-[#5E504C] font-mono tabular">
+        <div className="text-xs text-[#5E504C] tabular">
           <span>
             {formatCompactOps(ops)} {mode === "mov" ? "field steps" : "steps"}
           </span>
@@ -462,11 +462,11 @@ export function RhoCanvas({
               className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
               aria-label={
                 mode === "mov"
-                  ? "Live MOV target-group G_T distinguished-point random walk visualization"
+                  ? "Live MOV target-field distinguished-point random walk visualization"
                   : "Live Pollard's rho distinguished-point random walk visualization"
               }
             />
-            <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-[#1B1414]/10 bg-[#FAF7F1]/95 px-2 py-0.5 font-mono text-[11px] text-[#524541]">
+            <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-[#1B1414]/10 bg-[#FAF7F1]/95 px-2 py-0.5 text-[11.5px] text-[#524541]">
               <span className="inline-flex items-center gap-1">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#1B1414]/55" />
                 walk
@@ -481,21 +481,17 @@ export function RhoCanvas({
               </span>
             </div>
           </div>
-          <p className="text-[11.5px] text-[#574A45]">
+          <p className="text-xs text-[#574A45]">
             {mode === "mov" ? (
               <>
-                Live plot of normalized target-field coordinates{" "}
-                <code className="font-mono text-[#1B1414]">(Re/p, Im/p)</code> inside{" "}
-                <code className="font-mono text-[#1B1414]">G_T = μ_r ⊂ F_(p²)*</code> from your
-                browser&apos;s Rust/WASM conjugation-map rho walk (64 parallel trails, zero modular
-                inversions), recovering <code className="font-mono text-[#1B1414]">d</code> to sign
-                a valid G₁ ECDSA proof.
+                Live plot of normalized target-field coordinates (Re/p, Im/p) inside F
+                <sub>p²</sub>* from your browser&apos;s Rust/WASM conjugation-map rho walk (64
+                parallel trails, zero modular inversions), recovering d to sign a valid ECDSA proof.
               </>
             ) : (
               <>
-                Live plot of normalized curve coordinates{" "}
-                <code className="font-mono text-[#1B1414]">(x/p, y/p)</code> sampled directly from
-                your browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
+                Live plot of normalized curve coordinates (x/p, y/p) sampled directly from your
+                browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
               </>
             )}
           </p>
@@ -503,7 +499,7 @@ export function RhoCanvas({
       )}
 
       {error && (
-        <p className="font-mono text-xs text-[#A61C1C]">{error}</p>
+        <p className="text-xs text-[#A61C1C]">{error}</p>
       )}
     </div>
   );

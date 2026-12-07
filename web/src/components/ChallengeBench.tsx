@@ -418,7 +418,7 @@ export function ChallengeBench({
                 onChange={(e) => updateUserHandle(e.target.value)}
                 placeholder={defaultAnonHandle}
                 spellCheck={false}
-                className="h-9 w-44 rounded-[3px] border border-[#1B1414]/22 bg-[#FAF7F1] px-2.5 font-mono text-xs text-[#1B1414] focus:border-[#6D2222]"
+                className="h-9 w-44 rounded-[3px] border border-[#1B1414]/22 bg-[#FAF7F1] px-2.5 text-xs text-[#1B1414] focus:border-[#6D2222]"
               />
             </label>
           }
@@ -445,18 +445,18 @@ export function ChallengeBench({
             <div className="space-y-0.5 text-[#5E504C]">
               <div className="text-[#1B1414] font-medium">
                 Solved via{" "}
-                <span className="font-mono text-[#6D2222]">
+                <span className="font-semibold text-[#6D2222]">
                   {rhoSolved.mode === "mov" ? "Tate pairing MOV" : "Pollard's rho"}
                 </span>{" "}
                 in{" "}
-                <span className="font-mono text-[#27543E]">
+                <span className="font-semibold text-[#27543E] tabular">
                   {formatDurationMs(rhoSolved.elapsedMs)}
                 </span>{" "}
                 · ECDSA signature verified locally
               </div>
               <div>
                 At this speed, a 256-bit curve takes ~
-                <span className="font-mono text-[#1B1414]">
+                <span className="font-semibold text-[#1B1414] tabular">
                   {yearsToCrackBitcoinAtRate(rhoSolved.opsPerSec)}
                 </span>{" "}
                 years ·{" "}
@@ -470,7 +470,7 @@ export function ChallengeBench({
               </div>
               {existingTodayEntry && !alreadyRecordedForHandle && (
                 <div className="pt-0.5 text-[#6D2222]">
-                  <span className="font-mono">{existingTodayEntry.handle}</span> already solved
+                  <span className="font-semibold">{existingTodayEntry.handle}</span> already solved
                   today (proof #{existingTodayEntry.id}).{" "}
                   <button
                     type="button"
@@ -485,7 +485,7 @@ export function ChallengeBench({
             </div>
 
             {alreadyRecordedForHandle ? (
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#27543E] shrink-0">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#27543E] shrink-0">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>Recorded as {submitSuccess?.submission.handle}</span>
               </span>
@@ -517,7 +517,7 @@ export function ChallengeBench({
                   {submitSuccess.isFirstBlood ? " · First Blood" : ""}
                   {submitSuccess.isAllTimeRecord ? " · All-time record" : ""}
                 </div>
-                <div className="font-mono text-[#1B1414] tabular">
+                <div className="text-[#1B1414] tabular">
                   Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
                   {submitSuccess.submission.computeMs != null && (
                     <span className="text-[#524541]">
@@ -585,7 +585,7 @@ export function ChallengeBench({
               Solve in your browser
             </h2>
             {isFiftyTwoBrowserCurve && (
-              <span className="font-mono text-[11px] text-[#574A45]">
+              <span className="text-xs text-[#574A45] tabular">
                 ~5–15s in local Rust/WASM
               </span>
             )}
@@ -641,7 +641,7 @@ export function ChallengeBench({
                     <label htmlFor="ecdlp-handle" className="text-[#5E504C]">
                       Handle (no @)
                     </label>
-                    <span className="font-mono text-[11px] text-[#6D5D57] tabular">
+                    <span className="text-xs text-[#6D5D57] tabular">
                       {safeHandle.length}/15
                     </span>
                   </div>
@@ -656,7 +656,7 @@ export function ChallengeBench({
                     placeholder="satoshi"
                     autoComplete="off"
                     spellCheck={false}
-                    className="w-full h-9 rounded-[3px] border border-[#1B1414]/22 bg-[#F4EFE6] px-3 font-mono text-sm text-[#1B1414] placeholder:text-[#574A45] focus:border-[#6D2222]"
+                    className="w-full h-9 rounded-[3px] border border-[#1B1414]/22 bg-[#F4EFE6] px-3 text-sm text-[#1B1414] placeholder:text-[#574A45] focus:border-[#6D2222]"
                   />
                   {!handleValid && handle.length > 0 && (
                     <p className="text-xs text-[#A61C1C]">
@@ -690,7 +690,7 @@ export function ChallengeBench({
                         : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
                       )
                     </label>
-                    <span className="font-mono text-[11px] text-[#6D5D57] tabular">
+                    <span className="text-xs text-[#6D5D57] tabular">
                       {cleanedSigLenBytes > 0
                         ? `${cleanedSigLenBytes}B`
                         : cleanedSigLenBytes === -1
@@ -834,7 +834,7 @@ export function ChallengeBench({
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
-                    <div className="font-mono text-[11px] text-[#1B1414] tabular">
+                    <div className="text-xs text-[#1B1414] tabular">
                       Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
                     </div>
                   </div>

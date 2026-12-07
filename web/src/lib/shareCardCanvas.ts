@@ -76,8 +76,8 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.fillText("LIVE", signX + 14, signY + 21);
 
   ctx.fillStyle = "#574A45";
-  ctx.font = '500 15px "IBM Plex Mono", monospace';
-  const topRight = `[ PROOF #${input.proofId} · ${input.utcDate} UTC ]`;
+  ctx.font = '500 15px "Archivo", "Helvetica Neue", sans-serif';
+  const topRight = `Proof #${input.proofId} · ${formatReadableUtcDate(input.utcDate)} UTC`;
   const topRightW = ctx.measureText(topRight).width;
   ctx.fillText(topRight, W - 68 - topRightW, 82);
 
@@ -91,9 +91,9 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
 
   // 3. Left Zone (Editorial Result Summary): x = 68..660
   // Category & Curve pill
-  const catText = `${pres.bandLabel.toUpperCase()}  ·  ${pres.curveName}  ·  ${pres.rhoShort} OPS`;
+  const catText = `${pres.bandLabel} · ${pres.curveName} · ${pres.rhoShort} ops`;
   ctx.fillStyle = pres.accent;
-  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  ctx.font = '600 16px "Archivo", "Helvetica Neue", sans-serif';
   ctx.fillText(catText, 68, 154);
 
   // Personal solver headline (Supabase-inspired human framing)
@@ -113,17 +113,17 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.strokeRect(68, 286, 560, 126);
 
   ctx.fillStyle = "#574A45";
-  ctx.font = '500 14px "IBM Plex Mono", monospace';
-  ctx.fillText("SOLVE TIME", 90, 326);
+  ctx.font = '500 14px "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText("Solve time", 90, 324);
 
   ctx.fillStyle = "#1B1414";
-  ctx.font = '700 50px "IBM Plex Mono", monospace';
-  ctx.fillText(formatDurationMs(input.solveMs), 90, 388);
+  ctx.font = '700 50px "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText(formatDurationMs(input.solveMs), 90, 386);
 
   // Verification status pills (specific & attached to claim)
   const badgeY = 456;
   ctx.fillStyle = "#27543E";
-  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  ctx.font = '600 15px "Archivo", "Helvetica Neue", sans-serif';
   const sigBadge = input.signatureVerified === true ? "✓ Signature verified" : "● Signature unchecked";
   const randBadge =
     input.randomnessVerified === true
@@ -142,8 +142,8 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
 
   // Receipt top header
   ctx.fillStyle = "#F4C76B";
-  ctx.font = '600 13px "IBM Plex Mono", monospace';
-  ctx.fillText("CRYPTOGRAPHIC PROOF RECEIPT", rx + 24, ry + 34);
+  ctx.font = '600 13.5px "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText("Cryptographic proof receipt", rx + 24, ry + 34);
 
   ctx.strokeStyle = "rgba(244, 239, 230, 0.16)";
   ctx.beginPath();
@@ -152,18 +152,18 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.stroke();
 
   const rows: Array<[string, string]> = [
-    ["DRAND ROUND", `#${input.round.toLocaleString("en-US")} (quicknet)`],
-    ["MAP VERSION", `${mapVersion} · ${h2c.rfcSection}`],
-    ["H2C SUITE", h2c.suiteId],
-    ["KEY FORMAT", `${enc.standard} (${enc.compressedBytes}B)`],
-    ["PUBLIC KEY Q", middleTruncate(input.publicKeyHex, 14, 10)],
-    ["SIGNATURE", middleTruncate(input.signatureHex, 14, 10)],
+    ["drand round", `#${input.round.toLocaleString("en-US")} (quicknet)`],
+    ["Map version", `${mapVersion} · ${h2c.rfcSection}`],
+    ["Hash-to-curve suite", h2c.suiteId],
+    ["Key format", `${enc.standard} (${enc.compressedBytes}B)`],
+    ["Public key Q", middleTruncate(input.publicKeyHex, 14, 10)],
+    ["Signature", middleTruncate(input.signatureHex, 14, 10)],
   ];
 
   let curY = ry + 84;
   for (const [label, val] of rows) {
-    ctx.fillStyle = "rgba(244, 239, 230, 0.58)";
-    ctx.font = '500 11.5px "IBM Plex Mono", monospace';
+    ctx.fillStyle = "rgba(244, 239, 230, 0.62)";
+    ctx.font = '500 12px "Archivo", "Helvetica Neue", sans-serif';
     ctx.fillText(label, rx + 24, curY);
 
     ctx.fillStyle = "#FAF7F1";
@@ -181,10 +181,10 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.stroke();
 
   ctx.fillStyle = "#574A45";
-  ctx.font = '500 14px "IBM Plex Mono", monospace';
+  ctx.font = '500 14px "Archivo", "Helvetica Neue", sans-serif';
   ctx.fillText(`https://ecdlp.live/proof/${input.proofId}`, 68, H - 58);
 
-  const footerRight = "CRYPTOGRAPHY.CONSULTING";
+  const footerRight = "cryptography.consulting";
   const fw = ctx.measureText(footerRight).width;
   ctx.fillText(footerRight, W - 68 - fw, H - 58);
 

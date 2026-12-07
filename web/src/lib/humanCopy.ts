@@ -27,8 +27,17 @@ export interface CurvePresentation {
   rhoLog2Work?: number;
   /** Pairing embedding degree k (shown on curve detail masthead, omitted on ladder) */
   embeddingDegree?: number;
-  /** Optional secondary front detail for tooltips & asymmetric pairing curve mastheads */
+  /** Optional pairing-front tooltip summary for ladder meter hover */
   secondaryFrontLabel?: string;
+  /** Structured visual hardness comparison shown on asymmetric pairing curve pages */
+  pairingComparison?: {
+    groupOps: string;
+    groupLog2: number;
+    targetOps: string;
+    targetLog2: number;
+    targetMethod: string;
+    extensionSuper: string;
+  };
   /** Compact mobile-safe context line that never truncates mid-word at 390px */
   mobileSummary: string;
 }
@@ -262,7 +271,15 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 42,
     rhoLog2Work: 63,
     embeddingDegree: 2,
-    secondaryFrontLabel: "G₁ rho 2⁶³ · MOV/GNFS ~2⁴² (256-bit extension field)",
+    secondaryFrontLabel: "Curve G₁ rho 2⁶³ vs. target field ~2⁴² (MOV · 256-bit)",
+    pairingComparison: {
+      groupOps: "2⁶³",
+      groupLog2: 63,
+      targetOps: "~2⁴²",
+      targetLog2: 42,
+      targetMethod: "MOV · 256-bit",
+      extensionSuper: "²",
+    },
   },
   "bn-128": {
     curveName: "BN-128",
@@ -294,7 +311,15 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 100,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    secondaryFrontLabel: "G₁ rho 2¹²⁷ · exTNFS ~2¹⁰⁰ (3,044-bit extension field)",
+    secondaryFrontLabel: "Curve G₁ rho 2¹²⁷ vs. target field ~2¹⁰⁰ (exTNFS · 3,044-bit)",
+    pairingComparison: {
+      groupOps: "2¹²⁷",
+      groupLog2: 127,
+      targetOps: "~2¹⁰⁰",
+      targetLog2: 100,
+      targetMethod: "exTNFS · 3,044-bit",
+      extensionSuper: "¹²",
+    },
   },
   "bls12-381": {
     curveName: "BLS12-381",
@@ -311,7 +336,15 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 124,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    secondaryFrontLabel: "G₁ rho 2¹²⁷ · SexTNFS ~2¹²⁰–2¹²⁶ (4,569-bit extension field)",
+    secondaryFrontLabel: "Curve G₁ rho 2¹²⁷ vs. target field ~2¹²⁴ (SexTNFS · 4,569-bit)",
+    pairingComparison: {
+      groupOps: "2¹²⁷",
+      groupLog2: 127,
+      targetOps: "~2¹²⁴",
+      targetLog2: 124,
+      targetMethod: "SexTNFS · 4,569-bit",
+      extensionSuper: "¹²",
+    },
   },
 };
 

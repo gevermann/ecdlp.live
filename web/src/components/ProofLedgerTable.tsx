@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { AlertCircle, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import type { LeaderboardEntry } from "@/lib/api";
 import { formatDurationMs } from "@/lib/format";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useProofAudit } from "@/lib/useProofAudit";
 import type { CurveId } from "@worker/curves";
 
@@ -40,26 +41,26 @@ export function ProofLedgerTable({
             <li key={entry.id} className="py-3 space-y-1.5 text-xs">
               <div className="flex items-baseline justify-between gap-2">
                 <div className="flex items-baseline gap-2 min-w-0">
-                  <span className="font-mono text-[#6D2222] font-semibold tabular">
+                  <span className="text-[#6D2222] font-semibold tabular">
                     #{entry.rank}
                   </span>
-                  <span className="font-mono font-semibold text-[#1B1414] truncate">
+                  <span className="font-semibold text-[#1B1414] truncate">
                     {entry.handle}
                   </span>
                   {showCurveColumn && (
-                    <span className="font-mono text-[11.5px] text-[#574A45] shrink-0">
-                      · {entry.curveId}
+                    <span className="text-[11.5px] text-[#574A45] shrink-0">
+                      · {CURVE_PRESENTATION[entry.curveId].curveName}
                     </span>
                   )}
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                  <div className="font-semibold text-[#1B1414] tabular whitespace-nowrap">
                     {formatDurationMs(entry.solveMs)}
                   </div>
                   {entry.computeMs !== null && (
                     <div
                       title="Self-reported local compute time; ranking uses verifiable elapsed time since 00:00 UTC drand drop"
-                      className="font-mono text-[10.5px] text-[#574A45] tabular whitespace-nowrap"
+                      className="text-[11px] text-[#574A45] tabular whitespace-nowrap"
                     >
                       compute {formatDurationMs(entry.computeMs)}
                     </div>
@@ -70,26 +71,26 @@ export function ProofLedgerTable({
               {metaCaption && (
                 <div
                   title={entry.clientMeta ?? undefined}
-                  className="font-mono text-[11px] text-[#574A45] truncate"
+                  className="text-[11.5px] text-[#574A45] truncate"
                 >
                   {metaCaption}
                 </div>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-[11.5px]">
-                <span className="text-[#574A45]">{entry.utcDate} UTC</span>
+                <span className="text-[#574A45] tabular">{entry.utcDate} UTC</span>
 
                 <div className="inline-flex items-center gap-3">
                   {audit?.status === "valid" ? (
                     <span
                       title={audit.label}
-                      className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[#27543E]"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#27543E]"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Verified
                     </span>
                   ) : audit?.status === "invalid" ? (
-                    <span className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[#A61C24]">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#A61C24]">
                       <AlertCircle className="h-3.5 w-3.5" />
                       Mismatch
                     </span>
@@ -141,16 +142,16 @@ export function ProofLedgerTable({
               const metaCaption = formatSolverMetaCaption(entry.clientMeta);
               return (
                 <tr key={entry.id} className="hover:bg-[#EBE3D5]/40">
-                  <td className="py-3 pr-3 font-mono tabular text-[#6D2222] font-medium align-top">
+                  <td className="py-3 pr-3 tabular text-[#6D2222] font-medium align-top">
                     {entry.rank}
                   </td>
                   <td className="py-3 px-3 max-w-[290px] align-top">
                     <div className="flex items-baseline gap-2 min-w-0">
-                      <span className="font-mono font-medium text-[#1B1414] truncate">
+                      <span className="font-medium text-[#1B1414] truncate">
                         {entry.handle}
                       </span>
                       {showDateSubtitle && (
-                        <span className="font-mono text-[11px] text-[#574A45] tabular shrink-0">
+                        <span className="text-[11.5px] text-[#574A45] tabular shrink-0">
                           {entry.utcDate} UTC
                         </span>
                       )}
@@ -158,14 +159,14 @@ export function ProofLedgerTable({
                     {metaCaption && (
                       <div
                         title={entry.clientMeta ?? undefined}
-                        className="mt-0.5 font-mono text-[11px] text-[#574A45] truncate"
+                        className="mt-0.5 text-[11.5px] text-[#574A45] truncate"
                       >
                         {metaCaption}
                       </div>
                     )}
                   </td>
                   {showCurveColumn && (
-                    <td className="py-3 px-3 font-mono whitespace-nowrap align-top">
+                    <td className="py-3 px-3 whitespace-nowrap align-top">
                       {onOpenCurve ? (
                         <a
                           href={`/curve/${entry.curveId}`}
@@ -175,19 +176,19 @@ export function ProofLedgerTable({
                           }}
                           className="editorial-link text-[#1B1414]"
                         >
-                          {entry.curveId}
+                          {CURVE_PRESENTATION[entry.curveId].curveName}
                         </a>
                       ) : (
-                        <span>{entry.curveId}</span>
+                        <span>{CURVE_PRESENTATION[entry.curveId].curveName}</span>
                       )}
                     </td>
                   )}
-                  <td className="py-3 px-3 font-mono font-medium text-[#1B1414] tabular whitespace-nowrap align-top">
+                  <td className="py-3 px-3 font-medium text-[#1B1414] tabular whitespace-nowrap align-top">
                     <div>{formatDurationMs(entry.solveMs)}</div>
                     {entry.computeMs !== null && (
                       <div
                         title="Self-reported local compute time; ranking uses verifiable elapsed time since 00:00 UTC drand drop"
-                        className="mt-0.5 font-normal text-[11px] text-[#574A45] tabular"
+                        className="mt-0.5 font-normal text-[11.5px] text-[#574A45] tabular"
                       >
                         compute {formatDurationMs(entry.computeMs)}
                       </div>
@@ -198,13 +199,13 @@ export function ProofLedgerTable({
                       {audit?.status === "valid" ? (
                         <span
                           title={audit.label}
-                          className="inline-flex items-center gap-1 font-mono text-[11.5px] font-medium text-[#27543E]"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#27543E]"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Verified
                         </span>
                       ) : audit?.status === "invalid" ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11.5px] font-medium text-[#A61C24]">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#A61C24]">
                           <AlertCircle className="h-3.5 w-3.5" />
                           Mismatch
                         </span>

@@ -76,7 +76,7 @@ export function CanaryMatrix({
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                <span className="font-mono text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
+                <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
                   {p.curveName}
                 </span>
                 <span
@@ -94,7 +94,7 @@ export function CanaryMatrix({
 
               {/* Mobile-only compact work indicator so difficulty never disappears at 390px */}
               <span
-                className="sm:hidden font-mono text-xs font-semibold tabular shrink-0"
+                className="sm:hidden text-xs font-semibold tabular shrink-0"
                 style={{ color: p.accent }}
                 title={meterTooltip}
               >
@@ -140,7 +140,7 @@ export function CanaryMatrix({
                 }}
               />
             </div>
-            <span className="font-mono text-xs font-semibold text-[#1B1414] tabular w-12 text-right shrink-0">
+            <span className="text-xs font-semibold text-[#1B1414] tabular w-12 text-right shrink-0">
               {p.rhoShort}
             </span>
           </div>
@@ -150,7 +150,7 @@ export function CanaryMatrix({
             <div className="min-w-0">
               {isBreachedProduction && best ? (
                 <>
-                  <div className="font-mono text-xs font-semibold text-[#A61C24] tabular whitespace-nowrap">
+                  <div className="text-xs font-semibold text-[#A61C24] tabular whitespace-nowrap">
                     Breached · {formatDurationMs(best.solveMs)}
                   </div>
                   <div className="text-[11.5px] text-[#4C3F3B] whitespace-nowrap">
@@ -159,7 +159,7 @@ export function CanaryMatrix({
                 </>
               ) : best ? (
                 <>
-                  <div className="font-mono text-[13px] leading-[1.25] font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                  <div className="text-[13.5px] leading-[1.25] font-semibold text-[#1B1414] tabular whitespace-nowrap">
                     {formatDurationMs(best.solveMs)}
                   </div>
                   <div className="mt-0.5 text-[11.5px] leading-[1.25] text-[#4C3F3B] whitespace-nowrap">

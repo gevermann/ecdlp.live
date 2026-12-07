@@ -139,6 +139,7 @@ export function HomePage({
           {overview && (
             <CountdownWhisper
               nextDropSec={overview.nextDropSec}
+              onReadyRefresh={() => void loadOverview(todayUtcDate())}
               className="text-[#574A45]"
             />
           )}
@@ -168,7 +169,7 @@ export function HomePage({
             )}
           >
             <span>Prime curves</span>
-            <span className="font-mono text-[11px] text-[#574A45] tabular">
+            <span className="text-xs text-[#574A45] tabular">
               ({PRIME_CURVES.length})
             </span>
           </Link>
@@ -186,7 +187,7 @@ export function HomePage({
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="font-mono text-[11px] text-[#574A45] tabular">
+            <span className="text-xs text-[#574A45] tabular">
               ({PAIRING_CURVES.length})
             </span>
           </Link>

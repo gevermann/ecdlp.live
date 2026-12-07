@@ -75,7 +75,7 @@ export function LeaderboardPanel({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <button
             type="button"
             onClick={() => onCurveFilterChange("all")}

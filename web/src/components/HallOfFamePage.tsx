@@ -136,7 +136,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
             )}
           >
             <span>Prime curves</span>
-            <span className="font-mono text-[11px] text-[#574A45] tabular">
+            <span className="text-xs text-[#574A45] tabular">
               ({PRIME_CURVES.length})
             </span>
           </button>
@@ -154,13 +154,13 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="font-mono text-[11px] text-[#574A45] tabular">
+            <span className="text-xs text-[#574A45] tabular">
               ({PAIRING_CURVES.length})
             </span>
           </button>
         </div>
 
-        <span className="hidden sm:inline pb-2 font-mono text-[11px] text-[#574A45]">
+        <span className="hidden sm:inline pb-2 text-xs text-[#574A45]">
           Dashed crimson divider marks the Production Use Line
         </span>
       </div>
@@ -190,7 +190,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                 <tr className="border-b border-[#1B1414]/14">
                   <th
                     scope="col"
-                    className="sticky left-0 z-10 w-7 bg-[#FAF7F1] px-1.5 py-2.5 text-center font-mono text-[11px] font-medium text-[#6D5D57] border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)]"
+                    className="sticky left-0 z-10 w-7 bg-[#FAF7F1] px-1.5 py-2.5 text-center text-xs font-medium text-[#6D5D57] border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)]"
                   >
                     #
                   </th>
@@ -216,17 +216,14 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                           to={`/curve/${col.curveId}`}
                           className="block group"
                         >
-                          <div className="font-mono text-[11px] font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors whitespace-nowrap">
+                          <div className="text-xs font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors whitespace-nowrap">
                             {shortColumnName(col.curveId)}
                           </div>
                           <div
                             style={{ color: col.pres.accent }}
-                            className="mt-0.5 font-mono text-[10.5px] font-medium tabular"
+                            className="mt-0.5 text-[11px] font-medium tabular"
                           >
                             {col.pres.rhoShort}
-                            {col.pres.embeddingDegree !== undefined
-                              ? ` · k=${col.pres.embeddingDegree}`
-                              : ""}
                           </div>
                         </Link>
                       </th>
@@ -238,7 +235,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
               <tbody className="divide-y divide-[#1B1414]/10">
                 {rowIndices.map((rowIdx) => (
                   <tr key={rowIdx}>
-                    <td className="sticky left-0 z-10 bg-[#FAF7F1] px-1.5 py-2.5 text-center font-mono text-xs font-medium text-[#6D5D57] tabular border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)] align-top">
+                    <td className="sticky left-0 z-10 bg-[#FAF7F1] px-1.5 py-2.5 text-center text-xs font-medium text-[#6D5D57] tabular border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)] align-top">
                       {rowIdx + 1}
                     </td>
                     {columns.map((col, idx) => {
@@ -263,18 +260,18 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                               title={`Inspect & verify proof #${entry.id} (${entry.handle}, ${entry.utcDate} UTC)`}
                               className="block space-y-0.5 group"
                             >
-                              <div className="font-mono text-[11px] font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular whitespace-nowrap">
+                              <div className="text-xs font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular whitespace-nowrap">
                                 {formatDurationMs(entry.solveMs)}
                               </div>
-                              <div className="text-[11px] font-medium text-[#3F3431] truncate max-w-[96px]">
+                              <div className="text-[11.5px] font-medium text-[#3F3431] truncate max-w-[96px]">
                                 {entry.handle}
                               </div>
-                              <div className="text-[10.5px] text-[#574A45] whitespace-nowrap">
+                              <div className="text-[11px] text-[#574A45] whitespace-nowrap">
                                 {formatReadableUtcDate(entry.utcDate)}
                               </div>
                             </Link>
                           ) : (
-                            <span className="font-mono text-xs text-[#574A45]/70">—</span>
+                            <span className="text-xs text-[#574A45]/70">—</span>
                           )}
                         </td>
                       );

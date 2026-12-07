@@ -41,12 +41,16 @@ export function formatDurationMs(ms: number): string {
   return `${secs}.${pad3(remMs)}s`;
 }
 
-export function formatCountdownSec(sec: number): string {
+export function formatResetRemaining(sec: number): string {
   const clamped = Math.max(0, Math.floor(sec));
+  if (clamped === 0) return "";
+  if (clamped < 60) return "<1m";
   const h = Math.floor(clamped / 3600);
   const m = Math.floor((clamped % 3600) / 60);
-  const s = clamped % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  if (h > 0) {
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${m}m`;
 }
 
 export function formatSolveCount(count: number): string {

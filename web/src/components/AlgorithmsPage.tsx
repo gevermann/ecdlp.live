@@ -52,17 +52,17 @@ const ALGORITHMS: AlgoEntry[] = [
   },
   {
     name: "MOV / Frey-Rück pairing reduction",
-    time: "L_(p^k)[1/3, c]",
+    time: "L[1/3, c]",
     memory: "Sub-exponential",
     model: "Pairing-friendly (small k)",
-    notes: "Maps G₁ ECDLP into the multiplicative group F_(p^k)* via Weil/Tate pairings e(Q, T) = e(G, T)^d. On supersingular k = 2 curves (SS-36, SS-52, SS-128), finite-field index calculus / NFS solves F_(p²)* dramatically faster than O(√r) rho on G₁.",
+    notes: "Maps G₁ ECDLP into the multiplicative target field of degree k via Weil/Tate pairings e(Q, T) = e(G, T)^d. On supersingular k = 2 curves (SS-36, SS-52, SS-128), finite-field index calculus / NFS solves the target field dramatically faster than O(√r) rho on G₁.",
   },
   {
     name: "exTNFS / SexTNFS",
-    time: "L_(p^k)[1/3, c]",
+    time: "L[1/3, c]",
     memory: "Sub-exponential",
     model: "Composite k (BN, BLS12)",
-    notes: "Kim & Barbulescu (2016) extended Tower NFS exploits composite embedding degrees such as k = 12. It cut BN254 (3,044-bit F_(p¹²)) from ~128 bits to ~100 bits, motivating BLS12-381's 381-bit prime (4,569-bit F_(p¹²), ~120–126 bits effective security).",
+    notes: "Kim & Barbulescu (2016) extended Tower NFS exploits composite embedding degrees such as k = 12. It cut BN254 (3,044-bit target field) from ~128 bits to ~100 bits, motivating BLS12-381's 381-bit prime (4,569-bit target field, ~120–126 bits effective security).",
   },
   {
     name: "Shor's algorithm",
@@ -124,9 +124,9 @@ export function AlgorithmsPage() {
             In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
           </p>
           <p className="text-xs text-[#574A45]">
-            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in F_(p^k)*:{" "}
+            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in F<sub>p<sup>k</sup></sub>*:{" "}
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
-              open the parallel pairing-friendly challenge ladder &amp; live MOV bench →
+              open the parallel pairing-friendly challenge ladder →
             </Link>
           </p>
         </div>
@@ -148,10 +148,10 @@ export function AlgorithmsPage() {
                   <td className="py-3.5 pr-4 font-medium text-[#1B1414] whitespace-nowrap">
                     {a.name}
                   </td>
-                  <td className="py-3.5 px-3 font-mono text-[#6D2222] whitespace-nowrap">
+                  <td className="py-3.5 px-3 font-medium text-[#6D2222] whitespace-nowrap">
                     {a.time}
                   </td>
-                  <td className="py-3.5 px-3 font-mono text-[#5E504C] whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-[#5E504C] whitespace-nowrap">
                     {a.memory}
                   </td>
                   <td className="py-3.5 px-3 text-[#6D5D57] whitespace-nowrap">
@@ -195,24 +195,24 @@ export function AlgorithmsPage() {
             Why pairing-friendly curves have two attack fronts
           </h2>
           <p className="text-sm text-[#5E504C]">
-            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G₁ × G₂ → G_T ⊂ F_(p^k)* exists. Effective classical security is therefore min(G₁ Pollard&apos;s rho, F_(p^k)* NFS/exTNFS).
+            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G₁ × G₂ → Gₜ ⊂ F<sub>p<sup>k</sup></sub>* exists. Effective classical security is therefore min(G₁ Pollard&apos;s rho, target-field NFS/exTNFS).
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-[#1B1414]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#1B1414]/12 text-xs">
           <div className="py-3 sm:pr-4 space-y-0.5">
-            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
+            <div className="text-xs font-semibold text-[#1B1414]">
               <Link to="/curve/ss-128" className="hover:text-[#6D2222]">
                 SS-128 (k = 2)
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              2⁶⁴ G₁ rho front, yet Tate pairing drops it into a 256-bit F_(p²)* target field solvable in under a minute with CADO-NFS.
+              2⁶³ G₁ rho front, yet Tate pairing drops it into a 256-bit F<sub>p²</sub>* target field solvable in under a minute with CADO-NFS.
             </p>
           </div>
 
           <div className="py-3 sm:px-4 space-y-0.5">
-            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
+            <div className="text-xs font-semibold text-[#1B1414] tabular">
               <Link to="/curve/bn254" className="hover:text-[#6D2222]">
                 BN254 (~2¹⁰⁰)
               </Link>{" "}
@@ -222,12 +222,12 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              3,044-bit F_(p¹²) exTNFS drops BN254 ~27 bits below its 2¹²⁷ G₁ rho front.
+              3,044-bit F<sub>p¹²</sub> exTNFS drops BN254 ~27 bits below its 2¹²⁷ G₁ rho front.
             </p>
           </div>
 
           <div className="py-3 sm:pl-4 space-y-0.5">
-            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
+            <div className="text-xs font-semibold text-[#1B1414] tabular">
               <Link to="/curve/bls12-381" className="hover:text-[#6D2222]">
                 BLS12-381 (~2¹²⁴)
               </Link>{" "}
@@ -237,7 +237,7 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              381-bit prime widens F_(p¹²) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
+              381-bit prime widens F<sub>p¹²</sub> to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
             </p>
           </div>
         </div>
@@ -277,37 +277,37 @@ export function AlgorithmsPage() {
                           style={{ backgroundColor: CURVE_PRESENTATION[c.id].accent }}
                           className="h-2 w-2 rounded-full shrink-0"
                         />
-                        <span className="font-mono font-semibold text-[#1B1414]">
+                        <span className="font-semibold text-[#1B1414]">
                           {CURVE_PRESENTATION[c.id].curveName}
                         </span>
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[#5E504C] tabular whitespace-nowrap">
+                    <td className="py-3 px-3 text-[#5E504C] tabular whitespace-nowrap">
                       {c.bits}
                     </td>
-                    <td className="py-3 px-3 font-mono text-[#6D2222] tabular whitespace-nowrap">
+                    <td className="py-3 px-3 font-medium text-[#6D2222] tabular whitespace-nowrap">
                       {c.expectedRhoOps}
                     </td>
-                    <td className="py-3 px-3 font-mono text-[#5E504C] whitespace-nowrap">
+                    <td className="py-3 px-3 text-[#5E504C] whitespace-nowrap">
                       {c.sigScheme}
                     </td>
-                    <td className="py-3 pl-3 font-mono text-[11px] text-[#5E504C]">
+                    <td className="py-3 pl-3 text-xs text-[#5E504C]">
                       {custom ? (
                         <div>
-                          <div>
+                          <div className="font-mono text-[11px]">
                             p=0x{custom.p.toString(16)}, a=
                             {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
                             {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
                             {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
                           </div>
-                          <div className="text-[10.5px] text-[#6D5D57]">
+                          <div className="font-mono text-[10.5px] text-[#6D5D57]">
                             {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}
                           </div>
                         </div>
                       ) : (
                         <div>
                           <div>{c.alias} · {c.usageNote}</div>
-                          <div className="text-[10.5px] text-[#6D5D57]">
+                          <div className="font-mono text-[10.5px] text-[#6D5D57]">
                             {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} (Z={RFC9380_SPECS[c.id].zSigned})
                           </div>
                         </div>
