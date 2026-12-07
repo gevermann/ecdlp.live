@@ -9,15 +9,15 @@ const BASE_CLASSES =
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#6D2222] text-[#F4EFE6] hover:bg-[#561919] hover:-translate-y-[1px] hover:shadow-[0_8px_22px_rgba(79,24,24,0.18)] border border-[#6D2222]",
+    "bg-oxblood-btn text-oxblood-btn-text hover:bg-oxblood-btn-hover hover:-translate-y-[1px] hover:shadow-[0_8px_22px_var(--btn-primary-shadow)] border border-oxblood-btn",
   secondary:
-    "bg-[#FAF7F1] text-[#1B1414] border border-[#1B1414]/20 hover:border-[#6D2222]/55 hover:text-[#6D2222]",
+    "bg-paper-lift text-ink border border-ink/20 hover:border-oxblood/55 hover:text-oxblood",
   outline:
-    "bg-transparent text-[#1B1414] border border-[#1B1414]/18 hover:bg-[#EBE3D5]/70 hover:border-[#1B1414]/35",
+    "bg-transparent text-ink border border-ink/18 hover:bg-linen/70 hover:border-ink/35",
   ghost:
-    "bg-transparent text-[#5E504C] border border-transparent hover:bg-[#EBE3D5]/65 hover:text-[#1B1414]",
+    "bg-transparent text-ink-subtle border border-transparent hover:bg-linen/65 hover:text-ink",
   danger:
-    "bg-[#A61C1C]/10 text-[#A61C1C] border border-[#A61C1C]/35 hover:bg-[#A61C1C]/18",
+    "bg-crimson/10 text-crimson border border-crimson/35 hover:bg-crimson/18",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

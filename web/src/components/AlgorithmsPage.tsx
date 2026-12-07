@@ -78,36 +78,36 @@ export function AlgorithmsPage() {
   return (
     <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-8 sm:px-8 space-y-12">
       {/* Header */}
-      <section className="space-y-3 border-b border-[#1B1414]/15 pb-6">
+      <section className="space-y-3 border-b border-ink/15 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-[#5E504C] hover:text-[#6D2222] transition-colors"
+            className="inline-flex items-center gap-1.5 text-ink-subtle hover:text-oxblood transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[#5E504C]">
-            <a href="#ecdlp-tutorial" className="editorial-link text-[#6D2222]">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-subtle">
+            <a href="#ecdlp-tutorial" className="editorial-link text-oxblood">
               Visual walkthrough
             </a>
-            <a href="#algorithms" className="hover:text-[#1B1414]">
+            <a href="#algorithms" className="hover:text-ink">
               Algorithms
             </a>
-            <a href="#pairings" className="hover:text-[#1B1414]">
+            <a href="#pairings" className="hover:text-ink">
               Pairing attacks
             </a>
-            <a href="#parameters" className="hover:text-[#1B1414]">
+            <a href="#parameters" className="hover:text-ink">
               {ALL_CURVES.length}-curve parameters
             </a>
-            <Link to="/pairings" className="hover:text-[#6D2222]">
+            <Link to="/pairings" className="hover:text-oxblood">
               Pairing-friendly curves →
             </Link>
           </div>
         </div>
 
-        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-[1.15]">
+        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-[1.15]">
           ECDLP algorithms &amp; visual deep dive
         </h1>
       </section>
@@ -116,26 +116,26 @@ export function AlgorithmsPage() {
       <EcdlpTutorial />
 
       {/* Existing ECDLP Algorithms Survey */}
-      <section id="algorithms" className="space-y-5 border-t border-[#1B1414]/15 pt-10">
+      <section id="algorithms" className="space-y-5 border-t border-ink/15 pt-10">
         <div className="max-w-[66ch] space-y-1.5">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
             Existing algorithms for solving ECDLP
           </h2>
-          <p className="text-sm text-[#5E504C]">
+          <p className="text-sm text-ink-subtle">
             In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
           </p>
-          <p className="text-xs text-[#574A45]">
+          <p className="text-xs text-ink-muted">
             On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in GF(p<Sup>k</Sup>)*:{" "}
-            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+            <Link to="/pairings" className="editorial-link text-oxblood">
               open the parallel pairing-friendly challenge ladder →
             </Link>
           </p>
         </div>
 
-        <div className="overflow-x-auto border-t border-[#1B1414]/15">
+        <div className="overflow-x-auto border-t border-ink/15">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#6D5D57]">
+              <tr className="border-b border-ink/15 text-[11px] text-ink-faint">
                 <th className="py-2.5 pr-4 font-normal">Algorithm</th>
                 <th className="py-2.5 px-3 font-normal">Time</th>
                 <th className="py-2.5 px-3 font-normal">Memory</th>
@@ -143,22 +143,22 @@ export function AlgorithmsPage() {
                 <th className="py-2.5 pl-3 font-normal">Notes</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1B1414]/10">
+            <tbody className="divide-y divide-ink/10">
               {ALGORITHMS.map((a) => (
-                <tr key={a.name} className="align-top hover:bg-[#EBE3D5]/35">
-                  <td className="py-3.5 pr-4 font-medium text-[#1B1414] whitespace-nowrap">
+                <tr key={a.name} className="align-top hover:bg-linen/35">
+                  <td className="py-3.5 pr-4 font-medium text-ink whitespace-nowrap">
                     {a.name}
                   </td>
-                  <td className="py-3.5 px-3 font-medium text-[#6D2222] whitespace-nowrap">
+                  <td className="py-3.5 px-3 font-medium text-oxblood whitespace-nowrap">
                     {a.time}
                   </td>
-                  <td className="py-3.5 px-3 text-[#5E504C] whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-ink-subtle whitespace-nowrap">
                     {a.memory}
                   </td>
-                  <td className="py-3.5 px-3 text-[#6D5D57] whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-ink-faint whitespace-nowrap">
                     {a.model}
                   </td>
-                  <td className="py-3.5 pl-3 text-[#5E504C] leading-relaxed min-w-[260px]">
+                  <td className="py-3.5 pl-3 text-ink-subtle leading-relaxed min-w-[260px]">
                     {a.notes}
                   </td>
                 </tr>
@@ -168,7 +168,7 @@ export function AlgorithmsPage() {
         </div>
 
         {/* Open-source solver implementation references */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-[#5E504C]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-ink-subtle">
           <span>Inspect our Crandall-batched Pollard&apos;s rho solver:</span>
           {[
             { label: "crates/ecdlp-core/src/rho.rs", path: "crates/ecdlp-core/src/rho.rs" },
@@ -180,7 +180,7 @@ export function AlgorithmsPage() {
               href={`${REPO_BLOB}/${f.path}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-[#6D2222] hover:underline"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-oxblood hover:underline"
             >
               <span>{f.label}</span>
               <ExternalLink className="h-2.5 w-2.5 shrink-0" />
@@ -190,54 +190,54 @@ export function AlgorithmsPage() {
       </section>
 
       {/* Concise Two-Front Pairing Security Summary */}
-      <section id="pairings" className="space-y-4 border-t border-[#1B1414]/15 pt-10">
+      <section id="pairings" className="space-y-4 border-t border-ink/15 pt-10">
         <div className="max-w-[66ch] space-y-1.5">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
             Why pairing-friendly curves have two attack fronts
           </h2>
-          <p className="text-sm text-[#5E504C]">
+          <p className="text-sm text-ink-subtle">
             Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k=2 on supersingular curves, k=4 on MNT4, or k=12 on BN/BLS12) so an efficiently computable map e: G<Sub>1</Sub> × G<Sub>2</Sub> → G<Sub>T</Sub> ⊂ GF(p<Sup>k</Sup>)* exists. Effective classical security is therefore min(G<Sub>1</Sub> Pollard&apos;s rho, target-field NFS/exTNFS).
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-[#1B1414]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#1B1414]/12 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-ink/12 divide-y sm:divide-y-0 sm:divide-x divide-ink/12 text-xs">
           <div className="py-3 sm:pr-4 space-y-0.5">
-            <div className="text-xs font-semibold text-[#1B1414]">
-              <Link to="/curve/ss-128" className="hover:text-[#6D2222]">
+            <div className="text-xs font-semibold text-ink">
+              <Link to="/curve/ss-128" className="hover:text-oxblood">
                 SS-128 (k=2)
               </Link>
             </div>
-            <p className="text-[#524541] leading-snug">
+            <p className="text-ink-secondary leading-snug">
               63-bit G<Sub>1</Sub> rho front, yet Tate pairing drops it into a 256-bit GF(p<Sup>2</Sup>)* target field solvable in under a minute with CADO-NFS.
             </p>
           </div>
 
           <div className="py-3 sm:px-4 space-y-0.5">
-            <div className="text-xs font-semibold text-[#1B1414] tabular">
-              <Link to="/curve/bn254" className="hover:text-[#6D2222]">
+            <div className="text-xs font-semibold text-ink tabular">
+              <Link to="/curve/bn254" className="hover:text-oxblood">
                 BN254 (<Pow2 exp={100} approx />)
               </Link>{" "}
-              <span className="text-[#574A45]">↔</span>{" "}
-              <Link to="/curve/p192" className="hover:text-[#6D2222]">
+              <span className="text-ink-muted">↔</span>{" "}
+              <Link to="/curve/p192" className="hover:text-oxblood">
                 P-192 (<Pow2 exp={96} />)
               </Link>
             </div>
-            <p className="text-[#524541] leading-snug">
+            <p className="text-ink-secondary leading-snug">
               3,044-bit GF(p<Sup>12</Sup>) exTNFS drops BN254 ~27 bits below its 127-bit G<Sub>1</Sub> rho front.
             </p>
           </div>
 
           <div className="py-3 sm:pl-4 space-y-0.5">
-            <div className="text-xs font-semibold text-[#1B1414] tabular">
-              <Link to="/curve/bls12-381" className="hover:text-[#6D2222]">
+            <div className="text-xs font-semibold text-ink tabular">
+              <Link to="/curve/bls12-381" className="hover:text-oxblood">
                 BLS12-381 (<Pow2 exp={124} approx />)
               </Link>{" "}
-              <span className="text-[#574A45]">↔</span>{" "}
-              <Link to="/curve/ed25519" className="hover:text-[#6D2222]">
+              <span className="text-ink-muted">↔</span>{" "}
+              <Link to="/curve/ed25519" className="hover:text-oxblood">
                 Ed25519 / P-256
               </Link>
             </div>
-            <p className="text-[#524541] leading-snug">
+            <p className="text-ink-secondary leading-snug">
               381-bit prime widens GF(p<Sup>12</Sup>) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
             </p>
           </div>
@@ -245,9 +245,9 @@ export function AlgorithmsPage() {
       </section>
 
       {/* Complete Curve Ladder & Parameters */}
-      <section id="parameters" className="space-y-4 border-t border-[#1B1414]/15 pt-10">
-        <div className="border-b border-[#1B1414]/20 pb-2.5">
-          <h2 className="text-sm font-semibold text-[#1B1414]">
+      <section id="parameters" className="space-y-4 border-t border-ink/15 pt-10">
+        <div className="border-b border-ink/20 pb-2.5">
+          <h2 className="text-sm font-semibold text-ink">
             {ALL_CURVES.length}-curve parameters &amp; standards
           </h2>
         </div>
@@ -255,7 +255,7 @@ export function AlgorithmsPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#6D5D57]">
+              <tr className="border-b border-ink/15 text-[11px] text-ink-faint">
                 <th className="py-2 pr-3 font-normal">Curve</th>
                 <th className="py-2 px-3 font-normal">Bits</th>
                 <th className="py-2 px-3 font-normal">Expected ops</th>
@@ -263,13 +263,13 @@ export function AlgorithmsPage() {
                 <th className="py-2 pl-3 font-normal">Parameters / Standard</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1B1414]/10">
+            <tbody className="divide-y divide-ink/10">
               {ALL_CURVES.map((c) => {
                 const custom = getWeierstrassBigIntParams(c.id);
                 return (
                   <tr
                     key={c.id}
-                    className="hover:bg-[#EBE3D5]/40 transition-colors"
+                    className="hover:bg-linen/40 transition-colors"
                   >
                     <td className="py-3 pr-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
@@ -278,25 +278,25 @@ export function AlgorithmsPage() {
                           style={{ backgroundColor: CURVE_PRESENTATION[c.id].accent }}
                           className="h-2 w-2 rounded-full shrink-0"
                         />
-                        <span className="font-semibold text-[#1B1414]">
+                        <span className="font-semibold text-ink">
                           {CURVE_PRESENTATION[c.id].curveName}
                         </span>
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-[#5E504C] tabular whitespace-nowrap">
+                    <td className="py-3 px-3 text-ink-subtle tabular whitespace-nowrap">
                       {c.bits}
                     </td>
-                    <td className="py-3 px-3 font-medium text-[#6D2222] tabular whitespace-nowrap">
+                    <td className="py-3 px-3 font-medium text-oxblood tabular whitespace-nowrap">
                       <Pow2
                         exp={CURVE_PRESENTATION[c.id].log2Work}
                         approx={CURVE_PRESENTATION[c.id].rhoApprox}
                         suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
                       />
                     </td>
-                    <td className="py-3 px-3 text-[#5E504C] whitespace-nowrap">
+                    <td className="py-3 px-3 text-ink-subtle whitespace-nowrap">
                       {c.sigScheme}
                     </td>
-                    <td className="py-3 pl-3 text-xs text-[#5E504C]">
+                    <td className="py-3 pl-3 text-xs text-ink-subtle">
                       {custom ? (
                         <div>
                           <div className="font-mono text-[11px]">
@@ -305,14 +305,14 @@ export function AlgorithmsPage() {
                             {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
                             {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
                           </div>
-                          <div className="font-mono text-[10.5px] text-[#6D5D57]">
+                          <div className="font-mono text-[10.5px] text-ink-faint">
                             {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}
                           </div>
                         </div>
                       ) : (
                         <div>
                           <div>{c.alias} · {c.usageNote}</div>
-                          <div className="font-mono text-[10.5px] text-[#6D5D57]">
+                          <div className="font-mono text-[10.5px] text-ink-faint">
                             {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} (Z={RFC9380_SPECS[c.id].zSigned})
                           </div>
                         </div>

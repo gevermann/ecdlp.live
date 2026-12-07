@@ -125,14 +125,14 @@ export function HomePage({
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 sm:px-8">
       <section className="pt-4 pb-3 sm:pt-5 sm:pb-3.5 space-y-1.5">
-        <h1 className="text-[clamp(1.6rem,3.1vw,2.15rem)] font-semibold tracking-[-0.025em] leading-[1.10] text-[#1B1414]">
+        <h1 className="text-[clamp(1.6rem,3.1vw,2.15rem)] font-semibold tracking-[-0.025em] leading-[1.10] text-ink">
           How fast can{" "}
-          <em className="italic font-bold text-[#6D2222] pr-0.5">you</em> break an
+          <em className="italic font-bold text-oxblood pr-0.5">you</em> break an
           elliptic curve?
         </h1>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] leading-[1.35] text-[#574A45]">
-          <span className="font-medium text-[#1B1414]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] leading-[1.35] text-ink-muted">
+          <span className="font-medium text-ink">
             {formatReadableUtcDate(today)}
           </span>
 
@@ -140,7 +140,7 @@ export function HomePage({
             <CountdownWhisper
               nextDropSec={overview.nextDropSec}
               onReadyRefresh={() => void loadOverview(todayUtcDate())}
-              className="text-[#574A45]"
+              className="text-ink-muted"
             />
           )}
         </div>
@@ -149,7 +149,7 @@ export function HomePage({
       {/* Parallel Track Switcher — anchored directly above the ladder inside the exact 920px rail */}
       <div
         data-testid="track-switcher"
-        className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-b border-[#1B1414]/14"
+        className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-b border-ink/14"
       >
         <div
           role="tablist"
@@ -164,12 +164,12 @@ export function HomePage({
             className={cn(
               "inline-flex items-baseline gap-1.5 pb-2 text-[13px] sm:text-[13.5px] border-b-2 transition-colors whitespace-nowrap",
               !isPairing
-                ? "border-[#6D2222] text-[#1B1414] font-semibold"
-                : "border-transparent text-[#524541] hover:text-[#1B1414]"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-secondary hover:text-ink"
             )}
           >
             <span>Prime curves</span>
-            <span className="text-xs text-[#574A45] tabular">
+            <span className="text-xs text-ink-muted tabular">
               ({PRIME_CURVES.length})
             </span>
           </Link>
@@ -182,26 +182,26 @@ export function HomePage({
             className={cn(
               "inline-flex items-baseline gap-1.5 pb-2 text-[13px] sm:text-[13.5px] border-b-2 transition-colors whitespace-nowrap",
               isPairing
-                ? "border-[#6D2222] text-[#1B1414] font-semibold"
-                : "border-transparent text-[#524541] hover:text-[#1B1414]"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-secondary hover:text-ink"
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="text-xs text-[#574A45] tabular">
+            <span className="text-xs text-ink-muted tabular">
               ({PAIRING_CURVES.length})
             </span>
           </Link>
         </div>
 
         {isPairing ? (
-          <p className="hidden md:block pb-2 text-xs text-[#574A45]">
-            <Link to="/algorithms#pairings" className="editorial-link text-[#6D2222]">
+          <p className="hidden md:block pb-2 text-xs text-ink-muted">
+            <Link to="/algorithms#pairings" className="editorial-link text-oxblood">
               How pairings weaken ECDLP →
             </Link>
           </p>
         ) : hardestBrokenPairing ? (
-          <p className="hidden md:block pb-2 text-xs text-[#574A45]">
-            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+          <p className="hidden md:block pb-2 text-xs text-ink-muted">
+            <Link to="/pairings" className="editorial-link text-oxblood">
               {hardestBrokenPairing.displayName.split(" ")[0]} cracked on Pairings →
             </Link>
           </p>
@@ -209,7 +209,7 @@ export function HomePage({
       </div>
 
       {overviewError && (
-        <div className="mb-8 border-t border-b border-[#A61C24]/30 py-4 flex items-center justify-between gap-4 text-sm text-[#A61C24]">
+        <div className="mb-8 border-t border-b border-crimson/30 py-4 flex items-center justify-between gap-4 text-sm text-crimson">
           <span>{overviewError}</span>
           <Button variant="outline" size="sm" onClick={() => void loadOverview(today)}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -223,16 +223,16 @@ export function HomePage({
           {Array.from({ length: skeletonAboveCount }, (_, n) => (
             <div
               key={`pre-${n}`}
-              className="h-[55px] rounded-[3px] border border-[#1B1414]/10 bg-[#EBE3D5]/35 animate-pulse"
+              className="h-[55px] rounded-[3px] border border-ink/10 bg-linen/35 animate-pulse"
             />
           ))}
           <div className="py-3">
-            <div className="h-[2px] border-b-2 border-dashed border-[#7F1226]/30" />
+            <div className="h-[2px] border-b-2 border-dashed border-prod-line/30" />
           </div>
           {Array.from({ length: skeletonBelowCount }, (_, n) => (
             <div
               key={`prod-${n}`}
-              className="h-[55px] rounded-[3px] border border-[#1B1414]/10 bg-[#EBE3D5]/35 animate-pulse"
+              className="h-[55px] rounded-[3px] border border-ink/10 bg-linen/35 animate-pulse"
             />
           ))}
         </div>
@@ -247,13 +247,13 @@ export function HomePage({
       <section className="mt-9">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           {loadingOverview && !overview ? (
-            <div className="text-xs text-[#574A45] py-1">Loading verified proof ledger…</div>
+            <div className="text-xs text-ink-muted py-1">Loading verified proof ledger…</div>
           ) : overview ? (
             <button
               type="button"
               onClick={() => setLedgerOpen((v) => !v)}
               aria-expanded={ledgerOpen}
-              className="inline-flex items-center gap-1.5 py-1.5 text-sm text-[#524541] hover:text-[#6D2222] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 py-1.5 text-sm text-ink-secondary hover:text-oxblood transition-colors cursor-pointer"
             >
               <span className="editorial-link">
                 {ledgerOpen
@@ -273,7 +273,7 @@ export function HomePage({
           <div className="animate-reveal mt-6">
             <Suspense
               fallback={
-                <div className="py-6 text-xs text-[#6D5D57]">Loading verified ledger…</div>
+                <div className="py-6 text-xs text-ink-faint">Loading verified ledger…</div>
               }
             >
               <LeaderboardPanel

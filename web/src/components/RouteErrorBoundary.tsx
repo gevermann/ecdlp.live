@@ -42,11 +42,11 @@ export class RouteErrorBoundary extends Component<
     const chunkErr = isChunkLoadError(this.state.error);
     return (
       <main className="mx-auto w-full max-w-[920px] flex-1 px-5 py-14 sm:px-8">
-        <div className="border-y border-[#1B1414]/15 bg-[#FAF7F1] px-5 py-6 space-y-4">
-          <h1 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+        <div className="border-y border-ink/15 bg-paper-lift px-5 py-6 space-y-4">
+          <h1 className="text-xl font-semibold tracking-[-0.02em] text-ink">
             {chunkErr ? "A newer version of ecdlp.live was deployed" : "Could not render this view"}
           </h1>
-          <p className="text-sm text-[#5E504C] leading-relaxed">
+          <p className="text-sm text-ink-subtle leading-relaxed">
             {chunkErr
               ? "This tab was opened before the latest update, so its cached page bundle expired. Reload to load the latest build."
               : this.state.error.message || "An unexpected client error occurred."}
@@ -62,7 +62,7 @@ export class RouteErrorBoundary extends Component<
             </Button>
             <a
               href="/"
-              className="editorial-link text-xs text-[#5E504C]"
+              className="editorial-link text-xs text-ink-subtle"
             >
               Return to leaderboard
             </a>

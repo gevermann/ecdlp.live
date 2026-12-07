@@ -42,7 +42,7 @@ export function LeaderboardPanel({
         : ALL_CURVES;
 
   return (
-    <section className="space-y-4 border-t border-[#1B1414]/15 pt-5">
+    <section className="space-y-4 border-t border-ink/15 pt-5">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div role="tablist" aria-label="Leaderboard scope" className="flex items-center gap-4 text-xs">
           <button
@@ -53,8 +53,8 @@ export function LeaderboardPanel({
             className={cn(
               "cursor-pointer transition-colors",
               scope === "daily"
-                ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
-                : "text-[#6D5D57] hover:text-[#1B1414]"
+                ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
+                : "text-ink-faint hover:text-ink"
             )}
           >
             Daily ({utcDate})
@@ -67,8 +67,8 @@ export function LeaderboardPanel({
             className={cn(
               "cursor-pointer transition-colors",
               scope === "alltime"
-                ? "text-[#6D2222] font-medium underline underline-offset-4 decoration-[#6D2222]"
-                : "text-[#6D5D57] hover:text-[#1B1414]"
+                ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
+                : "text-ink-faint hover:text-ink"
             )}
           >
             All-time fastest
@@ -82,8 +82,8 @@ export function LeaderboardPanel({
             className={cn(
               "cursor-pointer",
               curveFilter === "all"
-                ? "text-[#6D2222] font-medium underline underline-offset-4"
-                : "text-[#6D5D57] hover:text-[#1B1414]"
+                ? "text-oxblood font-medium underline underline-offset-4"
+                : "text-ink-faint hover:text-ink"
             )}
           >
             all
@@ -96,8 +96,8 @@ export function LeaderboardPanel({
               className={cn(
                 "cursor-pointer whitespace-nowrap",
                 curveFilter === c.id
-                  ? "text-[#6D2222] font-medium underline underline-offset-4"
-                  : "text-[#6D5D57] hover:text-[#1B1414]"
+                  ? "text-oxblood font-medium underline underline-offset-4"
+                  : "text-ink-faint hover:text-ink"
               )}
             >
               {c.displayName.split(" ")[0]}
@@ -106,7 +106,7 @@ export function LeaderboardPanel({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[11.5px] text-[#6D5D57]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[11.5px] text-ink-faint">
         {curveFilter === "all" ? (
           <span>
             {track === "pairing"
@@ -120,7 +120,7 @@ export function LeaderboardPanel({
               <button
                 type="button"
                 onClick={() => onOpenCurve(curveFilter)}
-                className="editorial-link text-[#6D2222] cursor-pointer"
+                className="editorial-link text-oxblood cursor-pointer"
               >
                 All {getCurveMeta(curveFilter).displayName} solves →
               </button>
@@ -132,9 +132,9 @@ export function LeaderboardPanel({
       </div>
 
       {loading ? (
-        <p className="py-6 text-xs text-[#6D5D57]">Loading verified proofs…</p>
+        <p className="py-6 text-xs text-ink-faint">Loading verified proofs…</p>
       ) : entries.length === 0 ? (
-        <p className="py-6 text-sm text-[#6D5D57]">
+        <p className="py-6 text-sm text-ink-faint">
           No confirmed breaks recorded for this filter.
         </p>
       ) : (

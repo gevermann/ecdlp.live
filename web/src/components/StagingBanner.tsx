@@ -23,28 +23,28 @@ export function StagingBanner() {
       role="region"
       aria-label="Staging environment notice"
       data-testid="staging-banner"
-      className="w-full bg-[#ECE0C9] border-t-2 border-t-[#8A5A19] border-b border-b-[#8A5A19]/35 text-[#4C3F3B]"
+      className="w-full bg-staging-bg border-t-2 border-t-ochre border-b border-b-ochre/35 text-ink-body"
     >
       <div className="mx-auto max-w-[920px] min-h-[30px] px-5 sm:px-8 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex items-center gap-2 min-w-0">
           <span
             aria-hidden="true"
-            className="inline-block h-1.5 w-1.5 rounded-[1px] bg-[#8A5A19] shrink-0"
+            className="inline-block h-1.5 w-1.5 rounded-[1px] bg-ochre shrink-0"
           />
-          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-[#5C3908]">
+          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-staging-label">
             STAGING
           </span>
-          <span className="hidden sm:inline text-[11.5px] text-[#4C3F3B]">
+          <span className="hidden sm:inline text-[11.5px] text-ink-body">
             · Separate database · Not production
           </span>
-          <span className="sm:hidden text-[11.5px] text-[#4C3F3B]">
+          <span className="sm:hidden text-[11.5px] text-ink-body">
             · Separate DB · Not production
           </span>
         </div>
 
         <a
           href="https://ecdlp.live/"
-          className="editorial-link inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6D2222] whitespace-nowrap"
+          className="editorial-link inline-flex items-center gap-1 text-[11.5px] font-medium text-oxblood whitespace-nowrap"
         >
           <span>Production (ecdlp.live)</span>
           <ArrowUpRight className="h-3 w-3" />

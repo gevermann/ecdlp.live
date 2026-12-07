@@ -8,6 +8,7 @@ import { HomePage } from "@/components/HomePage";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import type { BreachedCanaryAlert } from "@/lib/api";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
+import { useSolarTheme } from "@/lib/solarTheme";
 import { ALL_CURVES, isCurveId, todayUtcDate, type CurveId } from "@worker/curves";
 
 const HowItWorksPage = lazyWithRetry(() =>
@@ -45,9 +46,9 @@ function RouteLoadingFallback({ width = "default" }: { width?: PageWidth }) {
     <main
       className={`mx-auto w-full ${PAGE_WIDTH_CLASS[width]} flex-1 px-5 pt-10 sm:px-8 space-y-4`}
     >
-      <div className="h-7 w-48 bg-[#EBE3D5]/70 animate-pulse rounded-[2px]" />
-      <div className="h-24 w-full bg-[#EBE3D5]/50 animate-pulse rounded-[2px]" />
-      <div className="h-32 w-full bg-[#EBE3D5]/40 animate-pulse rounded-[2px]" />
+      <div className="h-7 w-48 bg-linen/70 animate-pulse rounded-[2px]" />
+      <div className="h-24 w-full bg-linen/50 animate-pulse rounded-[2px]" />
+      <div className="h-32 w-full bg-linen/40 animate-pulse rounded-[2px]" />
     </main>
   );
 }
@@ -57,6 +58,9 @@ export function App() {
   const navigate = useNavigate();
   const [breachedCanaries, setBreachedCanaries] = useState<BreachedCanaryAlert[]>([]);
   const prevPathRef = useRef<string>("");
+
+  // Quiet background IP-solar monitor (zero UI, transitions live across sunrise/sunset)
+  useSolarTheme();
 
   const isStaging = isStagingEnvironment();
 
@@ -123,7 +127,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col text-[#1B1414]">
+    <div className="min-h-screen flex flex-col text-ink">
       {isStaging && <StagingBanner />}
       <CanaryBreachedBanner
         breaches={breachedCanaries}

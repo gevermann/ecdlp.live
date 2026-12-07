@@ -3,6 +3,7 @@ import { CheckCircle2, Play, Square } from "lucide-react";
 import { Sub, Sup } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import { cn, formatCompactOps, formatDurationMs } from "@/lib/format";
+import { getCanvasThemePalette, subscribeThemeChange } from "@/lib/solarTheme";
 import type {
   MovTransferTelemetry,
   RhoWorkerOutbound,
@@ -97,6 +98,14 @@ export function RhoCanvas({
   }, [showCanvas, mode]);
 
   useEffect(() => {
+    if (!showCanvas) return;
+    return subscribeThemeChange(() => {
+      drawCanvas(trailRef.current, collisionRef.current);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCanvas, mode]);
+
+  useEffect(() => {
     return () => {
       workerRef.current?.terminate();
       workerRef.current = null;
@@ -138,13 +147,14 @@ export function RhoCanvas({
 
     ctx.save();
     ctx.scale(dpr, dpr);
+    const pal = getCanvasThemePalette();
 
-    // Warm archival rag paper ground
-    ctx.fillStyle = "#FAF7F1";
+    // Warm archival rag paper ground (or nocturnal espresso folio at night)
+    ctx.fillStyle = pal.paperBg;
     ctx.fillRect(0, 0, w, h);
 
     // Subtle botanical / drafting hairline grid
-    ctx.strokeStyle = "rgba(27, 20, 20, 0.065)";
+    ctx.strokeStyle = pal.gridHairline;
     ctx.lineWidth = 1;
     const cols = 8;
     const rows = 4;
@@ -164,7 +174,7 @@ export function RhoCanvas({
     }
 
     if (points.length === 0 && !collision) {
-      ctx.fillStyle = "#6D5D57";
+      ctx.fillStyle = pal.inkFaint;
       ctx.font = '11.5px "Archivo", sans-serif';
       ctx.fillText(
         mode === "mov"
@@ -189,12 +199,12 @@ export function RhoCanvas({
       const py = pad + (1 - yn) * plotH;
       const ageAlpha = 0.16 + 0.72 * (i / Math.max(1, len));
       if (isDp > 0.5) {
-        ctx.fillStyle = `rgba(138, 90, 25, ${Math.min(0.95, ageAlpha + 0.15)})`;
+        ctx.fillStyle = `rgba(${pal.ochreRgb}, ${Math.min(0.95, ageAlpha + 0.15)})`;
         ctx.beginPath();
         ctx.arc(px, py, 2.3, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = `rgba(27, 20, 20, ${ageAlpha * 0.34})`;
+        ctx.fillStyle = `rgba(${pal.walkRgb}, ${ageAlpha * 0.34})`;
         ctx.fillRect(px - 1, py - 1, 2, 2);
       }
     }
@@ -204,7 +214,7 @@ export function RhoCanvas({
       const cx = pad + collision[0] * plotW;
       const cy = pad + (1 - collision[1]) * plotH;
 
-      ctx.strokeStyle = "rgba(109, 34, 34, 0.38)";
+      ctx.strokeStyle = pal.oxbloodCrosshair;
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -215,13 +225,13 @@ export function RhoCanvas({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = "#6D2222";
+      ctx.strokeStyle = pal.oxblood;
       ctx.lineWidth = 1.75;
       ctx.beginPath();
       ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = "#6D2222";
+      ctx.fillStyle = pal.oxblood;
       ctx.beginPath();
       ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
       ctx.fill();
@@ -236,12 +246,12 @@ export function RhoCanvas({
       if (textX + labelW > w - 165 && textY < 42) {
         textY = 44;
       }
-      ctx.fillStyle = "rgba(250, 247, 241, 0.94)";
+      ctx.fillStyle = pal.labelBg;
       ctx.fillRect(textX - 4, textY - 13, labelW + 4, labelH);
-      ctx.strokeStyle = "rgba(109, 34, 34, 0.45)";
+      ctx.strokeStyle = pal.oxbloodStroke;
       ctx.lineWidth = 1;
       ctx.strokeRect(textX - 4, textY - 13, labelW + 4, labelH);
-      ctx.fillStyle = "#6D2222";
+      ctx.fillStyle = pal.oxblood;
       ctx.fillText(label, textX, textY);
     }
 
@@ -346,7 +356,7 @@ export function RhoCanvas({
         <div
           role="tablist"
           aria-label="In-browser attack front"
-          className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-[#1B1414]/12 pb-2 text-xs"
+          className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-ink/12 pb-2 text-xs"
         >
           <button
             type="button"
@@ -357,8 +367,8 @@ export function RhoCanvas({
             className={cn(
               "pb-1 -mb-[9px] border-b-2 transition-colors cursor-pointer",
               mode === "mov"
-                ? "border-[#6D2222] text-[#1B1414] font-semibold"
-                : "border-transparent text-[#574A45] hover:text-[#1B1414]"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-muted hover:text-ink"
             )}
           >
             Tate pairing MOV
@@ -372,8 +382,8 @@ export function RhoCanvas({
             className={cn(
               "pb-1 -mb-[9px] border-b-2 transition-colors cursor-pointer",
               mode === "rho"
-                ? "border-[#6D2222] text-[#1B1414] font-semibold"
-                : "border-transparent text-[#574A45] hover:text-[#1B1414]"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-muted hover:text-ink"
             )}
           >
             Pollard&apos;s rho
@@ -406,27 +416,27 @@ export function RhoCanvas({
       {mode === "mov" && transferInfo && (
         <div
           data-testid="mov-transfer-readout"
-          className="animate-reveal rounded-[3px] border border-[#1B1414]/14 bg-[#FAF7F1] px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-[#4C3F3B] tabular"
+          className="animate-reveal rounded-[3px] border border-ink/14 bg-paper-lift px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-ink-body tabular"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1B1414]/10 font-sans text-xs">
-            <span className="font-medium text-[#1B1414]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-ink/10 font-sans text-xs">
+            <span className="font-medium text-ink">
               Tate pairing transfer into GF(p<Sup>2</Sup>)*
             </span>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#27543E] tabular">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-moss tabular">
               <CheckCircle2 className="h-3 w-3" />
               {transferInfo.bilinearityOk ? "order verified" : "transferred"} ·{" "}
               {transferInfo.transferMs}ms
             </span>
           </div>
           <div className="truncate">
-            <span className="text-[#574A45]">g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) = </span>
-            <span className="text-[#1B1414]">
+            <span className="text-ink-muted">g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) = </span>
+            <span className="text-ink">
               0x{transferInfo.gReHex} + 0x{transferInfo.gImHex}·i
             </span>
           </div>
           <div className="truncate">
-            <span className="text-[#574A45]">h = e(Q, G<Sub>1</Sub>) = g^d = </span>
-            <span className="text-[#6D2222]">
+            <span className="text-ink-muted">h = e(Q, G<Sub>1</Sub>) = g^d = </span>
+            <span className="text-oxblood">
               0x{transferInfo.hReHex} + 0x{transferInfo.hImHex}·i
             </span>
           </div>
@@ -434,18 +444,18 @@ export function RhoCanvas({
       )}
 
       {ops > 0 && (
-        <div className="text-xs text-[#5E504C] tabular">
+        <div className="text-xs text-ink-subtle tabular">
           <span>
             {formatCompactOps(ops)} {mode === "mov" ? "field steps" : "steps"}
           </span>
-          <span className="mx-1.5 text-[#1B1414]/25">·</span>
+          <span className="mx-1.5 text-ink/25">·</span>
           <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
-          <span className="mx-1.5 text-[#1B1414]/25">·</span>
+          <span className="mx-1.5 text-ink/25">·</span>
           <span>{dpCount.toLocaleString("en-US")} landmarks</span>
           {elapsedMs > 0 && (
             <>
-              <span className="mx-1.5 text-[#1B1414]/25">·</span>
-              <span className="text-[#1B1414] font-medium">
+              <span className="mx-1.5 text-ink/25">·</span>
+              <span className="text-ink font-medium">
                 {formatDurationMs(elapsedMs)}
               </span>
             </>
@@ -456,7 +466,7 @@ export function RhoCanvas({
       {/* Archival ink-on-cream random walk plane — revealed only once a walk starts */}
       {showCanvas && (
         <div className="animate-reveal space-y-1.5">
-          <div className="relative overflow-hidden rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
+          <div className="relative overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
             <canvas
               ref={canvasRef}
               role="img"
@@ -467,22 +477,22 @@ export function RhoCanvas({
                   : "Live Pollard's rho distinguished-point random walk visualization"
               }
             />
-            <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-[#1B1414]/10 bg-[#FAF7F1]/95 px-2 py-0.5 text-[11.5px] text-[#524541]">
+            <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-ink/10 bg-paper-lift/95 px-2 py-0.5 text-[11.5px] text-ink-secondary">
               <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1B1414]/55" />
+                <span className="h-1.5 w-1.5 rounded-full bg-ink/55" />
                 walk
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#8A5A19]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-ochre" />
                 landmark
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#6D2222]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-oxblood" />
                 collision
               </span>
             </div>
           </div>
-          <p className="text-xs text-[#574A45]">
+          <p className="text-xs text-ink-muted">
             {mode === "mov" ? (
               <>
                 Live plot of normalized target-field coordinates (Re/p, Im/p) inside GF(p
@@ -500,7 +510,7 @@ export function RhoCanvas({
       )}
 
       {error && (
-        <p className="text-xs text-[#A61C1C]">{error}</p>
+        <p className="text-xs text-crimson">{error}</p>
       )}
     </div>
   );

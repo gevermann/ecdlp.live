@@ -89,17 +89,17 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
     cn(
       "inline-flex items-center py-1 sm:py-1.5 transition-colors whitespace-nowrap",
       isActive
-        ? "text-[#1B1414] font-semibold underline underline-offset-[5px] decoration-[1.5px] decoration-[#6D2222]"
-        : "text-[#524541] hover:text-[#1B1414]"
+        ? "text-ink font-semibold underline underline-offset-[5px] decoration-[1.5px] decoration-oxblood"
+        : "text-ink-secondary hover:text-ink"
     );
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-[#F4EFE6]/95 backdrop-blur-sm border-b border-[#1B1414]/12">
+    <header className="sticky top-0 z-30 w-full bg-paper/95 backdrop-blur-sm border-b border-ink/12">
       <div className="mx-auto max-w-[920px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 md:py-0 md:h-15 px-5 sm:px-8">
         <Link
           to="/"
           aria-label="ecdlp.live home"
-          className="inline-flex items-center py-1 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6D2222] rounded-[2px]"
+          className="inline-flex items-center py-1 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-oxblood rounded-[2px]"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -139,7 +139,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
               </radialGradient>
             </defs>
 
-            {/* Contemporary editorial grotesk wordmark (flat matte espresso ink, zero ornament) */}
+            {/* Contemporary editorial grotesk wordmark (flat matte ink, zero ornament) */}
             <text
               x="6"
               y="179"
@@ -147,7 +147,7 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
               fontSize="184"
               fontWeight="600"
               letterSpacing="2"
-              fill="#1B1414"
+              fill="var(--ink-primary)"
             >
               E<tspan dx="1">C</tspan>
               <tspan dx="2">D</tspan>
@@ -155,14 +155,16 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
               <tspan dx="-3">P</tspan>
             </text>
 
-            {/* Clean, flat matte dark sign face — no visible frame, border, brass, or texture */}
+            {/* Clean, flat matte dark sign face — deepens cleanly at night with whisper-thin warm edge */}
             <rect
               x={SIGN_X}
               y={SIGN_Y}
               width={SIGN_W}
               height={SIGN_H}
               rx="4"
-              fill="#171412"
+              fill="var(--live-sign-bg)"
+              stroke="var(--live-sign-stroke)"
+              strokeWidth="2.5"
             />
 
             {/* LIVE constructed exclusively from individual incandescent glass bulbs */}

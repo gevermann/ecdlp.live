@@ -107,30 +107,30 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-11">
       {/* Page header & section jump links */}
-      <section className="space-y-4 border-b border-[#1B1414]/14 pb-6">
+      <section className="space-y-4 border-b border-ink/14 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-[#5E504C] hover:text-[#6D2222] transition-colors"
+            className="inline-flex items-center gap-1.5 text-ink-subtle hover:text-oxblood transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
 
-          <nav aria-label="Page sections" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[#5E504C]">
-            <a href="#overview" className="hover:text-[#1B1414]">
+          <nav aria-label="Page sections" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-subtle">
+            <a href="#overview" className="hover:text-ink">
               Overview
             </a>
-            <a href="#fairness" className="hover:text-[#1B1414]">
+            <a href="#fairness" className="hover:text-ink">
               Fairness &amp; verification
             </a>
-            <a href="#protocol" className="editorial-link text-[#6D2222]">
+            <a href="#protocol" className="editorial-link text-oxblood">
               Protocol &amp; API
             </a>
           </nav>
         </div>
 
-        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-[1.15]">
+        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-[1.15]">
           How it works
         </h1>
       </section>
@@ -138,20 +138,20 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
       {/* Section 1: Overview & purpose, with the watchful canary filling the right column */}
       <section
         id="overview"
-        className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_224px] gap-8 md:gap-10 items-start border-b border-[#1B1414]/14 pb-10 scroll-mt-20"
+        className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_224px] gap-8 md:gap-10 items-start border-b border-ink/14 pb-10 scroll-mt-20"
       >
-        <div className="order-2 md:order-1 space-y-4 max-w-[66ch] text-[14.5px] leading-[1.7] text-[#4C3F3B]">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+        <div className="order-2 md:order-1 space-y-4 max-w-[66ch] text-[14.5px] leading-[1.7] text-ink-body">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
             The daily challenge
           </h2>
 
           <p>
-            Every day at 00:00 UTC, <span className="font-medium text-[#1B1414]">ecdlp.live</span>{" "}
+            Every day at 00:00 UTC, <span className="font-medium text-ink">ecdlp.live</span>{" "}
             publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two parallel
             tracks: {PRIME_CURVES.length} plain prime-field curves (from ECDLP-36 through GPU
             marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109 through P-192, and
             production curves Ed25519, secp256k1, P-256, and P-384) and {PAIRING_CURVES.length}{" "}
-            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+            <Link to="/pairings" className="editorial-link text-oxblood">
               pairing-friendly curves
             </Link>{" "}
             (from SS-36 through SS-256, MNT4-126, and BN-128 to production canaries BN254 and BLS12-381).
@@ -160,7 +160,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           <p>
             Given a curve generator G and target point Q = [d]G, finding d is the Elliptic Curve
             Discrete Logarithm Problem (ECDLP). To claim a solve without revealing d, use it to sign{" "}
-            <code className="rounded-[2px] border border-[#1B1414]/14 bg-[#FAF7F1] px-1.5 py-0.5 font-mono text-[12.5px] text-[#6D2222] break-all">
+            <code className="rounded-[2px] border border-ink/14 bg-paper-lift px-1.5 py-0.5 font-mono text-[12.5px] text-oxblood break-all">
               ecdlp.live|v1|&lt;curve&gt;|&lt;round&gt;|&lt;handle&gt;
             </code>{" "}
             and submit the signature. Including your handle inside the message stops anyone from
@@ -194,17 +194,17 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
       </section>
 
       {/* Section 2: Fairness & independent verification */}
-      <section id="fairness" className="space-y-4 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+      <section id="fairness" className="space-y-4 border-b border-ink/14 pb-10 scroll-mt-20">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
           Fairness and independent verification
         </h2>
 
-        <div className="max-w-[66ch] space-y-4 text-[14.5px] leading-[1.7] text-[#4C3F3B]">
+        <div className="max-w-[66ch] space-y-4 text-[14.5px] leading-[1.7] text-ink-body">
           <p>
             Every day&apos;s targets come from the League of Entropy&apos;s public drand quicknet
             randomness beacon at 00:00 UTC, mapped directly onto each curve&apos;s prime-order
             subgroup with IETF RFC 9380{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">hash_to_curve</code>. Because the
+            <code className="font-mono text-[13px] text-ink">hash_to_curve</code>. Because the
             beacon output is unpredictable before midnight and Q is hashed straight onto the curve
             instead of multiplied from a chosen scalar, nobody (including the site operator) can
             precompute solutions or start early.
@@ -212,7 +212,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
           <p>
             Your browser checks the drand{" "}
-            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+            <Link to="/pairings" className="editorial-link text-oxblood">
               BLS12-381
             </Link>{" "}
             signature and re-derives every daily public key locally. Each recorded break also
@@ -223,16 +223,16 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
       </section>
 
       {/* Section 3: Protocol & REST API (full single column, clean scannable tables) */}
-      <section id="protocol" className="space-y-8 border-b border-[#1B1414]/14 pb-10 scroll-mt-20">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+      <section id="protocol" className="space-y-8 border-b border-ink/14 pb-10 scroll-mt-20">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
           Protocol and REST API
         </h2>
 
         {/* Daily key derivation formula */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-[#1B1414]">Daily key derivation</h3>
-          <div className="overflow-x-auto rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1]">
-            <pre className="p-4 font-mono text-[12px] leading-[1.65] text-[#1B1414] whitespace-pre">
+          <h3 className="text-sm font-semibold text-ink">Daily key derivation</h3>
+          <div className="overflow-x-auto rounded-[3px] border border-ink/12 bg-paper-lift">
+            <pre className="p-4 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
 {`round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
 drand    = quicknet (bls-unchained-g1-rfc9380)
 chain    = ${DRAND_QUICKNET.chainHash}
@@ -247,19 +247,19 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
 
         {/* Key & signature formats table */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-[#1B1414]">Key and signature formats</h3>
-          <div className="overflow-x-auto border-y border-[#1B1414]/12">
+          <h3 className="text-sm font-semibold text-ink">Key and signature formats</h3>
+          <div className="overflow-x-auto border-y border-ink/12">
             <table className="w-full text-left border-collapse text-xs">
-              <tbody className="divide-y divide-[#1B1414]/10">
+              <tbody className="divide-y divide-ink/10">
                 {FORMAT_ROWS.map((row) => (
                   <tr key={row.label} className="align-top">
                     <th
                       scope="row"
-                      className="py-2.5 pr-4 font-medium text-[#1B1414] whitespace-nowrap w-[230px]"
+                      className="py-2.5 pr-4 font-medium text-ink whitespace-nowrap w-[230px]"
                     >
                       {row.label}
                     </th>
-                    <td className="py-2.5 text-[#4C3F3B] text-xs leading-relaxed">
+                    <td className="py-2.5 text-ink-body text-xs leading-relaxed">
                       {row.spec}
                     </td>
                   </tr>
@@ -271,8 +271,8 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
 
         {/* REST API */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-[#1B1414]">REST API</h3>
-          <ul className="divide-y divide-[#1B1414]/10 border-y border-[#1B1414]/12 bg-[#FAF7F1]/70">
+          <h3 className="text-sm font-semibold text-ink">REST API</h3>
+          <ul className="divide-y divide-ink/10 border-y border-ink/12 bg-paper-lift/70">
             {API_ENDPOINTS.map((ep) => (
               <li key={ep.path} className="px-4 py-3 space-y-1">
                 <div className="overflow-x-auto">
@@ -280,17 +280,17 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                     <span
                       className={
                         ep.method === "POST"
-                          ? "font-semibold text-[#6D2222]"
-                          : "font-semibold text-[#27543E]"
+                          ? "font-semibold text-oxblood"
+                          : "font-semibold text-moss"
                       }
                     >
                       {ep.method}
                     </span>
-                    <span className="text-[#1B1414]">{ep.path}</span>
-                    {ep.body && <span className="text-[#5E504C]">{ep.body}</span>}
+                    <span className="text-ink">{ep.path}</span>
+                    {ep.body && <span className="text-ink-subtle">{ep.body}</span>}
                   </div>
                 </div>
-                <p className="text-xs text-[#5E504C]">{ep.summary}</p>
+                <p className="text-xs text-ink-subtle">{ep.summary}</p>
               </li>
             ))}
           </ul>
@@ -298,14 +298,14 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
 
         {/* Expandable parameter reference tables */}
         <div className="space-y-2.5">
-          <details className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] px-4 py-3 text-xs">
-            <summary className="cursor-pointer font-medium text-[#1B1414] select-none">
+          <details className="rounded-[3px] border border-ink/12 bg-paper-lift px-4 py-3 text-xs">
+            <summary className="cursor-pointer font-medium text-ink select-none">
               RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all {ALL_CURVES.length} curves)
             </summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
                 <thead>
-                  <tr className="border-b border-[#1B1414]/12 text-[#6D5D57]">
+                  <tr className="border-b border-ink/12 text-ink-faint">
                     <th className="py-1.5 pr-3 font-normal">Curve</th>
                     <th className="py-1.5 px-3 font-normal">Suite ID</th>
                     <th className="py-1.5 px-3 font-normal">Spec</th>
@@ -313,18 +313,18 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                     <th className="py-1.5 pl-2 font-normal text-right">Z</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1B1414]/8 text-[#1B1414]">
+                <tbody className="divide-y divide-ink/8 text-ink">
                   {ALL_CURVES.map((c) => {
                     const s = RFC9380_SPECS[c.id];
                     return (
                       <tr key={c.id}>
-                        <td className="py-1.5 pr-3 text-[#6D2222] font-medium whitespace-nowrap">
+                        <td className="py-1.5 pr-3 text-oxblood font-medium whitespace-nowrap">
                           {c.id}
                         </td>
                         <td className="py-1.5 px-3 whitespace-nowrap" title={`DST: ${s.dst}`}>
                           {s.suiteId}
                         </td>
-                        <td className="py-1.5 px-3 text-[#5E504C] whitespace-nowrap">
+                        <td className="py-1.5 px-3 text-ink-subtle whitespace-nowrap">
                           {s.rfcSection}
                         </td>
                         <td className="py-1.5 px-2 text-right tabular whitespace-nowrap">{s.L}B</td>
@@ -336,9 +336,9 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                   })}
                 </tbody>
               </table>
-              <p className="mt-2.5 font-sans text-[11px] text-[#6D5D57]">
+              <p className="mt-2.5 font-sans text-[11px] text-ink-faint">
                 Domain Separation Tag per RFC 9380 §3.1:{" "}
-                <code className="font-mono text-[#1B1414]">
+                <code className="font-mono text-ink">
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
                 . Non-standard prime curves use §6.6.2 SSWU ({" "}
@@ -349,27 +349,27 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
             </div>
           </details>
 
-          <details className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] px-4 py-3 text-xs">
-            <summary className="cursor-pointer font-medium text-[#1B1414] select-none">
+          <details className="rounded-[3px] border border-ink/12 bg-paper-lift px-4 py-3 text-xs">
+            <summary className="cursor-pointer font-medium text-ink select-none">
               Weierstrass curve parameters (prime &amp; pairing-friendly)
             </summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
                 <thead>
-                  <tr className="border-b border-[#1B1414]/12 text-[#6D5D57]">
+                  <tr className="border-b border-ink/12 text-ink-faint">
                     <th className="py-1.5 pr-3 font-normal">Curve</th>
                     <th className="py-1.5 px-3 font-normal">Prime p</th>
                     <th className="py-1.5 px-3 font-normal">a, b</th>
                     <th className="py-1.5 pl-3 font-normal">Order n (h)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1B1414]/8 text-[#1B1414]">
+                <tbody className="divide-y divide-ink/8 text-ink">
                   {(Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]).map((id) => {
                     const c = SMALL_AND_112_PARAMS[id];
                     const aLabel = c.a === c.p - 3n ? "p−3" : `0x${c.a.toString(16)}`;
                     return (
                       <tr key={id}>
-                        <td className="py-1.5 pr-3 text-[#6D2222] font-medium whitespace-nowrap">
+                        <td className="py-1.5 pr-3 text-oxblood font-medium whitespace-nowrap">
                           {id}
                         </td>
                         <td className="py-1.5 px-3 whitespace-nowrap">0x{c.p.toString(16)}</td>
@@ -395,15 +395,15 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
           <Link
             to="/algorithms"
-            className="editorial-link inline-flex items-center gap-1.5 text-[#6D2222] font-medium"
+            className="editorial-link inline-flex items-center gap-1.5 text-oxblood font-medium"
           >
             <span>Explore ECDLP algorithms &amp; Pollard&apos;s rho</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-          <Link to="/pairings" className="editorial-link text-[#5E504C]">
+          <Link to="/pairings" className="editorial-link text-ink-subtle">
             Pairing-friendly curves &amp; BLS12-381
           </Link>
-          <Link to="/hall-of-fame" className="editorial-link text-[#5E504C]">
+          <Link to="/hall-of-fame" className="editorial-link text-ink-subtle">
             View the Hall of Fame
           </Link>
         </div>

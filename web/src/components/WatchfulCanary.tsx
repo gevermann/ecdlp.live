@@ -25,7 +25,8 @@ export function WatchfulCanary({
   const glintRef = useRef<SVGCircleElement | null>(null);
   const [blinking, setBlinking] = useState(false);
 
-  const ruleStroke = lineColor ?? (breached ? "#A61C24" : "#7F1226");
+  const ruleStroke =
+    lineColor ?? (breached ? "var(--accent-crimson)" : "var(--accent-prod-line)");
 
   // Subtle cursor-tracking pupil via rAF + cached DOMRect (0 React re-renders)
   useEffect(() => {
@@ -144,27 +145,27 @@ export function WatchfulCanary({
       >
         <defs>
           <linearGradient id={gradCrown} x1="20%" y1="0%" x2="80%" y2="100%">
-            <stop offset="0%" stopColor="#8B3530" />
-            <stop offset="55%" stopColor="#6D2222" />
-            <stop offset="100%" stopColor="#4F1717" />
+            <stop offset="0%" stopColor="var(--canary-crown-0)" />
+            <stop offset="55%" stopColor="var(--canary-crown-1)" />
+            <stop offset="100%" stopColor="var(--canary-crown-2)" />
           </linearGradient>
           <linearGradient id={gradBreast} x1="35%" y1="0%" x2="52%" y2="100%">
-            <stop offset="0%" stopColor="#762624" />
-            <stop offset="44%" stopColor="#8E3D37" />
-            <stop offset="68%" stopColor="#CCA08F" />
-            <stop offset="100%" stopColor="#EFE6D8" />
+            <stop offset="0%" stopColor="var(--canary-breast-0)" />
+            <stop offset="44%" stopColor="var(--canary-breast-1)" />
+            <stop offset="68%" stopColor="var(--canary-breast-2)" />
+            <stop offset="100%" stopColor="var(--canary-breast-3)" />
           </linearGradient>
           <linearGradient id={gradWing} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#782825" />
-            <stop offset="100%" stopColor="#4A1414" />
+            <stop offset="0%" stopColor="var(--canary-wing-0)" />
+            <stop offset="100%" stopColor="var(--canary-wing-1)" />
           </linearGradient>
           <linearGradient id={gradTail} x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#662020" />
-            <stop offset="100%" stopColor="#8D443B" />
+            <stop offset="0%" stopColor="var(--canary-tail-0)" />
+            <stop offset="100%" stopColor="var(--canary-tail-1)" />
           </linearGradient>
           <linearGradient id={gradBeak} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#4F423E" />
-            <stop offset="100%" stopColor="#1B1414" />
+            <stop offset="0%" stopColor="var(--canary-beak-0)" />
+            <stop offset="100%" stopColor="var(--canary-beak-1)" />
           </linearGradient>
         </defs>
 
@@ -177,14 +178,14 @@ export function WatchfulCanary({
                   <path
                     d="M 38.5 36.2 L 13.8 54.8 L 18.2 55.2 L 22.8 52.4 L 20.8 55.8 L 24.6 55.0 L 45.8 41.0 Z"
                     fill={`url(#${gradTail})`}
-                    stroke="#481414"
+                    stroke="var(--canary-tail-stroke)"
                     strokeWidth="0.4"
                     strokeLinejoin="round"
                   />
                   <path
                     d="M 37.5 38.0 L 18.4 53.2"
                     fill="none"
-                    stroke="#EFE6D8"
+                    stroke="var(--canary-wingbar)"
                     strokeOpacity="0.48"
                     strokeWidth="0.5"
                     strokeLinecap="round"
@@ -192,7 +193,7 @@ export function WatchfulCanary({
                   <path
                     d="M 40.8 39.2 L 23.2 53.0"
                     fill="none"
-                    stroke="#3D1111"
+                    stroke="var(--canary-tail-spine)"
                     strokeOpacity="0.52"
                     strokeWidth="0.45"
                     strokeLinecap="round"
@@ -203,14 +204,14 @@ export function WatchfulCanary({
                 <path
                   d="M 55.2 44.9 C 52.7 44.8, 50.8 45.8, 50.4 47.4"
                   fill="none"
-                  stroke="#221917"
+                  stroke="var(--canary-toe-back)"
                   strokeWidth="1.05"
                   strokeLinecap="round"
                 />
                 <path
                   d="M 66.8 44.9 C 64.3 44.8, 62.4 45.8, 62.0 47.4"
                   fill="none"
-                  stroke="#221917"
+                  stroke="var(--canary-toe-back)"
                   strokeWidth="1.05"
                   strokeLinecap="round"
                 />
@@ -238,28 +239,28 @@ export function WatchfulCanary({
                   <path
                     d="M 50.0 39.4 L 55.4 44.8"
                     fill="none"
-                    stroke="#261D1B"
+                    stroke="var(--canary-leg)"
                     strokeWidth="1.4"
                     strokeLinecap="round"
                   />
                   <path
                     d="M 54.9 44.5 C 56.3 44.3, 57.1 45.6, 56.3 47.5"
                     fill="none"
-                    stroke="#1E1615"
+                    stroke="var(--canary-toe-0)"
                     strokeWidth="0.95"
                     strokeLinecap="round"
                   />
                   <path
                     d="M 55.4 44.4 C 57.6 44.2, 58.7 45.8, 57.7 48.2"
                     fill="none"
-                    stroke="#1B1414"
+                    stroke="var(--canary-toe-1)"
                     strokeWidth="1.05"
                     strokeLinecap="round"
                   />
                   <path
                     d="M 55.9 44.6 C 58.9 44.6, 60.1 46.0, 59.1 47.9"
                     fill="none"
-                    stroke="#2B201E"
+                    stroke="var(--canary-toe-2)"
                     strokeWidth="0.9"
                     strokeLinecap="round"
                   />
@@ -268,28 +269,28 @@ export function WatchfulCanary({
                   <path
                     d="M 60.6 39.8 L 67.0 44.8"
                     fill="none"
-                    stroke="#261D1B"
+                    stroke="var(--canary-leg)"
                     strokeWidth="1.4"
                     strokeLinecap="round"
                   />
                   <path
                     d="M 66.5 44.5 C 67.9 44.3, 68.7 45.6, 67.9 47.5"
                     fill="none"
-                    stroke="#1E1615"
+                    stroke="var(--canary-toe-0)"
                     strokeWidth="0.95"
                     strokeLinecap="round"
                   />
                   <path
                     d="M 67.0 44.4 C 69.2 44.2, 70.3 45.8, 69.3 48.2"
                     fill="none"
-                    stroke="#1B1414"
+                    stroke="var(--canary-toe-1)"
                     strokeWidth="1.05"
                     strokeLinecap="round"
                   />
                   <path
                     d="M 67.5 44.6 C 70.5 44.6, 71.7 46.0, 70.7 47.9"
                     fill="none"
-                    stroke="#2B201E"
+                    stroke="var(--canary-toe-2)"
                     strokeWidth="0.9"
                     strokeLinecap="round"
                   />
@@ -390,12 +391,12 @@ export function WatchfulCanary({
                     />
                     <path
                       d="M 81.0 16.9 L 87.6 16.5 C 85.8 17.7, 83.4 18.3, 80.6 18.1 Z"
-                      fill="#1B1414"
+                      fill="var(--canary-beak-1)"
                     />
                     <path
                       d="M 81.8 14.8 L 86.5 16.0"
                       fill="none"
-                      stroke="#8C7E79"
+                      stroke="var(--canary-beak-highlight)"
                       strokeOpacity="0.6"
                       strokeWidth="0.4"
                       strokeLinecap="round"
@@ -406,7 +407,7 @@ export function WatchfulCanary({
                       <path
                         d="M 73.3 15.0 Q 75.2 15.9 77.1 15.0"
                         fill="none"
-                        stroke="#E5D8C8"
+                        stroke="var(--canary-eye-rim)"
                         strokeWidth="0.9"
                         strokeLinecap="round"
                       />
@@ -416,9 +417,9 @@ export function WatchfulCanary({
                           cx="75.2"
                           cy="14.9"
                           r="1.95"
-                          fill="#1B1414"
-                          stroke="#E5D8C8"
-                          strokeOpacity="0.82"
+                          fill="var(--canary-eye-iris)"
+                          stroke="var(--canary-eye-rim)"
+                          strokeOpacity="0.88"
                           strokeWidth="0.45"
                         />
                         <circle
@@ -450,7 +451,7 @@ export function WatchfulCanary({
               y1="46"
               x2="100%"
               y2="46"
-              stroke="#A61C24"
+              stroke="var(--accent-crimson)"
               strokeWidth="2"
               strokeDasharray="7 5.2"
               strokeLinecap="round"
@@ -459,35 +460,35 @@ export function WatchfulCanary({
               <g transform="translate(52, 62) rotate(172)">
                 <path
                   d="M 38.5 36.2 L 13.8 54.8 L 18.2 55.2 L 22.8 52.4 L 20.8 55.8 L 24.6 55.0 L 45.8 41.0 Z"
-                  fill="#8C1822"
+                  fill="var(--canary-breached-tail)"
                 />
                 <path
                   d="M 50.0 39.4 L 54.8 45.2 M 60.6 39.8 L 65.4 45.4"
                   fill="none"
-                  stroke="#1B1414"
+                  stroke="var(--canary-breached-leg)"
                   strokeWidth="1.35"
                   strokeLinecap="round"
                 />
                 <path
                   d="M 35.0 38.2 C 37.2 30.8, 46.8 21.8, 57.6 18.2 C 64.4 16.0, 72.2 17.4, 76.8 22.0 C 80.6 26.0, 81.2 32.2, 77.2 37.2 C 72.8 42.4, 63.8 43.0, 53.8 41.6 Z"
-                  fill="#A61C24"
+                  fill="var(--canary-breached-body)"
                 />
                 <path
                   d="M 46.0 23.4 C 53.8 19.2, 63.8 19.2, 66.8 23.0 C 68.2 25.0, 65.4 29.0, 58.4 33.2 C 49.8 38.0, 37.8 42.0, 26.6 45.0 Z"
-                  fill="#7D141C"
+                  fill="var(--canary-breached-wing)"
                 />
                 <path
                   d="M 42.5 30.4 C 48.8 29.4, 57.0 27.0, 63.8 23.2 C 64.8 24.2, 64.2 25.8, 62.4 27.0 C 55.8 31.0, 48.2 33.0, 41.0 33.2 Z"
-                  fill="#EFE6D8"
+                  fill="var(--canary-wingbar)"
                   fillOpacity="0.72"
                 />
                 <path
                   d="M 56.5 19.6 C 58.8 13.8, 64.6 9.8, 71.0 9.6 C 76.8 9.4, 81.2 12.2, 82.2 16.4 C 82.8 18.8, 81.8 21.4, 79.4 23.4 Z"
-                  fill="#A61C24"
+                  fill="var(--canary-breached-body)"
                 />
                 <path
                   d="M 80.8 13.8 C 83.8 13.8, 86.4 14.9, 88.4 16.4 L 80.6 18.1 Z"
-                  fill="#1B1414"
+                  fill="var(--canary-beak-1)"
                 />
                 <path
                   d="M 73.6 13.4 L 76.8 16.6 M 76.8 13.4 L 73.6 16.6"

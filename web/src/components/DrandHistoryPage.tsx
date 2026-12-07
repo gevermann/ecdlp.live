@@ -250,19 +250,19 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
       {/* Header */}
-      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between border-b border-[#1B1414]/15 pb-6">
+      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between border-b border-ink/15 pb-6">
         <div className="space-y-2 max-w-[58ch]">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
-          <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-[1.15]">
+          <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-[1.15]">
             drand History
           </h1>
-          <p className="text-sm leading-relaxed text-[#5E504C]">
+          <p className="text-sm leading-relaxed text-ink-subtle">
             Daily 00:00 UTC drand seeds and derived public keys across all {DISPLAY_ORDER.length} curves.
           </p>
         </div>
@@ -297,7 +297,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
       </section>
 
       {/* Track + Curve filter tabs */}
-      <section className="space-y-2.5 border-b border-[#1B1414]/15 pb-3">
+      <section className="space-y-2.5 border-b border-ink/15 pb-3">
         <div
           role="tablist"
           aria-label="Filter challenges by track"
@@ -319,8 +319,8 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
               className={cn(
                 "pb-0.5 transition-colors cursor-pointer",
                 trackFilter === t.id
-                  ? "font-semibold text-[#1B1414] underline underline-offset-4 decoration-[#6D2222]"
-                  : "text-[#5E504C] hover:text-[#1B1414]"
+                  ? "font-semibold text-ink underline underline-offset-4 decoration-oxblood"
+                  : "text-ink-subtle hover:text-ink"
               )}
             >
               {t.label}
@@ -341,8 +341,8 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
             className={cn(
               "pb-0.5 transition-colors cursor-pointer",
               curveFilter === "all"
-                ? "font-medium text-[#6D2222] underline underline-offset-4 decoration-[#6D2222]"
-                : "text-[#5E504C] hover:text-[#1B1414]"
+                ? "font-medium text-oxblood underline underline-offset-4 decoration-oxblood"
+                : "text-ink-subtle hover:text-ink"
             )}
           >
             All ({visibleCurveIds.length})
@@ -357,8 +357,8 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
               className={cn(
                 "pb-0.5 transition-colors cursor-pointer",
                 curveFilter === id
-                  ? "font-medium text-[#6D2222] underline underline-offset-4 decoration-[#6D2222]"
-                  : "text-[#5E504C] hover:text-[#1B1414]"
+                  ? "font-medium text-oxblood underline underline-offset-4 decoration-oxblood"
+                  : "text-ink-subtle hover:text-ink"
               )}
             >
               {CURVE_PRESENTATION[id].curveName}
@@ -368,7 +368,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
       </section>
 
       {error && (
-        <div className="border-t border-b border-[#A61C1C]/30 py-3.5 flex items-center justify-between gap-3 text-sm text-[#A61C1C]">
+        <div className="border-t border-b border-crimson/30 py-3.5 flex items-center justify-between gap-3 text-sm text-crimson">
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={() => void loadInitial()}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -382,12 +382,12 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
           {[0, 1, 2].map((n) => (
             <div
               key={n}
-              className="h-14 border-b border-[#1B1414]/10 bg-[#EBE3D5]/30 animate-pulse"
+              className="h-14 border-b border-ink/10 bg-linen/30 animate-pulse"
             />
           ))}
         </div>
       ) : (
-        <div className="divide-y divide-[#1B1414]/15 border-b border-[#1B1414]/15">
+        <div className="divide-y divide-ink/15 border-b border-ink/15">
           {days.map((day) => {
             const check = blsChecks[day.beacon.round];
             const filtered = orderedChallenges(day.challenges);
@@ -405,42 +405,42 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                     className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-left cursor-pointer group"
                   >
                     {isOpen ? (
-                      <ChevronDown className="h-4 w-4 text-[#6D5D57] group-hover:text-[#6D2222]" />
+                      <ChevronDown className="h-4 w-4 text-ink-faint group-hover:text-oxblood" />
                     ) : (
-                      <ChevronRight className="h-4 w-4 text-[#6D5D57] group-hover:text-[#6D2222]" />
+                      <ChevronRight className="h-4 w-4 text-ink-faint group-hover:text-oxblood" />
                     )}
                     <h2
                       id={`day-${day.utcDate}`}
-                      className="text-base font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular"
+                      className="text-base font-semibold text-ink group-hover:text-oxblood transition-colors tabular"
                     >
                       {formatReadableUtcDate(day.utcDate)}
                     </h2>
-                    <span className="text-xs text-[#6D2222] tabular">
+                    <span className="text-xs text-oxblood tabular">
                       #{day.beacon.round.toLocaleString("en-US")}
                     </span>
                     {isToday && (
-                      <span className="text-xs text-[#27543E]">· today</span>
+                      <span className="text-xs text-moss">· today</span>
                     )}
                     {day.isAnnouncementDay && (
-                      <span className="text-xs text-[#6D2222]">· launch</span>
+                      <span className="text-xs text-oxblood">· launch</span>
                     )}
                     {day.isPreAnnouncement && (
-                      <span className="text-xs text-[#6D5D57]">· archive</span>
+                      <span className="text-xs text-ink-faint">· archive</span>
                     )}
                   </button>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                    <span className="text-[#5E504C] tabular">
+                    <span className="text-ink-subtle tabular">
                       {day.totalBreaks > 0 ? formatSolveCount(day.totalBreaks) : "0 breaks"}
                     </span>
 
                     {check?.status === "valid" ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-[#27543E] tabular">
+                      <span className="inline-flex items-center gap-1 text-xs text-moss tabular">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         BLS OK ({check.ms}ms)
                       </span>
                     ) : check?.status === "invalid" ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-[#A61C1C]">
+                      <span className="inline-flex items-center gap-1 text-xs text-crimson">
                         <AlertCircle className="h-3.5 w-3.5" />
                         Mismatch
                       </span>
@@ -449,7 +449,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                         type="button"
                         disabled={check?.status === "checking"}
                         onClick={() => void verifySingleSeed(day)}
-                        className="editorial-link text-[#6D2222] cursor-pointer disabled:opacity-50"
+                        className="editorial-link text-oxblood cursor-pointer disabled:opacity-50"
                       >
                         {check?.status === "checking" ? "Checking…" : "Verify BLS"}
                       </button>
@@ -460,7 +460,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                       target="_blank"
                       rel="noreferrer"
                       title="Inspect raw beacon on api.drand.sh"
-                      className="inline-flex items-center gap-1 text-[#6D5D57] hover:text-[#1B1414] transition-colors"
+                      className="inline-flex items-center gap-1 text-ink-faint hover:text-ink transition-colors"
                     >
                       <span>drand.sh</span>
                       <ExternalLink className="h-3 w-3" />
@@ -472,11 +472,11 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                 {isOpen && (
                   <div className="animate-reveal mt-3 space-y-3 pl-0 sm:pl-6">
                     {/* Seed & BLS Signature Strip */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-[#FAF7F1] border-y border-[#1B1414]/10 px-3 py-2.5 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-paper-lift border-y border-ink/10 px-3 py-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="min-w-0 truncate">
-                          <span className="text-[#6D5D57] mr-2">Seed:</span>
-                          <span title={day.beacon.randomnessHex} className="font-mono text-[11px] text-[#1B1414]">
+                          <span className="text-ink-faint mr-2">Seed:</span>
+                          <span title={day.beacon.randomnessHex} className="font-mono text-[11px] text-ink">
                             {middleTruncate(day.beacon.randomnessHex, 16, 14)}
                           </span>
                         </div>
@@ -484,10 +484,10 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                           type="button"
                           onClick={() => copy(`seed-${day.utcDate}`, day.beacon.randomnessHex)}
                           aria-label={`Copy drand randomness for ${day.utcDate}`}
-                          className="inline-flex items-center gap-1 text-[#5E504C] hover:text-[#6D2222] shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-ink-subtle hover:text-oxblood shrink-0 cursor-pointer"
                         >
                           {copiedKey === `seed-${day.utcDate}` ? (
-                            <Check className="h-3 w-3 text-[#27543E]" />
+                            <Check className="h-3 w-3 text-moss" />
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
@@ -496,8 +496,8 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
 
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="min-w-0 truncate">
-                          <span className="text-[#6D5D57] mr-2">BLS sig:</span>
-                          <span title={day.beacon.signatureHex} className="font-mono text-[11px] text-[#5E504C]">
+                          <span className="text-ink-faint mr-2">BLS sig:</span>
+                          <span title={day.beacon.signatureHex} className="font-mono text-[11px] text-ink-subtle">
                             {middleTruncate(day.beacon.signatureHex, 14, 12)}
                           </span>
                         </div>
@@ -505,10 +505,10 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                           type="button"
                           onClick={() => copy(`sig-${day.utcDate}`, day.beacon.signatureHex)}
                           aria-label={`Copy BLS12-381 signature for ${day.utcDate}`}
-                          className="inline-flex items-center gap-1 text-[#5E504C] hover:text-[#6D2222] shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-ink-subtle hover:text-oxblood shrink-0 cursor-pointer"
                         >
                           {copiedKey === `sig-${day.utcDate}` ? (
-                            <Check className="h-3 w-3 text-[#27543E]" />
+                            <Check className="h-3 w-3 text-moss" />
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
@@ -520,14 +520,14 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-[#1B1414]/12 text-[11px] text-[#6D5D57]">
+                          <tr className="border-b border-ink/12 text-[11px] text-ink-faint">
                             <th className="py-1.5 pr-3 font-normal">Curve</th>
                             <th className="py-1.5 px-3 font-normal">Public key Q</th>
                             <th className="py-1.5 px-3 font-normal text-right">Fastest</th>
                             <th className="py-1.5 pl-3 font-normal text-right" />
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#1B1414]/8">
+                        <tbody className="divide-y divide-ink/8">
                           {filtered.map((ch, idx) => {
                             const pres = CURVE_PRESENTATION[ch.curveId];
                             const pkKey = `pk-${day.utcDate}-${ch.curveId}`;
@@ -543,12 +543,12 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                               <tr
                                 key={ch.curveId}
                                 className={cn(
-                                  "hover:bg-[#EBE3D5]/40 transition-colors",
-                                  showProdDivider && "border-t-2 border-dashed border-t-[#A61C24]/70"
+                                  "hover:bg-linen/40 transition-colors",
+                                  showProdDivider && "border-t-2 border-dashed border-t-crimson/70"
                                 )}
                               >
                                 <td className="py-2 pr-3 whitespace-nowrap">
-                                  <span className="inline-flex items-center gap-2 font-semibold text-[#1B1414]">
+                                  <span className="inline-flex items-center gap-2 font-semibold text-ink">
                                     <span
                                       aria-hidden="true"
                                       style={{ backgroundColor: pres.accent }}
@@ -558,7 +558,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                                   </span>
                                 </td>
 
-                                <td className="py-2 px-3 font-mono text-[11px] text-[#1B1414]">
+                                <td className="py-2 px-3 font-mono text-[11px] text-ink">
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                     <span title={ch.publicKey.compressedHex} className="tabular">
                                       {middleTruncate(ch.publicKey.compressedHex, 18, 14)}
@@ -567,10 +567,10 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                                       type="button"
                                       onClick={() => copy(pkKey, ch.publicKey.compressedHex)}
                                       aria-label={`Copy ${ch.displayName} public key for ${day.utcDate}`}
-                                      className="inline-flex items-center text-[#6D5D57] hover:text-[#6D2222] cursor-pointer"
+                                      className="inline-flex items-center text-ink-faint hover:text-oxblood cursor-pointer"
                                     >
                                       {copiedKey === pkKey ? (
-                                        <Check className="h-3 w-3 text-[#27543E]" />
+                                        <Check className="h-3 w-3 text-moss" />
                                       ) : (
                                         <Copy className="h-3 w-3" />
                                       )}
@@ -580,7 +580,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                                         type="button"
                                         onClick={() => copy(uKey, ch.publicKey.x25519UHex!)}
                                         title={`X25519 Montgomery u (RFC 7748 §4.1): ${ch.publicKey.x25519UHex}`}
-                                        className="text-[10px] text-[#6D5D57] hover:text-[#6D2222] cursor-pointer"
+                                        className="text-[10px] text-ink-faint hover:text-oxblood cursor-pointer"
                                       >
                                         {copiedKey === uKey ? "u copied" : "X25519 u"}
                                       </button>
@@ -590,22 +590,22 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
 
                                 <td className="py-2 px-3 text-right whitespace-nowrap tabular">
                                   {ch.solveCount > 0 && ch.fastestSolveMs !== null ? (
-                                    <span className="inline-flex items-center justify-end gap-1.5 text-xs text-[#1B1414]">
-                                      <span className="h-1.5 w-1.5 rounded-full bg-[#27543E]" />
+                                    <span className="inline-flex items-center justify-end gap-1.5 text-xs text-ink">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-moss" />
                                       <span className="font-medium">{formatDurationMs(ch.fastestSolveMs)}</span>
                                       {ch.firstBloodHandle && (
-                                        <span className="text-[#6D5D57]">· {ch.firstBloodHandle}</span>
+                                        <span className="text-ink-faint">· {ch.firstBloodHandle}</span>
                                       )}
                                     </span>
                                   ) : (
-                                    <span className="text-xs text-[#6D5D57]">—</span>
+                                    <span className="text-xs text-ink-faint">—</span>
                                   )}
                                 </td>
 
                                 <td className="py-2 pl-3 text-right whitespace-nowrap">
                                   <Link
                                     to={`/curve/${ch.curveId}?date=${day.utcDate}`}
-                                    className="inline-flex items-center gap-1 text-[#6D2222] hover:underline font-medium"
+                                    className="inline-flex items-center gap-1 text-oxblood hover:underline font-medium"
                                   >
                                     <span>Open</span>
                                     <ArrowRight className="h-3 w-3" />

@@ -53,7 +53,7 @@ export function DailyPubKeyCard({
       <div className="flex items-center justify-between gap-3">
         <h2
           id="daily-pubkey-heading"
-          className="text-sm font-semibold text-[#1B1414]"
+          className="text-sm font-semibold text-ink"
         >
           {isHistorical
             ? `Public key Q (${formatReadableUtcDate(utcDate)})`
@@ -63,13 +63,13 @@ export function DailyPubKeyCard({
         <Button
           variant="outline"
           size="sm"
-          className="min-h-[32px] bg-[#FAF7F1]/90 hover:bg-[#FAF7F1]"
+          className="min-h-[32px] bg-paper-lift/90 hover:bg-paper-lift"
           onClick={() => copy("pk", pk.compressedHex)}
         >
           {copiedKey === "pk" ? (
             <>
-              <Check className="h-3.5 w-3.5 text-[#27543E]" />
-              <span className="text-[#27543E]">Copied Q</span>
+              <Check className="h-3.5 w-3.5 text-moss" />
+              <span className="text-moss">Copied Q</span>
             </>
           ) : (
             <>
@@ -83,35 +83,35 @@ export function DailyPubKeyCard({
       {/* Full untruncated compressed public key */}
       <div
         data-testid="daily-public-key"
-        className="font-mono text-[13.5px] sm:text-[17px] leading-[1.45] sm:leading-[1.5] font-medium text-[#1B1414] [overflow-wrap:anywhere] select-all"
+        className="font-mono text-[13.5px] sm:text-[17px] leading-[1.45] sm:leading-[1.5] font-medium text-ink [overflow-wrap:anywhere] select-all"
       >
         {pk.compressedHex}
       </div>
 
       {isHistorical && (
-        <p className="text-xs text-[#6D2222]">
+        <p className="text-xs text-oxblood">
           Past challenge ({utcDate} UTC), still open for submissions (elapsed{" "}
           <span className="tabular font-medium">{formatDurationMs(estElapsedMs)}</span>).
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-[#524541]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-ink-secondary">
         <div>
           {keyMatchVerified === true ? (
             <span
               title="Your browser independently re-derived this exact public key Q from the verified drand randomness via RFC 9380"
-              className="inline-flex items-center gap-1 font-medium text-[#27543E]"
+              className="inline-flex items-center gap-1 font-medium text-moss"
             >
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
               <span>Verified locally</span>
             </span>
           ) : keyMatchVerified === false ? (
-            <span className="inline-flex items-center gap-1 font-medium text-[#A61C24]">
+            <span className="inline-flex items-center gap-1 font-medium text-crimson">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               <span>Local check failed</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[#574A45]">
+            <span className="inline-flex items-center gap-1 text-ink-muted">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span>Verifying locally…</span>
             </span>
@@ -122,7 +122,7 @@ export function DailyPubKeyCard({
           type="button"
           onClick={() => setDerivationOpen((v) => !v)}
           aria-expanded={derivationOpen}
-          className="inline-flex items-center gap-1 py-0.5 text-[#524541] hover:text-[#6D2222] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 py-0.5 text-ink-secondary hover:text-oxblood transition-colors cursor-pointer whitespace-nowrap"
         >
           <span className="editorial-link">Derivation &amp; encoding</span>
           {derivationOpen ? (
@@ -134,90 +134,90 @@ export function DailyPubKeyCard({
       </div>
 
       {derivationOpen && (
-        <div className="animate-reveal pt-3 border-t border-[#1B1414]/12 space-y-3 text-xs">
+        <div className="animate-reveal pt-3 border-t border-ink/12 space-y-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className="font-mono text-[11.5px] font-medium text-[#1B1414] bg-[#FAF7F1]/85 border border-[#1B1414]/15 rounded-[2px] px-1.5 py-0.5"
+              className="font-mono text-[11.5px] font-medium text-ink bg-paper-lift/85 border border-ink/15 rounded-[2px] px-1.5 py-0.5"
               title={encoding.explanation}
             >
               {encoding.standard} · {encoding.formatFormula}
             </span>
-            <span className="font-mono text-[11.5px] text-[#524541]">
+            <span className="font-mono text-[11.5px] text-ink-secondary">
               {h2c.rfcSection} · {h2c.suiteId}
             </span>
           </div>
 
-          <p className="text-[#524541] leading-relaxed">
+          <p className="text-ink-secondary leading-relaxed">
             Derived from the {utcDate} 00:00 UTC drand beacon; no private key was generated or is known.{" "}
             {encoding.explanation}
             {pk.curveId !== "ed25519" && (
               <>
-                {" "}Prefix <code className="font-mono text-[#1B1414]">{isOddY ? "03" : "02"}</code>{" "}
-                indicates <span className="font-medium text-[#1B1414]">{isOddY ? "odd y" : "even y"}</span>.
+                {" "}Prefix <code className="font-mono text-ink">{isOddY ? "03" : "02"}</code>{" "}
+                indicates <span className="font-medium text-ink">{isOddY ? "odd y" : "even y"}</span>.
               </>
             )}
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div className="flex items-baseline justify-between gap-2 bg-[#FAF7F1]/80 rounded-[2px] border border-[#1B1414]/10 px-2.5 py-1.5">
-              <span className="text-[#574A45]">Map version</span>
-              <span className="font-mono text-[11.5px] text-[#1B1414] font-medium">{mapVersion}</span>
+            <div className="flex items-baseline justify-between gap-2 bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5">
+              <span className="text-ink-muted">Map version</span>
+              <span className="font-mono text-[11.5px] text-ink font-medium">{mapVersion}</span>
             </div>
-            <div className="flex items-baseline justify-between gap-2 bg-[#FAF7F1]/80 rounded-[2px] border border-[#1B1414]/10 px-2.5 py-1.5">
-              <span className="text-[#574A45]">RFC 9380 params</span>
-              <span className="font-mono text-[11.5px] text-[#1B1414] tabular">
+            <div className="flex items-baseline justify-between gap-2 bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5">
+              <span className="text-ink-muted">RFC 9380 params</span>
+              <span className="font-mono text-[11.5px] text-ink tabular">
                 {h2c.map} · L={h2c.L}B · Z={h2c.zSigned}
               </span>
             </div>
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs text-[#574A45]">
+            <div className="flex items-center justify-between text-xs text-ink-muted">
               <span>RFC 9380 DST (§3.1)</span>
               <button
                 type="button"
                 onClick={() => copy("dst", h2c.dst)}
-                className="editorial-link text-[#524541] cursor-pointer py-0.5"
+                className="editorial-link text-ink-secondary cursor-pointer py-0.5"
               >
                 {copiedKey === "dst" ? "Copied" : "Copy"}
               </button>
             </div>
-            <div className="font-mono text-[11.5px] text-[#1B1414] [overflow-wrap:anywhere] select-all">
+            <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
               {h2c.dst}
             </div>
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs text-[#574A45]">
+            <div className="flex items-center justify-between text-xs text-ink-muted">
               <span className="tabular">
                 drand quicknet randomness (round #{round.toLocaleString("en-US")} · 32B)
               </span>
               <button
                 type="button"
                 onClick={() => copy("rand", randomnessHex)}
-                className="editorial-link text-[#524541] cursor-pointer py-0.5"
+                className="editorial-link text-ink-secondary cursor-pointer py-0.5"
               >
                 {copiedKey === "rand" ? "Copied" : "Copy"}
               </button>
             </div>
-            <div className="font-mono text-[11.5px] text-[#4C3F3B] [overflow-wrap:anywhere] select-all">
+            <div className="font-mono text-[11.5px] text-ink-body [overflow-wrap:anywhere] select-all">
               {randomnessHex}
             </div>
           </div>
 
           {pk.x25519UHex && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs text-[#574A45]">
+              <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>X25519 Montgomery u (IETF RFC 7748 §4.1 · 32B LE)</span>
                 <button
                   type="button"
                   onClick={() => copy("x25519", pk.x25519UHex!)}
-                  className="editorial-link text-[#524541] cursor-pointer py-0.5"
+                  className="editorial-link text-ink-secondary cursor-pointer py-0.5"
                 >
                   {copiedKey === "x25519" ? "Copied" : "Copy"}
                 </button>
               </div>
-              <div className="font-mono text-[11.5px] text-[#4C3F3B] [overflow-wrap:anywhere] select-all">
+              <div className="font-mono text-[11.5px] text-ink-body [overflow-wrap:anywhere] select-all">
                 {pk.x25519UHex}
               </div>
             </div>
@@ -226,30 +226,30 @@ export function DailyPubKeyCard({
           {pk.uncompressedHex && (
             <>
               <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs text-[#574A45]">
+                <div className="flex items-center justify-between text-xs text-ink-muted">
                   <span>Uncompressed SEC 1 v2.0 §2.3.3 (04 || X || Y · {encoding.uncompressedBytes}B)</span>
                   <button
                     type="button"
                     onClick={() => copy("sec1", pk.uncompressedHex!)}
-                    className="editorial-link text-[#524541] cursor-pointer py-0.5"
+                    className="editorial-link text-ink-secondary cursor-pointer py-0.5"
                   >
                     {copiedKey === "sec1" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <div className="font-mono text-[11.5px] text-[#4C3F3B] [overflow-wrap:anywhere] select-all">
+                <div className="font-mono text-[11.5px] text-ink-body [overflow-wrap:anywhere] select-all">
                   {pk.uncompressedHex}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div className="bg-[#FAF7F1]/80 rounded-[2px] border border-[#1B1414]/10 px-2.5 py-1.5 space-y-0.5">
-                  <div className="text-[#574A45]">X coordinate (big-endian)</div>
-                  <div className="font-mono text-[11.5px] text-[#1B1414] [overflow-wrap:anywhere] select-all">0x{pk.xHex}</div>
+                <div className="bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5 space-y-0.5">
+                  <div className="text-ink-muted">X coordinate (big-endian)</div>
+                  <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">0x{pk.xHex}</div>
                 </div>
                 {pk.yHex && (
-                  <div className="bg-[#FAF7F1]/80 rounded-[2px] border border-[#1B1414]/10 px-2.5 py-1.5 space-y-0.5">
-                    <div className="text-[#574A45]">Y coordinate (big-endian)</div>
-                    <div className="font-mono text-[11.5px] text-[#1B1414] [overflow-wrap:anywhere] select-all">0x{pk.yHex}</div>
+                  <div className="bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5 space-y-0.5">
+                    <div className="text-ink-muted">Y coordinate (big-endian)</div>
+                    <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">0x{pk.yHex}</div>
                   </div>
                 )}
               </div>

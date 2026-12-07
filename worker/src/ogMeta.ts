@@ -7,6 +7,7 @@ import {
 } from "./curves";
 import { getProofBundleRecord } from "./db/reads";
 import type { DbClient } from "./db/types";
+import type { SolarThemeResolution } from "./solar";
 
 export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=7";
 export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=1";
@@ -254,119 +255,146 @@ export async function resolveRouteMetaTags(
 }
 
 /**
- * Rewrites static SPA index.html meta tags and zero-JS semantic shell at the Cloudflare edge
- * so search crawlers, AI answer engines, and social unfurlers (X, Bluesky, Slack, Discord, iMessage)
- * see exact curve, date, and verified proof metadata without executing JS.
+ * Rewrites static SPA index.html meta tags, IP-derived solar day/night theme attributes,
+ * and zero-JS semantic shell at the Cloudflare edge so search crawlers, AI answer engines,
+ * social unfurlers, and browsers receive exact route metadata and first-byte dark/light
+ * theming without executing JS or relaxing CSP.
  */
-export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Response {
+export function rewriteHtmlWithMeta(
+  response: Response,
+  meta: RouteMetaTags | null,
+  solar?: SolarThemeResolution
+): Response {
   if (typeof HTMLRewriter === "undefined") {
     return response;
   }
 
-  let rewriter = new HTMLRewriter()
-    .on("title", {
-      element(el) {
-        el.setInnerContent(meta.title);
-      },
-    })
-    .on('link[rel="canonical"]', {
-      element(el) {
-        el.setAttribute("href", meta.canonicalUrl);
-      },
-    })
-    .on('meta[name="description"]', {
-      element(el) {
-        el.setAttribute("content", meta.description);
-      },
-    })
-    .on('meta[name="robots"]', {
-      element(el) {
-        if (meta.robots) el.setAttribute("content", meta.robots);
-      },
-    })
-    .on('meta[property="og:title"]', {
-      element(el) {
-        el.setAttribute("content", meta.title);
-      },
-    })
-    .on('meta[property="og:description"]', {
-      element(el) {
-        el.setAttribute("content", meta.description);
-      },
-    })
-    .on('meta[property="og:url"]', {
-      element(el) {
-        el.setAttribute("content", meta.canonicalUrl);
-      },
-    })
-    .on('meta[property="og:type"]', {
-      element(el) {
-        if (meta.ogType) el.setAttribute("content", meta.ogType);
-      },
-    })
-    .on('meta[property="og:image"]', {
-      element(el) {
-        if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
-      },
-    })
-    .on('meta[property="og:image:secure_url"]', {
-      element(el) {
-        if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
-      },
-    })
-    .on('meta[property="og:image:alt"]', {
-      element(el) {
-        if (meta.imageAlt) el.setAttribute("content", meta.imageAlt);
-      },
-    })
-    .on('meta[name="twitter:site"]', {
-      element(el) {
-        if (meta.twitterSite) el.setAttribute("content", meta.twitterSite);
-      },
-    })
-    .on('meta[name="twitter:creator"]', {
-      element(el) {
-        if (meta.twitterSite) el.setAttribute("content", meta.twitterSite);
-      },
-    })
-    .on('meta[name="twitter:title"]', {
-      element(el) {
-        el.setAttribute("content", meta.title);
-      },
-    })
-    .on('meta[name="twitter:description"]', {
-      element(el) {
-        el.setAttribute("content", meta.description);
-      },
-    })
-    .on('meta[name="twitter:image"]', {
-      element(el) {
-        if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
-      },
-    })
-    .on('meta[name="twitter:image:alt"]', {
-      element(el) {
-        if (meta.imageAlt) el.setAttribute("content", meta.imageAlt);
-      },
-    })
-    .on("[data-seo-heading]", {
-      element(el) {
-        if (meta.heading) el.setInnerContent(meta.heading);
-      },
-    })
-    .on("[data-seo-summary]", {
-      element(el) {
-        el.setInnerContent(meta.description);
-      },
-    });
+  let rewriter = new HTMLRewriter();
 
-  if (meta.envMeta) {
-    const envVal = meta.envMeta;
-    rewriter = rewriter.on("head", {
-      element(el) {
-        el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
-      },
-    });
+  if (solar) {
+    rewriter = rewriter
+      .on("html", {
+        element(el) {
+          el.setAttribute("data-theme", solar.theme);
+          el.setAttribute("data-solar-source", solar.source);
+          if (solar.nextTransitionMs !== null) {
+            el.setAttribute("data-solar-next", String(solar.nextTransitionMs));
+          }
+        },
+      })
+      .on('meta[name="theme-color"]', {
+        element(el) {
+          el.setAttribute("content", solar.themeColor);
+        },
+      });
+  }
+
+  if (meta) {
+    rewriter = rewriter
+      .on("title", {
+        element(el) {
+          el.setInnerContent(meta.title);
+        },
+      })
+      .on('link[rel="canonical"]', {
+        element(el) {
+          el.setAttribute("href", meta.canonicalUrl);
+        },
+      })
+      .on('meta[name="description"]', {
+        element(el) {
+          el.setAttribute("content", meta.description);
+        },
+      })
+      .on('meta[name="robots"]', {
+        element(el) {
+          if (meta.robots) el.setAttribute("content", meta.robots);
+        },
+      })
+      .on('meta[property="og:title"]', {
+        element(el) {
+          el.setAttribute("content", meta.title);
+        },
+      })
+      .on('meta[property="og:description"]', {
+        element(el) {
+          el.setAttribute("content", meta.description);
+        },
+      })
+      .on('meta[property="og:url"]', {
+        element(el) {
+          el.setAttribute("content", meta.canonicalUrl);
+        },
+      })
+      .on('meta[property="og:type"]', {
+        element(el) {
+          if (meta.ogType) el.setAttribute("content", meta.ogType);
+        },
+      })
+      .on('meta[property="og:image"]', {
+        element(el) {
+          if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
+        },
+      })
+      .on('meta[property="og:image:secure_url"]', {
+        element(el) {
+          if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
+        },
+      })
+      .on('meta[property="og:image:alt"]', {
+        element(el) {
+          if (meta.imageAlt) el.setAttribute("content", meta.imageAlt);
+        },
+      })
+      .on('meta[name="twitter:site"]', {
+        element(el) {
+          if (meta.twitterSite) el.setAttribute("content", meta.twitterSite);
+        },
+      })
+      .on('meta[name="twitter:creator"]', {
+        element(el) {
+          if (meta.twitterSite) el.setAttribute("content", meta.twitterSite);
+        },
+      })
+      .on('meta[name="twitter:title"]', {
+        element(el) {
+          el.setAttribute("content", meta.title);
+        },
+      })
+      .on('meta[name="twitter:description"]', {
+        element(el) {
+          el.setAttribute("content", meta.description);
+        },
+      })
+      .on('meta[name="twitter:image"]', {
+        element(el) {
+          if (meta.imageUrl) el.setAttribute("content", meta.imageUrl);
+        },
+      })
+      .on('meta[name="twitter:image:alt"]', {
+        element(el) {
+          if (meta.imageAlt) el.setAttribute("content", meta.imageAlt);
+        },
+      })
+      .on("[data-seo-heading]", {
+        element(el) {
+          if (meta.heading) el.setInnerContent(meta.heading);
+        },
+      })
+      .on("[data-seo-summary]", {
+        element(el) {
+          el.setInnerContent(meta.description);
+        },
+      });
+
+    if (meta.envMeta) {
+      const envVal = meta.envMeta;
+      rewriter = rewriter.on("head", {
+        element(el) {
+          el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
+        },
+      });
+    }
   }
 
   return rewriter.transform(response);

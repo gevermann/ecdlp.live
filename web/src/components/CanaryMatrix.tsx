@@ -68,13 +68,13 @@ export function CanaryMatrix({
             backgroundColor: p.rowBg,
             borderColor: p.rowBorder,
           }}
-          className="group block sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 rounded-[3px] border py-2.5 sm:py-2 px-4 transition-colors duration-150 hover:brightness-[0.97]"
+          className="ladder-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 rounded-[3px] border py-2.5 sm:py-2 px-4"
         >
           {/* Mobile + Desktop Col 1: Curve identity, category & solver/domain context */}
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-[#1B1414] group-hover:text-[#6D2222] transition-colors">
+                <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
                   {p.curveName}
                 </span>
                 <span
@@ -84,7 +84,7 @@ export function CanaryMatrix({
                   {p.bandLabel}
                 </span>
                 {p.specAlias && (
-                  <span className="hidden md:inline text-xs leading-[1.25] text-[#574A45]">
+                  <span className="hidden md:inline text-xs leading-[1.25] text-ink-muted">
                     · {p.specAlias}
                   </span>
                 )}
@@ -100,10 +100,10 @@ export function CanaryMatrix({
               </span>
             </div>
 
-            <p className="hidden sm:block mt-0.5 text-[12.5px] leading-[1.25] text-[#4C3F3B] truncate">
+            <p className="hidden sm:block mt-0.5 text-[12.5px] leading-[1.25] text-ink-body truncate">
               {p.useCase}
             </p>
-            <p className="sm:hidden mt-0.5 text-[12.5px] text-[#4C3F3B] leading-snug">
+            <p className="sm:hidden mt-0.5 text-[12.5px] text-ink-body leading-snug">
               {p.mobileSummary}
             </p>
           </div>
@@ -120,7 +120,7 @@ export function CanaryMatrix({
               aria-valuemin={0}
               aria-valuemax={192}
               aria-valuenow={p.log2Work}
-              className="relative flex-1 h-[6px] rounded-full bg-[#1B1414]/12 overflow-hidden"
+              className="relative flex-1 h-[6px] rounded-full bg-ink/12 overflow-hidden"
             >
               <div
                 className="relative h-full rounded-full transition-all duration-300"
@@ -130,48 +130,50 @@ export function CanaryMatrix({
                 }}
               />
             </div>
-            <span className="text-xs font-semibold text-[#1B1414] tabular w-12 text-right shrink-0">
+            <span className="text-xs font-semibold text-ink tabular w-12 text-right shrink-0">
               <Pow2 exp={p.log2Work} approx={p.rhoApprox} />
             </span>
           </div>
 
           {/* Mobile + Desktop Col 3: All-time fastest verified proof */}
-          <div className="mt-2 pt-2 border-t border-[#1B1414]/10 sm:mt-0 sm:pt-0 sm:border-t-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
+          <div className="mt-2 pt-2 border-t border-ink/10 sm:mt-0 sm:pt-0 sm:border-t-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
             <div className="min-w-0">
               {isBreachedProduction && best ? (
                 <>
-                  <div className="text-xs font-semibold text-[#A61C24] tabular whitespace-nowrap">
+                  <div className="text-xs font-semibold text-crimson tabular whitespace-nowrap">
                     Breached · {formatDurationMs(best.solveMs)}
                   </div>
-                  <div className="text-[11.5px] text-[#4C3F3B] whitespace-nowrap">
+                  <div className="text-[11.5px] text-ink-body whitespace-nowrap">
                     {best.handle} · {formatReadableUtcDate(best.utcDate)}
                   </div>
                 </>
               ) : best ? (
                 <>
-                  <div className="text-[13.5px] leading-[1.25] font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                  <div className="text-[13.5px] leading-[1.25] font-semibold text-ink tabular whitespace-nowrap">
                     {formatDurationMs(best.solveMs)}
                   </div>
-                  <div className="mt-0.5 text-[11.5px] leading-[1.25] text-[#4C3F3B] whitespace-nowrap">
+                  <div className="mt-0.5 text-[11.5px] leading-[1.25] text-ink-body whitespace-nowrap">
                     <span>{best.handle}</span>
                     {" · "}
-                    <span className="text-[#574A45]">{formatReadableUtcDate(best.utcDate)}</span>
+                    <span className="text-ink-muted">{formatReadableUtcDate(best.utcDate)}</span>
                   </div>
                 </>
               ) : (
-                <div className="text-xs font-medium text-[#524541] whitespace-nowrap">
+                <div className="text-xs font-medium text-ink-secondary whitespace-nowrap">
                   No verified solution
                 </div>
               )}
             </div>
-            <ArrowRight className="h-3.5 w-3.5 text-[#574A45] group-hover:text-[#1B1414] transition-transform duration-150 group-hover:translate-x-0.5 shrink-0" />
+            <ArrowRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-ink transition-transform duration-150 group-hover:translate-x-0.5 shrink-0" />
           </div>
         </a>
       </li>
     );
   };
 
-  const lineColor = anyProductionBreached ? "#A61C24" : "#7F1226";
+  const lineColor = anyProductionBreached
+    ? "var(--accent-crimson)"
+    : "var(--accent-prod-line)";
 
   return (
     <section
@@ -180,7 +182,7 @@ export function CanaryMatrix({
       className="space-y-1.5"
     >
       {/* Clean column headers aligned flush with row px-4 padding */}
-      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-4 pb-0.5 leading-4 text-xs font-medium text-[#574A45]">
+      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-4 pb-0.5 leading-4 text-xs font-medium text-ink-muted">
         <h2 id="speedrun-ladder-heading" className="font-medium">
           Curve
         </h2>
@@ -201,7 +203,7 @@ export function CanaryMatrix({
           All-time best
         </span>
       </div>
-      <div className="sm:hidden flex items-baseline justify-between px-0.5 pb-1 text-xs font-medium text-[#574A45]">
+      <div className="sm:hidden flex items-baseline justify-between px-0.5 pb-1 text-xs font-medium text-ink-muted">
         <h2 id="speedrun-ladder-heading-mobile" className="font-medium">
           Curve ladder
         </h2>
@@ -241,13 +243,13 @@ export function CanaryMatrix({
           </div>
 
           {anyProductionBreached && (
-            <span className="hidden sm:inline mb-[6px] text-xs font-semibold text-[#A61C24] shrink-0 leading-none">
+            <span className="hidden sm:inline mb-[6px] text-xs font-semibold text-crimson shrink-0 leading-none">
               Production curve breached
             </span>
           )}
         </div>
         {anyProductionBreached && (
-          <p className="sm:hidden text-[11.5px] font-medium text-[#A61C24] leading-snug">
+          <p className="sm:hidden text-[11.5px] font-medium text-crimson leading-snug">
             A production curve below has a verified break.
           </p>
         )}

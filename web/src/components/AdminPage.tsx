@@ -223,19 +223,19 @@ export function AdminPage() {
   if (!activeToken || (!data && !loading)) {
     return (
       <main className="mx-auto flex w-full max-w-[1060px] flex-1 flex-col items-center justify-center px-5 py-16 sm:px-8">
-        <div className="w-full max-w-md border-t border-b border-[#1B1414]/15 py-8 space-y-6">
+        <div className="w-full max-w-md border-t border-b border-ink/15 py-8 space-y-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
                 Submissions admin
               </h1>
-              <p className="mt-1 text-xs text-[#5E504C]">
-                Protected by Worker secret <code className="font-mono text-[#1B1414]">ADMIN_TOKEN</code>
+              <p className="mt-1 text-xs text-ink-subtle">
+                Protected by Worker secret <code className="font-mono text-ink">ADMIN_TOKEN</code>
               </p>
             </div>
             <Link
               to="/"
-              className="editorial-link text-xs text-[#5E504C]"
+              className="editorial-link text-xs text-ink-subtle"
             >
               Back
             </Link>
@@ -243,7 +243,7 @@ export function AdminPage() {
 
           <form onSubmit={handleUnlock} className="space-y-3.5">
             <div className="space-y-1">
-              <label htmlFor="admin-token-input" className="text-xs text-[#5E504C]">
+              <label htmlFor="admin-token-input" className="text-xs text-ink-subtle">
                 Admin bearer token
               </label>
               <input
@@ -253,12 +253,12 @@ export function AdminPage() {
                 onChange={(e) => setTokenInput(e.target.value)}
                 placeholder="Enter ADMIN_TOKEN…"
                 autoComplete="current-password"
-                className="w-full h-10 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] px-3 font-mono text-sm text-[#1B1414] placeholder:text-[#6D5D57] focus:border-[#6D2222] outline-none"
+                className="w-full h-10 rounded-[3px] border border-ink/20 bg-paper-lift px-3 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-oxblood outline-none"
               />
             </div>
 
             {authError && (
-              <div className="text-xs text-[#A61C1C] flex items-start gap-2">
+              <div className="text-xs text-crimson flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{authError}</span>
               </div>
@@ -276,7 +276,7 @@ export function AdminPage() {
             </Button>
           </form>
 
-          <p className="text-[11px] leading-relaxed text-[#6D5D57]">
+          <p className="text-[11px] leading-relaxed text-ink-faint">
             Stored only in <code className="font-mono">sessionStorage</code> for this tab and verified server-side via constant-time SHA-256 comparison.
           </p>
         </div>
@@ -289,19 +289,19 @@ export function AdminPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
-      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1B1414]/15 pb-5">
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-ink/15 pb-5">
         <div className="space-y-1">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222]"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-[#1B1414]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-ink">
             Submissions admin
           </h1>
-          <p className="text-xs text-[#5E504C]">
+          <p className="text-xs text-ink-subtle">
             Verified proof telemetry (IP, geo, ASN, CF-Ray, User-Agent) plus privacy-preserving numerical failure counts.
           </p>
         </div>
@@ -329,7 +329,7 @@ export function AdminPage() {
 
       {/* Summary metrics */}
       <section className="space-y-4">
-        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 border-b border-[#1B1414]/12 pb-6">
+        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 border-b border-ink/12 pb-6">
           {[
             { label: "Verified proofs", val: summary?.totalSubmissions ?? 0 },
             { label: "Unique handles", val: summary?.uniqueHandles ?? 0 },
@@ -339,41 +339,41 @@ export function AdminPage() {
             { label: "Failed attempts", val: summary?.totalFailedAttempts ?? 0 },
           ].map((tile) => (
             <div key={tile.label}>
-              <dt className="text-xs text-[#6D5D57]">
+              <dt className="text-xs text-ink-faint">
                 {tile.label}
               </dt>
-              <dd className="mt-1 font-mono text-xl font-medium tabular text-[#1B1414]">
+              <dd className="mt-1 font-mono text-xl font-medium tabular text-ink">
                 {tile.val}
               </dd>
             </div>
           ))}
         </dl>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E504C]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-subtle">
           <span>
-            Failed attempts record <strong className="font-medium text-[#1B1414]">numerical counts only</strong>. Zero failed IPs or rejected payloads are persisted.
+            Failed attempts record <strong className="font-medium text-ink">numerical counts only</strong>. Zero failed IPs or rejected payloads are persisted.
           </span>
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             {summary && Object.keys(summary.failedByReason).length > 0 ? (
               Object.entries(summary.failedByReason).map(([reason, count]) => (
-                <span key={reason} className="text-[#5E504C] tabular">
-                  {reason}: <strong className="text-[#1B1414]">{count}</strong>
+                <span key={reason} className="text-ink-subtle tabular">
+                  {reason}: <strong className="text-ink">{count}</strong>
                 </span>
               ))
             ) : (
-              <span className="text-[#6D5D57]">0 rejected attempts</span>
+              <span className="text-ink-faint">0 rejected attempts</span>
             )}
           </div>
         </div>
       </section>
 
       {authError && (
-        <p className="text-xs text-[#A61C1C]">{authError}</p>
+        <p className="text-xs text-crimson">{authError}</p>
       )}
 
       {/* Filter & Table */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1B1414]/15 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/15 pb-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs">
             <button
               type="button"
@@ -381,8 +381,8 @@ export function AdminPage() {
               className={cn(
                 "cursor-pointer",
                 curveFilter === "all"
-                  ? "text-[#6D2222] font-medium underline underline-offset-4"
-                  : "text-[#6D5D57] hover:text-[#1B1414]"
+                  ? "text-oxblood font-medium underline underline-offset-4"
+                  : "text-ink-faint hover:text-ink"
               )}
             >
               all
@@ -395,8 +395,8 @@ export function AdminPage() {
                 className={cn(
                   "cursor-pointer whitespace-nowrap",
                   curveFilter === c.id
-                    ? "text-[#6D2222] font-medium underline underline-offset-4"
-                    : "text-[#6D5D57] hover:text-[#1B1414]"
+                    ? "text-oxblood font-medium underline underline-offset-4"
+                    : "text-ink-faint hover:text-ink"
                 )}
               >
                 {c.displayName.split(" ")[0]}
@@ -412,13 +412,13 @@ export function AdminPage() {
             className="flex items-center gap-2"
           >
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-[#6D5D57] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-ink-faint absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search handle, IP, country, ASN…"
-                className="h-8 w-56 rounded-[3px] border border-[#1B1414]/20 bg-[#FAF7F1] pl-8 pr-2.5 font-mono text-xs text-[#1B1414] placeholder:text-[#6D5D57] focus:border-[#6D2222] outline-none"
+                className="h-8 w-56 rounded-[3px] border border-ink/20 bg-paper-lift pl-8 pr-2.5 font-mono text-xs text-ink placeholder:text-ink-faint focus:border-oxblood outline-none"
               />
             </div>
             <Button type="submit" variant="secondary" size="sm">
@@ -431,7 +431,7 @@ export function AdminPage() {
                   setSearchQuery("");
                   setAppliedQuery("");
                 }}
-                className="editorial-link text-xs text-[#5E504C] cursor-pointer"
+                className="editorial-link text-xs text-ink-subtle cursor-pointer"
               >
                 Clear
               </button>
@@ -440,14 +440,14 @@ export function AdminPage() {
         </div>
 
         {loading && !data ? (
-          <p className="py-8 text-xs text-[#6D5D57]">Loading submissions…</p>
+          <p className="py-8 text-xs text-ink-faint">Loading submissions…</p>
         ) : rows.length === 0 ? (
-          <p className="py-8 text-sm text-[#6D5D57]">No matching submissions recorded.</p>
+          <p className="py-8 text-sm text-ink-faint">No matching submissions recorded.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#1B1414]/15 text-[11px] text-[#6D5D57]">
+                <tr className="border-b border-ink/15 text-[11px] text-ink-faint">
                   <th className="py-2 pr-2 font-normal">ID</th>
                   <th className="py-2 px-3 font-normal">Handle / Curve</th>
                   <th className="py-2 px-3 font-normal">Submitted (UTC)</th>
@@ -456,7 +456,7 @@ export function AdminPage() {
                   <th className="py-2 pl-3 text-right font-normal">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1B1414]/10">
+              <tbody className="divide-y divide-ink/10">
                 {rows.map((row) => {
                   const isExpanded = expandedId === row.id;
                   const audit = auditState[row.id];
@@ -470,32 +470,32 @@ export function AdminPage() {
 
                   return (
                     <Fragment key={row.id}>
-                      <tr className={cn("hover:bg-[#EBE3D5]/40", isExpanded && "bg-[#EBE3D5]/50")}>
-                        <td className="py-3 pr-2 font-mono text-[#6D5D57] tabular">#{row.id}</td>
+                      <tr className={cn("hover:bg-linen/40", isExpanded && "bg-linen/50")}>
+                        <td className="py-3 pr-2 font-mono text-ink-faint tabular">#{row.id}</td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-mono font-medium text-[#1B1414]">{row.handle}</div>
-                          <div className="font-mono text-[11px] text-[#6D2222]">
+                          <div className="font-mono font-medium text-ink">{row.handle}</div>
+                          <div className="font-mono text-[11px] text-oxblood">
                             {row.curveId} · #{row.round}
                           </div>
                         </td>
                         <td className="py-3 px-3 font-mono whitespace-nowrap tabular">
-                          <div className="text-[#1B1414]">{submittedIso}</div>
-                          <div className="text-[11px] text-[#27543E]">
+                          <div className="text-ink">{submittedIso}</div>
+                          <div className="text-[11px] text-moss">
                             +{formatDurationMs(row.solveMs)}
                           </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-mono text-[#1B1414]">
-                            {row.submitter.ip ?? <span className="text-[#6D5D57]">—</span>}
+                          <div className="font-mono text-ink">
+                            {row.submitter.ip ?? <span className="text-ink-faint">—</span>}
                           </div>
-                          <div className="text-[11px] text-[#5E504C]">{geo || "—"}</div>
+                          <div className="text-[11px] text-ink-subtle">{geo || "—"}</div>
                         </td>
                         <td className="py-3 px-3 max-w-[200px]">
-                          <div className="font-mono text-[#1B1414] truncate">
+                          <div className="font-mono text-ink truncate">
                             {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
                             {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                           </div>
-                          <div className="font-mono text-[11px] text-[#6D5D57] truncate">
+                          <div className="font-mono text-[11px] text-ink-faint truncate">
                             {row.submitter.colo ? `colo ${row.submitter.colo}` : "—"}
                           </div>
                         </td>
@@ -504,7 +504,7 @@ export function AdminPage() {
                             <button
                               type="button"
                               onClick={() => setExpandedId(isExpanded ? null : row.id)}
-                              className="inline-flex items-center gap-1 editorial-link text-xs text-[#5E504C] cursor-pointer"
+                              className="inline-flex items-center gap-1 editorial-link text-xs text-ink-subtle cursor-pointer"
                             >
                               <span>Details</span>
                               {isExpanded ? (
@@ -515,7 +515,7 @@ export function AdminPage() {
                             </button>
 
                             {audit?.status === "valid" ? (
-                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E]">
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-moss">
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 OK
                               </span>
@@ -525,7 +525,7 @@ export function AdminPage() {
                                 disabled={audit?.status === "checking" || !row.beaconRandomnessHex}
                                 onClick={() => void handleReverify(row)}
                                 title="Re-verify proof in browser"
-                                className="text-[#6D5D57] hover:text-[#27543E] cursor-pointer"
+                                className="text-ink-faint hover:text-moss cursor-pointer"
                               >
                                 <ShieldCheck className="h-3.5 w-3.5" />
                               </button>
@@ -544,7 +544,7 @@ export function AdminPage() {
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="text-xs text-[#6D5D57] hover:text-[#1B1414] cursor-pointer"
+                                  className="text-xs text-ink-faint hover:text-ink cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -554,7 +554,7 @@ export function AdminPage() {
                                 type="button"
                                 onClick={() => setConfirmDeleteId(row.id)}
                                 title="Delete submission"
-                                className="text-[#6D5D57] hover:text-[#A61C1C] cursor-pointer"
+                                className="text-ink-faint hover:text-crimson cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -564,76 +564,76 @@ export function AdminPage() {
                       </tr>
 
                       {isExpanded && (
-                        <tr className="bg-[#FAF7F1]">
-                          <td colSpan={6} className="px-4 py-4 border-t border-[#1B1414]/10">
+                        <tr className="bg-paper-lift">
+                          <td colSpan={6} className="px-4 py-4 border-t border-ink/10">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                               <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
-                                <dt className="text-[#6D5D57]">Client IP</dt>
-                                <dd className="text-[#1B1414] flex items-center gap-2">
+                                <dt className="text-ink-faint">Client IP</dt>
+                                <dd className="text-ink flex items-center gap-2">
                                   <span>{row.submitter.ip ?? "—"}</span>
                                   {row.submitter.ip && (
                                     <button
                                       type="button"
                                       onClick={() => copyText(`ip-${row.id}`, row.submitter.ip!)}
-                                      className="text-[#6D5D57] hover:text-[#6D2222] cursor-pointer"
+                                      className="text-ink-faint hover:text-oxblood cursor-pointer"
                                     >
                                       {copiedKey === `ip-${row.id}` ? (
-                                        <Check className="h-3 w-3 text-[#27543E]" />
+                                        <Check className="h-3 w-3 text-moss" />
                                       ) : (
                                         <Copy className="h-3 w-3" />
                                       )}
                                     </button>
                                   )}
                                 </dd>
-                                <dt className="text-[#6D5D57]">Location</dt>
-                                <dd className="text-[#1B1414]">{geo || "—"}</dd>
-                                <dt className="text-[#6D5D57]">ASN / Org</dt>
-                                <dd className="text-[#1B1414]">
+                                <dt className="text-ink-faint">Location</dt>
+                                <dd className="text-ink">{geo || "—"}</dd>
+                                <dt className="text-ink-faint">ASN / Org</dt>
+                                <dd className="text-ink">
                                   {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
                                   {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                                 </dd>
-                                <dt className="text-[#6D5D57]">Edge / TLS</dt>
-                                <dd className="text-[#1B1414]">
+                                <dt className="text-ink-faint">Edge / TLS</dt>
+                                <dd className="text-ink">
                                   {row.submitter.colo ?? "—"} · {row.submitter.tls ?? "—"}
                                 </dd>
-                                <dt className="text-[#6D5D57]">CF-Ray</dt>
-                                <dd className="text-[#1B1414] [overflow-wrap:anywhere]">
+                                <dt className="text-ink-faint">CF-Ray</dt>
+                                <dd className="text-ink [overflow-wrap:anywhere]">
                                   {row.submitter.rayId ?? "—"}
                                 </dd>
-                                <dt className="text-[#6D5D57]">User-Agent</dt>
-                                <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
+                                <dt className="text-ink-faint">User-Agent</dt>
+                                <dd className="text-ink-subtle [overflow-wrap:anywhere]">
                                   {row.submitter.userAgent ?? "—"}
                                 </dd>
                               </dl>
 
                               <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
-                                <dt className="text-[#6D5D57]">Verified By</dt>
-                                <dd className="text-[#1B1414]">{row.verifiedBy ?? "server"}</dd>
-                                <dt className="text-[#6D5D57]">Elapsed (UTC)</dt>
-                                <dd className="text-[#27543E] tabular">
+                                <dt className="text-ink-faint">Verified By</dt>
+                                <dd className="text-ink">{row.verifiedBy ?? "server"}</dd>
+                                <dt className="text-ink-faint">Elapsed (UTC)</dt>
+                                <dd className="text-moss tabular">
                                   {formatDurationMs(row.solveMs)} ({row.solveMs} ms)
                                 </dd>
-                                <dt className="text-[#6D5D57]">Compute (self-reported)</dt>
-                                <dd className="text-[#1B1414] tabular">
+                                <dt className="text-ink-faint">Compute (self-reported)</dt>
+                                <dd className="text-ink tabular">
                                   {row.computeMs !== null
                                     ? `${formatDurationMs(row.computeMs)} (${row.computeMs} ms)`
                                     : "—"}
                                 </dd>
-                                <dt className="text-[#6D5D57]">Client Meta</dt>
-                                <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
+                                <dt className="text-ink-faint">Client Meta</dt>
+                                <dd className="text-ink-subtle [overflow-wrap:anywhere]">
                                   {row.clientMeta ?? "—"}
                                 </dd>
-                                <dt className="text-[#6D5D57]">Public Key Q</dt>
-                                <dd className="text-[#5E504C] [overflow-wrap:anywhere]">
+                                <dt className="text-ink-faint">Public Key Q</dt>
+                                <dd className="text-ink-subtle [overflow-wrap:anywhere]">
                                   {row.publicKeyHex}
                                 </dd>
-                                <dt className="text-[#6D5D57]">Signature Hex</dt>
-                                <dd className="text-[#1B1414] [overflow-wrap:anywhere]">
+                                <dt className="text-ink-faint">Signature Hex</dt>
+                                <dd className="text-ink [overflow-wrap:anywhere]">
                                   <span>{middleTruncate(row.signatureHex, 20, 14)}</span>
                                   <button
                                     type="button"
                                     onClick={() => copyText(`sig-${row.id}`, row.signatureHex)}
-                                    className="ml-2 editorial-link text-[#6D2222] cursor-pointer"
+                                    className="ml-2 editorial-link text-oxblood cursor-pointer"
                                   >
                                     {copiedKey === `sig-${row.id}` ? "Copied" : "Copy"}
                                   </button>
@@ -654,19 +654,19 @@ export function AdminPage() {
 
       {/* X (Twitter) automation outbox & upcoming challenge composer */}
       {xData && (
-        <section className="space-y-5 border-t border-[#1B1414]/15 pt-7 pb-10">
+        <section className="space-y-5 border-t border-ink/15 pt-7 pb-10">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-lg font-semibold tracking-[-0.015em] text-[#1B1414]">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-ink">
                   X automation &amp; upcoming announcements
                 </h2>
                 <span
                   className={cn(
                     "inline-flex items-center rounded-[2px] border px-2 py-0.5 font-mono text-[11px]",
                     xData.config.enabled && xData.config.credentialsConfigured
-                      ? "border-[#27543E]/35 bg-[#27543E]/10 text-[#27543E]"
-                      : "border-[#8A5A19]/35 bg-[#8A5A19]/10 text-[#8A5A19]"
+                      ? "border-moss/35 bg-moss/10 text-moss"
+                      : "border-ochre/35 bg-ochre/10 text-ochre"
                   )}
                 >
                   {xData.config.enabled && xData.config.credentialsConfigured
@@ -676,14 +676,14 @@ export function AdminPage() {
                       : "Missing X credentials"}
                 </span>
               </div>
-              <p className="text-xs text-[#5E504C]">
+              <p className="text-xs text-ink-subtle">
                 Auto-posts daily 00:00 UTC drops, historic first-ever breaks on unsolved challenges, daily first bloods (ECDLP-64+ / SS-128+), all-time records, and canary alerts. In-browser curves are muted.
               </p>
             </div>
 
-            <div className="font-mono text-xs text-[#5E504C] tabular">
+            <div className="font-mono text-xs text-ink-subtle tabular">
               30d posts:{" "}
-              <strong className="text-[#1B1414]">
+              <strong className="text-ink">
                 {xData.monthlyPostedCount}/{xData.monthlyLimit}
               </strong>{" "}
               (Free tier)
@@ -692,24 +692,24 @@ export function AdminPage() {
 
           <form
             onSubmit={handlePostXAnnouncement}
-            className="rounded-[3px] border border-[#1B1414]/14 bg-[#FAF7F1] p-4 space-y-3"
+            className="rounded-[3px] border border-ink/14 bg-paper-lift p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <label htmlFor="admin-x-composer" className="font-medium text-[#1B1414]">
+              <label htmlFor="admin-x-composer" className="font-medium text-ink">
                 Upcoming challenge / announcement composer
               </label>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setXDraft(xData.upcomingDraft)}
-                  className="editorial-link text-[11.5px] text-[#6D2222] cursor-pointer"
+                  className="editorial-link text-[11.5px] text-oxblood cursor-pointer"
                 >
                   Load next 00:00 UTC drop draft
                 </button>
                 <span
                   className={cn(
                     "font-mono text-[11px] tabular",
-                    estimateXWeightedLength(xDraft) > 280 ? "text-[#A61C1C] font-semibold" : "text-[#6D5D57]"
+                    estimateXWeightedLength(xDraft) > 280 ? "text-crimson font-semibold" : "text-ink-faint"
                   )}
                 >
                   {estimateXWeightedLength(xDraft)} / 280
@@ -723,11 +723,11 @@ export function AdminPage() {
               value={xDraft}
               onChange={(e) => setXDraft(e.target.value)}
               placeholder="Write an upcoming challenge teaser or launch announcement…"
-              className="w-full rounded-[3px] border border-[#1B1414]/20 bg-[#F4EFE6]/60 p-3 font-mono text-xs text-[#1B1414] placeholder:text-[#6D5D57] focus:border-[#6D2222] outline-none"
+              className="w-full rounded-[3px] border border-ink/20 bg-paper/60 p-3 font-mono text-xs text-ink placeholder:text-ink-faint focus:border-oxblood outline-none"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-[11px] text-[#5E504C]">
+              <div className="text-[11px] text-ink-subtle">
                 {xData.config.enabled && xData.config.credentialsConfigured
                   ? `Publishes immediately via X API v2 (${xData.config.authMode === "oauth2" ? "OAuth 2.0 with auto-refresh" : "OAuth 1.0a"}).`
                   : "Configure X OAuth 2.0 or OAuth 1.0a secrets and set X_POSTING_ENABLED=\"true\" to enable publishing."}
@@ -753,7 +753,7 @@ export function AdminPage() {
               <div
                 className={cn(
                   "text-xs pt-1",
-                  xNotice.kind === "ok" ? "text-[#27543E]" : "text-[#A61C1C]"
+                  xNotice.kind === "ok" ? "text-moss" : "text-crimson"
                 )}
               >
                 {xNotice.text}
@@ -762,25 +762,25 @@ export function AdminPage() {
           </form>
 
           <div className="space-y-2">
-            <div className="text-xs font-medium text-[#1B1414]">
+            <div className="text-xs font-medium text-ink">
               Recent X outbox ({xData.posts.length})
             </div>
             {xData.posts.length === 0 ? (
-              <div className="py-6 text-center text-xs text-[#6D5D57] border-y border-[#1B1414]/12">
+              <div className="py-6 text-center text-xs text-ink-faint border-y border-ink/12">
                 No X events recorded yet. Verified non-browser first bloods, records, and daily drops will appear here.
               </div>
             ) : (
-              <div className="overflow-x-auto border-y border-[#1B1414]/14">
+              <div className="overflow-x-auto border-y border-ink/14">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1B1414]/12 text-[11px] text-[#6D5D57]">
+                    <tr className="border-b border-ink/12 text-[11px] text-ink-faint">
                       <th className="py-2 pr-3 font-normal">Event</th>
                       <th className="py-2 px-3 font-normal">Status</th>
                       <th className="py-2 px-3 font-normal">Post text</th>
                       <th className="py-2 pl-3 text-right font-normal">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1B1414]/10">
+                  <tbody className="divide-y divide-ink/10">
                     {xData.posts.map((post) => {
                       const tweetUrl = post.tweetId
                         ? xData.config.handle
@@ -789,9 +789,9 @@ export function AdminPage() {
                         : null;
                       return (
                         <tr key={post.id} className="align-top">
-                          <td className="py-2.5 pr-3 whitespace-nowrap font-mono text-[11px] text-[#1B1414]">
+                          <td className="py-2.5 pr-3 whitespace-nowrap font-mono text-[11px] text-ink">
                             <div>{post.kind}</div>
-                            <div className="text-[#6D5D57]">
+                            <div className="text-ink-faint">
                               {post.curveId ?? "global"} · {new Date(post.createdAtMs).toISOString().slice(0, 16).replace("T", " ")}Z
                             </div>
                           </td>
@@ -799,21 +799,21 @@ export function AdminPage() {
                             <span
                               className={cn(
                                 post.status === "posted"
-                                  ? "text-[#27543E] font-medium"
+                                  ? "text-moss font-medium"
                                   : post.status === "failed"
-                                    ? "text-[#A61C1C]"
-                                    : "text-[#8A5A19]"
+                                    ? "text-crimson"
+                                    : "text-ochre"
                               )}
                             >
                               {post.status}
                             </span>
                             {post.errorMessage && (
-                              <div className="mt-0.5 max-w-[200px] whitespace-normal text-[10.5px] text-[#6D5D57]">
+                              <div className="mt-0.5 max-w-[200px] whitespace-normal text-[10.5px] text-ink-faint">
                                 {post.errorMessage}
                               </div>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 text-[11.5px] text-[#1B1414] whitespace-pre-wrap max-w-[460px]">
+                          <td className="py-2.5 px-3 text-[11.5px] text-ink whitespace-pre-wrap max-w-[460px]">
                             {post.text}
                           </td>
                           <td className="py-2.5 pl-3 text-right whitespace-nowrap">
@@ -822,7 +822,7 @@ export function AdminPage() {
                                 href={tweetUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-0.5 font-medium text-[#6D2222] hover:underline"
+                                className="inline-flex items-center gap-0.5 font-medium text-oxblood hover:underline"
                               >
                                 <span>View</span>
                                 <ArrowUpRight className="h-3.5 w-3.5" />

@@ -380,11 +380,11 @@ export function ChallengeBench({
     return (
       <div
         role="alert"
-        className="rounded-[3px] border border-[#A61C1C]/30 bg-[#A61C1C]/6 px-3.5 py-2.5 text-xs text-[#1B1414] space-y-1.5"
+        className="rounded-[3px] border border-crimson/30 bg-crimson/6 px-3.5 py-2.5 text-xs text-ink space-y-1.5"
       >
-        <p className="text-[#A61C1C] font-medium">{submitConflict.message}</p>
+        <p className="text-crimson font-medium">{submitConflict.message}</p>
         {!submitConflict.isReusedNonce && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#524541]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-secondary">
             <span>
               {rhoSolved
                 ? "Pick a custom handle above to re-sign instantly (no re-solve needed)."
@@ -393,14 +393,14 @@ export function ChallengeBench({
             <button
               type="button"
               onClick={focusHandleInput}
-              className="editorial-link font-medium text-[#6D2222] cursor-pointer"
+              className="editorial-link font-medium text-oxblood cursor-pointer"
             >
               Change handle
             </button>
             {submitConflict.existingId && (
               <Link
                 to={`/proof/${submitConflict.existingId}`}
-                className="editorial-link text-[#524541]"
+                className="editorial-link text-ink-secondary"
               >
                 View proof #{submitConflict.existingId}
               </Link>
@@ -420,7 +420,7 @@ export function ChallengeBench({
           randomnessHex={randomnessHex}
           handle={safeHandle || defaultAnonHandle}
           leadingControl={
-            <label className="inline-flex items-center gap-2 text-xs text-[#5E504C]">
+            <label className="inline-flex items-center gap-2 text-xs text-ink-subtle">
               <span>Handle</span>
               <input
                 ref={browserHandleInputRef}
@@ -431,7 +431,7 @@ export function ChallengeBench({
                 onChange={(e) => updateUserHandle(e.target.value)}
                 placeholder={defaultAnonHandle}
                 spellCheck={false}
-                className="h-9 w-44 rounded-[3px] border border-[#1B1414]/22 bg-[#FAF7F1] px-2.5 text-xs text-[#1B1414] focus:border-[#6D2222]"
+                className="h-9 w-44 rounded-[3px] border border-ink/22 bg-paper-lift px-2.5 text-xs text-ink focus:border-oxblood"
               />
             </label>
           }
@@ -453,42 +453,42 @@ export function ChallengeBench({
         {rhoSolved && (
           <div
             data-testid="browser-solve-ready"
-            className="animate-reveal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-[3px] border border-[#27543E]/30 bg-[#27543E]/6 px-4 py-3 text-xs"
+            className="animate-reveal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-[3px] border border-moss/30 bg-moss/6 px-4 py-3 text-xs"
           >
-            <div className="space-y-0.5 text-[#5E504C]">
-              <div className="text-[#1B1414] font-medium">
+            <div className="space-y-0.5 text-ink-subtle">
+              <div className="text-ink font-medium">
                 Solved via{" "}
-                <span className="font-semibold text-[#6D2222]">
+                <span className="font-semibold text-oxblood">
                   {rhoSolved.mode === "mov" ? "Tate pairing MOV" : "Pollard's rho"}
                 </span>{" "}
                 in{" "}
-                <span className="font-semibold text-[#27543E] tabular">
+                <span className="font-semibold text-moss tabular">
                   {formatDurationMs(rhoSolved.elapsedMs)}
                 </span>{" "}
                 · ECDSA signature verified locally
               </div>
               <div>
                 At this speed, a 256-bit curve takes ~
-                <span className="font-semibold text-[#1B1414] tabular">
+                <span className="font-semibold text-ink tabular">
                   10<Sup>{yearsToCrackBitcoinExp(rhoSolved.opsPerSec)}</Sup>
                 </span>{" "}
                 years ·{" "}
                 <button
                   type="button"
                   onClick={copyShareCard}
-                  className="editorial-link text-[#6D2222] cursor-pointer"
+                  className="editorial-link text-oxblood cursor-pointer"
                 >
                   {copiedKey === "share" ? "Copied receipt" : "Copy share card"}
                 </button>
               </div>
               {existingTodayEntry && !alreadyRecordedForHandle && (
-                <div className="pt-0.5 text-[#6D2222]">
+                <div className="pt-0.5 text-oxblood">
                   <span className="font-semibold">{existingTodayEntry.handle}</span> already solved
                   today (proof #{existingTodayEntry.id}).{" "}
                   <button
                     type="button"
                     onClick={focusHandleInput}
-                    className="editorial-link font-medium text-[#6D2222] cursor-pointer"
+                    className="editorial-link font-medium text-oxblood cursor-pointer"
                   >
                     Pick a custom handle
                   </button>{" "}
@@ -498,7 +498,7 @@ export function ChallengeBench({
             </div>
 
             {alreadyRecordedForHandle ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#27543E] shrink-0">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-moss shrink-0">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>Recorded as {submitSuccess?.submission.handle}</span>
               </span>
@@ -521,19 +521,19 @@ export function ChallengeBench({
         )}
 
         {submitSuccess && (
-          <div className="animate-reveal rounded-[3px] border border-[#27543E]/35 bg-[#27543E]/8 px-4 py-3 text-xs space-y-2.5">
+          <div className="animate-reveal rounded-[3px] border border-moss/35 bg-moss/8 px-4 py-3 text-xs space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="space-y-0.5">
-                <div className="font-medium text-[#27543E]">
+                <div className="font-medium text-moss">
                   Proof #{submitSuccess.submission.id} recorded · Daily Rank #
                   {submitSuccess.dailyRank}
                   {submitSuccess.isFirstBlood ? " · First Blood" : ""}
                   {submitSuccess.isAllTimeRecord ? " · All-time record" : ""}
                 </div>
-                <div className="text-[#1B1414] tabular">
+                <div className="text-ink tabular">
                   Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
                   {submitSuccess.submission.computeMs != null && (
-                    <span className="text-[#524541]">
+                    <span className="text-ink-secondary">
                       {" "}
                       · self-reported compute: {formatDurationMs(submitSuccess.submission.computeMs)}
                     </span>
@@ -542,7 +542,7 @@ export function ChallengeBench({
               </div>
               <Link
                 to={`/proof/${submitSuccess.submission.id}`}
-                className="inline-flex items-center gap-1 font-medium text-[#6D2222] hover:underline"
+                className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
               >
                 <span>Open shareable proof card</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -550,18 +550,18 @@ export function ChallengeBench({
             </div>
 
             {nextRung && (
-              <div className="pt-2 border-t border-[#27543E]/20 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <div className="pt-2 border-t border-moss/20 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                 <Link
                   to={nextRung.to}
-                  className="inline-flex items-center gap-1 font-medium text-[#1B1414] hover:text-[#6D2222] transition-colors"
+                  className="inline-flex items-center gap-1 font-medium text-ink hover:text-oxblood transition-colors"
                 >
                   <span>{nextRung.label}</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#6D2222]" />
+                  <ArrowRight className="h-3.5 w-3.5 text-oxblood" />
                 </Link>
                 {nextRung.secondary && (
                   <Link
                     to={nextRung.secondary.to}
-                    className="editorial-link text-[#524541] hover:text-[#6D2222]"
+                    className="editorial-link text-ink-secondary hover:text-oxblood"
                   >
                     {nextRung.secondary.label}
                   </Link>
@@ -572,7 +572,7 @@ export function ChallengeBench({
         )}
 
         {renderConflictNotice()}
-        {submitError && <p className="text-xs text-[#A61C1C]">{submitError}</p>}
+        {submitError && <p className="text-xs text-crimson">{submitError}</p>}
       </div>
     );
   }
@@ -594,11 +594,11 @@ export function ChallengeBench({
       {isBrowserSolvableCurve && (
         <section className="space-y-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#1B1414]">
+            <h2 className="text-sm font-semibold text-ink">
               Solve in your browser
             </h2>
             {isFiftyTwoBrowserCurve && (
-              <span className="text-xs text-[#574A45] tabular">
+              <span className="text-xs text-ink-muted tabular">
                 ~5–15s in local Rust/WASM
               </span>
             )}
@@ -613,7 +613,7 @@ export function ChallengeBench({
       {/* Shelved Tools — tucked cleanly out of the way until needed */}
       <section
         aria-label="Solver tools and manual submission"
-        className="border-y border-[#1B1414]/12 divide-y divide-[#1B1414]/10"
+        className="border-y border-ink/12 divide-y divide-ink/10"
       >
         {isNativeCliCurve && (
           <RustCliQuickstart
@@ -631,30 +631,30 @@ export function ChallengeBench({
             type="button"
             aria-expanded={submitDrawerOpen}
             onClick={() => setSubmitDrawerOpen((v) => !v)}
-            className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:text-[#6D2222] transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:text-oxblood transition-colors cursor-pointer"
           >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#6D2222] shrink-0" />
-              <span className="text-sm font-medium text-[#1B1414]">
+              <ShieldCheck className="h-3.5 w-3.5 text-oxblood shrink-0" />
+              <span className="text-sm font-medium text-ink">
                 Submit a signature manually
               </span>
             </div>
             {submitDrawerOpen ? (
-              <ChevronUp className="h-4 w-4 text-[#6D5D57] shrink-0" />
+              <ChevronUp className="h-4 w-4 text-ink-faint shrink-0" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-[#6D5D57] shrink-0" />
+              <ChevronDown className="h-4 w-4 text-ink-faint shrink-0" />
             )}
           </button>
 
           {submitDrawerOpen && (
             <div className="animate-reveal pb-4 space-y-4">
-              <div className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] p-4 space-y-4">
+              <div className="rounded-[3px] border border-ink/12 bg-paper-lift p-4 space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <label htmlFor="ecdlp-handle" className="text-[#5E504C]">
+                    <label htmlFor="ecdlp-handle" className="text-ink-subtle">
                       Handle (no @)
                     </label>
-                    <span className="text-xs text-[#6D5D57] tabular">
+                    <span className="text-xs text-ink-faint tabular">
                       {safeHandle.length}/15
                     </span>
                   </div>
@@ -669,26 +669,26 @@ export function ChallengeBench({
                     placeholder="satoshi"
                     autoComplete="off"
                     spellCheck={false}
-                    className="w-full h-9 rounded-[3px] border border-[#1B1414]/22 bg-[#F4EFE6] px-3 text-sm text-[#1B1414] placeholder:text-[#574A45] focus:border-[#6D2222]"
+                    className="w-full h-9 rounded-[3px] border border-ink/22 bg-paper px-3 text-sm text-ink placeholder:text-ink-muted focus:border-oxblood"
                   />
                   {!handleValid && handle.length > 0 && (
-                    <p className="text-xs text-[#A61C1C]">
+                    <p className="text-xs text-crimson">
                       1 to 15 ASCII letters, digits, or underscores only.
                     </p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F4EFE6] rounded-[2px] border border-[#1B1414]/10 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-paper rounded-[2px] border border-ink/10 px-3 py-2 text-xs">
                   <div className="min-w-0 flex-1">
-                    <span className="text-[#6D5D57] mr-2">Sign UTF-8 message:</span>
-                    <span className="font-mono text-[#6D2222] [overflow-wrap:anywhere] select-all">
+                    <span className="text-ink-faint mr-2">Sign UTF-8 message:</span>
+                    <span className="font-mono text-oxblood [overflow-wrap:anywhere] select-all">
                       {messagePreview}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => copy("msg", messagePreview)}
-                    className="editorial-link text-xs text-[#5E504C] shrink-0 cursor-pointer"
+                    className="editorial-link text-xs text-ink-subtle shrink-0 cursor-pointer"
                   >
                     {copiedKey === "msg" ? "Copied" : "Copy"}
                   </button>
@@ -696,14 +696,14 @@ export function ChallengeBench({
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <label htmlFor="ecdlp-sig" className="text-[#5E504C]">
+                    <label htmlFor="ecdlp-sig" className="text-ink-subtle">
                       Signature hex (
                       {curve.id === "ed25519"
                         ? "64B canonical RFC 8032 R||S"
                         : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
                       )
                     </label>
-                    <span className="text-xs text-[#6D5D57] tabular">
+                    <span className="text-xs text-ink-faint tabular">
                       {cleanedSigLenBytes > 0
                         ? `${cleanedSigLenBytes}B`
                         : cleanedSigLenBytes === -1
@@ -718,12 +718,12 @@ export function ChallengeBench({
                     onChange={(e) => setSignatureHex(e.target.value)}
                     placeholder={`Paste ${curve.sigBytes * 2}-char hex signature…`}
                     spellCheck={false}
-                    className="w-full rounded-[3px] border border-[#1B1414]/22 bg-[#F4EFE6] p-2.5 font-mono text-xs text-[#1B1414] placeholder:text-[#574A45] focus:border-[#6D2222] resize-y [overflow-wrap:anywhere]"
+                    className="w-full rounded-[3px] border border-ink/22 bg-paper p-2.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood resize-y [overflow-wrap:anywhere]"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="inline-flex items-center gap-2 text-xs text-[#5E504C] cursor-pointer select-none">
+                  <label className="inline-flex items-center gap-2 text-xs text-ink-subtle cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={useCustomTestKey}
@@ -732,14 +732,14 @@ export function ChallengeBench({
                         setCheckResult(null);
                         setSubmitError(null);
                       }}
-                      className="accent-[#6D2222] cursor-pointer"
+                      className="accent-oxblood cursor-pointer"
                     />
                     <span>Verify against a custom test public key Q (dry run only)</span>
                   </label>
 
                   {useCustomTestKey && (
                     <div className="space-y-1">
-                      <label htmlFor="ecdlp-test-pk" className="block text-xs text-[#5E504C]">
+                      <label htmlFor="ecdlp-test-pk" className="block text-xs text-ink-subtle">
                         Test public key Q (
                         {curve.id === "ed25519"
                           ? "32B RFC 8032 compressed hex"
@@ -759,7 +759,7 @@ export function ChallengeBench({
                             : "Paste compressed (02/03…) or uncompressed (04…) SEC 1 hex…"
                         }
                         spellCheck={false}
-                        className="w-full h-9 rounded-[3px] border border-[#1B1414]/22 bg-[#F4EFE6] px-3 font-mono text-xs text-[#1B1414] placeholder:text-[#574A45] focus:border-[#6D2222]"
+                        className="w-full h-9 rounded-[3px] border border-ink/22 bg-paper px-3 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood"
                       />
                     </div>
                   )}
@@ -798,14 +798,14 @@ export function ChallengeBench({
                     className={cn(
                       "animate-reveal rounded-[3px] border px-3 py-2.5 text-xs flex items-start gap-2",
                       checkResult.valid
-                        ? "border-[#27543E]/35 bg-[#27543E]/8 text-[#1B1414]"
-                        : "border-[#A61C1C]/35 bg-[#A61C1C]/8 text-[#A61C1C]"
+                        ? "border-moss/35 bg-moss/8 text-ink"
+                        : "border-crimson/35 bg-crimson/8 text-crimson"
                     )}
                   >
                     {checkResult.valid ? (
-                      <CheckCircle2 className="h-4 w-4 text-[#27543E] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="h-4 w-4 text-moss shrink-0 mt-0.5" />
                     ) : (
-                      <AlertCircle className="h-4 w-4 text-[#A61C1C] shrink-0 mt-0.5" />
+                      <AlertCircle className="h-4 w-4 text-crimson shrink-0 mt-0.5" />
                     )}
                     <div className="min-w-0 space-y-1">
                       <div className="font-medium">
@@ -813,13 +813,13 @@ export function ChallengeBench({
                           ? `Valid signature (${checkResult.engineLabel}, ${checkResult.checkMs}ms)`
                           : `Invalid signature (${checkResult.engineLabel})`}
                       </div>
-                      <div className="font-mono text-[11px] text-[#5E504C] [overflow-wrap:anywhere]">
+                      <div className="font-mono text-[11px] text-ink-subtle [overflow-wrap:anywhere]">
                         Public key Q:{" "}
-                        <span className="text-[#1B1414]">
+                        <span className="text-ink">
                           {checkResult.publicKey.compressedHex}
                         </span>
                         {!matchesDailyChallengeKey && (
-                          <span className="ml-1.5 text-[#8A5B00]">
+                          <span className="ml-1.5 text-ochre">
                             (custom test key, not today&apos;s challenge Q)
                           </span>
                         )}
@@ -832,22 +832,22 @@ export function ChallengeBench({
                 )}
 
                 {submitSuccess && !isBrowserSolvableCurve && (
-                  <div className="animate-reveal rounded-[3px] border border-[#27543E]/40 bg-[#27543E]/10 px-3 py-2.5 text-xs space-y-1.5">
+                  <div className="animate-reveal rounded-[3px] border border-moss/40 bg-moss/10 px-3 py-2.5 text-xs space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-medium text-[#27543E]">
+                      <div className="font-medium text-moss">
                         Proof #{submitSuccess.submission.id} recorded · Daily Rank #
                         {submitSuccess.dailyRank}
                         {submitSuccess.isFirstBlood ? " · First Blood" : ""}
                       </div>
                       <Link
                         to={`/proof/${submitSuccess.submission.id}`}
-                        className="inline-flex items-center gap-1 font-medium text-[#6D2222] hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
                       >
                         <span>Open proof card</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
-                    <div className="text-xs text-[#1B1414] tabular">
+                    <div className="text-xs text-ink tabular">
                       Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
                     </div>
                   </div>
@@ -856,7 +856,7 @@ export function ChallengeBench({
                 {!isBrowserSolvableCurve && renderConflictNotice()}
 
                 {submitError && !isBrowserSolvableCurve && (
-                  <p className="text-xs text-[#A61C1C]">{submitError}</p>
+                  <p className="text-xs text-crimson">{submitError}</p>
                 )}
               </div>
             </div>

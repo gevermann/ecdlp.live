@@ -57,13 +57,13 @@ function HistoricalTrendChart({
   return (
     <div className="space-y-2.5 pt-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-xs font-medium text-[#5E504C]">
+        <h3 className="text-xs font-medium text-ink-subtle">
           Daily fastest breaks ({history.length} days)
         </h3>
         {activePoint && (
-          <div className="text-xs text-[#5E504C] tabular">
-            <span className="text-[#1B1414]">{formatReadableUtcDate(activePoint.utcDate)}</span> ·{" "}
-            <span className="text-[#6D2222] font-medium">
+          <div className="text-xs text-ink-subtle tabular">
+            <span className="text-ink">{formatReadableUtcDate(activePoint.utcDate)}</span> ·{" "}
+            <span className="text-oxblood font-medium">
               {formatDurationMs(activePoint.fastestSolveMs)}
             </span>{" "}
             ({formatSolveCount(activePoint.solveCount)}
@@ -72,7 +72,7 @@ function HistoricalTrendChart({
         )}
       </div>
 
-      <div className="overflow-x-auto border-y border-[#1B1414]/10 bg-[#FAF7F1] py-2">
+      <div className="overflow-x-auto border-y border-ink/10 bg-paper-lift py-2">
         <svg
           viewBox={`0 0 ${w} ${h}`}
           className="w-full h-[144px] min-w-[340px]"
@@ -88,7 +88,7 @@ function HistoricalTrendChart({
                   y1={y}
                   x2={w - padR}
                   y2={y}
-                  stroke="#1B1414"
+                  stroke="var(--ink-primary)"
                   strokeOpacity="0.09"
                   strokeWidth={1}
                 />
@@ -96,7 +96,7 @@ function HistoricalTrendChart({
                   x={padL - 8}
                   y={y + 3.5}
                   textAnchor="end"
-                  fill="#6D5D57"
+                  fill="var(--ink-faint)"
                   fontSize="10"
                   fontFamily="Archivo, sans-serif"
                 >
@@ -133,7 +133,7 @@ function HistoricalTrendChart({
                   x={cx}
                   y={h - 8}
                   textAnchor="middle"
-                  fill={isHovered ? "#1B1414" : "#6D5D57"}
+                  fill={isHovered ? "var(--ink-primary)" : "var(--ink-faint)"}
                   fontSize="10"
                   fontFamily="Archivo, sans-serif"
                 >
@@ -257,14 +257,14 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
     >
       {detail.curve.totalCurveSolves === 0 ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-          <h2 className="text-sm font-semibold text-[#1B1414]">Verified proofs</h2>
-          <span className="text-[#574A45]">No verified solution yet.</span>
+          <h2 className="text-sm font-semibold text-ink">Verified proofs</h2>
+          <span className="text-ink-muted">No verified solution yet.</span>
         </div>
       ) : (
         <>
           <div className="flex flex-wrap items-baseline justify-between gap-3 pb-1">
             <div className="flex items-baseline gap-5">
-              <h2 className="text-sm font-semibold text-[#1B1414]">Verified proofs</h2>
+              <h2 className="text-sm font-semibold text-ink">Verified proofs</h2>
               <div
                 role="tablist"
                 aria-label="Leaderboard scope"
@@ -278,8 +278,8 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                   className={cn(
                     "py-1 cursor-pointer transition-colors",
                     tab === "daily"
-                      ? "text-[#1B1414] font-semibold underline underline-offset-4 decoration-[#6D2222]"
-                      : "text-[#574A45] hover:text-[#1B1414]"
+                      ? "text-ink font-semibold underline underline-offset-4 decoration-oxblood"
+                      : "text-ink-muted hover:text-ink"
                   )}
                 >
                   Daily ({detail.dailyEntries.length})
@@ -292,8 +292,8 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                   className={cn(
                     "py-1 cursor-pointer transition-colors",
                     tab === "alltime"
-                      ? "text-[#1B1414] font-semibold underline underline-offset-4 decoration-[#6D2222]"
-                      : "text-[#574A45] hover:text-[#1B1414]"
+                      ? "text-ink font-semibold underline underline-offset-4 decoration-oxblood"
+                      : "text-ink-muted hover:text-ink"
                   )}
                 >
                   All-time ({detail.allTimeEntries.length})
@@ -303,7 +303,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
           </div>
 
           {activeEntries.length === 0 ? (
-            <p className="py-2 text-sm text-[#574A45]">
+            <p className="py-2 text-sm text-ink-muted">
               No verified solution recorded for {pres.curveName} on{" "}
               {formatReadableUtcDate(utcDate)} UTC.
             </p>
@@ -330,19 +330,19 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <Link
           to={isPairingCurve ? "/pairings" : "/"}
-          className="inline-flex items-center gap-1.5 py-1.5 text-[#524541] hover:text-[#6D2222] transition-colors"
+          className="inline-flex items-center gap-1.5 py-1.5 text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>{isPairingCurve ? "Back to pairing-friendly ladder" : "Back to leaderboard"}</span>
         </Link>
 
-        <div className="flex flex-wrap items-center gap-1 text-[#524541]">
+        <div className="flex flex-wrap items-center gap-1 text-ink-secondary">
           <button
             type="button"
             onClick={() => shiftUtcDate(-1)}
             disabled={utcDate <= DRAND_QUICKNET.minContestDate}
             aria-label="Previous UTC day"
-            className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-[2px] text-[#524541] hover:bg-[#EBE3D5]/70 hover:text-[#1B1414] disabled:opacity-35 cursor-pointer transition-colors"
+            className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-[2px] text-ink-secondary hover:bg-linen/70 hover:text-ink disabled:opacity-35 cursor-pointer transition-colors"
           >
             <ChevronLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           </button>
@@ -352,9 +352,9 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               type="button"
               onClick={openDatePicker}
               title="Jump to any UTC challenge date"
-              className="inline-flex min-h-[36px] sm:min-h-[28px] items-center gap-1.5 px-2 py-1 rounded-[2px] text-[#1B1414] font-medium hover:bg-[#EBE3D5]/70 hover:text-[#6D2222] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex min-h-[36px] sm:min-h-[28px] items-center gap-1.5 px-2 py-1 rounded-[2px] text-ink font-medium hover:bg-linen/70 hover:text-oxblood transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Calendar className="h-3.5 w-3.5 text-[#574A45]" />
+              <Calendar className="h-3.5 w-3.5 text-ink-muted" />
               <span>{formatReadableUtcDate(utcDate)} UTC</span>
             </button>
             <input
@@ -377,7 +377,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             onClick={() => shiftUtcDate(1)}
             disabled={utcDate >= todayDate}
             aria-label="Next UTC day"
-            className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-[2px] text-[#524541] hover:bg-[#EBE3D5]/70 hover:text-[#1B1414] disabled:opacity-35 cursor-pointer transition-colors"
+            className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-[2px] text-ink-secondary hover:bg-linen/70 hover:text-ink disabled:opacity-35 cursor-pointer transition-colors"
           >
             <ChevronRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           </button>
@@ -386,7 +386,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             <button
               type="button"
               onClick={() => onDateChange(todayDate)}
-              className="ml-2 py-1.5 editorial-link text-[#6D2222] cursor-pointer whitespace-nowrap"
+              className="ml-2 py-1.5 editorial-link text-oxblood cursor-pointer whitespace-nowrap"
             >
               Back to today
             </button>
@@ -395,7 +395,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
       </div>
 
       {error && (
-        <div className="border-y border-[#A61C1C]/30 py-3.5 flex items-center justify-between gap-3 text-sm text-[#A61C1C]">
+        <div className="border-y border-crimson/30 py-3.5 flex items-center justify-between gap-3 text-sm text-crimson">
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={() => void loadDetail()}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -406,15 +406,15 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
 
       {loading && !detail ? (
         <div className="space-y-4">
-          <div className="h-20 rounded-[3px] bg-[#EBE3D5]/40 animate-pulse" />
-          <div className="h-36 rounded-[3px] bg-[#EBE3D5]/35 animate-pulse" />
+          <div className="h-20 rounded-[3px] bg-linen/40 animate-pulse" />
+          <div className="h-36 rounded-[3px] bg-linen/35 animate-pulse" />
         </div>
       ) : detail ? (
         <>
           {/* Row 3: Crisp Editorial Masthead */}
           <section className="space-y-1.5 pt-1">
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-none">
+              <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-none">
                 {pres.curveName}
               </h1>
               <span
@@ -425,7 +425,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs text-[#574A45]">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs text-ink-muted">
               <span>
                 {isPairingCurve &&
                 detail.curve.fieldBits &&
@@ -435,20 +435,20 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               </span>
               {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
                 <>
-                  <span className="text-[#1B1414]/35">·</span>
+                  <span className="text-ink/35">·</span>
                   <span>k={detail.curve.embeddingDegree}</span>
                 </>
               )}
-              <span className="text-[#1B1414]/35">·</span>
+              <span className="text-ink/35">·</span>
               <span>{detail.curve.sigScheme}</span>
               {pres.specAlias && (
                 <>
-                  <span className="text-[#1B1414]/35">·</span>
+                  <span className="text-ink/35">·</span>
                   <span>{pres.specAlias}</span>
                 </>
               )}
-              <span className="text-[#1B1414]/35">·</span>
-              <span className="font-medium text-[#1B1414] tabular">
+              <span className="text-ink/35">·</span>
+              <span className="font-medium text-ink tabular">
                 <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} suffix="ops" />
               </span>
             </div>
@@ -458,7 +458,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                 aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve rho (shared /192 scale)`}
               >
                 <div
-                  className="h-[6px] w-36 rounded-full bg-[#1B1414]/12 overflow-hidden shrink-0"
+                  className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
                   aria-hidden="true"
                 >
                   <div
@@ -472,11 +472,11 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                     }}
                   />
                 </div>
-                <span className="text-[#574A45] tabular">
-                  <span className="font-medium text-[#1B1414]">
+                <span className="text-ink-muted tabular">
+                  <span className="font-medium text-ink">
                     {pres.pairingComparison.targetBits}-bit {pres.pairingComparison.targetLabel}
                   </span>
-                  <span className="mx-1.5 text-[#1B1414]/35">·</span>
+                  <span className="mx-1.5 text-ink/35">·</span>
                   <span>{pres.pairingComparison.groupBits}-bit curve rho</span>
                 </span>
               </div>

@@ -131,29 +131,29 @@ export function RustCliQuickstart({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:text-[#6D2222] transition-colors cursor-pointer"
+        className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:text-oxblood transition-colors cursor-pointer"
       >
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-          <Terminal className="h-3.5 w-3.5 text-[#6D2222] shrink-0" />
-          <span className="text-sm font-medium text-[#1B1414]">
+          <Terminal className="h-3.5 w-3.5 text-oxblood shrink-0" />
+          <span className="text-sm font-medium text-ink">
             Download &amp; run native CLI solver
           </span>
-          <span className="text-xs text-[#6D5D57]">
+          <span className="text-xs text-ink-faint">
             prebuilt executables · no Rust required
           </span>
         </div>
         {open ? (
-          <ChevronUp className="h-4 w-4 text-[#6D5D57] shrink-0" />
+          <ChevronUp className="h-4 w-4 text-ink-faint shrink-0" />
         ) : (
-          <ChevronDown className="h-4 w-4 text-[#6D5D57] shrink-0" />
+          <ChevronDown className="h-4 w-4 text-ink-faint shrink-0" />
         )}
       </button>
 
       {open && (
         <div className="animate-reveal pb-4 space-y-4">
-          <div className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] p-4 space-y-4">
+          <div className="rounded-[3px] border border-ink/12 bg-paper-lift p-4 space-y-4">
             {showHandleInput && (
-              <label className="inline-flex items-center gap-2 text-xs text-[#5E504C]">
+              <label className="inline-flex items-center gap-2 text-xs text-ink-subtle">
                 <span>Handle</span>
                 <input
                   type="text"
@@ -163,7 +163,7 @@ export function RustCliQuickstart({
                   onChange={(e) => onHandleChange(e.target.value)}
                   placeholder="your_handle"
                   spellCheck={false}
-                  className="h-8 w-40 rounded-[3px] border border-[#1B1414]/20 bg-[#F4EFE6] px-2.5 text-xs text-[#1B1414] focus:border-[#6D2222] outline-none"
+                  className="h-8 w-40 rounded-[3px] border border-ink/20 bg-paper px-2.5 text-xs text-ink focus:border-oxblood outline-none"
                 />
               </label>
             )}
@@ -171,7 +171,7 @@ export function RustCliQuickstart({
             {/* 1. Direct prebuilt executable download (no Rust toolchain needed) */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                <span className="font-medium text-[#1B1414]">
+                <span className="font-medium text-ink">
                   Prebuilt executable ({platform.label})
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
@@ -179,7 +179,7 @@ export function RustCliQuickstart({
                     href={CHECKSUMS_URL}
                     target="_blank"
                     rel="noreferrer"
-                    className="editorial-link text-[11.5px] text-[#5E504C]"
+                    className="editorial-link text-[11.5px] text-ink-subtle"
                   >
                     SHA256SUMS.txt
                   </a>
@@ -187,7 +187,7 @@ export function RustCliQuickstart({
                     href={RELEASES_LATEST_URL}
                     target="_blank"
                     rel="noreferrer"
-                    className="editorial-link inline-flex items-center gap-1 text-[11.5px] text-[#5E504C]"
+                    className="editorial-link inline-flex items-center gap-1 text-[11.5px] text-ink-subtle"
                   >
                     <span>All releases &amp; SLSA provenance</span>
                     <ExternalLink className="h-3 w-3" />
@@ -207,8 +207,8 @@ export function RustCliQuickstart({
                       className={cn(
                         "rounded-[2px] border px-2 py-1 font-mono text-[11px] transition-colors cursor-pointer",
                         active
-                          ? "border-[#6D2222]/50 bg-[#6D2222]/10 text-[#6D2222] font-medium"
-                          : "border-[#1B1414]/15 bg-[#F4EFE6]/70 text-[#524541] hover:border-[#1B1414]/35 hover:text-[#1B1414]"
+                          ? "border-oxblood/50 bg-oxblood/10 text-oxblood font-medium"
+                          : "border-ink/15 bg-paper/70 text-ink-secondary hover:border-ink/35 hover:text-ink"
                       )}
                     >
                       {p.shortLabel}
@@ -221,15 +221,15 @@ export function RustCliQuickstart({
               <div className="flex flex-wrap items-center gap-3 pt-0.5">
                 <a
                   href={downloadUrl}
-                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#6D2222] bg-[#6D2222] px-3 py-1.5 text-xs font-medium text-[#FAF7F1] hover:bg-[#571A1A] transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-oxblood-btn bg-oxblood-btn px-3 py-1.5 text-xs font-medium text-oxblood-btn-text hover:bg-oxblood-btn-hover transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Download {platform.archiveName}</span>
                 </a>
                 {platform.isMac && (
-                  <span className="text-[11px] text-[#6D5D57]">
+                  <span className="text-[11px] text-ink-faint">
                     Browser download? Run{" "}
-                    <code className="font-mono text-[#1B1414]">
+                    <code className="font-mono text-ink">
                       xattr -d com.apple.quarantine ./ecdlp-solver
                     </code>{" "}
                     once.
@@ -240,31 +240,31 @@ export function RustCliQuickstart({
               {/* One-line download, extract & run for selected platform */}
               <div className="space-y-1 pt-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                  <span className="text-[#5E504C]">
+                  <span className="text-ink-subtle">
                     Or download, extract, and solve {displayName} in one line
                   </span>
                   <button
                     type="button"
                     onClick={() => copy("oneline-cli", oneLineCmd)}
-                    className="editorial-link text-xs text-[#6D2222] cursor-pointer"
+                    className="editorial-link text-xs text-oxblood cursor-pointer"
                   >
                     {copiedKey === "oneline-cli" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <pre className="rounded-[2px] border border-[#1B1414]/10 bg-[#F4EFE6] px-3 py-2 font-mono text-[11px] text-[#1B1414] whitespace-pre-wrap break-all select-all">
+                <pre className="rounded-[2px] border border-ink/10 bg-paper px-3 py-2 font-mono text-[11px] text-ink whitespace-pre-wrap break-all select-all">
                   <code>{oneLineCmd}</code>
                 </pre>
-                <p className="text-[11.5px] text-[#6D5D57]">
+                <p className="text-[11.5px] text-ink-faint">
                   Verifies drand via BLS12-381 (RFC 9380), solves locally across all CPU cores, signs per RFC 6979, and submits. Omit{" "}
-                  <code className="font-mono text-[#5E504C]">--submit {siteOrigin}</code>{" "}
+                  <code className="font-mono text-ink-subtle">--submit {siteOrigin}</code>{" "}
                   for a local dry run.
                 </p>
               </div>
             </div>
 
             {/* 2. Collapsible source build (Rust / cargo) */}
-            <div className="pt-3 border-t border-[#1B1414]/10 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E504C]">
+            <div className="pt-3 border-t border-ink/10 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-subtle">
                 <button
                   type="button"
                   onClick={() => setSourceOpen((v) => !v)}
@@ -278,7 +278,7 @@ export function RustCliQuickstart({
                   href={SOLVER_SOURCE_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="editorial-link inline-flex items-center gap-1 text-[#5E504C]"
+                  className="editorial-link inline-flex items-center gap-1 text-ink-subtle"
                 >
                   <span>crates/ecdlp-solver</span>
                   <ExternalLink className="h-3 w-3" />
@@ -289,15 +289,15 @@ export function RustCliQuickstart({
                 <div className="space-y-3 pt-1">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                      <span className="text-[#5E504C]">
-                        Install Rust (skip if <code className="font-mono text-[#1B1414]">cargo</code> is installed)
+                      <span className="text-ink-subtle">
+                        Install Rust (skip if <code className="font-mono text-ink">cargo</code> is installed)
                       </span>
                       <div className="flex items-center gap-3">
                         <a
                           href="https://rustup.rs"
                           target="_blank"
                           rel="noreferrer"
-                          className="editorial-link inline-flex items-center gap-1 text-[#5E504C]"
+                          className="editorial-link inline-flex items-center gap-1 text-ink-subtle"
                         >
                           <span>rustup.rs</span>
                           <ExternalLink className="h-3 w-3" />
@@ -305,63 +305,63 @@ export function RustCliQuickstart({
                         <button
                           type="button"
                           onClick={() => copy("rustup", RUSTUP_CMD)}
-                          className="editorial-link text-[#6D2222] cursor-pointer"
+                          className="editorial-link text-oxblood cursor-pointer"
                         >
                           {copiedKey === "rustup" ? "Copied" : "Copy"}
                         </button>
                       </div>
                     </div>
-                    <pre className="rounded-[2px] border border-[#1B1414]/10 bg-[#F4EFE6] px-3 py-1.5 font-mono text-[11px] text-[#1B1414] whitespace-pre-wrap break-all select-all">
+                    <pre className="rounded-[2px] border border-ink/10 bg-paper px-3 py-1.5 font-mono text-[11px] text-ink whitespace-pre-wrap break-all select-all">
                       <code>{RUSTUP_CMD}</code>
                     </pre>
                   </div>
 
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                      <span className="text-[#5E504C]">
-                        Install <code className="font-mono text-[#1B1414]">ecdlp-solver</code> via Cargo (~1 min compile)
+                      <span className="text-ink-subtle">
+                        Install <code className="font-mono text-ink">ecdlp-solver</code> via Cargo (~1 min compile)
                       </span>
                       <button
                         type="button"
                         onClick={() => copy("install-cli", INSTALL_CLI_CMD)}
-                        className="editorial-link text-[#6D2222] cursor-pointer"
+                        className="editorial-link text-oxblood cursor-pointer"
                       >
                         {copiedKey === "install-cli" ? "Copied" : "Copy"}
                       </button>
                     </div>
-                    <pre className="rounded-[2px] border border-[#1B1414]/10 bg-[#F4EFE6] px-3 py-1.5 font-mono text-[11px] text-[#1B1414] whitespace-pre-wrap break-all select-all">
+                    <pre className="rounded-[2px] border border-ink/10 bg-paper px-3 py-1.5 font-mono text-[11px] text-ink whitespace-pre-wrap break-all select-all">
                       <code>{INSTALL_CLI_CMD}</code>
                     </pre>
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs text-[#5E504C]">
+                    <div className="flex items-center justify-between text-xs text-ink-subtle">
                       <span>Run installed CLI</span>
                       <button
                         type="button"
                         onClick={() => copy("solve-cli", solveCmd)}
-                        className="editorial-link text-[#6D2222] cursor-pointer"
+                        className="editorial-link text-oxblood cursor-pointer"
                       >
                         {copiedKey === "solve-cli" ? "Copied" : "Copy"}
                       </button>
                     </div>
-                    <pre className="rounded-[2px] border border-[#1B1414]/10 bg-[#F4EFE6] px-3 py-1.5 font-mono text-[11px] text-[#1B1414] whitespace-pre-wrap break-all select-all">
+                    <pre className="rounded-[2px] border border-ink/10 bg-paper px-3 py-1.5 font-mono text-[11px] text-ink whitespace-pre-wrap break-all select-all">
                       <code>{solveCmd}</code>
                     </pre>
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs text-[#5E504C]">
+                    <div className="flex items-center justify-between text-xs text-ink-subtle">
                       <span>Or clone and run release build</span>
                       <button
                         type="button"
                         onClick={() => copy("source-cli", sourceCmd)}
-                        className="editorial-link text-[#6D2222] cursor-pointer"
+                        className="editorial-link text-oxblood cursor-pointer"
                       >
                         {copiedKey === "source-cli" ? "Copied" : "Copy"}
                       </button>
                     </div>
-                    <pre className="rounded-[2px] border border-[#1B1414]/10 bg-[#F4EFE6] px-3 py-1.5 font-mono text-[11px] text-[#1B1414] whitespace-pre-wrap break-all select-all">
+                    <pre className="rounded-[2px] border border-ink/10 bg-paper px-3 py-1.5 font-mono text-[11px] text-ink whitespace-pre-wrap break-all select-all">
                       <code>{sourceCmd}</code>
                     </pre>
                   </div>

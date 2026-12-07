@@ -20,6 +20,7 @@ import {
   validateHandle,
 } from "./curves";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
+import { resolveSolarThemeFromRequest } from "./solar";
 import { sendSolutionNotificationEmail, shouldNotifyByEmail } from "./notify";
 import {
   composeUpcomingChallengeDraft,
@@ -110,7 +111,7 @@ export interface AppOptions {
   xFetchFn?: typeof fetch;
 }
 
-const SERVICE_VERSION = "3.6.1";
+const SERVICE_VERSION = "3.7.0";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -396,6 +397,25 @@ export function createApp(options: AppOptions = {}) {
       c.env.ANON_HANDLE_SECRET?.trim() || c.env.ADMIN_TOKEN
     );
     return c.json({ handle });
+  });
+
+  /**
+   * IP-based astronomical solar state for automatic nocturnal dark mode.
+   * Coordinates from `request.cf` never leave the edge; only day/night and
+   * next sunrise/sunset timestamp are returned.
+   */
+  app.get("/api/solar", (c) => {
+    c.header("Cache-Control", "no-store, private");
+    c.header("Vary", "CF-Connecting-IP");
+    const nowMs = Date.now();
+    const solar = resolveSolarThemeFromRequest(c.req.raw, nowMs);
+    return c.json({
+      theme: solar.theme,
+      sunUp: solar.sunUp,
+      nextTransitionMs: solar.nextTransitionMs,
+      source: solar.source,
+      serverNowMs: nowMs,
+    });
   });
 
   app.get("/api/beacon/daily", async (c) => {
@@ -1710,35 +1730,37 @@ export function createApp(options: AppOptions = {}) {
       );
       const contentType = assetRes.headers.get("content-type") ?? "";
       if (c.req.method === "GET" && contentType.includes("text/html")) {
+        const staging = isStagingEnv(c.env, reqUrl);
+        const solar = resolveSolarThemeFromRequest(c.req.raw);
+        let routeMeta = null;
         try {
-          const staging = isStagingEnv(c.env, reqUrl);
-          const routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB, {
+          routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB, {
             publicOrigin: resolvePublicOrigin(c.env, reqUrl),
             isStaging: staging,
             twitterHandle: c.env.X_ACCOUNT_HANDLE ?? null,
           });
-          if (routeMeta) {
-            const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta);
-            const headers = new Headers(rewritten.headers);
-            // Rewritten HTML differs from raw dist/index.html, so drop the static ETag
-            headers.delete("etag");
-            headers.set("Cache-Control", "public, max-age=0, must-revalidate");
-            if (staging) {
-              headers.set("X-Robots-Tag", "noindex, nofollow");
-            }
-            return new Response(rewritten.body, {
-              status: rewritten.status,
-              statusText: rewritten.statusText,
-              headers,
-            });
-          }
         } catch {
-          // Fall back gracefully to static SPA HTML if metadata lookup fails
+          // Fall back gracefully to default HTML metadata if D1 lookup fails
         }
+        const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta, solar);
+        const headers = new Headers(rewritten.headers);
+        // Rewritten HTML varies per visitor's IP solar phase, so drop static ETag and prevent shared caching
+        headers.delete("etag");
+        headers.set("Cache-Control", "private, no-store");
+        headers.set("Vary", "CF-Connecting-IP");
+        if (staging) {
+          headers.set("X-Robots-Tag", "noindex, nofollow");
+        }
+        return new Response(rewritten.body, {
+          status: rewritten.status,
+          statusText: rewritten.statusText,
+          headers,
+        });
       }
 
       const headers = new Headers(assetRes.headers);
-      headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("Vary", "CF-Connecting-IP");
       if (isStagingEnv(c.env, reqUrl)) {
         headers.set("X-Robots-Tag", "noindex, nofollow");
       }

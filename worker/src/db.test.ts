@@ -1262,7 +1262,8 @@ describe("Database preservation & non-destructive migration invariants", () => {
     );
     expect(algoGet.status).toBe(200);
     expect(algoGet.headers.get("content-type")).toContain("text/html");
-    expect(algoGet.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(algoGet.headers.get("cache-control")).toBe("private, no-store");
+    expect(algoGet.headers.get("vary")).toContain("CF-Connecting-IP");
     expect(algoGet.headers.get("etag")).toBeNull();
     expect(assetRequests).toEqual([
       { url: "https://ecdlp.live/", method: "GET", ifNoneMatch: null },

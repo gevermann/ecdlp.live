@@ -54,7 +54,7 @@ export function CountdownWhisper({
             <button
               type="button"
               onClick={onReadyRefresh}
-              className="editorial-link text-[#6D2222] font-medium cursor-pointer"
+              className="editorial-link text-oxblood font-medium cursor-pointer"
             >
               Refresh
             </button>

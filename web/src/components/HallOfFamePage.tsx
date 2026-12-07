@@ -100,18 +100,18 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
 
   return (
     <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-8 sm:px-8 space-y-6">
-      <section className="space-y-2 border-b border-[#1B1414]/12 pb-5">
+      <section className="space-y-2 border-b border-ink/12 pb-5">
         <Link
           to={activeTrack === "pairing" ? "/pairings" : "/"}
-          className="inline-flex items-center gap-1.5 text-xs text-[#5E504C] hover:text-[#6D2222] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to leaderboard</span>
         </Link>
-        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-tight">
+        <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-tight">
           Hall of Fame
         </h1>
-        <p className="text-sm text-[#524541]">
+        <p className="text-sm text-ink-secondary">
           Fastest verified breaks per curve, ranked by elapsed time since challenge published.
         </p>
       </section>
@@ -120,7 +120,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
       <div
         role="tablist"
         aria-label="Hall of Fame track"
-        className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#1B1414]/14"
+        className="flex flex-wrap items-baseline justify-between gap-3 border-b border-ink/14"
       >
         <div className="flex items-center gap-5 -mb-px">
           <button
@@ -132,12 +132,12 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
             className={cn(
               "inline-flex items-baseline gap-1.5 pb-2 text-[13.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap",
               activeTrack === "prime"
-                ? "border-[#6D2222] text-[#1B1414] font-semibold"
-                : "border-transparent text-[#524541] hover:text-[#1B1414]"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-secondary hover:text-ink"
             )}
           >
             <span>Prime curves</span>
-            <span className="text-xs text-[#574A45] tabular">
+            <span className="text-xs text-ink-muted tabular">
               ({PRIME_CURVES.length})
             </span>
           </button>
@@ -150,24 +150,24 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
             className={cn(
               "inline-flex items-baseline gap-1.5 pb-2 text-[13.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap",
               activeTrack === "pairing"
-                ? "border-[#6D2222] text-[#1B1414] font-semibold"
-                : "border-transparent text-[#524541] hover:text-[#1B1414]"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-secondary hover:text-ink"
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="text-xs text-[#574A45] tabular">
+            <span className="text-xs text-ink-muted tabular">
               ({PAIRING_CURVES.length})
             </span>
           </button>
         </div>
 
-        <span className="hidden sm:inline pb-2 text-xs text-[#574A45]">
+        <span className="hidden sm:inline pb-2 text-xs text-ink-muted">
           Dashed crimson divider marks the Production Use Line
         </span>
       </div>
 
       {error && (
-        <div className="border-y border-[#A61C1C]/30 py-3.5 flex items-center justify-between gap-3 text-sm text-[#A61C1C]">
+        <div className="border-y border-crimson/30 py-3.5 flex items-center justify-between gap-3 text-sm text-crimson">
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={() => void load()}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -177,10 +177,10 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
       )}
 
       {loading && !data ? (
-        <div className="h-44 rounded-[3px] bg-[#EBE3D5]/40 animate-pulse" />
+        <div className="h-44 rounded-[3px] bg-linen/40 animate-pulse" />
       ) : data ? (
         <section className="space-y-3">
-          <div className="overflow-x-auto rounded-[3px] border border-[#1B1414]/14 bg-[#FAF7F1]">
+          <div className="overflow-x-auto rounded-[3px] border border-ink/14 bg-paper-lift">
             <table
               className={cn(
                 "w-full border-collapse text-left",
@@ -188,10 +188,10 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
               )}
             >
               <thead>
-                <tr className="border-b border-[#1B1414]/14">
+                <tr className="border-b border-ink/14">
                   <th
                     scope="col"
-                    className="sticky left-0 z-10 w-7 bg-[#FAF7F1] px-1.5 py-2.5 text-center text-xs font-medium text-[#6D5D57] border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)]"
+                    className="sticky left-0 z-10 w-7 bg-paper-lift px-1.5 py-2.5 text-center text-xs font-medium text-ink-faint border-r border-ink/12 shadow-[1px_0_0_var(--rule-hairline)]"
                   >
                     #
                   </th>
@@ -209,15 +209,15 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                           ...(isProdBoundary ? { borderLeftStyle: "dashed" as const } : {}),
                         }}
                         className={cn(
-                          "border-t-[4px] px-2 py-2.5 align-top border-r border-[#1B1414]/10 last:border-r-0",
-                          isProdBoundary && "border-l-[2px] border-l-[#7F1226]"
+                          "border-t-[4px] px-2 py-2.5 align-top border-r border-ink/10 last:border-r-0",
+                          isProdBoundary && "border-l-[2px] border-l-prod-line"
                         )}
                       >
                         <Link
                           to={`/curve/${col.curveId}`}
                           className="block group"
                         >
-                          <div className="text-xs font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors whitespace-nowrap">
+                          <div className="text-xs font-semibold text-ink group-hover:text-oxblood transition-colors whitespace-nowrap">
                             {shortColumnName(col.curveId)}
                           </div>
                           <div
@@ -233,10 +233,10 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-[#1B1414]/10">
+              <tbody className="divide-y divide-ink/10">
                 {rowIndices.map((rowIdx) => (
                   <tr key={rowIdx}>
-                    <td className="sticky left-0 z-10 bg-[#FAF7F1] px-1.5 py-2.5 text-center text-xs font-medium text-[#6D5D57] tabular border-r border-[#1B1414]/12 shadow-[1px_0_0_rgba(27,20,20,0.12)] align-top">
+                    <td className="sticky left-0 z-10 bg-paper-lift px-1.5 py-2.5 text-center text-xs font-medium text-ink-faint tabular border-r border-ink/12 shadow-[1px_0_0_var(--rule-hairline)] align-top">
                       {rowIdx + 1}
                     </td>
                     {columns.map((col, idx) => {
@@ -251,8 +251,8 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                             ...(isProdBoundary ? { borderLeftStyle: "dashed" as const } : {}),
                           }}
                           className={cn(
-                            "px-2 py-2.5 align-top border-r border-[#1B1414]/10 last:border-r-0",
-                            isProdBoundary && "border-l-[2px] border-l-[#7F1226]"
+                            "px-2 py-2.5 align-top border-r border-ink/10 last:border-r-0",
+                            isProdBoundary && "border-l-[2px] border-l-prod-line"
                           )}
                         >
                           {entry ? (
@@ -261,18 +261,18 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                               title={`Inspect & verify proof #${entry.id} (${entry.handle}, ${entry.utcDate} UTC)`}
                               className="block space-y-0.5 group"
                             >
-                              <div className="text-xs font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular whitespace-nowrap">
+                              <div className="text-xs font-semibold text-ink group-hover:text-oxblood transition-colors tabular whitespace-nowrap">
                                 {formatDurationMs(entry.solveMs)}
                               </div>
-                              <div className="text-[11.5px] font-medium text-[#3F3431] truncate max-w-[96px]">
+                              <div className="text-[11.5px] font-medium text-ink-body truncate max-w-[96px]">
                                 {entry.handle}
                               </div>
-                              <div className="text-[11px] text-[#574A45] whitespace-nowrap">
+                              <div className="text-[11px] text-ink-muted whitespace-nowrap">
                                 {formatReadableUtcDate(entry.utcDate)}
                               </div>
                             </Link>
                           ) : (
-                            <span className="text-xs text-[#574A45]/70">—</span>
+                            <span className="text-xs text-ink-muted/70">—</span>
                           )}
                         </td>
                       );

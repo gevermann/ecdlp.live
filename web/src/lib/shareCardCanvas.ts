@@ -47,7 +47,7 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.fillRect(0, 0, W, H);
 
   // Subtle top accent bar colored by curve difficulty band
-  ctx.fillStyle = pres.accent;
+  ctx.fillStyle = pres.accentHex;
   ctx.fillRect(0, 0, W, 10);
 
   // Editorial inner hairline frame (Stripe Press inspired)
@@ -92,7 +92,7 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   // 3. Left Zone (Editorial Result Summary): x = 68..660
   // Category & Curve pill (draws 2^exp with native Archivo digits instead of Unicode superscripts)
   const catPrefix = `${pres.bandLabel} · ${pres.curveName} · ${pres.rhoApprox ? "~" : ""}2`;
-  ctx.fillStyle = pres.accent;
+  ctx.fillStyle = pres.accentHex;
   ctx.font = '600 16px "Archivo", "Helvetica Neue", sans-serif';
   ctx.fillText(catPrefix, 68, 154);
   const prefixW = ctx.measureText(catPrefix).width;
@@ -115,7 +115,7 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   // Dominant Official Elapsed Metric Box
   ctx.fillStyle = "#FAF7F1";
   ctx.fillRect(68, 286, 560, 126);
-  ctx.strokeStyle = pres.accent;
+  ctx.strokeStyle = pres.accentHex;
   ctx.lineWidth = 2;
   ctx.strokeRect(68, 286, 560, 126);
 

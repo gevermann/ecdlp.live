@@ -180,38 +180,61 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600&display=swap"
       rel="stylesheet"
     />
+    <style>
+      :root {
+        --bg-paper: #f4efe6;
+        --ink-primary: #1b1414;
+        --ink-secondary: #524541;
+        --ink-muted: #574a45;
+        --accent-oxblood: #6d2222;
+        --rule-hairline: rgba(27, 20, 20, 0.12);
+      }
+      :root[data-theme="night"] {
+        --bg-paper: #151110;
+        --ink-primary: #efe8dc;
+        --ink-secondary: #beb2a4;
+        --ink-muted: #9c8f82;
+        --accent-oxblood: #e06e63;
+        --rule-hairline: rgba(239, 232, 220, 0.12);
+        color-scheme: dark;
+      }
+      html, body {
+        background-color: var(--bg-paper);
+        color: var(--ink-primary);
+      }
+    </style>
   </head>
   <body class="antialiased">
     <div id="root">
       <!-- Zero-JS archival shell for search crawlers, AI answer engines, and instant first paint (replaced on React mount) -->
-      <div style="background:#F4EFE6;color:#1B1414;font-family:'Archivo',system-ui,sans-serif;min-height:100vh">
-        <header style="border-bottom:1px solid rgba(27,20,20,0.12);padding:14px 24px">
+      <div style="background:var(--bg-paper,#F4EFE6);color:var(--ink-primary,#1B1414);font-family:'Archivo',system-ui,sans-serif;min-height:100vh">
+        <header style="border-bottom:1px solid var(--rule-hairline,rgba(27,20,20,0.12));padding:14px 24px">
           <div style="max-width:920px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
-            <a href="/" style="font-weight:700;letter-spacing:-0.02em;color:#1B1414;text-decoration:none">ECDLP <span style="color:#6D2222">LIVE</span></a>
+            <a href="/" style="font-weight:700;letter-spacing:-0.02em;color:var(--ink-primary,#1B1414);text-decoration:none">ECDLP <span style="color:var(--accent-oxblood,#6D2222)">LIVE</span></a>
             <nav aria-label="Primary" style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px">
-              <a href="/" style="color:#1B1414">Leaderboard</a>
-              <a href="/how-it-works" style="color:#524541">How it works</a>
-              <a href="/algorithms" style="color:#524541">Algorithms</a>
-              <a href="/history" style="color:#524541">History</a>
-              <a href="/hall-of-fame" style="color:#524541">Hall of Fame</a>
-              <a href="/llms.txt" style="color:#524541">llms.txt</a>
+              <a href="/" style="color:var(--ink-primary,#1B1414)">Leaderboard</a>
+              <a href="/how-it-works" style="color:var(--ink-secondary,#524541)">How it works</a>
+              <a href="/algorithms" style="color:var(--ink-secondary,#524541)">Algorithms</a>
+              <a href="/history" style="color:var(--ink-secondary,#524541)">History</a>
+              <a href="/hall-of-fame" style="color:var(--ink-secondary,#524541)">Hall of Fame</a>
+              <a href="/llms.txt" style="color:var(--ink-secondary,#524541)">llms.txt</a>
             </nav>
           </div>
         </header>
         <main style="max-width:920px;margin:0 auto;padding:28px 24px 48px">
           <h1 data-seo-heading style="font-size:28px;font-weight:600;margin:0 0 8px;line-height:1.15">
-            How fast can <em style="color:#6D2222;font-weight:700">you</em> break an elliptic curve?
+            How fast can <em style="color:var(--accent-oxblood,#6D2222);font-weight:700">you</em> break an elliptic curve?
           </h1>
-          <p data-seo-summary style="font-size:15px;color:#524541;margin:0 0 14px;max-width:64ch">
+          <p data-seo-summary style="font-size:15px;color:var(--ink-secondary,#524541);margin:0 0 14px;max-width:64ch">
             A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381.
           </p>
           <p style="font-size:13px;margin:0 0 18px">
-            <a href="/" style="color:#1B1414;font-weight:600;margin-right:16px">Prime curves (13)</a>
-            <a href="/pairings" style="color:#6D2222">Pairing-friendly curves (9)</a>
+            <a href="/" style="color:var(--ink-primary,#1B1414);font-weight:600;margin-right:16px">Prime curves (13)</a>
+            <a href="/pairings" style="color:var(--accent-oxblood,#6D2222)">Pairing-friendly curves (9)</a>
           </p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums">
             <thead>
-              <tr style="border-bottom:1px solid rgba(27,20,20,0.16);text-align:left;color:#574A45">
+              <tr style="border-bottom:1px solid var(--rule-hairline,rgba(27,20,20,0.16));text-align:left;color:var(--ink-muted,#574A45)">
                 <th style="padding:8px 8px 8px 0">Curve</th>
                 <th style="padding:8px">Category</th>
                 <th style="padding:8px">Work (Pollard's rho)</th>
@@ -219,32 +242,32 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-36" style="color:#1B1414">ECDLP-36</a></td><td style="padding:6px 8px">Browser warm-up</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-52" style="color:#1B1414">ECDLP-52</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-64" style="color:#1B1414">ECDLP-64</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^32 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-80" style="color:#1B1414">ECDLP-80</a></td><td style="padding:6px 8px">Single-GPU marathon</td><td style="padding:6px 8px">2^40 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-96" style="color:#1B1414">ECDLP-96</a></td><td style="padding:6px 8px">Multi-GPU marathon</td><td style="padding:6px 8px">2^48 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/eccp-109" style="color:#1B1414">ECCp-109</a></td><td style="padding:6px 8px">Certicom 1997 challenge</td><td style="padding:6px 8px">2^54 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp112r1" style="color:#1B1414">secp112r1</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^56 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p160" style="color:#1B1414">P-160</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^80 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p192" style="color:#1B1414">P-192</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^96 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ed25519" style="color:#6D2222">Ed25519</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^126 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.5 Elligator 2</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp256k1" style="color:#6D2222">secp256k1</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.7 SSWU + 3-isogeny</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p256" style="color:#6D2222">P-256</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p384" style="color:#6D2222">P-384</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^192 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.3 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-36" style="color:#1B1414">SS-36</a></td><td style="padding:6px 8px">Pairing warm-up (k=2)</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-52" style="color:#1B1414">SS-52</a></td><td style="padding:6px 8px">Pairing sprint (k=2)</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-128" style="color:#1B1414">SS-128</a></td><td style="padding:6px 8px">MOV bottleneck (k=2)</td><td style="padding:6px 8px">~2^42 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-192" style="color:#1B1414">SS-192</a></td><td style="padding:6px 8px">MOV marathon (k=2)</td><td style="padding:6px 8px">~2^50 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-256" style="color:#1B1414">SS-256</a></td><td style="padding:6px 8px">256-bit MOV (k=2)</td><td style="padding:6px 8px">~2^56 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/mnt4-126" style="color:#1B1414">MNT4-126</a></td><td style="padding:6px 8px">Ordinary pairing (k=4)</td><td style="padding:6px 8px">~2^58 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn-128" style="color:#1B1414">BN-128</a></td><td style="padding:6px 8px">Pairing stepping (k=12)</td><td style="padding:6px 8px">2^64 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn254" style="color:#6D2222">BN254</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^100 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bls12-381" style="color:#6D2222">BLS12-381</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^124 SexTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.8.1 SSWU + 11-isogeny</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-36" style="color:var(--ink-primary,#1B1414)">ECDLP-36</a></td><td style="padding:6px 8px">Browser warm-up</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-52" style="color:var(--ink-primary,#1B1414)">ECDLP-52</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-64" style="color:var(--ink-primary,#1B1414)">ECDLP-64</a></td><td style="padding:6px 8px">Daily sprint</td><td style="padding:6px 8px">2^32 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-80" style="color:var(--ink-primary,#1B1414)">ECDLP-80</a></td><td style="padding:6px 8px">Single-GPU marathon</td><td style="padding:6px 8px">2^40 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-96" style="color:var(--ink-primary,#1B1414)">ECDLP-96</a></td><td style="padding:6px 8px">Multi-GPU marathon</td><td style="padding:6px 8px">2^48 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/eccp-109" style="color:var(--ink-primary,#1B1414)">ECCp-109</a></td><td style="padding:6px 8px">Certicom 1997 challenge</td><td style="padding:6px 8px">2^54 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp112r1" style="color:var(--ink-primary,#1B1414)">secp112r1</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^56 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p160" style="color:var(--ink-primary,#1B1414)">P-160</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^80 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p192" style="color:var(--ink-primary,#1B1414)">P-192</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^96 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ed25519" style="color:var(--accent-oxblood,#6D2222)">Ed25519</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^126 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.5 Elligator 2</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp256k1" style="color:var(--accent-oxblood,#6D2222)">secp256k1</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.7 SSWU + 3-isogeny</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p256" style="color:var(--accent-oxblood,#6D2222)">P-256</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p384" style="color:var(--accent-oxblood,#6D2222)">P-384</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^192 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.3 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-36" style="color:var(--ink-primary,#1B1414)">SS-36</a></td><td style="padding:6px 8px">Pairing warm-up (k=2)</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-52" style="color:var(--ink-primary,#1B1414)">SS-52</a></td><td style="padding:6px 8px">Pairing sprint (k=2)</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-128" style="color:var(--ink-primary,#1B1414)">SS-128</a></td><td style="padding:6px 8px">MOV bottleneck (k=2)</td><td style="padding:6px 8px">~2^42 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-192" style="color:var(--ink-primary,#1B1414)">SS-192</a></td><td style="padding:6px 8px">MOV marathon (k=2)</td><td style="padding:6px 8px">~2^50 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-256" style="color:var(--ink-primary,#1B1414)">SS-256</a></td><td style="padding:6px 8px">256-bit MOV (k=2)</td><td style="padding:6px 8px">~2^56 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/mnt4-126" style="color:var(--ink-primary,#1B1414)">MNT4-126</a></td><td style="padding:6px 8px">Ordinary pairing (k=4)</td><td style="padding:6px 8px">~2^58 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn-128" style="color:var(--ink-primary,#1B1414)">BN-128</a></td><td style="padding:6px 8px">Pairing stepping (k=12)</td><td style="padding:6px 8px">2^64 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn254" style="color:var(--accent-oxblood,#6D2222)">BN254</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^100 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bls12-381" style="color:var(--accent-oxblood,#6D2222)">BLS12-381</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^124 SexTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.8.1 SSWU + 11-isogeny</td></tr>
             </tbody>
           </table>
-          <p style="margin-top:20px;font-size:13px;color:#574A45">
-            Built by <a href="https://cryptography.consulting" style="color:#6D2222">cryptography.consulting</a> · Live alerts: <a href="https://x.com/ecdlplive" style="color:#6D2222">@ecdlplive</a> · Open-source Rust CLI: <a href="https://github.com/grittygrease/ecdlp.live" style="color:#6D2222">github.com/grittygrease/ecdlp.live</a>
+          <p style="margin-top:20px;font-size:13px;color:var(--ink-muted,#574A45)">
+            Built by <a href="https://cryptography.consulting" style="color:var(--accent-oxblood,#6D2222)">cryptography.consulting</a> · Live alerts: <a href="https://x.com/ecdlplive" style="color:var(--accent-oxblood,#6D2222)">@ecdlplive</a> · Open-source Rust CLI: <a href="https://github.com/grittygrease/ecdlp.live" style="color:var(--accent-oxblood,#6D2222)">github.com/grittygrease/ecdlp.live</a>
           </p>
         </main>
       </div>
