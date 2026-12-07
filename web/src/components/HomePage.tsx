@@ -139,6 +139,7 @@ export function HomePage({
           {overview && (
             <CountdownWhisper
               nextDropSec={overview.nextDropSec}
+              onReadyRefresh={() => void loadOverview(todayUtcDate())}
               className="text-[#574A45]"
             />
           )}
@@ -168,7 +169,7 @@ export function HomePage({
             )}
           >
             <span>Prime curves</span>
-            <span className="font-mono text-[11px] text-[#574A45] tabular">
+            <span className="text-xs text-[#574A45] tabular">
               ({PRIME_CURVES.length})
             </span>
           </Link>
@@ -186,31 +187,25 @@ export function HomePage({
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="font-mono text-[11px] text-[#574A45] tabular">
+            <span className="text-xs text-[#574A45] tabular">
               ({PAIRING_CURVES.length})
             </span>
           </Link>
         </div>
 
-        <p className="hidden md:block pb-2 font-mono text-[11px] text-[#574A45]">
-          {isPairing ? (
-            <>
-              Two-front min(G₁ rho, G_T exTNFS) ·{" "}
-              <Link to="/algorithms#pairings" className="editorial-link text-[#6D2222]">
-                how pairings weaken ECDLP
-              </Link>
-            </>
-          ) : hardestBrokenPairing ? (
-            <>
-              1D Pollard&apos;s rho hardness ·{" "}
-              <Link to="/pairings" className="editorial-link text-[#6D2222]">
-                {hardestBrokenPairing.displayName.split(" ")[0]} cracked on Pairings →
-              </Link>
-            </>
-          ) : (
-            "1D Pollard's rho hardness · k ≈ r"
-          )}
-        </p>
+        {isPairing ? (
+          <p className="hidden md:block pb-2 text-xs text-[#574A45]">
+            <Link to="/algorithms#pairings" className="editorial-link text-[#6D2222]">
+              How pairings weaken ECDLP →
+            </Link>
+          </p>
+        ) : hardestBrokenPairing ? (
+          <p className="hidden md:block pb-2 text-xs text-[#574A45]">
+            <Link to="/pairings" className="editorial-link text-[#6D2222]">
+              {hardestBrokenPairing.displayName.split(" ")[0]} cracked on Pairings →
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       {overviewError && (
@@ -263,9 +258,7 @@ export function HomePage({
               <span className="editorial-link">
                 {ledgerOpen
                   ? "Hide verified proof ledger"
-                  : isPairing
-                    ? "View pairing verified proof ledger"
-                    : "View verified proof ledger"}
+                  : "View verified proof ledger"}
               </span>
               {ledgerOpen ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -274,15 +267,6 @@ export function HomePage({
               )}
             </button>
           ) : null}
-
-          {isPairing && (
-            <Link
-              to="/algorithms#pairings"
-              className="text-xs text-[#574A45] hover:text-[#6D2222] transition-colors"
-            >
-              MOV, exTNFS &amp; pairing parameters →
-            </Link>
-          )}
         </div>
 
         {ledgerOpen && (

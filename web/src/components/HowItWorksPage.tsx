@@ -6,6 +6,8 @@ import {
   ALL_CURVES,
   DRAND_QUICKNET,
   H2C_DERIVATION_VERSION,
+  PAIRING_CURVES,
+  PRIME_CURVES,
   RFC9380_SPECS,
   SMALL_AND_112_PARAMS,
   type BigIntWeierstrassCurveId,
@@ -144,34 +146,19 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
           <p>
             Every day at 00:00 UTC, <span className="font-medium text-[#1B1414]">ecdlp.live</span>{" "}
-            publishes {ALL_CURVES.length} fresh elliptic-curve public keys{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Q</code> across two parallel
-            tracks: 12 plain prime-field curves (from{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-36</code> through GPU
-            marathons <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-80</code> and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">ECDLP-96</code> and legacy
-            stepping stones to{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Ed25519</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">secp256k1</code>,{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-256</code>, and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">P-384</code>) and 6{" "}
+            publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two parallel
+            tracks: {PRIME_CURVES.length} plain prime-field curves (from ECDLP-36 through GPU
+            marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109 through P-192, and
+            production curves Ed25519, secp256k1, P-256, and P-384) and {PAIRING_CURVES.length}{" "}
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
               pairing-friendly curves
             </Link>{" "}
-            (from <code className="font-mono text-[13px] text-[#1B1414]">SS-36</code> through{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">SS-128</code> and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">BN-128</code> to production
-            canaries <code className="font-mono text-[13px] text-[#1B1414]">BN254</code> and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">BLS12-381</code>).
+            (from SS-36 through SS-128 and BN-128 to production canaries BN254 and BLS12-381).
           </p>
 
           <p>
-            Given a curve generator <code className="font-mono text-[13px] text-[#1B1414]">G</code>{" "}
-            and target point{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Q = [d]G</code>, finding{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">d</code> is the Elliptic Curve
-            Discrete Logarithm Problem (ECDLP). To claim a solve without revealing{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">d</code>, use it to sign{" "}
+            Given a curve generator G and target point Q = [d]G, finding d is the Elliptic Curve
+            Discrete Logarithm Problem (ECDLP). To claim a solve without revealing d, use it to sign{" "}
             <code className="rounded-[2px] border border-[#1B1414]/14 bg-[#FAF7F1] px-1.5 py-0.5 font-mono text-[12.5px] text-[#6D2222] break-all">
               ecdlp.live|v1|&lt;curve&gt;|&lt;round&gt;|&lt;handle&gt;
             </code>{" "}
@@ -213,26 +200,23 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
         <div className="max-w-[66ch] space-y-4 text-[14.5px] leading-[1.7] text-[#4C3F3B]">
           <p>
-            Every day&apos;s targets come from the League of Entropy&apos;s public{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">drand quicknet</code> randomness
-            beacon at 00:00 UTC, mapped directly onto each curve&apos;s prime-order subgroup with
-            IETF RFC 9380{" "}
+            Every day&apos;s targets come from the League of Entropy&apos;s public drand quicknet
+            randomness beacon at 00:00 UTC, mapped directly onto each curve&apos;s prime-order
+            subgroup with IETF RFC 9380{" "}
             <code className="font-mono text-[13px] text-[#1B1414]">hash_to_curve</code>. Because the
-            beacon output is unpredictable before midnight and{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Q</code> is hashed straight onto
-            the curve instead of multiplied from a chosen scalar, nobody (including the site
-            operator) can precompute solutions or start early.
+            beacon output is unpredictable before midnight and Q is hashed straight onto the curve
+            instead of multiplied from a chosen scalar, nobody (including the site operator) can
+            precompute solutions or start early.
           </p>
 
           <p>
-            Your browser checks the <code className="font-mono text-[13px] text-[#1B1414]">drand</code>{" "}
+            Your browser checks the drand{" "}
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
               BLS12-381
             </Link>{" "}
-            signature and re-derives every daily public key locally. Each recorded break
-            also publishes a standalone JSON bundle containing the beacon, curve suite, public key{" "}
-            <code className="font-mono text-[13px] text-[#1B1414]">Q</code>, and signature, so
-            anyone can verify a proof offline with the open-source Rust CLI.
+            signature and re-derives every daily public key locally. Each recorded break also
+            publishes a standalone JSON bundle containing the beacon, curve suite, public key Q, and
+            signature, so anyone can verify a proof offline with the open-source Rust CLI.
           </p>
         </div>
       </section>
@@ -274,7 +258,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                     >
                       {row.label}
                     </th>
-                    <td className="py-2.5 text-[#4C3F3B] font-mono text-[11.5px] leading-relaxed">
+                    <td className="py-2.5 text-[#4C3F3B] text-xs leading-relaxed">
                       {row.spec}
                     </td>
                   </tr>

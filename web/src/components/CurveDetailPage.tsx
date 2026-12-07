@@ -3,7 +3,6 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChallengeBench } from "@/components/ChallengeBench";
-import { CountdownWhisper } from "@/components/CountdownWhisper";
 import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import {
   fetchCurveDetail,
@@ -61,7 +60,7 @@ function HistoricalTrendChart({
           Daily fastest breaks ({history.length} days)
         </h3>
         {activePoint && (
-          <div className="font-mono text-xs text-[#5E504C] tabular">
+          <div className="text-xs text-[#5E504C] tabular">
             <span className="text-[#1B1414]">{activePoint.utcDate}</span> ·{" "}
             <span className="text-[#6D2222] font-medium">
               {formatDurationMs(activePoint.fastestSolveMs)}
@@ -97,8 +96,8 @@ function HistoricalTrendChart({
                   y={y + 3.5}
                   textAnchor="end"
                   fill="#6D5D57"
-                  fontSize="9.5"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontSize="10"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {formatDurationMs(Math.round(maxSolveMs * frac))}
                 </text>
@@ -134,8 +133,8 @@ function HistoricalTrendChart({
                   y={h - 8}
                   textAnchor="middle"
                   fill={isHovered ? "#1B1414" : "#6D5D57"}
-                  fontSize="9.5"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontSize="10"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {pt.utcDate.slice(5)}
                 </text>
@@ -382,7 +381,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             <ChevronRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           </button>
 
-          {isHistorical ? (
+          {isHistorical && (
             <button
               type="button"
               onClick={() => onDateChange(todayDate)}
@@ -390,13 +389,6 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             >
               Back to today
             </button>
-          ) : (
-            detail && (
-              <CountdownWhisper
-                nextDropSec={detail.nextDropSec}
-                className="ml-2 text-[#574A45] whitespace-nowrap"
-              />
-            )
           )}
         </div>
       </div>
@@ -433,26 +425,11 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             </div>
 
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[#574A45]">
-              <span>
-                {isPairingCurve && detail.curve.fieldBits && detail.curve.fieldBits !== detail.curve.bits
-                  ? `${detail.curve.fieldBits}-bit p · ${detail.curve.bits}-bit r`
-                  : `${detail.curve.bits}-bit`}
-              </span>
+              <span>{detail.curve.bits}-bit</span>
               {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
                 <>
                   <span>·</span>
-                  <span className="font-mono text-[#1B1414]">
-                    k={detail.curve.embeddingDegree}
-                  </span>
-                </>
-              )}
-              {isPairingCurve && detail.curve.targetFieldBits !== undefined && (
-                <>
-                  <span>·</span>
-                  <span className="font-mono">
-                    F_(p^{detail.curve.embeddingDegree}) ={" "}
-                    {detail.curve.targetFieldBits.toLocaleString("en-US")}b
-                  </span>
+                  <span>k={detail.curve.embeddingDegree}</span>
                 </>
               )}
               <span>·</span>
@@ -464,17 +441,59 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                 </>
               )}
               <span>·</span>
-              <span className="font-mono font-medium text-[#1B1414] tabular">
-                {isPairingCurve ? `effective ${pres.rhoShort}` : `~${pres.rhoShort} ops`}
+              <span className="font-medium text-[#1B1414] tabular">
+                {pres.rhoShort.startsWith("~")
+                  ? `${pres.rhoShort} ops`
+                  : `~${pres.rhoShort} ops`}
               </span>
             </div>
-            {pres.secondaryFrontLabel && (
-              <p className="font-mono text-[11.5px] text-[#524541]">
-                Two-front security: {pres.secondaryFrontLabel}
-                {pres.drandAnchorNote && (
-                  <span className="text-[#27543E] font-medium"> · {pres.drandAnchorNote}</span>
-                )}
-              </p>
+            {pres.pairingComparison && (
+              <div
+                className="pt-2.5 max-w-[440px] space-y-1.5 text-xs"
+                aria-label={`Security comparison: curve group ${pres.pairingComparison.groupOps} vs pairing target field ${pres.pairingComparison.targetOps}`}
+              >
+                <div className="grid grid-cols-[88px_minmax(0,1fr)_144px] sm:grid-cols-[96px_minmax(0,1fr)_172px] items-center gap-3">
+                  <span className="text-[#574A45] whitespace-nowrap">Curve (G₁)</span>
+                  <div className="h-[5px] rounded-full bg-[#1B1414]/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#1B1414]/28"
+                      style={{ width: "100%" }}
+                    />
+                  </div>
+                  <span className="text-[#574A45] tabular whitespace-nowrap">
+                    <span className="font-medium">{pres.pairingComparison.groupOps}</span>
+                    <span className="text-[#6D5D57]"> · rho</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-[88px_minmax(0,1fr)_144px] sm:grid-cols-[96px_minmax(0,1fr)_172px] items-center gap-3">
+                  <span className="font-medium text-[#1B1414] whitespace-nowrap">
+                    Target (F<sub>p{pres.pairingComparison.extensionSuper}</sub>)
+                  </span>
+                  <div className="h-[5px] rounded-full bg-[#1B1414]/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.max(
+                          12,
+                          Math.round(
+                            (pres.pairingComparison.targetLog2 /
+                              pres.pairingComparison.groupLog2) *
+                              100
+                          )
+                        )}%`,
+                        backgroundColor: pres.accent,
+                      }}
+                    />
+                  </div>
+                  <span className="text-[#1B1414] tabular whitespace-nowrap">
+                    <span className="font-semibold">{pres.pairingComparison.targetOps}</span>
+                    <span className="text-[#574A45]">
+                      {" "}· {pres.pairingComparison.targetMethod}
+                    </span>
+                  </span>
+                </div>
+              </div>
             )}
           </section>
 

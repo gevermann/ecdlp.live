@@ -31,7 +31,7 @@ export function StagingBanner() {
             aria-hidden="true"
             className="inline-block h-1.5 w-1.5 rounded-[1px] bg-[#8A5A19] shrink-0"
           />
-          <span className="font-mono text-[11px] font-semibold tracking-[0.06em] text-[#5C3908]">
+          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-[#5C3908]">
             STAGING
           </span>
           <span className="hidden sm:inline text-[11.5px] text-[#4C3F3B]">

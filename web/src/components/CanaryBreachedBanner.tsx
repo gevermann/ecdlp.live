@@ -36,7 +36,7 @@ export function CanaryBreachedBanner({
             Production curve breached: {primary.displayName} validated signature recorded
             {isStaging ? " (Staging test)" : ""}
           </div>
-          <p className="text-xs text-[#F4EFE6]/85 font-mono tabular">
+          <p className="text-xs text-[#F4EFE6]/85 tabular">
             First break below production line by {primary.handle} · round #{primary.round} (
             {primary.utcDate}) · {formatDurationMs(primary.solveMs)}
             {others.length > 0 && (

@@ -25,14 +25,19 @@ export interface CurvePresentation {
   log2Work: number;
   /** Optional G1 Pollard's rho log2 work when distinct from effective work (two-front ghost tick) */
   rhoLog2Work?: number;
-  /** Pairing embedding degree k (omitted for plain prime curves where k ~ r) */
+  /** Pairing embedding degree k (shown on curve detail masthead, omitted on ladder) */
   embeddingDegree?: number;
-  /** Concise 1-line bottleneck note rendered beneath pairing meter bar */
-  bottleneckLabel?: string;
-  /** Optional secondary front detail for tooltips & mastheads */
+  /** Optional pairing-front tooltip summary for ladder meter hover */
   secondaryFrontLabel?: string;
-  /** Highlighted anchor badge for BLS12-381 (anchors drand quicknet) */
-  drandAnchorNote?: string;
+  /** Structured visual hardness comparison shown on asymmetric pairing curve pages */
+  pairingComparison?: {
+    groupOps: string;
+    groupLog2: number;
+    targetOps: string;
+    targetLog2: number;
+    targetMethod: string;
+    extensionSuper: string;
+  };
   /** Compact mobile-safe context line that never truncates mid-word at 390px */
   mobileSummary: string;
 }
@@ -41,8 +46,8 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   "ecdlp-36": {
     curveName: "ECDLP-36",
     specAlias: null,
-    useCase: "In-browser WASM solver · est. < 1s",
-    mobileSummary: "Est. < 1s in browser WASM",
+    useCase: "In-browser WASM warm-up solver",
+    mobileSummary: "In-browser WASM warm-up",
     bandLabel: "Warm-up",
     accent: "#0C635C",
     tint: "rgba(12, 99, 92, 0.14)",
@@ -55,8 +60,8 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   "ecdlp-52": {
     curveName: "ECDLP-52",
     specAlias: null,
-    useCase: "Est. ~0.5s native CPU · ~1–2m in browser",
-    mobileSummary: "Est. ~0.5s CPU · ~1–2m browser",
+    useCase: "In-browser WASM or native CPU solver",
+    mobileSummary: "Browser WASM or native CPU",
     bandLabel: "Sprint",
     accent: "#166B3A",
     tint: "rgba(22, 107, 58, 0.14)",
@@ -69,8 +74,8 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   "ecdlp-64": {
     curveName: "ECDLP-64",
     specAlias: null,
-    useCase: "Multi-core CPU / GPU · est. ~15–75s on 8-core CPU",
-    mobileSummary: "Est. ~15–75s 8-core CPU",
+    useCase: "Multi-core CPU or GPU solver",
+    mobileSummary: "Multi-core CPU or GPU",
     bandLabel: "Sprint",
     accent: "#2F6A1B",
     tint: "rgba(47, 106, 27, 0.15)",
@@ -82,9 +87,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   },
   "ecdlp-80": {
     curveName: "ECDLP-80",
-    specAlias: "1 GPU",
-    useCase: "Single GPU / workstation · est. ~15–60m on 1 GPU",
-    mobileSummary: "1 GPU · est. ~15–60m",
+    specAlias: null,
+    useCase: "Single GPU / workstation marathon",
+    mobileSummary: "Single GPU / workstation",
     bandLabel: "Marathon",
     accent: "#7A5B00",
     tint: "rgba(122, 91, 0, 0.15)",
@@ -96,9 +101,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   },
   "ecdlp-96": {
     curveName: "ECDLP-96",
-    specAlias: "Multi-GPU",
-    useCase: "Multi-GPU / cluster · est. hours to days on 8 GPUs",
-    mobileSummary: "Multi-GPU · est. hours–days",
+    specAlias: null,
+    useCase: "Multi-GPU / cluster marathon",
+    mobileSummary: "Multi-GPU / cluster",
     bandLabel: "Marathon",
     accent: "#944A00",
     tint: "rgba(148, 74, 0, 0.15)",
@@ -119,8 +124,8 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rowBg: "rgba(155, 66, 5, 0.108)",
     rowBorder: "rgba(155, 66, 5, 0.35)",
     difficultyPct: 44,
-    rhoShort: "2⁵⁴·⁵",
-    log2Work: 54.5,
+    rhoShort: "2⁵⁴",
+    log2Work: 54,
   },
   secp112r1: {
     curveName: "secp112r1",
@@ -223,9 +228,9 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   // Pairing-friendly parallel track (6 curves: 4 above Production Use Line + 2 canaries)
   "ss-36": {
     curveName: "SS-36",
-    specAlias: "y² = x³ + x",
-    useCase: "In-browser Tate pairing MOV transfer into F_(p²) · est. < 1s",
-    mobileSummary: "k=2 · In-browser MOV transfer (< 1s)",
+    specAlias: null,
+    useCase: "In-browser Tate pairing MOV warm-up",
+    mobileSummary: "In-browser MOV warm-up",
     bandLabel: "Warm-up",
     accent: "#0C635C",
     tint: "rgba(12, 99, 92, 0.14)",
@@ -235,14 +240,12 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2¹⁸",
     log2Work: 18,
     embeddingDegree: 2,
-    bottleneckLabel: "MOV → F_(p²) · 76b",
-    secondaryFrontLabel: "G₁ rho 2¹⁸ · G_T 2¹⁸ (76-bit F_p²)",
   },
   "ss-52": {
     curveName: "SS-52",
-    specAlias: "y² = x³ + x",
-    useCase: "Supersingular k=2 CPU sprint · ~0.5s native or browser MOV",
-    mobileSummary: "k=2 · ~0.5s CPU · 108-bit F_(p²)",
+    specAlias: null,
+    useCase: "In-browser MOV or native CPU solver",
+    mobileSummary: "Browser MOV or native CPU",
     bandLabel: "Sprint",
     accent: "#166B3A",
     tint: "rgba(22, 107, 58, 0.14)",
@@ -252,14 +255,12 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2²⁶",
     log2Work: 26,
     embeddingDegree: 2,
-    bottleneckLabel: "MOV → F_(p²) · 108b",
-    secondaryFrontLabel: "G₁ rho 2²⁶ · G_T 2²⁶ (108-bit F_p²)",
   },
   "ss-128": {
     curveName: "SS-128",
-    specAlias: "256-bit F_(p²)",
-    useCase: "MOV collapse: 126b curve falls to 256-bit finite-field NFS",
-    mobileSummary: "k=2 · MOV → 256-bit F_(p²) NFS",
+    specAlias: null,
+    useCase: "Supersingular k=2 · MOV reduction to 256-bit finite field",
+    mobileSummary: "MOV reduction to 256-bit field",
     bandLabel: "Marathon",
     accent: "#7A5B00",
     tint: "rgba(122, 91, 0, 0.15)",
@@ -270,14 +271,21 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 42,
     rhoLog2Work: 63,
     embeddingDegree: 2,
-    bottleneckLabel: "MOV limit · rho 2⁶³",
-    secondaryFrontLabel: "G₁ rho 2⁶³ vs. G_T MOV/GNFS ~2⁴² (256-bit F_p²)",
+    secondaryFrontLabel: "Curve G₁ rho 2⁶³ vs. target field ~2⁴² (MOV · 256-bit)",
+    pairingComparison: {
+      groupOps: "2⁶³",
+      groupLog2: 63,
+      targetOps: "~2⁴²",
+      targetLog2: 42,
+      targetMethod: "MOV · 256-bit",
+      extensionSuper: "²",
+    },
   },
   "bn-128": {
     curveName: "BN-128",
-    specAlias: "Mini-BN254",
-    useCase: "Same 128b prime as SS-128; k=12 lifts F_(p¹²) to 1,536 bits",
-    mobileSummary: "k=12 · G₁ rho limit (1,536b F_p¹²)",
+    specAlias: null,
+    useCase: "128-bit Barreto-Naehrig k=12 stepping stone",
+    mobileSummary: "128-bit BN stepping stone",
     bandLabel: "Legacy",
     accent: "#9C4408",
     tint: "rgba(156, 68, 8, 0.15)",
@@ -287,8 +295,6 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2⁶⁴",
     log2Work: 64,
     embeddingDegree: 12,
-    bottleneckLabel: "G₁ rho limit · 1,536b",
-    secondaryFrontLabel: "G₁ rho 2⁶⁴ vs. G_T STNFS ~2⁷² (1,536-bit F_p¹²)",
   },
   bn254: {
     curveName: "BN254",
@@ -305,12 +311,19 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 100,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    bottleneckLabel: "exTNFS limit · rho 2¹²⁷",
-    secondaryFrontLabel: "G₁ rho 2¹²⁷ vs. G_T exTNFS ~2¹⁰⁰ (3,044-bit F_p¹²)",
+    secondaryFrontLabel: "Curve G₁ rho 2¹²⁷ vs. target field ~2¹⁰⁰ (exTNFS · 3,044-bit)",
+    pairingComparison: {
+      groupOps: "2¹²⁷",
+      groupLog2: 127,
+      targetOps: "~2¹⁰⁰",
+      targetLog2: 100,
+      targetMethod: "exTNFS · 3,044-bit",
+      extensionSuper: "¹²",
+    },
   },
   "bls12-381": {
     curveName: "BLS12-381",
-    specAlias: "381b p · 255b r",
+    specAlias: null,
     useCase: "drand quicknet, Ethereum Consensus, Zcash, Filecoin",
     mobileSummary: "drand · Ethereum · Zcash · Filecoin",
     bandLabel: "Production",
@@ -323,9 +336,15 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 124,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    bottleneckLabel: "SexTNFS · rho 2¹²⁷",
-    secondaryFrontLabel: "G₁ rho 2¹²⁷ vs. G_T SexTNFS ~2¹²⁰–2¹²⁶ (4,569-bit F_p¹²)",
-    drandAnchorNote: "anchors ecdlp.live drand",
+    secondaryFrontLabel: "Curve G₁ rho 2¹²⁷ vs. target field ~2¹²⁴ (SexTNFS · 4,569-bit)",
+    pairingComparison: {
+      groupOps: "2¹²⁷",
+      groupLog2: 127,
+      targetOps: "~2¹²⁴",
+      targetLog2: 124,
+      targetMethod: "SexTNFS · 4,569-bit",
+      extensionSuper: "¹²",
+    },
   },
 };
 

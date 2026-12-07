@@ -355,7 +355,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
               aria-selected={curveFilter === id}
               onClick={() => setCurveFilter(id)}
               className={cn(
-                "pb-0.5 font-mono transition-colors cursor-pointer",
+                "pb-0.5 transition-colors cursor-pointer",
                 curveFilter === id
                   ? "font-medium text-[#6D2222] underline underline-offset-4 decoration-[#6D2222]"
                   : "text-[#5E504C] hover:text-[#1B1414]"
@@ -411,36 +411,36 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                     )}
                     <h2
                       id={`day-${day.utcDate}`}
-                      className="font-mono text-base font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular"
+                      className="text-base font-semibold text-[#1B1414] group-hover:text-[#6D2222] transition-colors tabular"
                     >
                       {day.utcDate}
                     </h2>
-                    <span className="font-mono text-xs text-[#6D2222] tabular">
+                    <span className="text-xs text-[#6D2222] tabular">
                       #{day.beacon.round.toLocaleString("en-US")}
                     </span>
                     {isToday && (
-                      <span className="font-mono text-[11px] text-[#27543E]">· today</span>
+                      <span className="text-xs text-[#27543E]">· today</span>
                     )}
                     {day.isAnnouncementDay && (
-                      <span className="font-mono text-[11px] text-[#6D2222]">· launch</span>
+                      <span className="text-xs text-[#6D2222]">· launch</span>
                     )}
                     {day.isPreAnnouncement && (
-                      <span className="font-mono text-[11px] text-[#6D5D57]">· archive</span>
+                      <span className="text-xs text-[#6D5D57]">· archive</span>
                     )}
                   </button>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                    <span className="font-mono text-[#5E504C] tabular">
+                    <span className="text-[#5E504C] tabular">
                       {day.totalBreaks > 0 ? formatSolveCount(day.totalBreaks) : "0 breaks"}
                     </span>
 
                     {check?.status === "valid" ? (
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#27543E] tabular">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#27543E] tabular">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         BLS OK ({check.ms}ms)
                       </span>
                     ) : check?.status === "invalid" ? (
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A61C1C]">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#A61C1C]">
                         <AlertCircle className="h-3.5 w-3.5" />
                         Mismatch
                       </span>
@@ -472,11 +472,11 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                 {isOpen && (
                   <div className="animate-reveal mt-3 space-y-3 pl-0 sm:pl-6">
                     {/* Seed & BLS Signature Strip */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-[#FAF7F1] border-y border-[#1B1414]/10 px-3 py-2.5 text-[11px] font-mono">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-[#FAF7F1] border-y border-[#1B1414]/10 px-3 py-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="min-w-0 truncate">
-                          <span className="text-[#6D5D57] mr-2">seed:</span>
-                          <span title={day.beacon.randomnessHex} className="text-[#1B1414]">
+                          <span className="text-[#6D5D57] mr-2">Seed:</span>
+                          <span title={day.beacon.randomnessHex} className="font-mono text-[11px] text-[#1B1414]">
                             {middleTruncate(day.beacon.randomnessHex, 16, 14)}
                           </span>
                         </div>
@@ -496,8 +496,8 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
 
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="min-w-0 truncate">
-                          <span className="text-[#6D5D57] mr-2">bls sig:</span>
-                          <span title={day.beacon.signatureHex} className="text-[#5E504C]">
+                          <span className="text-[#6D5D57] mr-2">BLS sig:</span>
+                          <span title={day.beacon.signatureHex} className="font-mono text-[11px] text-[#5E504C]">
                             {middleTruncate(day.beacon.signatureHex, 14, 12)}
                           </span>
                         </div>
@@ -548,7 +548,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                                 )}
                               >
                                 <td className="py-2 pr-3 whitespace-nowrap">
-                                  <span className="inline-flex items-center gap-2 font-mono font-semibold text-[#1B1414]">
+                                  <span className="inline-flex items-center gap-2 font-semibold text-[#1B1414]">
                                     <span
                                       aria-hidden="true"
                                       style={{ backgroundColor: pres.accent }}
@@ -590,15 +590,15 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
 
                                 <td className="py-2 px-3 text-right whitespace-nowrap tabular">
                                   {ch.solveCount > 0 && ch.fastestSolveMs !== null ? (
-                                    <span className="inline-flex items-center justify-end gap-1.5 font-mono text-[11px] text-[#1B1414]">
+                                    <span className="inline-flex items-center justify-end gap-1.5 text-xs text-[#1B1414]">
                                       <span className="h-1.5 w-1.5 rounded-full bg-[#27543E]" />
-                                      <span>{formatDurationMs(ch.fastestSolveMs)}</span>
+                                      <span className="font-medium">{formatDurationMs(ch.fastestSolveMs)}</span>
                                       {ch.firstBloodHandle && (
                                         <span className="text-[#6D5D57]">· {ch.firstBloodHandle}</span>
                                       )}
                                     </span>
                                   ) : (
-                                    <span className="font-mono text-[11px] text-[#6D5D57]">—</span>
+                                    <span className="text-xs text-[#6D5D57]">—</span>
                                   )}
                                 </td>
 

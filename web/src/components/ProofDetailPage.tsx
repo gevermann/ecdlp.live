@@ -211,7 +211,7 @@ export function ProofDetailPage() {
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-[#574A45]">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#574A45] tabular">
                   <span>Proof #{bundle.proof.id}</span>
                   <span>·</span>
                   <span>{formatReadableUtcDate(bundle.drand.utcDate)} UTC</span>
@@ -221,8 +221,7 @@ export function ProofDetailPage() {
                   id="proof-cert-heading"
                   className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] text-[#1B1414] leading-tight"
                 >
-                  <span className="font-mono">{bundle.proof.handle}</span> solved{" "}
-                  {pres.curveName}
+                  {bundle.proof.handle} solved {pres.curveName}
                 </h1>
               </div>
 
@@ -263,11 +262,11 @@ export function ProofDetailPage() {
                 <div className="text-xs text-[#574A45]">
                   Solve time
                 </div>
-                <div className="font-mono text-2xl font-semibold text-[#1B1414] tabular">
+                <div className="text-2xl font-semibold text-[#1B1414] tabular">
                   {formatDurationMs(bundle.proof.solveMs)}
                 </div>
               </div>
-              <div className="font-mono text-[11.5px] text-[#574A45]">
+              <div className="text-xs text-[#574A45] tabular">
                 Recorded {bundle.proof.verifiedAtUtc.replace("T", " ").replace(".000Z", " UTC")}
               </div>
             </div>

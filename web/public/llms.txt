@@ -10,16 +10,16 @@
 - [ECDLP Algorithms & Interactive Pollard's Rho](https://ecdlp.live/algorithms): Generic ECDLP algorithms (Brute force, Baby-Step Giant-Step, Pollard's rho, Pollard's Kangaroo, Shor's quantum algorithm), GLV automorphism, and two-front pairing attacks (MOV / Frey-Rück and exTNFS).
 - [drand Beacon History](https://ecdlp.live/history): Historical UTC days with verifiable League of Entropy drand quicknet BLS12-381 beacons and derived daily public keys across both tracks.
 - [Hall of Fame](https://ecdlp.live/hall-of-fame): Fastest verified breaks across every curve (Prime and Pairing-friendly tracks), ranked by elapsed time since challenge published.
-- [Full Technical Reference (Markdown)](https://ecdlp.live/llms-full.txt): Complete self-contained specification of all 18 curves, RFC 9380 suites, wire formats, API endpoints, and offline verification commands.
+- [Full Technical Reference (Markdown)](https://ecdlp.live/llms-full.txt): Complete self-contained specification of all 19 curves, RFC 9380 suites, wire formats, API endpoints, and offline verification commands.
 
 ## Prime Curve Track (13 Curves)
 
-- [ECDLP-36](https://ecdlp.live/curve/ecdlp-36): 36-bit warm-up (~2^18 ops, <1s in browser WASM).
-- [ECDLP-52](https://ecdlp.live/curve/ecdlp-52): 52-bit sprint (~2^26 ops, ~0.5s multi-core Rust CLI).
-- [ECDLP-64](https://ecdlp.live/curve/ecdlp-64): 64-bit sprint (~2^32 ops, ~15–75s 8-core Rust CLI).
+- [ECDLP-36](https://ecdlp.live/curve/ecdlp-36): 36-bit warm-up (~2^18 ops, in-browser WASM warm-up).
+- [ECDLP-52](https://ecdlp.live/curve/ecdlp-52): 52-bit sprint (~2^26 ops, in-browser WASM or native CPU solver).
+- [ECDLP-64](https://ecdlp.live/curve/ecdlp-64): 64-bit sprint (~2^32 ops, multi-core CPU or GPU solver).
 - [ECDLP-80](https://ecdlp.live/curve/ecdlp-80): 80-bit marathon (~2^40 ops, single GPU / Metal / FPGA arena).
 - [ECDLP-96](https://ecdlp.live/curve/ecdlp-96): 96-bit marathon (~2^48 ops, multi-GPU / cluster arena).
-- [ECCp-109](https://ecdlp.live/curve/eccp-109): 109-bit Certicom 1997 Level I Challenge (~2^54.5 ops, broken in 2002 on ~10,000 PCs in 549 days).
+- [ECCp-109](https://ecdlp.live/curve/eccp-109): 109-bit Certicom 1997 Level I Challenge (~2^54 ops, broken in 2002 on ~10,000 PCs in 549 days).
 - [secp112r1](https://ecdlp.live/curve/secp112r1): 112-bit legacy curve (~2^56 ops, broken historically in 2009).
 - [P-160](https://ecdlp.live/curve/p160): 160-bit legacy curve (~2^80 ops, beyond public academic records).
 - [P-192](https://ecdlp.live/curve/p192): 192-bit legacy curve (~2^96 ops, NIST SP 800-186 legacy).

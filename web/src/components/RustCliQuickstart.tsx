@@ -80,7 +80,7 @@ export function RustCliQuickstart({
                   onChange={(e) => onHandleChange(e.target.value)}
                   placeholder="your_handle"
                   spellCheck={false}
-                  className="h-8 w-40 rounded-[3px] border border-[#1B1414]/20 bg-[#F4EFE6] px-2.5 font-mono text-xs text-[#1B1414] focus:border-[#6D2222] outline-none"
+                  className="h-8 w-40 rounded-[3px] border border-[#1B1414]/20 bg-[#F4EFE6] px-2.5 text-xs text-[#1B1414] focus:border-[#6D2222] outline-none"
                 />
               </label>
             )}
