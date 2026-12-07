@@ -490,7 +490,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     expect(posLine).toBeLessThan(posEd);
     expect(posEd).toBeLessThan(pos384);
 
-    // Pairing track renders 6 curves with Production use line between BN-128 and BN254 + drand anchor badge
+    // Pairing track renders 6 curves with Production use line between BN-128 and BN254 at Prime parity
     const pairingHtml = renderToStaticMarkup(
       React.createElement(CanaryMatrix, {
         curves: mockCurves,
@@ -499,8 +499,10 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       })
     );
     expect(pairingHtml).not.toContain('data-curve-id="ecdlp-36"');
-    expect(pairingHtml).toContain("anchors ecdlp.live drand");
-    expect(pairingHtml).toContain("exTNFS limit");
+    expect(pairingHtml).toContain("drand quicknet");
+    expect(pairingHtml).toContain("~2¹⁰⁰");
+    expect(pairingHtml).not.toContain("anchors ecdlp.live drand");
+    expect(pairingHtml).not.toContain("exTNFS limit");
     const posSs36 = pairingHtml.indexOf('data-curve-id="ss-36"');
     const posSs128 = pairingHtml.indexOf('data-curve-id="ss-128"');
     const posBn128 = pairingHtml.indexOf('data-curve-id="bn-128"');
