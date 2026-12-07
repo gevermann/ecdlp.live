@@ -301,7 +301,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
   },
   "mnt4-126": {
     curveName: "MNT4-126",
-    specAlias: "k=4 ordinary",
+    specAlias: null,
     useCase: "Ordinary k=4 pairing curve · 4D exTNFS in 503-bit finite field",
     mobileSummary: "k=4 · 4D exTNFS in 503-bit field",
     bandLabel: "Legacy",
