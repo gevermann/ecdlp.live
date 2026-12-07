@@ -409,7 +409,7 @@ export function RhoCanvas({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1B1414]/10 font-sans text-xs">
             <span className="font-medium text-[#1B1414]">
-              Tate pairing transfer into F<sub>p²</sub>*
+              Tate pairing transfer into GF(p²)*
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-[#27543E] tabular">
               <CheckCircle2 className="h-3 w-3" />
@@ -484,9 +484,9 @@ export function RhoCanvas({
           <p className="text-xs text-[#574A45]">
             {mode === "mov" ? (
               <>
-                Live plot of normalized target-field coordinates (Re/p, Im/p) inside F
-                <sub>p²</sub>* from your browser&apos;s Rust/WASM conjugation-map rho walk (64
-                parallel trails, zero modular inversions), recovering d to sign a valid ECDSA proof.
+                Live plot of normalized target-field coordinates (Re/p, Im/p) inside GF(p²)* from
+                your browser&apos;s Rust/WASM conjugation-map rho walk (64 parallel trails, zero
+                modular inversions), recovering d to sign a valid ECDSA proof.
               </>
             ) : (
               <>

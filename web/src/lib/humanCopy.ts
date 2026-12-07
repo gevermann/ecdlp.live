@@ -31,12 +31,9 @@ export interface CurvePresentation {
   secondaryFrontLabel?: string;
   /** Structured visual hardness comparison shown on asymmetric pairing curve pages */
   pairingComparison?: {
-    groupOps: string;
-    groupLog2: number;
-    targetOps: string;
-    targetLog2: number;
-    targetMethod: string;
-    extensionSuper: string;
+    groupBits: number;
+    targetBits: number;
+    targetLabel: string;
   };
   /** Compact mobile-safe context line that never truncates mid-word at 390px */
   mobileSummary: string;
@@ -271,14 +268,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 42,
     rhoLog2Work: 63,
     embeddingDegree: 2,
-    secondaryFrontLabel: "Curve G₁ rho 2⁶³ vs. target field ~2⁴² (MOV · 256-bit)",
+    secondaryFrontLabel: "63-bit curve rho vs. 42-bit MOV (256-bit field)",
     pairingComparison: {
-      groupOps: "2⁶³",
-      groupLog2: 63,
-      targetOps: "~2⁴²",
-      targetLog2: 42,
-      targetMethod: "MOV · 256-bit",
-      extensionSuper: "²",
+      groupBits: 63,
+      targetBits: 42,
+      targetLabel: "MOV (256-bit field)",
     },
   },
   "bn-128": {
@@ -311,14 +305,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 100,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    secondaryFrontLabel: "Curve G₁ rho 2¹²⁷ vs. target field ~2¹⁰⁰ (exTNFS · 3,044-bit)",
+    secondaryFrontLabel: "127-bit curve rho vs. 100-bit exTNFS (3,044-bit field)",
     pairingComparison: {
-      groupOps: "2¹²⁷",
-      groupLog2: 127,
-      targetOps: "~2¹⁰⁰",
-      targetLog2: 100,
-      targetMethod: "exTNFS · 3,044-bit",
-      extensionSuper: "¹²",
+      groupBits: 127,
+      targetBits: 100,
+      targetLabel: "exTNFS (3,044-bit field)",
     },
   },
   "bls12-381": {
@@ -336,14 +327,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 124,
     rhoLog2Work: 127,
     embeddingDegree: 12,
-    secondaryFrontLabel: "Curve G₁ rho 2¹²⁷ vs. target field ~2¹²⁴ (SexTNFS · 4,569-bit)",
+    secondaryFrontLabel: "127-bit curve rho vs. 124-bit SexTNFS (4,569-bit field)",
     pairingComparison: {
-      groupOps: "2¹²⁷",
-      groupLog2: 127,
-      targetOps: "~2¹²⁴",
-      targetLog2: 124,
-      targetMethod: "SexTNFS · 4,569-bit",
-      extensionSuper: "¹²",
+      groupBits: 127,
+      targetBits: 124,
+      targetLabel: "SexTNFS (4,569-bit field)",
     },
   },
 };

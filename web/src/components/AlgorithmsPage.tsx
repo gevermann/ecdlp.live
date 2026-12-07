@@ -34,7 +34,7 @@ const ALGORITHMS: AlgoEntry[] = [
     time: "O(√n)",
     memory: "O(1) serial · tunable (DP)",
     model: "Generic (classical)",
-    notes: "Randomized collision search with expected ~√(πn / 2) group operations. Storing distinguished points (k trailing zero bits) trades tunable memory O(√n / 2ᵏ) for linear parallel speedup across workers; point negation (−P) halves the search space to ~√(πn / 4) ops.",
+    notes: "Randomized collision search with expected ~√(πn / 2) group operations. Storing distinguished points (k trailing zero bits) trades tunable memory O(√n / 2^k) for linear parallel speedup across workers; point negation (−P) halves the search space to ~√(πn / 4) ops.",
   },
   {
     name: "Pollard's rho + GLV automorphism",
@@ -124,7 +124,7 @@ export function AlgorithmsPage() {
             In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
           </p>
           <p className="text-xs text-[#574A45]">
-            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in F<sub>p<sup>k</sup></sub>*:{" "}
+            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in GF(p<sup>k</sup>)*:{" "}
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
               open the parallel pairing-friendly challenge ladder →
             </Link>
@@ -195,7 +195,7 @@ export function AlgorithmsPage() {
             Why pairing-friendly curves have two attack fronts
           </h2>
           <p className="text-sm text-[#5E504C]">
-            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G₁ × G₂ → Gₜ ⊂ F<sub>p<sup>k</sup></sub>* exists. Effective classical security is therefore min(G₁ Pollard&apos;s rho, target-field NFS/exTNFS).
+            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G₁ × G₂ → G<sub>T</sub> ⊂ GF(p<sup>k</sup>)* exists. Effective classical security is therefore min(G₁ Pollard&apos;s rho, target-field NFS/exTNFS).
           </p>
         </div>
 
@@ -207,7 +207,7 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              2⁶³ G₁ rho front, yet Tate pairing drops it into a 256-bit F<sub>p²</sub>* target field solvable in under a minute with CADO-NFS.
+              63-bit G₁ rho front, yet Tate pairing drops it into a 256-bit GF(p²)* target field solvable in under a minute with CADO-NFS.
             </p>
           </div>
 
@@ -222,7 +222,7 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              3,044-bit F<sub>p¹²</sub> exTNFS drops BN254 ~27 bits below its 2¹²⁷ G₁ rho front.
+              3,044-bit GF(p¹²) exTNFS drops BN254 ~27 bits below its 127-bit G₁ rho front.
             </p>
           </div>
 
@@ -237,7 +237,7 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              381-bit prime widens F<sub>p¹²</sub> to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
+              381-bit prime widens GF(p¹²) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
             </p>
           </div>
         </div>

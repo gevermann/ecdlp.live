@@ -424,23 +424,23 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[#574A45]">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs text-[#574A45]">
               <span>{detail.curve.bits}-bit</span>
               {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
                 <>
-                  <span>·</span>
+                  <span className="text-[#1B1414]/35">·</span>
                   <span>k={detail.curve.embeddingDegree}</span>
                 </>
               )}
-              <span>·</span>
+              <span className="text-[#1B1414]/35">·</span>
               <span>{detail.curve.sigScheme}</span>
               {pres.specAlias && (
                 <>
-                  <span>·</span>
+                  <span className="text-[#1B1414]/35">·</span>
                   <span>{pres.specAlias}</span>
                 </>
               )}
-              <span>·</span>
+              <span className="text-[#1B1414]/35">·</span>
               <span className="font-medium text-[#1B1414] tabular">
                 {pres.rhoShort.startsWith("~")
                   ? `${pres.rhoShort} ops`
@@ -449,50 +449,35 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             </div>
             {pres.pairingComparison && (
               <div
-                className="pt-2.5 max-w-[440px] space-y-1.5 text-xs"
-                aria-label={`Security comparison: curve group ${pres.pairingComparison.groupOps} vs pairing target field ${pres.pairingComparison.targetOps}`}
+                className="pt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
+                aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve rho`}
               >
-                <div className="grid grid-cols-[88px_minmax(0,1fr)_144px] sm:grid-cols-[96px_minmax(0,1fr)_172px] items-center gap-3">
-                  <span className="text-[#574A45] whitespace-nowrap">Curve (G₁)</span>
-                  <div className="h-[5px] rounded-full bg-[#1B1414]/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#1B1414]/28"
-                      style={{ width: "100%" }}
-                    />
-                  </div>
-                  <span className="text-[#574A45] tabular whitespace-nowrap">
-                    <span className="font-medium">{pres.pairingComparison.groupOps}</span>
-                    <span className="text-[#6D5D57]"> · rho</span>
-                  </span>
+                <div
+                  className="h-[6px] w-36 rounded-full bg-[#1B1414]/12 overflow-hidden shrink-0"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.max(
+                        12,
+                        Math.round(
+                          (pres.pairingComparison.targetBits /
+                            pres.pairingComparison.groupBits) *
+                            100
+                        )
+                      )}%`,
+                      backgroundColor: pres.accent,
+                    }}
+                  />
                 </div>
-
-                <div className="grid grid-cols-[88px_minmax(0,1fr)_144px] sm:grid-cols-[96px_minmax(0,1fr)_172px] items-center gap-3">
-                  <span className="font-medium text-[#1B1414] whitespace-nowrap">
-                    Target (F<sub>p{pres.pairingComparison.extensionSuper}</sub>)
+                <span className="text-[#574A45] tabular">
+                  <span className="font-medium text-[#1B1414]">
+                    {pres.pairingComparison.targetBits}-bit {pres.pairingComparison.targetLabel}
                   </span>
-                  <div className="h-[5px] rounded-full bg-[#1B1414]/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${Math.max(
-                          12,
-                          Math.round(
-                            (pres.pairingComparison.targetLog2 /
-                              pres.pairingComparison.groupLog2) *
-                              100
-                          )
-                        )}%`,
-                        backgroundColor: pres.accent,
-                      }}
-                    />
-                  </div>
-                  <span className="text-[#1B1414] tabular whitespace-nowrap">
-                    <span className="font-semibold">{pres.pairingComparison.targetOps}</span>
-                    <span className="text-[#574A45]">
-                      {" "}· {pres.pairingComparison.targetMethod}
-                    </span>
-                  </span>
-                </div>
+                  <span className="mx-1.5 text-[#1B1414]/35">·</span>
+                  <span>{pres.pairingComparison.groupBits}-bit curve rho</span>
+                </span>
               </div>
             )}
           </section>
