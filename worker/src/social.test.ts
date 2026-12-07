@@ -1,0 +1,532 @@
+import { describe, expect, it } from "vitest";
+import { hmac } from "@noble/hashes/hmac";
+import { sha256 } from "@noble/hashes/sha256";
+import { bytesToHex } from "@noble/hashes/utils";
+import { createSqliteTestD1 } from "./testD1";
+import { createApp } from "./index";
+import {
+  ALL_CURVES,
+  canonicalMessage,
+  dailyAnchorForDate,
+  H2C_DERIVATION_VERSION,
+  SMALL_AND_112_PARAMS,
+  type CurveId,
+} from "./curves";
+import { derivePublicKey, type DerivedPublicKey } from "./crypto";
+import {
+  buildOAuth1AuthorizationHeader,
+  classifySubmissionForX,
+  composeDailyDropTweet,
+  composeSubmissionTweet,
+  composeUpcomingChallengeDraft,
+  extractXConfig,
+  maybePostDailyDropToX,
+  percentEncode,
+  X_MAX_WEIGHTED_CHARS,
+  X_TWEET_ENDPOINT,
+  xWeightedLength,
+  type XCredentials,
+} from "./social";
+
+const TEST_X_CREDS: XCredentials = {
+  apiKey: "test-api-key",
+  apiSecret: "test-api-secret",
+  accessToken: "test-access-token",
+  accessSecret: "test-access-secret",
+};
+
+function mod(a: bigint, m: bigint): bigint {
+  const r = a % m;
+  return r >= 0n ? r : r + m;
+}
+
+function modInv(a: bigint, m: bigint): bigint {
+  let t = 0n;
+  let newT = 1n;
+  let r = m;
+  let newR = mod(a, m);
+  while (newR !== 0n) {
+    const q = r / newR;
+    [t, newT] = [newT, t - q * newT];
+    [r, newR] = [newR, r - q * newR];
+  }
+  return mod(t, m);
+}
+
+function smallAdd(
+  P: [bigint, bigint] | null,
+  Q: [bigint, bigint] | null,
+  p: bigint,
+  a: bigint
+): [bigint, bigint] | null {
+  if (!P) return Q;
+  if (!Q) return P;
+  if (P[0] === Q[0]) {
+    if (mod(P[1] + Q[1], p) === 0n) return null;
+    const lam = mod((3n * P[0] * P[0] + a) * modInv(2n * P[1], p), p);
+    const rx = mod(lam * lam - 2n * P[0], p);
+    const ry = mod(lam * (P[0] - rx) - P[1], p);
+    return [rx, ry];
+  }
+  const lam = mod((Q[1] - P[1]) * modInv(Q[0] - P[0], p), p);
+  const rx = mod(lam * lam - P[0] - Q[0], p);
+  const ry = mod(lam * (P[0] - rx) - P[1], p);
+  return [rx, ry];
+}
+
+function smallMul(k: bigint, P: [bigint, bigint], p: bigint, a: bigint): [bigint, bigint] {
+  let acc: [bigint, bigint] | null = null;
+  let cur: [bigint, bigint] | null = P;
+  let n = k;
+  while (n > 0n) {
+    if ((n & 1n) === 1n) acc = smallAdd(acc, cur, p, a);
+    cur = smallAdd(cur, cur, p, a);
+    n >>= 1n;
+  }
+  return acc!;
+}
+
+function makeTestKeypair(
+  curveId: "ecdlp-36" | "ecdlp-52" | "ecdlp-64" | "ss-36" | "ss-52",
+  scalar: bigint,
+  round: number
+) {
+  const c = SMALL_AND_112_PARAMS[curveId];
+  const Q = smallMul(scalar, [c.gx, c.gy], c.p, c.a);
+  const xHex = Q[0].toString(16).padStart(c.coordBytes * 2, "0");
+  const yHex = Q[1].toString(16).padStart(c.coordBytes * 2, "0");
+  const prefix = (Q[1] & 1n) === 0n ? "02" : "03";
+  const pk: DerivedPublicKey = {
+    curveId,
+    round,
+    compressedHex: prefix + xHex,
+    uncompressedHex: "04" + xHex + yHex,
+    xHex,
+    yHex,
+    counter: 0,
+    x25519UHex: null,
+    derivationVersion: H2C_DERIVATION_VERSION,
+  };
+
+  function sign(r: number, handle: string): string {
+    const msg = new TextEncoder().encode(canonicalMessage(curveId, r, handle));
+    const h = sha256(msg);
+    const nBits = c.n.toString(2).length;
+    const zFull = BigInt("0x" + bytesToHex(h));
+    const z = nBits < 256 ? zFull >> BigInt(256 - nBits) : zFull;
+    const kBytes = hmac(sha256, new TextEncoder().encode("x-test-k"), msg);
+    const k = (BigInt("0x" + bytesToHex(kBytes)) % (c.n - 2n)) + 1n;
+    const R = smallMul(k, [c.gx, c.gy], c.p, c.a);
+    const rVal = mod(R[0], c.n);
+    let sVal = mod(modInv(k, c.n) * (z + rVal * scalar), c.n);
+    if (sVal > c.n >> 1n) sVal = c.n - sVal;
+    return (
+      rVal.toString(16).padStart(c.coordBytes * 2, "0") +
+      sVal.toString(16).padStart(c.coordBytes * 2, "0")
+    );
+  }
+
+  return { pk, sign };
+}
+
+function seedBeacon(rawDb: ReturnType<typeof createSqliteTestD1>["rawDb"], utcDate: string) {
+  const anchor = dailyAnchorForDate(utcDate);
+  rawDb
+    .prepare(
+      `INSERT OR IGNORE INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      anchor.round,
+      anchor.utcDate,
+      anchor.beaconTimeSec,
+      "ab".repeat(32),
+      "cd".repeat(48),
+      anchor.beaconTimeSec * 1000
+    );
+  return anchor;
+}
+
+describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () => {
+  it("percent-encodes per RFC 3986, computes weighted X lengths accurately, and generates RFC 5849 OAuth 1.0a headers", async () => {
+    expect(percentEncode("a!b*c'd(e)f")).toBe("a%21b%2Ac%27d%28e%29f");
+
+    // URL always counts as 23 weighted chars regardless of actual length
+    const urlTweet = "Check proof: https://ecdlp.live/proof/1234567890?very=long&query=param";
+    expect(xWeightedLength(urlTweet)).toBe("Check proof: ".length + 23);
+    // Emoji counts as 2 weighted chars (not 1 or 4)
+    expect(xWeightedLength("🏆 Hi")).toBe(2 + 3);
+
+    // Deterministic OAuth 1.0a signature with fixed nonce + timestamp
+    const h1 = await buildOAuth1AuthorizationHeader({
+      method: "POST",
+      url: X_TWEET_ENDPOINT,
+      credentials: TEST_X_CREDS,
+      nonce: "deadbeef1234567890abcdef",
+      timestampSec: 1796650000,
+    });
+    const h2 = await buildOAuth1AuthorizationHeader({
+      method: "POST",
+      url: X_TWEET_ENDPOINT,
+      credentials: TEST_X_CREDS,
+      nonce: "deadbeef1234567890abcdef",
+      timestampSec: 1796650000,
+    });
+    expect(h1).toBe(h2);
+    expect(h1).toMatch(/^OAuth /);
+    expect(h1).toContain('oauth_consumer_key="test-api-key"');
+    expect(h1).toContain('oauth_token="test-access-token"');
+    expect(h1).toContain('oauth_signature_method="HMAC-SHA1"');
+    expect(h1).toContain('oauth_version="1.0"');
+    expect(h1).toContain('oauth_signature="');
+  });
+
+  it("mutes all 4 in-browser curves and formats <=280 weighted-char tweets with explicit self-reported compute labels", () => {
+    for (const browserCurve of ["ecdlp-36", "ecdlp-52", "ss-36", "ss-52"] as const) {
+      expect(
+        classifySubmissionForX({
+          submissionId: 1,
+          curveId: browserCurve,
+          round: 34599412,
+          utcDate: "2026-12-07",
+          handle: "speedrunner",
+          solveMs: 1200,
+          computeMs: 50,
+          dailyRank: 1,
+          isFirstBlood: true,
+          isFirstEver: true,
+          isAllTimeRecord: true,
+          previousRecordSolveMs: null,
+          isProductionBreach: false,
+        })
+      ).toBeNull();
+    }
+
+    // First-ever break on a previously unsolved middle pairing curve
+    const firstEver = classifySubmissionForX({
+      submissionId: 2100,
+      curveId: "mnt4-126",
+      round: 34599412,
+      utcDate: "2026-12-07",
+      handle: "pairing_wizard",
+      solveMs: 3_600_000,
+      computeMs: 1_200_000,
+      dailyRank: 1,
+      isFirstBlood: true,
+      isFirstEver: true,
+      isAllTimeRecord: true,
+      previousRecordSolveMs: null,
+      isProductionBreach: false,
+    });
+    expect(firstEver).toEqual({ kind: "first_ever", dedupeKey: "first_ever:mnt4-126" });
+
+    const tweet = composeSubmissionTweet(
+      "first_ever",
+      {
+        submissionId: 2100,
+        curveId: "mnt4-126",
+        round: 34599412,
+        utcDate: "2026-12-07",
+        handle: "pairing_wizard",
+        solveMs: 3_600_000,
+        computeMs: 1_200_000,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isFirstEver: true,
+        isAllTimeRecord: true,
+        previousRecordSolveMs: null,
+        isProductionBreach: false,
+      },
+      "https://ecdlp.live"
+    );
+    expect(tweet).toContain("MNT4-126");
+    expect(tweet).toContain("self-reported compute:");
+    expect(tweet).toContain("https://ecdlp.live/proof/2100");
+    expect(xWeightedLength(tweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+    // Daily drop & upcoming draft stay within 280 weighted chars even when all 18 non-browser curves are unsolved
+    const allUnsolved = ALL_CURVES.filter((c) => !c.browserSolvable).map((c) => c.id);
+    const dropTweet = composeDailyDropTweet({
+      utcDate: "2026-12-08",
+      round: 34628212,
+      unsolvedCurveIds: allUnsolved,
+      publicOrigin: "https://ecdlp.live",
+    });
+    expect(dropTweet).toContain("2026-12-08 UTC");
+    expect(dropTweet).toContain("6 production canaries");
+    expect(xWeightedLength(dropTweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+    const upcoming = composeUpcomingChallengeDraft({
+      unsolvedCurveIds: allUnsolved,
+      publicOrigin: "https://ecdlp.live",
+      nowMs: Date.parse("2026-12-07T22:30:00Z"),
+    });
+    expect(upcoming).toContain("2026-12-08 00:00 UTC");
+    expect(xWeightedLength(upcoming)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+  });
+
+  it("posts first-ever, daily first blood, records & daily drops with idempotency, skips when disabled, and gates admin endpoints", async () => {
+    const { d1, rawDb } = createSqliteTestD1();
+    const utcDay1 = "2026-12-06";
+    const utcDay2 = "2026-12-07";
+    const anchor1 = seedBeacon(rawDb, utcDay1);
+    const anchor2 = seedBeacon(rawDb, utcDay2);
+
+    const kpsDay1 = {
+      "ecdlp-36": makeTestKeypair("ecdlp-36", 0x11223n, anchor1.round),
+      "ecdlp-52": makeTestKeypair("ecdlp-52", 0x11223344n, anchor1.round),
+      "ss-36": makeTestKeypair("ss-36", 0x33445n, anchor1.round),
+      "ss-52": makeTestKeypair("ss-52", 0x55667788n, anchor1.round),
+      "ecdlp-64": makeTestKeypair("ecdlp-64", 0x1122334455667788n, anchor1.round),
+    } as const;
+    const kpDay2Ecdlp64 = makeTestKeypair("ecdlp-64", 0x9988776655443322n, anchor2.round);
+
+    const postedPayloads: Array<{ url: string; auth: string | null; text: string }> = [];
+    let nextTweetId = 1000;
+    const mockXFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      const body = JSON.parse(String(init?.body ?? "{}")) as { text: string };
+      postedPayloads.push({ url, auth: headers.get("authorization"), text: body.text });
+      nextTweetId += 1;
+      return new Response(JSON.stringify({ data: { id: String(nextTweetId), text: body.text } }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const app = createApp({
+      derivePublicKeyFn: (cid, round, rand) => {
+        if (round === anchor1.round && cid in kpsDay1) {
+          return kpsDay1[cid as keyof typeof kpsDay1].pk;
+        }
+        if (round === anchor2.round && cid === "ecdlp-64") {
+          return kpDay2Ecdlp64.pk;
+        }
+        return derivePublicKey(cid, round, rand);
+      },
+      xFetchFn: mockXFetch,
+    });
+
+    const liveXEnv = {
+      DB: d1,
+      ADMIN_TOKEN: "x-admin-secret",
+      ENVIRONMENT: "production",
+      PUBLIC_ORIGIN: "https://ecdlp.live",
+      X_POSTING_ENABLED: "true",
+      X_ACCOUNT_HANDLE: "ecdlplive",
+      X_API_KEY: TEST_X_CREDS.apiKey,
+      X_API_SECRET: TEST_X_CREDS.apiSecret,
+      X_ACCESS_TOKEN: TEST_X_CREDS.accessToken,
+      X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
+    };
+
+    // 1. All 4 in-browser curves produce ZERO x_posts rows and ZERO HTTP calls
+    for (const browserCurve of ["ecdlp-36", "ecdlp-52", "ss-36", "ss-52"] as const) {
+      const r = await app.fetch(
+        new Request("https://ecdlp.live/api/submissions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: browserCurve,
+            round: anchor1.round,
+            handle: "browser_user",
+            signature_hex: kpsDay1[browserCurve].sign(anchor1.round, "browser_user"),
+          }),
+        }),
+        liveXEnv
+      );
+      expect(r.status).toBe(201);
+    }
+    await new Promise((r) => setTimeout(r, 25));
+    expect(postedPayloads).toHaveLength(0);
+    expect(rawDb.prepare("SELECT COUNT(*) AS cnt FROM x_posts").get()?.cnt).toBe(0);
+
+    // 2. First-ever ecdlp-64 solve with X_POSTING_ENABLED="false" logs a 'skipped' draft without calling X API
+    const rDisabled = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-64",
+          round: anchor1.round,
+          handle: "pioneer64",
+          signature_hex: kpsDay1["ecdlp-64"].sign(anchor1.round, "pioneer64"),
+          compute_ms: 4200,
+        }),
+      }),
+      { ...liveXEnv, X_POSTING_ENABLED: "false" }
+    );
+    expect(rDisabled.status).toBe(201);
+    await new Promise((r) => setTimeout(r, 25));
+    expect(postedPayloads).toHaveLength(0);
+
+    const skippedRow = rawDb
+      .prepare("SELECT id, kind, status, text FROM x_posts WHERE dedupe_key = 'first_ever:ecdlp-64'")
+      .get() as { id: number; kind: string; status: string; text: string } | undefined;
+    expect(skippedRow?.kind).toBe("first_ever");
+    expect(skippedRow?.status).toBe("skipped");
+    expect(skippedRow?.text).toContain("FIRST EVER BREAK: ECDLP-64");
+    expect(skippedRow?.text).toContain("self-reported compute: 4.200s");
+
+    // 3. Second solve on day 1 (not first blood, not record) creates no X post
+    const rSecondSameDay = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-64",
+          round: anchor1.round,
+          handle: "runner_up",
+          signature_hex: kpsDay1["ecdlp-64"].sign(anchor1.round, "runner_up"),
+        }),
+      }),
+      liveXEnv
+    );
+    expect(rSecondSameDay.status).toBe(201);
+    await new Promise((r) => setTimeout(r, 25));
+    expect(postedPayloads).toHaveLength(0);
+
+    // 4. First solve on day 2 triggers live X post (all_time_record since day 2 elapsed < day 1 elapsed)
+    const rDay2 = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-64",
+          round: anchor2.round,
+          handle: "day2_champ",
+          signature_hex: kpDay2Ecdlp64.sign(anchor2.round, "day2_champ"),
+          compute_ms: 1500,
+        }),
+      }),
+      liveXEnv
+    );
+    expect(rDay2.status).toBe(201);
+    await new Promise((r) => setTimeout(r, 25));
+    expect(postedPayloads).toHaveLength(1);
+    expect(postedPayloads[0].url).toBe(X_TWEET_ENDPOINT);
+    expect(postedPayloads[0].auth).toMatch(/^OAuth /);
+    expect(postedPayloads[0].text).toContain("ECDLP-64");
+    expect(postedPayloads[0].text).toContain("day2_champ");
+    expect(postedPayloads[0].text).toContain("self-reported compute: 1.500s");
+
+    // 5. Daily drop is strictly idempotent per UTC date
+    const xCfg = extractXConfig(liveXEnv, "https://ecdlp.live");
+    const drop1 = await maybePostDailyDropToX(
+      d1,
+      xCfg,
+      { utcDate: utcDay2, round: anchor2.round },
+      mockXFetch
+    );
+    expect(drop1.outcome).toBe("posted");
+    expect(drop1.tweetId).toBe("1002");
+
+    const drop2 = await maybePostDailyDropToX(
+      d1,
+      xCfg,
+      { utcDate: utcDay2, round: anchor2.round },
+      mockXFetch
+    );
+    expect(drop2.outcome).toBe("duplicate");
+    expect(postedPayloads).toHaveLength(2);
+
+    // 6. Admin endpoints require auth, support dryRun, block when disabled, publish upcoming, and retry skipped
+    const unauth = await app.fetch(new Request("https://ecdlp.live/api/admin/x/posts"), liveXEnv);
+    expect(unauth.status).toBe(401);
+
+    const adminListRes = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/x/posts", {
+        headers: { authorization: "Bearer x-admin-secret" },
+      }),
+      liveXEnv
+    );
+    expect(adminListRes.status).toBe(200);
+    const adminList = (await adminListRes.json()) as {
+      config: { enabled: boolean; credentialsConfigured: boolean; handle: string | null };
+      monthlyPostedCount: number;
+      unsolvedCurves: Array<{ id: CurveId }>;
+      upcomingDraft: string;
+      posts: Array<{ id: number; status: string }>;
+    };
+    expect(adminList.config).toEqual({
+      enabled: true,
+      credentialsConfigured: true,
+      environment: "production",
+      handle: "ecdlplive",
+    });
+    expect(adminList.monthlyPostedCount).toBe(2);
+    expect(adminList.unsolvedCurves.some((c) => c.id === "ecdlp-64")).toBe(false);
+    expect(adminList.unsolvedCurves.some((c) => c.id === "mnt4-126")).toBe(true);
+    expect(adminList.upcomingDraft).toContain("00:00 UTC");
+
+    // Disabled env rejects live admin post with 400
+    const blockedRes = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/x/post", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer x-admin-secret",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ text: "New pairing challenges dropping soon! https://ecdlp.live" }),
+      }),
+      { ...liveXEnv, X_POSTING_ENABLED: "false" }
+    );
+    expect(blockedRes.status).toBe(400);
+
+    // Dry run succeeds even when disabled
+    const dryRes = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/x/post", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer x-admin-secret",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          text: "New pairing challenges dropping soon! https://ecdlp.live",
+          dryRun: true,
+        }),
+      }),
+      { ...liveXEnv, X_POSTING_ENABLED: "false" }
+    );
+    expect(dryRes.status).toBe(200);
+
+    // Live manual upcoming announcement succeeds
+    const liveUpcomingRes = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/x/post", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer x-admin-secret",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          text: "Upcoming: fresh 22-curve drop at 00:00 UTC! https://ecdlp.live",
+          kind: "upcoming",
+        }),
+      }),
+      liveXEnv
+    );
+    expect(liveUpcomingRes.status).toBe(201);
+    expect(postedPayloads).toHaveLength(3);
+
+    // Retry the earlier skipped first_ever post cleanly
+    const retryRes = await app.fetch(
+      new Request("https://ecdlp.live/api/admin/x/post", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer x-admin-secret",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ retryPostId: skippedRow!.id }),
+      }),
+      liveXEnv
+    );
+    expect(retryRes.status).toBe(200);
+    expect(postedPayloads).toHaveLength(4);
+    const updatedRow = rawDb
+      .prepare("SELECT status, tweet_id FROM x_posts WHERE id = ?")
+      .get(skippedRow!.id) as { status: string; tweet_id: string | null };
+    expect(updatedRow.status).toBe("posted");
+    expect(updatedRow.tweet_id).toBe("1004");
+  });
+});

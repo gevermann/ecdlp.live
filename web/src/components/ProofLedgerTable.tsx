@@ -59,10 +59,10 @@ export function ProofLedgerTable({
                   </div>
                   {entry.computeMs !== null && (
                     <div
-                      title="Self-reported local compute time; ranking uses verifiable elapsed time since 00:00 UTC drand drop"
+                      title="Self-reported local compute time (unverified); ranking uses verifiable elapsed time since 00:00 UTC drand drop"
                       className="text-[11px] text-[#574A45] tabular whitespace-nowrap"
                     >
-                      compute {formatDurationMs(entry.computeMs)}
+                      self-reported compute {formatDurationMs(entry.computeMs)}
                     </div>
                   )}
                 </div>
@@ -187,10 +187,10 @@ export function ProofLedgerTable({
                     <div>{formatDurationMs(entry.solveMs)}</div>
                     {entry.computeMs !== null && (
                       <div
-                        title="Self-reported local compute time; ranking uses verifiable elapsed time since 00:00 UTC drand drop"
+                        title="Self-reported local compute time (unverified); ranking uses verifiable elapsed time since 00:00 UTC drand drop"
                         className="mt-0.5 font-normal text-[11.5px] text-[#574A45] tabular"
                       >
-                        compute {formatDurationMs(entry.computeMs)}
+                        self-reported compute {formatDurationMs(entry.computeMs)}
                       </div>
                     )}
                   </td>

@@ -105,7 +105,7 @@ export function buildSolutionEmail(
     `Record broken:  ${recordStatus}`,
     `Solve time:     ${solveStr} (elapsed since challenge published)`,
     `UTC date/round: ${payload.utcDate} UTC (drand round #${payload.round})`,
-    `Local compute:  ${computeStr}`,
+    `Compute (self): ${computeStr}`,
     `Client:         ${payload.clientMeta ?? "not reported"}`,
     `Origin:         ${location}`,
     "",
@@ -142,7 +142,7 @@ export function buildSolutionEmail(
         <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Broke record?</td><td style="padding:5px 0;font-weight:600;color:${payload.isAllTimeRecord ? "#6D2222" : "#1B1414"};">${escapeHtml(recordStatus)}</td></tr>
         <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Solve time</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(solveStr)}</td></tr>
         <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">UTC date / round</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(payload.utcDate)} UTC (#${payload.round})</td></tr>
-        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Local compute</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(computeStr)}</td></tr>
+        <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Compute (self-reported)</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(computeStr)}</td></tr>
         <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Client</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;word-break:break-word;">${escapeHtml(payload.clientMeta ?? "not reported")}</td></tr>
         <tr><td style="padding:5px 12px 5px 0;color:#574A45;white-space:nowrap;">Origin</td><td style="padding:5px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(location)}</td></tr>
       </table>

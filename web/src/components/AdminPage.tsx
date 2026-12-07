@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
   LogOut,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -20,7 +22,11 @@ import { Button } from "@/components/ui/button";
 import {
   deleteAdminSubmission,
   fetchAdminSubmissions,
+  fetchAdminXPosts,
+  postAdminXAnnouncement,
+  retryAdminXPost,
   type AdminSubmissionsResponse,
+  type AdminXPostsResponse,
 } from "@/lib/api";
 import { cn, formatDurationMs, middleTruncate } from "@/lib/format";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
@@ -28,6 +34,32 @@ import { useProofAudit } from "@/lib/useProofAudit";
 import { ALL_CURVES, type CurveId } from "@worker/curves";
 
 const SESSION_KEY = "ecdlp_admin_token";
+
+function estimateXWeightedLength(text: string): number {
+  const urlRe = /https?:\/\/\S+/g;
+  let total = 0;
+  let last = 0;
+  const countSeg = (seg: string) => {
+    let n = 0;
+    for (const ch of seg) {
+      const cp = ch.codePointAt(0) ?? 0;
+      n +=
+        cp <= 0x10ff ||
+        (cp >= 0x2000 && cp <= 0x200d) ||
+        (cp >= 0x2010 && cp <= 0x201f) ||
+        (cp >= 0x2032 && cp <= 0x2037)
+          ? 1
+          : 2;
+    }
+    return n;
+  };
+  for (const m of text.matchAll(urlRe)) {
+    const idx = m.index ?? 0;
+    total += countSeg(text.slice(last, idx)) + 23;
+    last = idx + m[0].length;
+  }
+  return total + countSeg(text.slice(last));
+}
 
 export function AdminPage() {
   const [tokenInput, setTokenInput] = useState("");
@@ -38,6 +70,11 @@ export function AdminPage() {
   const [loading, setLoading] = useState<boolean>(false);
 
   const [data, setData] = useState<AdminSubmissionsResponse | null>(null);
+  const [xData, setXData] = useState<AdminXPostsResponse | null>(null);
+  const [xDraft, setXDraft] = useState<string>("");
+  const [xBusy, setXBusy] = useState<boolean>(false);
+  const [xNotice, setXNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [retryingXId, setRetryingXId] = useState<number | null>(null);
   const [curveFilter, setCurveFilter] = useState<CurveId | "all">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [appliedQuery, setAppliedQuery] = useState<string>("");
@@ -54,8 +91,15 @@ export function AdminPage() {
       setLoading(true);
       setAuthError(null);
       try {
-        const res = await fetchAdminSubmissions(tok, { curve, q, limit: 200 });
+        const [res, xRes] = await Promise.all([
+          fetchAdminSubmissions(tok, { curve, q, limit: 200 }),
+          fetchAdminXPosts(tok, 40).catch(() => null),
+        ]);
         setData(res);
+        if (xRes) {
+          setXData(xRes);
+          setXDraft((prev) => (prev.trim().length === 0 ? xRes.upcomingDraft : prev));
+        }
         sessionStorage.setItem(SESSION_KEY, tok);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Authentication failed";
@@ -90,9 +134,62 @@ export function AdminPage() {
     sessionStorage.removeItem(SESSION_KEY);
     setActiveToken("");
     setData(null);
+    setXData(null);
+    setXDraft("");
+    setXNotice(null);
     setAuthError(null);
     setExpandedId(null);
     setConfirmDeleteId(null);
+  }
+
+  async function handlePostXAnnouncement(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeToken || !xDraft.trim()) return;
+    setXBusy(true);
+    setXNotice(null);
+    try {
+      const res = await postAdminXAnnouncement(activeToken, {
+        text: xDraft.trim(),
+        kind: "upcoming",
+      });
+      const tweetId = res.result?.tweetId;
+      setXNotice({
+        kind: "ok",
+        text: tweetId ? `Posted to X (tweet #${tweetId}).` : "Post processed.",
+      });
+      setXDraft("");
+      const refreshed = await fetchAdminXPosts(activeToken, 40);
+      setXData(refreshed);
+    } catch (err) {
+      setXNotice({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Failed to publish X post",
+      });
+    } finally {
+      setXBusy(false);
+    }
+  }
+
+  async function handleRetryX(postId: number) {
+    if (!activeToken) return;
+    setRetryingXId(postId);
+    setXNotice(null);
+    try {
+      const res = await retryAdminXPost(activeToken, postId);
+      setXNotice({
+        kind: "ok",
+        text: `Published post #${postId} to X (tweet #${res.post.tweetId ?? "ok"}).`,
+      });
+      const refreshed = await fetchAdminXPosts(activeToken, 40);
+      setXData(refreshed);
+    } catch (err) {
+      setXNotice({
+        kind: "err",
+        text: err instanceof Error ? err.message : `Retry failed for post #${postId}`,
+      });
+    } finally {
+      setRetryingXId(null);
+    }
   }
 
   async function handleDelete(id: number) {
@@ -516,7 +613,7 @@ export function AdminPage() {
                                 <dd className="text-[#27543E] tabular">
                                   {formatDurationMs(row.solveMs)} ({row.solveMs} ms)
                                 </dd>
-                                <dt className="text-[#6D5D57]">Compute (Self)</dt>
+                                <dt className="text-[#6D5D57]">Compute (self-reported)</dt>
                                 <dd className="text-[#1B1414] tabular">
                                   {row.computeMs !== null
                                     ? `${formatDurationMs(row.computeMs)} (${row.computeMs} ms)`
@@ -554,6 +651,208 @@ export function AdminPage() {
           </div>
         )}
       </section>
+
+      {/* X (Twitter) automation outbox & upcoming challenge composer */}
+      {xData && (
+        <section className="space-y-5 border-t border-[#1B1414]/15 pt-7 pb-10">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-[#1B1414]">
+                  X automation &amp; upcoming announcements
+                </h2>
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-[2px] border px-2 py-0.5 font-mono text-[11px]",
+                    xData.config.enabled && xData.config.credentialsConfigured
+                      ? "border-[#27543E]/35 bg-[#27543E]/10 text-[#27543E]"
+                      : "border-[#8A5A19]/35 bg-[#8A5A19]/10 text-[#8A5A19]"
+                  )}
+                >
+                  {xData.config.enabled && xData.config.credentialsConfigured
+                    ? `Live${xData.config.handle ? ` (@${xData.config.handle})` : ""}`
+                    : !xData.config.enabled
+                      ? `Paused (X_POSTING_ENABLED=false · ${xData.config.environment})`
+                      : "Missing OAuth 1.0a secrets"}
+                </span>
+              </div>
+              <p className="text-xs text-[#5E504C]">
+                Auto-posts daily 00:00 UTC drops, historic first-ever breaks on unsolved challenges, daily first bloods (ECDLP-64+ / SS-128+), all-time records, and canary alerts. In-browser curves are muted.
+              </p>
+            </div>
+
+            <div className="font-mono text-xs text-[#5E504C] tabular">
+              30d posts:{" "}
+              <strong className="text-[#1B1414]">
+                {xData.monthlyPostedCount}/{xData.monthlyLimit}
+              </strong>{" "}
+              (Free tier)
+            </div>
+          </div>
+
+          <form
+            onSubmit={handlePostXAnnouncement}
+            className="rounded-[3px] border border-[#1B1414]/14 bg-[#FAF7F1] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <label htmlFor="admin-x-composer" className="font-medium text-[#1B1414]">
+                Upcoming challenge / announcement composer
+              </label>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setXDraft(xData.upcomingDraft)}
+                  className="editorial-link text-[11.5px] text-[#6D2222] cursor-pointer"
+                >
+                  Load next 00:00 UTC drop draft
+                </button>
+                <span
+                  className={cn(
+                    "font-mono text-[11px] tabular",
+                    estimateXWeightedLength(xDraft) > 280 ? "text-[#A61C1C] font-semibold" : "text-[#6D5D57]"
+                  )}
+                >
+                  {estimateXWeightedLength(xDraft)} / 280
+                </span>
+              </div>
+            </div>
+
+            <textarea
+              id="admin-x-composer"
+              rows={4}
+              value={xDraft}
+              onChange={(e) => setXDraft(e.target.value)}
+              placeholder="Write an upcoming challenge teaser or launch announcement…"
+              className="w-full rounded-[3px] border border-[#1B1414]/20 bg-[#F4EFE6]/60 p-3 font-mono text-xs text-[#1B1414] placeholder:text-[#6D5D57] focus:border-[#6D2222] outline-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-[11px] text-[#5E504C]">
+                {xData.config.enabled && xData.config.credentialsConfigured
+                  ? "Publishes immediately via X API v2 (OAuth 1.0a)."
+                  : "Set X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET via wrangler secret put and flip X_POSTING_ENABLED=\"true\" to enable publishing."}
+              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={
+                  xBusy ||
+                  !xData.config.enabled ||
+                  !xData.config.credentialsConfigured ||
+                  xDraft.trim().length === 0 ||
+                  estimateXWeightedLength(xDraft) > 280
+                }
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{xBusy ? "Publishing…" : "Post to X"}</span>
+              </Button>
+            </div>
+
+            {xNotice && (
+              <div
+                className={cn(
+                  "text-xs pt-1",
+                  xNotice.kind === "ok" ? "text-[#27543E]" : "text-[#A61C1C]"
+                )}
+              >
+                {xNotice.text}
+              </div>
+            )}
+          </form>
+
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-[#1B1414]">
+              Recent X outbox ({xData.posts.length})
+            </div>
+            {xData.posts.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[#6D5D57] border-y border-[#1B1414]/12">
+                No X events recorded yet. Verified non-browser first bloods, records, and daily drops will appear here.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border-y border-[#1B1414]/14">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1B1414]/12 text-[11px] text-[#6D5D57]">
+                      <th className="py-2 pr-3 font-normal">Event</th>
+                      <th className="py-2 px-3 font-normal">Status</th>
+                      <th className="py-2 px-3 font-normal">Post text</th>
+                      <th className="py-2 pl-3 text-right font-normal">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1B1414]/10">
+                    {xData.posts.map((post) => {
+                      const tweetUrl = post.tweetId
+                        ? xData.config.handle
+                          ? `https://x.com/${xData.config.handle}/status/${post.tweetId}`
+                          : `https://x.com/i/web/status/${post.tweetId}`
+                        : null;
+                      return (
+                        <tr key={post.id} className="align-top">
+                          <td className="py-2.5 pr-3 whitespace-nowrap font-mono text-[11px] text-[#1B1414]">
+                            <div>{post.kind}</div>
+                            <div className="text-[#6D5D57]">
+                              {post.curveId ?? "global"} · {new Date(post.createdAtMs).toISOString().slice(0, 16).replace("T", " ")}Z
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
+                            <span
+                              className={cn(
+                                post.status === "posted"
+                                  ? "text-[#27543E] font-medium"
+                                  : post.status === "failed"
+                                    ? "text-[#A61C1C]"
+                                    : "text-[#8A5A19]"
+                              )}
+                            >
+                              {post.status}
+                            </span>
+                            {post.errorMessage && (
+                              <div className="mt-0.5 max-w-[200px] whitespace-normal text-[10.5px] text-[#6D5D57]">
+                                {post.errorMessage}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-[11.5px] text-[#1B1414] whitespace-pre-wrap max-w-[460px]">
+                            {post.text}
+                          </td>
+                          <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                            {tweetUrl ? (
+                              <a
+                                href={tweetUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 font-medium text-[#6D2222] hover:underline"
+                              >
+                                <span>View</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </a>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={
+                                  retryingXId === post.id ||
+                                  !xData.config.enabled ||
+                                  !xData.config.credentialsConfigured
+                                }
+                                onClick={() => void handleRetryX(post.id)}
+                              >
+                                {retryingXId === post.id ? "Posting…" : "Post now"}
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

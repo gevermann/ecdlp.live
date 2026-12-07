@@ -265,6 +265,14 @@ export function ProofDetailPage() {
                 <div className="text-2xl font-semibold text-[#1B1414] tabular">
                   {formatDurationMs(bundle.proof.solveMs)}
                 </div>
+                {bundle.proof.computeMsSelfReported !== null && (
+                  <div
+                    title="Unverified local compute time supplied by the submitter; official ranking uses verifiable elapsed time since 00:00 UTC"
+                    className="text-xs text-[#574A45] tabular"
+                  >
+                    Self-reported compute: {formatDurationMs(bundle.proof.computeMsSelfReported)}
+                  </div>
+                )}
               </div>
               <div className="text-xs text-[#574A45] tabular">
                 Recorded {bundle.proof.verifiedAtUtc.replace("T", " ").replace(".000Z", " UTC")}

@@ -22,7 +22,9 @@ export type RecordSubmissionResult =
       id: number;
       dailyRank: number;
       isFirstBlood: boolean;
+      isFirstEver: boolean;
       isAllTimeRecord: boolean;
+      previousRecordSolveMs: number | null;
       isProductionBreach: boolean;
     }
   | {
@@ -359,20 +361,23 @@ export async function recordVerifiedSubmission(
 
     const insertedId = insertedRow?.id ?? (results[2]?.meta?.last_row_id as number) ?? 0;
     const isFirstBlood = prevDaily === null;
+    const isFirstEver = prevAllTime === null || prevAllTime.fastest_solve_ms === null;
+    const previousRecordSolveMs = prevAllTime?.fastest_solve_ms ?? null;
     const isAllTimeRecord =
-      prevAllTime === null ||
-      prevAllTime.fastest_solve_ms === null ||
-      solveMs < prevAllTime.fastest_solve_ms ||
-      (solveMs === prevAllTime.fastest_solve_ms &&
-        prevAllTime.fastest_verified_at_ms !== null &&
-        verifiedAtMs < prevAllTime.fastest_verified_at_ms);
+      isFirstEver ||
+      solveMs < prevAllTime!.fastest_solve_ms! ||
+      (solveMs === prevAllTime!.fastest_solve_ms &&
+        prevAllTime!.fastest_verified_at_ms !== null &&
+        verifiedAtMs < prevAllTime!.fastest_verified_at_ms);
 
     return {
       status: "created",
       id: insertedId,
       dailyRank: rankRow?.rank ?? 1,
       isFirstBlood,
+      isFirstEver,
       isAllTimeRecord,
+      previousRecordSolveMs,
       isProductionBreach: isProd,
     };
   } catch (err) {

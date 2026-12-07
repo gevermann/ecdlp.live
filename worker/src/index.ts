@@ -22,6 +22,20 @@ import {
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
 import { sendSolutionNotificationEmail, shouldNotifyByEmail } from "./notify";
 import {
+  composeUpcomingChallengeDraft,
+  countPostedXPostsLast30Days,
+  dispatchXPost,
+  extractXConfig,
+  getUnsolvedNonBrowserCurves,
+  listRecentXPosts,
+  maybePostDailyDropToX,
+  maybePostSubmissionToX,
+  retryXPostById,
+  X_FREE_TIER_MONTHLY_LIMIT,
+  X_MAX_WEIGHTED_CHARS,
+  xWeightedLength,
+} from "./social";
+import {
   derivePublicKey,
   parsePublicKeyHex,
   verifySignatureWithPublicKey,
@@ -63,19 +77,32 @@ export type { BreachedCanaryAlert } from "./db/types";
 export { queryBreachedCanaries } from "./db/reads";
 
 export type Env = Pick<Cloudflare.Env, "DB"> &
-  Partial<Omit<Cloudflare.Env, "DB">> & {
+  Partial<
+    Omit<
+      Cloudflare.Env,
+      "DB" | "ENVIRONMENT" | "PUBLIC_ORIGIN" | "NOTIFY_EMAIL_ENABLED" | "X_POSTING_ENABLED"
+    >
+  > & {
     ENVIRONMENT?: string;
     PUBLIC_ORIGIN?: string;
     NOTIFY_EMAIL_ENABLED?: string;
     ANON_HANDLE_SECRET?: string;
+    X_POSTING_ENABLED?: string;
+    X_ACCOUNT_HANDLE?: string;
+    X_API_KEY?: string;
+    X_API_SECRET?: string;
+    X_ACCESS_TOKEN?: string;
+    X_ACCESS_SECRET?: string;
   };
 
 export interface AppOptions {
   /** Override ONLY in automated verification tests to inject known test keypairs. */
   derivePublicKeyFn?: typeof derivePublicKey;
+  /** Override ONLY in automated verification tests to stub outbound X API calls. */
+  xFetchFn?: typeof fetch;
 }
 
-const SERVICE_VERSION = "3.4.1";
+const SERVICE_VERSION = "3.5.0";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -273,6 +300,7 @@ async function authorizeAdmin(c: Context<{ Bindings: Env }>): Promise<Response |
 
 export function createApp(options: AppOptions = {}) {
   const derivePkFn = options.derivePublicKeyFn ?? derivePublicKey;
+  const xFetchFn = options.xFetchFn ?? fetch;
   const usePersistedChallenges = !options.derivePublicKeyFn;
   const app = new Hono<{ Bindings: Env }>();
 
@@ -1223,8 +1251,8 @@ export function createApp(options: AppOptions = {}) {
       });
 
       // 7. Fire-and-forget backend email notification via Cloudflare Email Service (non-browser curves only)
+      const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
       if (shouldNotifyByEmail(curveRaw)) {
-        const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
         safeWaitUntil(
           c,
           sendSolutionNotificationEmail(
@@ -1253,6 +1281,32 @@ export function createApp(options: AppOptions = {}) {
           )
         );
       }
+
+      // 8. Fire-and-forget automated X post for first-ever breaks, daily first bloods, records & canary alerts
+      const xConfig = extractXConfig(c.env, notifyOrigin);
+      safeWaitUntil(
+        c,
+        maybePostSubmissionToX(
+          c.env.DB,
+          xConfig,
+          {
+            submissionId: writeResult.id,
+            curveId: curveRaw,
+            round,
+            utcDate: anchor.utcDate,
+            handle,
+            solveMs,
+            computeMs,
+            dailyRank: writeResult.dailyRank,
+            isFirstBlood: writeResult.isFirstBlood,
+            isFirstEver: writeResult.isFirstEver,
+            isAllTimeRecord: writeResult.isAllTimeRecord,
+            previousRecordSolveMs: writeResult.previousRecordSolveMs,
+            isProductionBreach: writeResult.isProductionBreach,
+          },
+          xFetchFn
+        )
+      );
 
       return c.json(
         {
@@ -1351,6 +1405,143 @@ export function createApp(options: AppOptions = {}) {
     return c.json({ ok: true, purged });
   });
 
+  app.get("/api/admin/x/posts", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    const limitRaw = Number(c.req.query("limit") || 50);
+    const limit = Math.min(200, Math.max(1, Number.isFinite(limitRaw) ? Math.floor(limitRaw) : 50));
+    const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+    const xConfig = extractXConfig(c.env, publicOrigin);
+
+    const [posts, monthlyPostedCount, unsolvedCurveIds] = await Promise.all([
+      listRecentXPosts(c.env.DB, limit),
+      countPostedXPostsLast30Days(c.env.DB),
+      getUnsolvedNonBrowserCurves(c.env.DB),
+    ]);
+
+    const upcomingDraft = composeUpcomingChallengeDraft({
+      unsolvedCurveIds,
+      publicOrigin,
+    });
+
+    return c.json({
+      config: {
+        enabled: xConfig.enabled,
+        credentialsConfigured: xConfig.credentials !== null,
+        environment: xConfig.environment,
+        handle: xConfig.handle,
+      },
+      monthlyPostedCount,
+      monthlyLimit: X_FREE_TIER_MONTHLY_LIMIT,
+      unsolvedCurves: unsolvedCurveIds.map((id) => {
+        const meta = getCurveMeta(id);
+        return {
+          id,
+          displayName: meta.displayName,
+          belowProductionLine: meta.belowProductionLine,
+        };
+      }),
+      upcomingDraft,
+      posts,
+    });
+  });
+
+  app.post("/api/admin/x/post", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    let body: {
+      text?: unknown;
+      kind?: unknown;
+      dryRun?: unknown;
+      retryPostId?: unknown;
+    };
+    try {
+      body = (await c.req.json()) as typeof body;
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+
+    const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+    const xConfig = extractXConfig(c.env, publicOrigin);
+
+    if (body.retryPostId !== undefined) {
+      const postId = Number(body.retryPostId);
+      if (!Number.isInteger(postId) || postId < 1) {
+        return c.json({ error: "Invalid retryPostId" }, 400);
+      }
+      const retried = await retryXPostById(c.env.DB, xConfig, postId, xFetchFn);
+      if (!retried.ok) {
+        return c.json({ error: retried.error }, retried.status);
+      }
+      return c.json({ ok: true, post: retried.post });
+    }
+
+    const rawText = typeof body.text === "string" ? body.text.trim() : "";
+    if (!rawText) {
+      return c.json({ error: "Post text is required" }, 400);
+    }
+    const weightedLength = xWeightedLength(rawText);
+    if (weightedLength > X_MAX_WEIGHTED_CHARS) {
+      return c.json(
+        {
+          error: `Post exceeds X character limit (${weightedLength}/${X_MAX_WEIGHTED_CHARS} weighted chars)`,
+          weightedLength,
+        },
+        400
+      );
+    }
+
+    const dryRun = body.dryRun === true;
+    if (dryRun) {
+      return c.json({
+        ok: true,
+        dryRun: true,
+        text: rawText,
+        weightedLength,
+        wouldPostLive: xConfig.enabled && xConfig.credentials !== null,
+      });
+    }
+
+    if (!xConfig.enabled) {
+      return c.json(
+        {
+          error: `X posting is disabled in ${xConfig.environment} (set X_POSTING_ENABLED="true" to publish).`,
+        },
+        400
+      );
+    }
+    if (!xConfig.credentials) {
+      return c.json(
+        {
+          error:
+            "Missing X OAuth 1.0a secrets (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET).",
+        },
+        400
+      );
+    }
+
+    const kind = body.kind === "daily_drop" ? "daily_drop" : "upcoming";
+    const randSuffix = Math.random().toString(36).slice(2, 8);
+    const dedupeKey = `${kind}:manual:${Date.now()}:${randSuffix}`;
+    const result = await dispatchXPost(
+      c.env.DB,
+      xConfig,
+      {
+        dedupeKey,
+        kind,
+        text: rawText,
+      },
+      xFetchFn
+    );
+
+    if (result.outcome === "failed") {
+      return c.json({ ok: false, error: result.error ?? "X post failed", result }, 502);
+    }
+    return c.json({ ok: true, result }, 201);
+  });
+
   // Explicit crawler isolation for staging (intercepted via env.staging.assets.run_worker_first)
   app.get("/robots.txt", async (c) => {
     const reqUrl = new URL(c.req.url);
@@ -1406,7 +1597,7 @@ export function createApp(options: AppOptions = {}) {
                   : "";
           const computePart =
             item.computeMs !== null
-              ? ` (compute ${formatFeedDurationMs(item.computeMs)})`
+              ? ` (self-reported compute ${formatFeedDurationMs(item.computeMs)})`
               : "";
           const title = `${tag}${meta.displayName} broken by ${item.handle} in ${formatFeedDurationMs(item.solveMs)}${computePart}`;
           const link = `${origin}/proof/${item.id}`;
@@ -1550,13 +1741,21 @@ export function createApp(options: AppOptions = {}) {
 
 /**
  * Daily 00:00 UTC scheduled maintenance:
- * 1. Pre-fetches, BLS12-381 verifies, and materializes today's drand beacon + all 10 daily_challenges keys.
+ * 1. Pre-fetches, BLS12-381 verifies, and materializes today's drand beacon + all 22 daily_challenges keys.
  * 2. Prunes submitter network forensics older than 90 days without touching public proof records.
+ * 3. Dispatches the daily challenge drop announcement to X (idempotent per UTC date; skips cleanly while disabled).
  */
 export async function runDailyScheduledMaintenance(
   env: Env,
-  controller?: Pick<ScheduledController, "scheduledTime" | "cron">
-): Promise<{ round: number; utcDate: string; materializedCurves: number; prunedForensics: number }> {
+  controller?: Pick<ScheduledController, "scheduledTime" | "cron">,
+  opts?: { xFetchFn?: typeof fetch }
+): Promise<{
+  round: number;
+  utcDate: string;
+  materializedCurves: number;
+  prunedForensics: number;
+  xDropOutcome: string;
+}> {
   const today = todayUtcDate();
   const anchor = dailyAnchorForDate(today);
 
@@ -1574,6 +1773,28 @@ export async function runDailyScheduledMaintenance(
   const challenges = await ensureDailyChallenges(env.DB, beacon, derivePublicKey, true);
   const prunedForensics = await pruneAgedForensics(env.DB, 90);
 
+  const publicOrigin = (env.PUBLIC_ORIGIN ?? "https://ecdlp.live").replace(/\/+$/, "");
+  const xConfig = extractXConfig(env, publicOrigin);
+  let xDropOutcome = "skipped";
+  try {
+    const dropRes = await maybePostDailyDropToX(
+      env.DB,
+      xConfig,
+      { utcDate: anchor.utcDate, round: beacon.round },
+      opts?.xFetchFn ?? fetch
+    );
+    xDropOutcome = dropRes.outcome;
+  } catch (err) {
+    xDropOutcome = "failed";
+    console.error(
+      JSON.stringify({
+        event: "cron_x_drop_error",
+        utcDate: anchor.utcDate,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+
   console.log(
     JSON.stringify({
       event: "cron_daily_hygiene",
@@ -1582,6 +1803,7 @@ export async function runDailyScheduledMaintenance(
       round: beacon.round,
       materializedCurves: challenges.size,
       prunedForensics,
+      xDropOutcome,
     })
   );
 
@@ -1590,6 +1812,7 @@ export async function runDailyScheduledMaintenance(
     utcDate: anchor.utcDate,
     materializedCurves: challenges.size,
     prunedForensics,
+    xDropOutcome,
   };
 }
 

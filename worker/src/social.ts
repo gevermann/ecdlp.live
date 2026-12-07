@@ -1,0 +1,853 @@
+import {
+  ALL_CURVES,
+  dailyAnchorForDate,
+  getCurveMeta,
+  todayUtcDate,
+  type CurveId,
+} from "./curves";
+import { formatNotifyDurationMs } from "./notify";
+import type { DbClient } from "./db/types";
+
+export type XPostKind =
+  | "daily_drop"
+  | "first_ever"
+  | "daily_first_blood"
+  | "all_time_record"
+  | "canary_breach"
+  | "upcoming";
+
+export type XPostStatus = "pending" | "posted" | "skipped" | "failed";
+
+export interface XCredentials {
+  apiKey: string;
+  apiSecret: string;
+  accessToken: string;
+  accessSecret: string;
+}
+
+export interface XPostEnvConfig {
+  enabled: boolean;
+  credentials: XCredentials | null;
+  environment: string;
+  publicOrigin: string;
+  handle: string | null;
+}
+
+export interface XPostRecord {
+  id: number;
+  dedupeKey: string;
+  kind: XPostKind;
+  curveId: string | null;
+  round: number | null;
+  submissionId: number | null;
+  status: XPostStatus;
+  text: string;
+  tweetId: string | null;
+  errorMessage: string | null;
+  createdAtMs: number;
+  postedAtMs: number | null;
+}
+
+export interface XSubmissionNotificationInput {
+  submissionId: number;
+  curveId: CurveId;
+  round: number;
+  utcDate: string;
+  handle: string;
+  solveMs: number;
+  computeMs: number | null;
+  dailyRank: number;
+  isFirstBlood: boolean;
+  isFirstEver: boolean;
+  isAllTimeRecord: boolean;
+  previousRecordSolveMs: number | null;
+  isProductionBreach: boolean;
+}
+
+export interface XDispatchResult {
+  outcome: "posted" | "skipped" | "failed" | "duplicate";
+  postId: number | null;
+  tweetId: string | null;
+  error: string | null;
+  text: string;
+}
+
+export const X_TWEET_ENDPOINT = "https://api.x.com/2/tweets";
+export const X_MAX_WEIGHTED_CHARS = 280;
+export const X_URL_WEIGHTED_LENGTH = 23;
+export const X_FREE_TIER_MONTHLY_LIMIT = 500;
+
+/**
+ * Extracts X posting configuration from Worker env bindings.
+ * Posting is opt-in (`X_POSTING_ENABLED === "true"`) and disabled by default on both
+ * staging and production until account registration and OAuth 1.0a secrets are added.
+ */
+export function extractXConfig(
+  env: {
+    ENVIRONMENT?: string;
+    PUBLIC_ORIGIN?: string;
+    X_POSTING_ENABLED?: string;
+    X_ACCOUNT_HANDLE?: string;
+    X_API_KEY?: string;
+    X_API_SECRET?: string;
+    X_ACCESS_TOKEN?: string;
+    X_ACCESS_SECRET?: string;
+  },
+  publicOrigin: string
+): XPostEnvConfig {
+  const apiKey = (env.X_API_KEY ?? "").trim();
+  const apiSecret = (env.X_API_SECRET ?? "").trim();
+  const accessToken = (env.X_ACCESS_TOKEN ?? "").trim();
+  const accessSecret = (env.X_ACCESS_SECRET ?? "").trim();
+  const credentials =
+    apiKey && apiSecret && accessToken && accessSecret
+      ? { apiKey, apiSecret, accessToken, accessSecret }
+      : null;
+
+  const rawHandle = (env.X_ACCOUNT_HANDLE ?? "").trim().replace(/^@+/, "");
+
+  return {
+    enabled: env.X_POSTING_ENABLED === "true",
+    credentials,
+    environment: env.ENVIRONMENT ?? "production",
+    publicOrigin: publicOrigin.replace(/\/+$/, ""),
+    handle: rawHandle.length > 0 ? rawHandle : null,
+  };
+}
+
+/**
+ * Computes X (Twitter) weighted character length:
+ * - Every http(s):// URL counts as exactly 23 weighted characters (t.co wrapping).
+ * - Standard Latin/ASCII/common punctuation code points count as 1.
+ * - Emojis / CJK / other high Unicode code points count as 2.
+ */
+export function xWeightedLength(text: string): number {
+  const urlRe = /https?:\/\/\S+/g;
+  let total = 0;
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(urlRe)) {
+    const idx = match.index ?? 0;
+    total += weightedTextSegmentLength(text.slice(lastIndex, idx));
+    total += X_URL_WEIGHTED_LENGTH;
+    lastIndex = idx + match[0].length;
+  }
+  total += weightedTextSegmentLength(text.slice(lastIndex));
+  return total;
+}
+
+function weightedTextSegmentLength(segment: string): number {
+  let len = 0;
+  for (const ch of segment) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (
+      cp <= 0x10ff ||
+      (cp >= 0x2000 && cp <= 0x200d) ||
+      (cp >= 0x2010 && cp <= 0x201f) ||
+      (cp >= 0x2032 && cp <= 0x2037)
+    ) {
+      len += 1;
+    } else {
+      len += 2;
+    }
+  }
+  return len;
+}
+
+/** Strict RFC 3986 percent-encoding required by OAuth 1.0a (RFC 5849 §3.6). */
+export function percentEncode(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function randomOAuthNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Builds an RFC 5849 OAuth 1.0a Authorization header (HMAC-SHA1) using WebCrypto.
+ * For `application/json` requests (`POST /2/tweets`), JSON body fields are excluded
+ * from the signature base string per RFC 5849 §3.4.1.3.1.
+ */
+export async function buildOAuth1AuthorizationHeader(opts: {
+  method: "POST" | "GET";
+  url: string;
+  credentials: XCredentials;
+  nonce?: string;
+  timestampSec?: number;
+}): Promise<string> {
+  const parsedUrl = new URL(opts.url);
+  const baseUrl = `${parsedUrl.origin}${parsedUrl.pathname}`;
+  const nonce = opts.nonce ?? randomOAuthNonce();
+  const timestamp = String(opts.timestampSec ?? Math.floor(Date.now() / 1000));
+
+  const oauthParams: Record<string, string> = {
+    oauth_consumer_key: opts.credentials.apiKey,
+    oauth_nonce: nonce,
+    oauth_signature_method: "HMAC-SHA1",
+    oauth_timestamp: timestamp,
+    oauth_token: opts.credentials.accessToken,
+    oauth_version: "1.0",
+  };
+
+  // Combine URL query parameters (if any) and OAuth parameters for signature base string
+  const paramPairs: Array<[string, string]> = [];
+  for (const [k, v] of parsedUrl.searchParams.entries()) {
+    paramPairs.push([percentEncode(k), percentEncode(v)]);
+  }
+  for (const [k, v] of Object.entries(oauthParams)) {
+    paramPairs.push([percentEncode(k), percentEncode(v)]);
+  }
+  paramPairs.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
+
+  const normalizedParams = paramPairs.map(([k, v]) => `${k}=${v}`).join("&");
+  const signatureBaseString = [
+    opts.method.toUpperCase(),
+    percentEncode(baseUrl),
+    percentEncode(normalizedParams),
+  ].join("&");
+
+  const signingKey = `${percentEncode(opts.credentials.apiSecret)}&${percentEncode(opts.credentials.accessSecret)}`;
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(signingKey),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    cryptoKey,
+    new TextEncoder().encode(signatureBaseString)
+  );
+  const signature = bytesToBase64(new Uint8Array(sigBuf));
+
+  const headerEntries: Array<[string, string]> = [
+    ["oauth_consumer_key", oauthParams.oauth_consumer_key],
+    ["oauth_nonce", oauthParams.oauth_nonce],
+    ["oauth_signature", signature],
+    ["oauth_signature_method", oauthParams.oauth_signature_method],
+    ["oauth_timestamp", oauthParams.oauth_timestamp],
+    ["oauth_token", oauthParams.oauth_token],
+    ["oauth_version", oauthParams.oauth_version],
+  ];
+
+  return `OAuth ${headerEntries
+    .map(([k, v]) => `${percentEncode(k)}="${percentEncode(v)}"`)
+    .join(", ")}`;
+}
+
+/**
+ * Classifies whether a verified submission should trigger an X post and returns its
+ * deterministic idempotency key.
+ *
+ * Policy:
+ * - In-browser curves (`ecdlp-36`, `ecdlp-52`, `ss-36`, `ss-52`) are muted.
+ * - Production canary breaches ALWAYS post.
+ * - Historic first-ever breaks on any previously unsolved curve ALWAYS post.
+ * - All-time speed records on any non-browser curve ALWAYS post.
+ * - Daily first blood on any non-browser curve (`ECDLP-64+`, `SS-128+`, and all
+ *   unsolved stepping/legacy/production curves) posts once per `(curve_id, round)`.
+ */
+export function classifySubmissionForX(
+  input: XSubmissionNotificationInput
+): { kind: XPostKind; dedupeKey: string } | null {
+  const meta = getCurveMeta(input.curveId);
+  if (meta.browserSolvable) return null;
+
+  if (input.isProductionBreach) {
+    return {
+      kind: "canary_breach",
+      dedupeKey: `canary_breach:${input.curveId}:sub:${input.submissionId}`,
+    };
+  }
+  if (input.isFirstEver) {
+    return {
+      kind: "first_ever",
+      dedupeKey: `first_ever:${input.curveId}`,
+    };
+  }
+  if (input.isAllTimeRecord) {
+    return {
+      kind: "all_time_record",
+      dedupeKey: `all_time_record:${input.curveId}:sub:${input.submissionId}`,
+    };
+  }
+  if (input.isFirstBlood) {
+    return {
+      kind: "daily_first_blood",
+      dedupeKey: `daily_first_blood:${input.curveId}:${input.round}`,
+    };
+  }
+  return null;
+}
+
+function formatCurveWorkAscii(curveId: CurveId): string {
+  const meta = getCurveMeta(curveId);
+  const approx = meta.expectedRhoOps.startsWith("~") ? "~" : "";
+  return `${approx}2^${meta.effectiveSecurityBits} ops`;
+}
+
+function fitTweetCandidates(candidates: string[]): string {
+  for (const candidate of candidates) {
+    if (xWeightedLength(candidate) <= X_MAX_WEIGHTED_CHARS) {
+      return candidate;
+    }
+  }
+  // Hard safety fallback (should never be reached with our templates)
+  return candidates[candidates.length - 1].slice(0, 260);
+}
+
+/**
+ * Composes a concise, <=280 weighted-char X post for a verified submission.
+ * Always headlines verifiable elapsed time since 00:00 UTC and marks compute time
+ * explicitly as self-reported whenever included.
+ */
+export function composeSubmissionTweet(
+  kind: Exclude<XPostKind, "daily_drop" | "upcoming">,
+  input: XSubmissionNotificationInput,
+  publicOrigin: string
+): string {
+  const meta = getCurveMeta(input.curveId);
+  const origin = publicOrigin.replace(/\/+$/, "");
+  const proofUrl = `${origin}/proof/${input.submissionId}`;
+  const solveStr = formatNotifyDurationMs(input.solveMs);
+  const workStr = formatCurveWorkAscii(input.curveId);
+  const computeNote =
+    input.computeMs !== null
+      ? ` (self-reported compute: ${formatNotifyDurationMs(input.computeMs)})`
+      : "";
+
+  if (kind === "canary_breach") {
+    return fitTweetCandidates([
+      `🚨 CANARY BREACH: ${meta.displayName} (${meta.bits}-bit, ${workStr}) has been broken!\n\n${input.handle} submitted a verified proof for ${input.utcDate} UTC (drand #${input.round}) in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `🚨 CANARY BREACH: ${meta.displayName} broken by ${input.handle} in ${solveStr} elapsed (${input.utcDate} UTC, drand #${input.round}).\n\nProof: ${proofUrl}`,
+    ]);
+  }
+
+  if (kind === "first_ever") {
+    return fitTweetCandidates([
+      `🏆 FIRST EVER BREAK: ${meta.displayName} (${workStr}) has fallen!\n\n${input.handle} solved the ${input.utcDate} UTC challenge in ${solveStr} elapsed${computeNote}.\n\nVerify proof: ${proofUrl}`,
+      `🏆 FIRST EVER BREAK: ${meta.displayName} (${workStr}) solved by ${input.handle} in ${solveStr} elapsed (${input.utcDate} UTC).\n\nProof: ${proofUrl}`,
+    ]);
+  }
+
+  if (kind === "all_time_record") {
+    const prevNote =
+      input.previousRecordSolveMs !== null
+        ? `, beating ${formatNotifyDurationMs(input.previousRecordSolveMs)}`
+        : "";
+    const fbTag = input.isFirstBlood ? " + Daily First Blood" : "";
+    return fitTweetCandidates([
+      `⚡ NEW RECORD on ${meta.displayName}${fbTag}\n\n${input.handle} solved today's ${input.utcDate} UTC challenge in ${solveStr} elapsed${prevNote}${computeNote}.\n\nProof: ${proofUrl}`,
+      `⚡ NEW RECORD on ${meta.displayName}: ${input.handle} in ${solveStr} elapsed${prevNote} (${input.utcDate} UTC).\n\nProof: ${proofUrl}`,
+    ]);
+  }
+
+  // daily_first_blood
+  return fitTweetCandidates([
+    `🩸 FIRST BLOOD on ${meta.displayName} (${input.utcDate} UTC)\n\n${input.handle} claimed today's first verified break in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+    `🩸 FIRST BLOOD on ${meta.displayName} (${input.utcDate} UTC): ${input.handle} in ${solveStr} elapsed.\n\nProof: ${proofUrl}`,
+  ]);
+}
+
+function formatUnsolvedLine(unsolvedCurveIds: CurveId[], maxExplicitNames = 6): string {
+  const nonProd = unsolvedCurveIds
+    .map((id) => getCurveMeta(id))
+    .filter((m) => !m.belowProductionLine);
+  const prodCount = unsolvedCurveIds
+    .map((id) => getCurveMeta(id))
+    .filter((m) => m.belowProductionLine).length;
+
+  if (nonProd.length === 0 && prodCount === 0) {
+    return "All 22 curves have at least one verified break.";
+  }
+
+  const shown = nonProd.slice(0, maxExplicitNames).map((m) => m.displayName);
+  const extraNonProd = nonProd.length - shown.length;
+  const parts: string[] = [];
+  if (shown.length > 0) {
+    parts.push(extraNonProd > 0 ? `${shown.join(", ")} +${extraNonProd} more` : shown.join(", "));
+  }
+  if (prodCount > 0) {
+    parts.push(`${prodCount} production ${prodCount === 1 ? "canary" : "canaries"}`);
+  }
+  return `Still unbroken: ${parts.join(" + ")}.`;
+}
+
+/**
+ * Composes the daily 00:00 UTC challenge drop tweet announcing the fresh drand anchor
+ * and calling out all currently unbroken challenges.
+ */
+export function composeDailyDropTweet(opts: {
+  utcDate: string;
+  round: number;
+  unsolvedCurveIds: CurveId[];
+  publicOrigin: string;
+}): string {
+  const origin = opts.publicOrigin.replace(/\/+$/, "");
+  return fitTweetCandidates([
+    `🔔 New daily challenges live — ${opts.utcDate} UTC (drand #${opts.round})\n\n${ALL_CURVES.length} fresh public keys derived from verifiable randomness.\n${formatUnsolvedLine(opts.unsolvedCurveIds, 6)}\n\n${origin}`,
+    `🔔 New daily challenges live — ${opts.utcDate} UTC (drand #${opts.round})\n\n${formatUnsolvedLine(opts.unsolvedCurveIds, 4)}\n\n${origin}`,
+    `🔔 Daily challenges live — ${opts.utcDate} UTC (drand #${opts.round}). ${opts.unsolvedCurveIds.length} curves remain unbroken.\n\n${origin}`,
+  ]);
+}
+
+/**
+ * Composes an editable draft teaser for the next upcoming 00:00 UTC challenge drop
+ * (surfaced in `/admin` for one-click preview or posting).
+ */
+export function composeUpcomingChallengeDraft(opts: {
+  unsolvedCurveIds: CurveId[];
+  publicOrigin: string;
+  nowMs?: number;
+}): string {
+  const nowMs = opts.nowMs ?? Date.now();
+  const today = todayUtcDate(nowMs);
+  const tomorrowDate = new Date(`${today}T00:00:00Z`);
+  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+  const nextUtcDate = tomorrowDate.toISOString().slice(0, 10);
+  const nextAnchor = dailyAnchorForDate(nextUtcDate);
+  const msUntil = Math.max(60_000, nextAnchor.beaconTimeSec * 1000 - nowMs);
+  const minsUntil = Math.round(msUntil / 60_000);
+  const hours = Math.floor(minsUntil / 60);
+  const mins = minsUntil % 60;
+  const countdown = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+  const origin = opts.publicOrigin.replace(/\/+$/, "");
+
+  return fitTweetCandidates([
+    `⏳ Upcoming drop in ${countdown} — ${nextUtcDate} 00:00 UTC (drand #${nextAnchor.round})\n\n${ALL_CURVES.length} fresh ECDLP & pairing challenges.\n${formatUnsolvedLine(opts.unsolvedCurveIds, 5)}\n\n${origin}`,
+    `⏳ Next daily challenges drop in ${countdown} (${nextUtcDate} 00:00 UTC, drand #${nextAnchor.round}).\n\n${formatUnsolvedLine(opts.unsolvedCurveIds, 3)}\n\n${origin}`,
+  ]);
+}
+
+/**
+ * Sends a single tweet via X API v2 (`POST /2/tweets`) using OAuth 1.0a User Context.
+ */
+export async function postTweetToX(
+  text: string,
+  credentials: XCredentials,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ ok: true; tweetId: string } | { ok: false; error: string; status: number | null }> {
+  const weighted = xWeightedLength(text);
+  if (weighted === 0 || weighted > X_MAX_WEIGHTED_CHARS) {
+    return {
+      ok: false,
+      error: `Tweet length ${weighted} exceeds X limit (${X_MAX_WEIGHTED_CHARS})`,
+      status: null,
+    };
+  }
+
+  try {
+    const authHeader = await buildOAuth1AuthorizationHeader({
+      method: "POST",
+      url: X_TWEET_ENDPOINT,
+      credentials,
+    });
+
+    const res = await fetchImpl(X_TWEET_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text }),
+    });
+
+    const rawBody = await res.text();
+    type XApiTweetResponse = {
+      data?: { id?: string };
+      detail?: string;
+      title?: string;
+      errors?: Array<{ message?: string }>;
+    };
+    let parsed: XApiTweetResponse | null = null;
+    try {
+      parsed = JSON.parse(rawBody) as XApiTweetResponse;
+    } catch {
+      parsed = null;
+    }
+    const bodyObj: XApiTweetResponse | null = parsed;
+
+    if (!res.ok) {
+      const detail =
+        bodyObj?.detail ??
+        bodyObj?.errors?.[0]?.message ??
+        bodyObj?.title ??
+        rawBody.slice(0, 240);
+      return {
+        ok: false,
+        error: `X API HTTP ${res.status}: ${detail}`,
+        status: res.status,
+      };
+    }
+
+    const tweetId = bodyObj?.data?.id;
+    if (!tweetId) {
+      return {
+        ok: false,
+        error: `X API HTTP ${res.status} missing data.id`,
+        status: res.status,
+      };
+    }
+
+    return { ok: true, tweetId };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+      status: null,
+    };
+  }
+}
+
+/**
+ * Returns all non-browser curves that currently have zero verified breaks in `curve_records`.
+ */
+export async function getUnsolvedNonBrowserCurves(db: DbClient): Promise<CurveId[]> {
+  const rows = await db
+    .prepare("SELECT curve_id FROM curve_records WHERE total_solves > 0")
+    .all<{ curve_id: string }>();
+  const solved = new Set((rows.results ?? []).map((r) => r.curve_id));
+  return ALL_CURVES.filter((c) => !c.browserSolvable && !solved.has(c.id)).map((c) => c.id);
+}
+
+/**
+ * Atomically reserves a `dedupe_key` in `x_posts`, then posts to X (if enabled + configured)
+ * or logs a `skipped` draft row (so `/admin` can audit or send it once credentials are added).
+ * Never throws so callers (`POST /api/submissions` and daily cron) stay completely resilient.
+ */
+export async function dispatchXPost(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  params: {
+    dedupeKey: string;
+    kind: XPostKind;
+    curveId?: CurveId | null;
+    round?: number | null;
+    submissionId?: number | null;
+    text: string;
+  },
+  fetchImpl: typeof fetch = fetch
+): Promise<XDispatchResult> {
+  const nowMs = Date.now();
+  try {
+    const reserve = await db
+      .prepare(
+        `INSERT OR IGNORE INTO x_posts (
+          dedupe_key, kind, curve_id, round, submission_id, status, text, created_at_ms
+         ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+         RETURNING id`
+      )
+      .bind(
+        params.dedupeKey,
+        params.kind,
+        params.curveId ?? null,
+        params.round ?? null,
+        params.submissionId ?? null,
+        params.text,
+        nowMs
+      )
+      .first<{ id: number }>();
+
+    if (!reserve?.id) {
+      return {
+        outcome: "duplicate",
+        postId: null,
+        tweetId: null,
+        error: null,
+        text: params.text,
+      };
+    }
+
+    const postId = reserve.id;
+
+    if (!cfg.enabled || !cfg.credentials) {
+      const reason = !cfg.enabled
+        ? `X_POSTING_ENABLED is false (${cfg.environment})`
+        : "Missing X OAuth 1.0a secrets (X_API_KEY / X_API_SECRET / X_ACCESS_TOKEN / X_ACCESS_SECRET)";
+      await db
+        .prepare("UPDATE x_posts SET status = 'skipped', error_message = ? WHERE id = ?")
+        .bind(reason, postId)
+        .run();
+      console.log(
+        JSON.stringify({
+          event: "x_post_skipped",
+          postId,
+          kind: params.kind,
+          curveId: params.curveId ?? null,
+          reason,
+        })
+      );
+      return { outcome: "skipped", postId, tweetId: null, error: reason, text: params.text };
+    }
+
+    const res = await postTweetToX(params.text, cfg.credentials, fetchImpl);
+    if (res.ok) {
+      const postedAtMs = Date.now();
+      await db
+        .prepare(
+          "UPDATE x_posts SET status = 'posted', tweet_id = ?, posted_at_ms = ?, error_message = NULL WHERE id = ?"
+        )
+        .bind(res.tweetId, postedAtMs, postId)
+        .run();
+      console.log(
+        JSON.stringify({
+          event: "x_post_sent",
+          postId,
+          kind: params.kind,
+          curveId: params.curveId ?? null,
+          tweetId: res.tweetId,
+        })
+      );
+      return { outcome: "posted", postId, tweetId: res.tweetId, error: null, text: params.text };
+    }
+
+    await db
+      .prepare("UPDATE x_posts SET status = 'failed', error_message = ? WHERE id = ?")
+      .bind(res.error.slice(0, 500), postId)
+      .run();
+    console.error(
+      JSON.stringify({
+        event: "x_post_error",
+        postId,
+        kind: params.kind,
+        curveId: params.curveId ?? null,
+        error: res.error,
+      })
+    );
+    return { outcome: "failed", postId, tweetId: null, error: res.error, text: params.text };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(
+      JSON.stringify({
+        event: "x_post_exception",
+        kind: params.kind,
+        dedupeKey: params.dedupeKey,
+        error: msg,
+      })
+    );
+    return { outcome: "failed", postId: null, tweetId: null, error: msg, text: params.text };
+  }
+}
+
+export async function maybePostSubmissionToX(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  input: XSubmissionNotificationInput,
+  fetchImpl: typeof fetch = fetch
+): Promise<XDispatchResult | null> {
+  const classified = classifySubmissionForX(input);
+  if (!classified) return null;
+  const text = composeSubmissionTweet(
+    classified.kind as Exclude<XPostKind, "daily_drop" | "upcoming">,
+    input,
+    cfg.publicOrigin
+  );
+  return dispatchXPost(
+    db,
+    cfg,
+    {
+      dedupeKey: classified.dedupeKey,
+      kind: classified.kind,
+      curveId: input.curveId,
+      round: input.round,
+      submissionId: input.submissionId,
+      text,
+    },
+    fetchImpl
+  );
+}
+
+export async function maybePostDailyDropToX(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  opts: { utcDate: string; round: number },
+  fetchImpl: typeof fetch = fetch
+): Promise<XDispatchResult> {
+  const unsolvedCurveIds = await getUnsolvedNonBrowserCurves(db);
+  const text = composeDailyDropTweet({
+    utcDate: opts.utcDate,
+    round: opts.round,
+    unsolvedCurveIds,
+    publicOrigin: cfg.publicOrigin,
+  });
+  return dispatchXPost(
+    db,
+    cfg,
+    {
+      dedupeKey: `daily_drop:${opts.utcDate}`,
+      kind: "daily_drop",
+      curveId: null,
+      round: opts.round,
+      submissionId: null,
+      text,
+    },
+    fetchImpl
+  );
+}
+
+function mapXPostRow(r: {
+  id: number;
+  dedupe_key: string;
+  kind: string;
+  curve_id: string | null;
+  round: number | null;
+  submission_id: number | null;
+  status: string;
+  text: string;
+  tweet_id: string | null;
+  error_message: string | null;
+  created_at_ms: number;
+  posted_at_ms: number | null;
+}): XPostRecord {
+  return {
+    id: r.id,
+    dedupeKey: r.dedupe_key,
+    kind: r.kind as XPostKind,
+    curveId: r.curve_id,
+    round: r.round,
+    submissionId: r.submission_id,
+    status: r.status as XPostStatus,
+    text: r.text,
+    tweetId: r.tweet_id,
+    errorMessage: r.error_message,
+    createdAtMs: r.created_at_ms,
+    postedAtMs: r.posted_at_ms,
+  };
+}
+
+export async function listRecentXPosts(db: DbClient, limit = 50): Promise<XPostRecord[]> {
+  const safeLimit = Math.min(200, Math.max(1, Math.floor(limit)));
+  const res = await db
+    .prepare(
+      `SELECT id, dedupe_key, kind, curve_id, round, submission_id, status, text,
+              tweet_id, error_message, created_at_ms, posted_at_ms
+       FROM x_posts
+       ORDER BY created_at_ms DESC, id DESC
+       LIMIT ?`
+    )
+    .bind(safeLimit)
+    .all<{
+      id: number;
+      dedupe_key: string;
+      kind: string;
+      curve_id: string | null;
+      round: number | null;
+      submission_id: number | null;
+      status: string;
+      text: string;
+      tweet_id: string | null;
+      error_message: string | null;
+      created_at_ms: number;
+      posted_at_ms: number | null;
+    }>();
+  return (res.results ?? []).map(mapXPostRow);
+}
+
+export async function countPostedXPostsLast30Days(db: DbClient, nowMs = Date.now()): Promise<number> {
+  const sinceMs = nowMs - 30 * 24 * 60 * 60 * 1000;
+  const row = await db
+    .prepare("SELECT COUNT(*) AS cnt FROM x_posts WHERE status = 'posted' AND posted_at_ms >= ?")
+    .bind(sinceMs)
+    .first<{ cnt: number }>();
+  return row?.cnt ?? 0;
+}
+
+/**
+ * Retries a previously `skipped` or `failed` row in `x_posts` (used by `/admin`).
+ */
+export async function retryXPostById(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  postId: number,
+  fetchImpl: typeof fetch = fetch
+): Promise<
+  | { ok: true; post: XPostRecord }
+  | { ok: false; status: 400 | 404 | 409 | 502; error: string }
+> {
+  if (!cfg.enabled) {
+    return {
+      ok: false,
+      status: 400,
+      error: `X posting is disabled in ${cfg.environment} (set X_POSTING_ENABLED="true" to post).`,
+    };
+  }
+  if (!cfg.credentials) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "Missing X OAuth 1.0a secrets (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET).",
+    };
+  }
+
+  const existing = await db
+    .prepare(
+      `SELECT id, dedupe_key, kind, curve_id, round, submission_id, status, text,
+              tweet_id, error_message, created_at_ms, posted_at_ms
+       FROM x_posts
+       WHERE id = ?`
+    )
+    .bind(postId)
+    .first<{
+      id: number;
+      dedupe_key: string;
+      kind: string;
+      curve_id: string | null;
+      round: number | null;
+      submission_id: number | null;
+      status: string;
+      text: string;
+      tweet_id: string | null;
+      error_message: string | null;
+      created_at_ms: number;
+      posted_at_ms: number | null;
+    }>();
+
+  if (!existing) {
+    return { ok: false, status: 404, error: `X post #${postId} not found.` };
+  }
+  if (existing.status === "posted") {
+    return { ok: false, status: 409, error: `X post #${postId} was already posted (${existing.tweet_id}).` };
+  }
+
+  const res = await postTweetToX(existing.text, cfg.credentials, fetchImpl);
+  if (res.ok) {
+    const postedAtMs = Date.now();
+    await db
+      .prepare(
+        "UPDATE x_posts SET status = 'posted', tweet_id = ?, posted_at_ms = ?, error_message = NULL WHERE id = ?"
+      )
+      .bind(res.tweetId, postedAtMs, postId)
+      .run();
+    return {
+      ok: true,
+      post: mapXPostRow({
+        ...existing,
+        status: "posted",
+        tweet_id: res.tweetId,
+        posted_at_ms: postedAtMs,
+        error_message: null,
+      }),
+    };
+  }
+
+  await db
+    .prepare("UPDATE x_posts SET status = 'failed', error_message = ? WHERE id = ?")
+    .bind(res.error.slice(0, 500), postId)
+    .run();
+  return { ok: false, status: 502, error: res.error };
+}

@@ -12,6 +12,7 @@
 | **Rate Limit Namespaces** | `1001` / `1002` | `2001` / `2002` |
 | **Search Indexing** | Indexed (`robots.txt` + `sitemap.xml`) | Blocked (`X-Robots-Tag: noindex, nofollow`, `Disallow: /`, `404` sitemap) |
 | **Solution Emails** | Enabled for non-browser curves (`NOTIFY_EMAIL_ENABLED="true"`; `ecdlp-36`, `ecdlp-52`, `ss-36`, `ss-52` muted) | Disabled by default (`NOTIFY_EMAIL_ENABLED="false"`; `[STAGING]` prefix if enabled) |
+| **X (Twitter) Auto-Posts** | Disabled until X secrets are provisioned (`X_POSTING_ENABLED="false"` → `"true"` when ready) | Always disabled (`X_POSTING_ENABLED="false"`) |
 | **Cloudflare Time Travel** | 30-day PITR | 30-day PITR |
 
 All bindings and database IDs are pinned in [wrangler.jsonc](../wrangler.jsonc). Every deploy and rollback script passes through [scripts/env-config.mjs](../scripts/env-config.mjs), which hard-fails if staging and production ever share a D1 `database_id` or custom domain route.

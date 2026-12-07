@@ -535,7 +535,7 @@ export function ChallengeBench({
                   {submitSuccess.submission.computeMs != null && (
                     <span className="text-[#524541]">
                       {" "}
-                      · local compute: {formatDurationMs(submitSuccess.submission.computeMs)}
+                      · self-reported compute: {formatDurationMs(submitSuccess.submission.computeMs)}
                     </span>
                   )}
                 </div>

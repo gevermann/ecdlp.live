@@ -1491,6 +1491,8 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(sent[0].subject).toContain("ECDLP-64");
     expect(sent[0].subject).toContain("NEW RECORD");
     expect(sent[0].subject).toContain("record_setter");
+    expect(sent[0].text).toContain("Compute (self):");
+    expect(sent[0].html).toContain("Compute (self-reported)");
     expect(sent[0].html).not.toContain("<script>");
     expect(sent[0].html).toContain("&lt;script&gt;");
 

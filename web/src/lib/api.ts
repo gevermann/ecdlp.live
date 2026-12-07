@@ -430,6 +430,110 @@ export async function deleteAdminSubmission(
   return data;
 }
 
+export interface AdminXPostItem {
+  id: number;
+  dedupeKey: string;
+  kind:
+    | "daily_drop"
+    | "first_ever"
+    | "daily_first_blood"
+    | "all_time_record"
+    | "canary_breach"
+    | "upcoming";
+  curveId: string | null;
+  round: number | null;
+  submissionId: number | null;
+  status: "pending" | "posted" | "skipped" | "failed";
+  text: string;
+  tweetId: string | null;
+  errorMessage: string | null;
+  createdAtMs: number;
+  postedAtMs: number | null;
+}
+
+export interface AdminXPostsResponse {
+  config: {
+    enabled: boolean;
+    credentialsConfigured: boolean;
+    environment: string;
+    handle: string | null;
+  };
+  monthlyPostedCount: number;
+  monthlyLimit: number;
+  unsolvedCurves: Array<{
+    id: CurveId;
+    displayName: string;
+    belowProductionLine: boolean;
+  }>;
+  upcomingDraft: string;
+  posts: AdminXPostItem[];
+}
+
+export async function fetchAdminXPosts(
+  token: string,
+  limit = 40
+): Promise<AdminXPostsResponse> {
+  const resp = await fetch(`/api/admin/x/posts?limit=${limit}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await resp.json()) as AdminXPostsResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export async function postAdminXAnnouncement(
+  token: string,
+  payload: { text: string; kind?: "upcoming" | "daily_drop"; dryRun?: boolean }
+): Promise<{
+  ok: boolean;
+  dryRun?: boolean;
+  weightedLength?: number;
+  wouldPostLive?: boolean;
+  result?: { outcome: string; postId: number | null; tweetId: string | null; error: string | null };
+}> {
+  const resp = await fetch("/api/admin/x/post", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await resp.json()) as {
+    ok: boolean;
+    error?: string;
+    dryRun?: boolean;
+    weightedLength?: number;
+    wouldPostLive?: boolean;
+    result?: { outcome: string; postId: number | null; tweetId: string | null; error: string | null };
+  };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export async function retryAdminXPost(
+  token: string,
+  retryPostId: number
+): Promise<{ ok: true; post: AdminXPostItem }> {
+  const resp = await fetch("/api/admin/x/post", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ retryPostId }),
+  });
+  const data = (await resp.json()) as { ok: true; post: AdminXPostItem; error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
 export async function submitProof(payload: {
   curveId: CurveId;
   round: number;
