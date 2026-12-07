@@ -29,6 +29,7 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ecdlp64 => b"ECDLP.LIVE-V1-with-ECDLP64_XMD:SHA-256_SSWU_RO_",
         CurveId::Ecdlp80 => b"ECDLP.LIVE-V1-with-ECDLP80_XMD:SHA-256_SSWU_RO_",
         CurveId::Ecdlp96 => b"ECDLP.LIVE-V1-with-ECDLP96_XMD:SHA-256_SSWU_RO_",
+        CurveId::Eccp109 => b"ECDLP.LIVE-V1-with-ECCp109_XMD:SHA-256_SSWU_RO_",
         CurveId::Secp112r1 => b"ECDLP.LIVE-V1-with-secp112r1_XMD:SHA-256_SSWU_RO_",
         CurveId::P160 => b"ECDLP.LIVE-V1-with-secp160r1_XMD:SHA-256_SSWU_RO_",
         CurveId::P192 => b"ECDLP.LIVE-V1-with-P192_XMD:SHA-256_SSWU_RO_",
@@ -397,6 +398,67 @@ mod full_curves_h2c {
         Some((x3, y3))
     }
 
+    /// General modular square root mod odd prime p (direct p ≡ 3 mod 4 or Tonelli-Shanks for p ≡ 1 mod 4).
+    fn sqrt_mod_generic(val: &BigUint, p: &BigUint, z_non_sq: &BigUint) -> Option<BigUint> {
+        let a = val % p;
+        if a.is_zero() {
+            return Some(BigUint::zero());
+        }
+        let one = BigUint::one();
+        let four = BigUint::from(4u32);
+        if (p % &four) == BigUint::from(3u32) {
+            let r = a.modpow(&((p + &one) >> 2), p);
+            return if mul_m(&r, &r, p) == a { Some(r) } else { None };
+        }
+        let half = (p - &one) >> 1;
+        if a.modpow(&half, p) != one {
+            return None;
+        }
+        let mut q = p - &one;
+        let mut s: u32 = 0;
+        while !q.bit(0) {
+            q >>= 1;
+            s += 1;
+        }
+        let mut m = s;
+        let mut c = z_non_sq.modpow(&q, p);
+        let mut t = a.modpow(&q, p);
+        let mut r = a.modpow(&((&q + &one) >> 1), p);
+        while t != one {
+            let mut i = 1u32;
+            let mut t2i = mul_m(&t, &t, p);
+            while t2i != one {
+                t2i = mul_m(&t2i, &t2i, p);
+                i += 1;
+            }
+            let shift_exp = BigUint::one() << (m - i - 1);
+            let b = c.modpow(&shift_exp, p);
+            r = mul_m(&r, &b, p);
+            c = mul_m(&b, &b, p);
+            t = mul_m(&t, &c, p);
+            m = i;
+        }
+        if mul_m(&r, &r, p) == a {
+            Some(r)
+        } else {
+            None
+        }
+    }
+
+    /// RFC 9380 Appendix F.2.1.1 generic `sqrt_ratio(u, v)` for primes p ≡ 1 (mod 4) using known non-square Z.
+    fn sqrt_ratio_generic_big(u: &BigUint, v: &BigUint, p: &BigUint, z: &BigUint) -> (bool, BigUint) {
+        let ratio = mul_m(u, &inv_m(v, p), p);
+        if ratio.is_zero() {
+            return (true, BigUint::zero());
+        }
+        if let Some(y1) = sqrt_mod_generic(&ratio, p, z) {
+            return (true, y1);
+        }
+        let y2 = sqrt_mod_generic(&mul_m(z, &ratio, p), p, z)
+            .expect("Z must be a non-square mod p for RFC 9380 SSWU");
+        (false, y2)
+    }
+
     /// RFC 9380 Appendix F.2.1.2 `sqrt_ratio_3mod4(u, v)` over arbitrary prime p ≡ 3 (mod 4).
     fn sqrt_ratio_3mod4_big(
         u: &BigUint,
@@ -416,7 +478,7 @@ mod full_curves_h2c {
         (is_qr, y)
     }
 
-    /// RFC 9380 §6.6.2 / Appendix F.2 straight-line `map_to_curve_simple_swu(u)` for p ≡ 3 (mod 4).
+    /// RFC 9380 §6.6.2 / Appendix F.2 straight-line `map_to_curve_simple_swu(u)` for any odd prime p.
     fn map_to_curve_sswu_big(
         p: &BigUint,
         a: &BigUint,
@@ -424,10 +486,6 @@ mod full_curves_h2c {
         z: &BigUint,
         u: &BigUint,
     ) -> (BigUint, BigUint) {
-        let c1 = (p - BigUint::from(3u32)) >> 2;
-        let c2_exp = (p + BigUint::one()) >> 2;
-        let c2 = neg_m(z, p).modpow(&c2_exp, p); // sqrt(-Z) mod p
-
         let tv1 = mul_m(z, &mul_m(u, u, p), p);
         let tv2 = add_m(&mul_m(&tv1, &tv1, p), &tv1, p);
         let tv3 = mul_m(b, &add_m(&tv2, &BigUint::one(), p), p);
@@ -441,7 +499,14 @@ mod full_curves_h2c {
         let tv5_b = mul_m(b, &tv6_cu, p);
         let gx1_num = add_m(&tv2_g, &tv5_b, p);
         let x2_num = mul_m(&tv1, &tv3, p);
-        let (is_gx1_square, y1) = sqrt_ratio_3mod4_big(&gx1_num, &tv6_cu, p, &c1, &c2);
+        let (is_gx1_square, y1) = if (p % BigUint::from(4u32)) == BigUint::from(3u32) {
+            let c1 = (p - BigUint::from(3u32)) >> 2;
+            let c2_exp = (p + BigUint::one()) >> 2;
+            let c2 = neg_m(z, p).modpow(&c2_exp, p); // sqrt(-Z) mod p
+            sqrt_ratio_3mod4_big(&gx1_num, &tv6_cu, p, &c1, &c2)
+        } else {
+            sqrt_ratio_generic_big(&gx1_num, &tv6_cu, p, z)
+        };
         let y2 = mul_m(&mul_m(&tv1, u, p), &y1, p);
         let x_num = if is_gx1_square { tv3 } else { x2_num };
         let mut y = if is_gx1_square { y1 } else { y2 };

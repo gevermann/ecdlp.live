@@ -90,6 +90,7 @@ fn main() {
     let big_cases: &[(CurveId, &str)] = &[
         (CurveId::Ecdlp80, "1a2b3c4d5e6f708192a3"),
         (CurveId::Ecdlp96, "0123456789abcdef01234567"),
+        (CurveId::Eccp109, "0d1e2f3a4b5c6d7e8f90a1b2c3d4"),
         (CurveId::Secp112r1, "7a1b2c3d4e5f60718293a4b5c6d7"),
         (CurveId::P160, "00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4"),
         (CurveId::P192, "5566778899aabbccddeeff00112233445566778899aabbcc"),

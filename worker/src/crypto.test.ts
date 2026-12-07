@@ -94,9 +94,9 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker parity & 18-curve coverage", () => {
-  it("derives valid NUMS public keys on all 18 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
-    expect(ALL_CURVES.length).toBe(18);
+describe("Rust WASM <-> TypeScript Worker parity & 19-curve coverage", () => {
+  it("derives valid NUMS public keys on all 19 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
+    expect(ALL_CURVES.length).toBe(19);
     expect(ALL_CURVES.some((c) => c.id === "ecdlp-80")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ecdlp-96")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p160")).toBe(true);
@@ -142,7 +142,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 18-curve coverage", () => {
     }
   });
 
-  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 18 curves and official Appendix J.1.1 P-256", () => {
+  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 19 curves and official Appendix J.1.1 P-256", () => {
     // 1. Official RFC 9380 Appendix J.1.1 P-256 test vector ("abc") via our generic BigInt SSWU implementation
     const p256P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
     const p256A = p256P - 3n;
@@ -203,6 +203,14 @@ describe("Rust WASM <-> TypeScript Worker parity & 18-curve coverage", () => {
         uncompressedHex: "04e7c721a92ff58061e4561b4f3c4f2cee4aeb4fa9f85ccf15",
         xHex: "e7c721a92ff58061e4561b4f",
         yHex: "3c4f2cee4aeb4fa9f85ccf15",
+        x25519UHex: null,
+      },
+      {
+        curveId: "eccp-109" as const,
+        compressedHex: "0312d4638aa5856cd25c9797775a7f",
+        uncompressedHex: "0412d4638aa5856cd25c9797775a7f09232bc5a19002d10dfd59b30407",
+        xHex: "12d4638aa5856cd25c9797775a7f",
+        yHex: "09232bc5a19002d10dfd59b30407",
         x25519UHex: null,
       },
       {
@@ -681,6 +689,16 @@ const RUST_TWELVE_CURVE_TEST_VECTORS = [
     malSigHex: "6fc3cc349b4270f5ef159658a945610fa10ed4673bf3a060",
   },
   {
+    curveId: "eccp-109" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "0206397ee7304bb109d1ef3856fb91",
+    pubUncomp: "0406397ee7304bb109d1ef3856fb911116d53f3b3410a924a5497272e0",
+    wrongPubComp: "031266c422fb5ba8565c3fdd1d6708",
+    sigHex: "187dbaa13a9f1518db199a67da28090d926509b68f8799113a838a2a",
+    malSigHex: "187dbaa13a9f1518db199a67da2812c7e71421817b7d033bd923d0bb",
+  },
+  {
     curveId: "secp112r1" as const,
     round: 34570612,
     handle: "sig_test",
@@ -812,8 +830,8 @@ const RUST_TWELVE_CURVE_TEST_VECTORS = [
   },
 ];
 
-describe("All 18 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
-  it("validates every curve (18/18) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
+describe("All 19 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
+  it("validates every curve (19/19) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
     expect(RUST_TWELVE_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
 
     for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {

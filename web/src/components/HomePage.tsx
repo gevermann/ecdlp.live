@@ -114,7 +114,7 @@ export function HomePage({
   );
 
   const isPairing = activeTrack === "pairing";
-  const skeletonAboveCount = isPairing ? 4 : 8;
+  const skeletonAboveCount = isPairing ? 4 : 9;
   const skeletonBelowCount = isPairing ? 2 : 4;
 
   // Quietly highlight the hardest broken pairing curve when viewing the Prime track so visitors discover /pairings

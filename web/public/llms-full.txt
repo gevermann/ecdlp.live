@@ -9,7 +9,7 @@
 
 `ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels. It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
 
-At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives eighteen fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two parallel tracks: 12 plain prime-field curves and 6 pairing-friendly curves. No private key is ever generated, known, or stored by anyone.
+At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives nineteen fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two parallel tracks: 13 plain prime-field curves and 6 pairing-friendly curves. No private key is ever generated, known, or stored by anyone.
 
 Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Any validated signature on a curve below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`, `BN254`, `BLS12-381`) immediately triggers a site-wide canary breach banner.
 
@@ -34,6 +34,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ecdlp-64` | Daily sprint | 64 | `2^32` ops | `ECDLP64_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 24B | 7 |
 | `ecdlp-80` | Single-GPU marathon | 80 | `2^40` ops | `ECDLP80_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 26B | -4 |
 | `ecdlp-96` | Multi-GPU marathon | 96 | `2^48` ops | `ECDLP96_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 28B | -4 |
+| `eccp-109` | Certicom 1997 challenge | 109 | `2^54.5` ops | `ECCp109_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 3 |
 | `secp112r1` | Legacy stepping stone | 112 | `2^56` ops | `secp112r1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 14 |
 | `p160` | Legacy stepping stone | 160 | `2^80` ops | `secp160r1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 36B | 3 |
 | `p192` | Legacy stepping stone | 192 | `2^96` ops | `P192_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 40B | -5 |
@@ -50,7 +51,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 
 ## Public Key Wire Formats
 
-- **Short-Weierstrass curves (17 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`. `bls12-381` also accepts 48-byte IETF Zcash/BLS compressed points.
+- **Short-Weierstrass curves (18 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`. `bls12-381` also accepts 48-byte IETF Zcash/BLS compressed points.
 - **Ed25519:** Compressed **IETF RFC 8032 §5.1.2** (32-byte little-endian `y` with `sign(x)` in bit 255), plus the birational **IETF RFC 7748 §4.1** X25519 Montgomery `u`-coordinate.
 
 ## Proof Payload, Verifier Rules & Nonce-Reuse Protection

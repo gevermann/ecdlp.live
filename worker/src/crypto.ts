@@ -120,6 +120,75 @@ function modInv(a: bigint, m: bigint): bigint | null {
   return t < 0n ? t + m : t;
 }
 
+/** General modular square root mod odd prime p (direct p ≡ 3 mod 4 or Tonelli-Shanks for p ≡ 1 mod 4). */
+function sqrtModBig(val: bigint, p: bigint, nonSquareHint?: bigint): bigint | null {
+  const a = mod(val, p);
+  if (a === 0n) return 0n;
+  if ((p & 3n) === 3n) {
+    const r = modPow(a, (p + 1n) >> 2n, p);
+    return (r * r) % p === a ? r : null;
+  }
+  const half = (p - 1n) >> 1n;
+  if (modPow(a, half, p) !== 1n) return null;
+  let q = p - 1n;
+  let s = 0;
+  while ((q & 1n) === 0n) {
+    q >>= 1n;
+    s += 1;
+  }
+  let z =
+    nonSquareHint !== undefined && modPow(mod(nonSquareHint, p), half, p) === p - 1n
+      ? mod(nonSquareHint, p)
+      : 2n;
+  while (modPow(z, half, p) !== p - 1n) {
+    z += 1n;
+  }
+  let m = s;
+  let c = modPow(z, q, p);
+  let t = modPow(a, q, p);
+  let r = modPow(a, (q + 1n) >> 1n, p);
+  while (t !== 1n) {
+    let i = 1;
+    let t2i = (t * t) % p;
+    while (t2i !== 1n) {
+      t2i = (t2i * t2i) % p;
+      i += 1;
+    }
+    const b = modPow(c, 1n << BigInt(m - i - 1), p);
+    r = (r * b) % p;
+    c = (b * b) % p;
+    t = (t * c) % p;
+    m = i;
+  }
+  return (r * r) % p === a ? r : null;
+}
+
+/** RFC 9380 Appendix F.2.1.1 generic `sqrt_ratio(u, v)` for primes p ≡ 1 (mod 4) using known non-square Z. */
+function sqrtRatioGenericBig(
+  u: bigint,
+  v: bigint,
+  p: bigint,
+  z: bigint
+): { isQr: boolean; y: bigint } {
+  const invV = modInv(v, p);
+  if (invV === null) {
+    throw new Error("RFC 9380 sqrt_ratio encountered zero denominator");
+  }
+  const ratio = mod(u * invV, p);
+  if (ratio === 0n) {
+    return { isQr: true, y: 0n };
+  }
+  const y1 = sqrtModBig(ratio, p, z);
+  if (y1 !== null) {
+    return { isQr: true, y: y1 };
+  }
+  const y2 = sqrtModBig(mod(z * ratio, p), p, z);
+  if (y2 === null) {
+    throw new Error("RFC 9380 sqrt_ratio failed: Z must be non-square mod p");
+  }
+  return { isQr: false, y: y2 };
+}
+
 /** RFC 9380 Appendix F.2.1.2 `sqrt_ratio_3mod4(u, v)` for primes p ≡ 3 (mod 4). */
 function sqrtRatio3Mod4Big(
   u: bigint,
@@ -138,7 +207,7 @@ function sqrtRatio3Mod4Big(
   return { isQr, y: isQr ? y1 : y2 };
 }
 
-/** RFC 9380 §6.6.2 / Appendix F.2 straight-line `map_to_curve_simple_swu(u)` for p ≡ 3 (mod 4). */
+/** RFC 9380 §6.6.2 / Appendix F.2 straight-line `map_to_curve_simple_swu(u)` for any odd prime p. */
 function mapToCurveSswuBig(
   p: bigint,
   a: bigint,
@@ -146,10 +215,6 @@ function mapToCurveSswuBig(
   z: bigint,
   u: bigint
 ): { x: bigint; y: bigint } {
-  const c1 = (p - 3n) >> 2n;
-  const c2Exp = (p + 1n) >> 2n;
-  const c2 = modPow(mod(-z, p), c2Exp, p); // sqrt(-Z) mod p
-
   const tv1 = mod(z * mod(u * u, p), p);
   const tv2 = mod(tv1 * tv1 + tv1, p);
   const tv3 = mod(b * mod(tv2 + 1n, p), p);
@@ -163,7 +228,16 @@ function mapToCurveSswuBig(
   const tv5B = mod(b * tv6Cu, p);
   const gx1Num = mod(tv2G + tv5B, p);
   const x2Num = mod(tv1 * tv3, p);
-  const { isQr, y: y1 } = sqrtRatio3Mod4Big(gx1Num, tv6Cu, p, c1, c2);
+  const { isQr, y: y1 } =
+    (p & 3n) === 3n
+      ? sqrtRatio3Mod4Big(
+          gx1Num,
+          tv6Cu,
+          p,
+          (p - 3n) >> 2n,
+          modPow(mod(-z, p), (p + 1n) >> 2n, p)
+        )
+      : sqrtRatioGenericBig(gx1Num, tv6Cu, p, z);
   const y2 = mod(mod(tv1 * u, p) * y1, p);
   const xNum = isQr ? tv3 : x2Num;
   let y = isQr ? y1 : y2;
@@ -504,11 +578,11 @@ export function parsePublicKeyHex(
         throw new Error(`${curveId} public key x-coordinate out of field range`);
       }
       const rhs = mod(x * x * x + c.a * x + c.b, c.p);
-      const sqrtExp = (c.p + 1n) >> 2n;
-      y = modPow(rhs, sqrtExp, c.p);
-      if ((y * y) % c.p !== rhs) {
+      const yRoot = sqrtModBig(rhs, c.p);
+      if (yRoot === null) {
         throw new Error(`${curveId} compressed public key is not on the curve`);
       }
+      y = yRoot;
       const wantOdd = bytes[0] === 0x03;
       if (((y & 1n) === 1n) !== wantOdd) {
         y = mod(c.p - y, c.p);
