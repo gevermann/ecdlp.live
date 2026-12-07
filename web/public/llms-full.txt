@@ -34,7 +34,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ecdlp-64` | Daily sprint | 64 | `2^32` ops | `ECDLP64_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 24B | 7 |
 | `ecdlp-80` | Single-GPU marathon | 80 | `2^40` ops | `ECDLP80_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 26B | -4 |
 | `ecdlp-96` | Multi-GPU marathon | 96 | `2^48` ops | `ECDLP96_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 28B | -4 |
-| `eccp-109` | Certicom 1997 challenge | 109 | `2^54.5` ops | `ECCp109_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 3 |
+| `eccp-109` | Certicom 1997 challenge | 109 | `2^54` ops | `ECCp109_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 3 |
 | `secp112r1` | Legacy stepping stone | 112 | `2^56` ops | `secp112r1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 30B | 14 |
 | `p160` | Legacy stepping stone | 160 | `2^80` ops | `secp160r1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 36B | 3 |
 | `p192` | Legacy stepping stone | 192 | `2^96` ops | `P192_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 40B | -5 |

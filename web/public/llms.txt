@@ -19,7 +19,7 @@
 - [ECDLP-64](https://ecdlp.live/curve/ecdlp-64): 64-bit sprint (~2^32 ops, multi-core CPU or GPU solver).
 - [ECDLP-80](https://ecdlp.live/curve/ecdlp-80): 80-bit marathon (~2^40 ops, single GPU / Metal / FPGA arena).
 - [ECDLP-96](https://ecdlp.live/curve/ecdlp-96): 96-bit marathon (~2^48 ops, multi-GPU / cluster arena).
-- [ECCp-109](https://ecdlp.live/curve/eccp-109): 109-bit Certicom 1997 Level I Challenge (~2^54.5 ops, broken in 2002 on ~10,000 PCs in 549 days).
+- [ECCp-109](https://ecdlp.live/curve/eccp-109): 109-bit Certicom 1997 Level I Challenge (~2^54 ops, broken in 2002 on ~10,000 PCs in 549 days).
 - [secp112r1](https://ecdlp.live/curve/secp112r1): 112-bit legacy curve (~2^56 ops, broken historically in 2009).
 - [P-160](https://ecdlp.live/curve/p160): 160-bit legacy curve (~2^80 ops, beyond public academic records).
 - [P-192](https://ecdlp.live/curve/p192): 192-bit legacy curve (~2^96 ops, NIST SP 800-186 legacy).

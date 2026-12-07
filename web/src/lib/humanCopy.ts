@@ -124,8 +124,8 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rowBg: "rgba(155, 66, 5, 0.108)",
     rowBorder: "rgba(155, 66, 5, 0.35)",
     difficultyPct: 44,
-    rhoShort: "2⁵⁴·⁵",
-    log2Work: 54.5,
+    rhoShort: "2⁵⁴",
+    log2Work: 54,
   },
   secp112r1: {
     curveName: "secp112r1",

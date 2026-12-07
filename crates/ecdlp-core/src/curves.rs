@@ -196,7 +196,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 14,
         sig_bytes: 28,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "2^54.5 ops",
+        expected_rho_ops: "2^54 ops",
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Certicom 1997 Level I Challenge (broken 2002 on ~10,000 PCs in 549 days)",
