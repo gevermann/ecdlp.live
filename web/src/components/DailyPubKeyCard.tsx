@@ -48,7 +48,7 @@ export function DailyPubKeyCard({
         backgroundColor: pres.rowBg,
         borderColor: pres.rowBorder,
       }}
-      className="rounded-[3px] border px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5"
+      className="rounded-[3px] border px-3.5 py-2.5 sm:px-5 sm:py-4 space-y-2 sm:space-y-2.5"
     >
       <div className="flex items-center justify-between gap-3">
         <h2
@@ -83,7 +83,7 @@ export function DailyPubKeyCard({
       {/* Full untruncated compressed public key */}
       <div
         data-testid="daily-public-key"
-        className="font-mono text-[15px] sm:text-[17px] leading-[1.5] font-medium text-[#1B1414] [overflow-wrap:anywhere] select-all"
+        className="font-mono text-[13.5px] sm:text-[17px] leading-[1.45] sm:leading-[1.5] font-medium text-[#1B1414] [overflow-wrap:anywhere] select-all"
       >
         {pk.compressedHex}
       </div>

@@ -48,10 +48,10 @@ export function RhoCanvas({
     mode === "mov"
       ? curveId === "ss-36"
         ? "Transfer via Tate pairing & solve in G_T"
-        : "Run MOV solver in G_T (~1–2m)"
+        : "Run MOV solver in G_T (~5–15s)"
       : curveId === "ecdlp-36" || curveId === "ss-36"
         ? "Run Pollard's rho"
-        : "Run Pollard's rho (~1–2m)";
+        : "Run Pollard's rho (~5–15s)";
   const resolvedLabel = buttonLabel ?? defaultLabel;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

@@ -980,3 +980,104 @@ export async function getProofBundleRecord(
     challenge,
   };
 }
+
+export interface FeedSubmissionItem {
+  id: number;
+  curveId: CurveId;
+  round: number;
+  utcDate: string;
+  handle: string;
+  verifiedAtMs: number;
+  solveMs: number;
+  computeMs: number | null;
+  clientMeta: string | null;
+  isFirstBlood: boolean;
+  isAllTimeRecord: boolean;
+  isFirstEver: boolean;
+  isProductionBreach: boolean;
+}
+
+/**
+ * Fetches recent high-signal verified proofs for `/feed.xml` (Atom 1.0):
+ * all production canary breaches, all >=64-bit prime / >=128-bit pairing breaks,
+ * all daily First Blood winners, and all all-time curve records.
+ */
+export async function getRecentFeedItems(
+  db: DbClient,
+  limit = 30
+): Promise<FeedSubmissionItem[]> {
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+  const nonTrivialCurveIds = ALL_CURVES.filter((c) => c.bits >= 64).map((c) => c.id);
+  const inPlaceholders = nonTrivialCurveIds.map(() => "?").join(", ");
+
+  const res = await db
+    .prepare(
+      `SELECT
+         s.id,
+         s.curve_id,
+         s.round,
+         s.utc_date,
+         s.handle,
+         s.verified_at_ms,
+         s.solve_ms,
+         s.compute_ms,
+         s.client_meta,
+         CASE WHEN dw.winner_submission_id = s.id THEN 1 ELSE 0 END AS is_first_blood,
+         CASE WHEN cr.fastest_submission_id = s.id THEN 1 ELSE 0 END AS is_all_time_record,
+         CASE WHEN cr.first_ever_submission_id = s.id THEN 1 ELSE 0 END AS is_first_ever,
+         CASE WHEN cb.submission_id IS NOT NULL THEN 1 ELSE 0 END AS is_canary_breach
+       FROM submissions s
+       LEFT JOIN daily_winners dw
+         ON dw.curve_id = s.curve_id AND dw.round = s.round AND dw.winner_submission_id = s.id
+       LEFT JOIN curve_records cr
+         ON cr.curve_id = s.curve_id
+         AND (cr.fastest_submission_id = s.id OR cr.first_ever_submission_id = s.id)
+       LEFT JOIN canary_breaches cb
+         ON cb.submission_id = s.id
+       WHERE
+         cb.submission_id IS NOT NULL
+         OR dw.winner_submission_id IS NOT NULL
+         OR cr.fastest_submission_id IS NOT NULL
+         OR cr.first_ever_submission_id IS NOT NULL
+         OR s.curve_id IN (${inPlaceholders})
+       ORDER BY s.verified_at_ms DESC, s.id DESC
+       LIMIT ?`
+    )
+    .bind(...nonTrivialCurveIds, safeLimit)
+    .all<{
+      id: number;
+      curve_id: string;
+      round: number;
+      utc_date: string;
+      handle: string;
+      verified_at_ms: number;
+      solve_ms: number;
+      compute_ms: number | null;
+      client_meta: string | null;
+      is_first_blood: number;
+      is_all_time_record: number;
+      is_first_ever: number;
+      is_canary_breach: number;
+    }>();
+
+  const items: FeedSubmissionItem[] = [];
+  for (const row of res.results ?? []) {
+    if (!isCurveId(row.curve_id)) continue;
+    items.push({
+      id: row.id,
+      curveId: row.curve_id,
+      round: row.round,
+      utcDate: row.utc_date,
+      handle: row.handle,
+      verifiedAtMs: row.verified_at_ms,
+      solveMs: row.solve_ms,
+      computeMs: row.compute_ms ?? null,
+      clientMeta: row.client_meta ?? null,
+      isFirstBlood: row.is_first_blood === 1,
+      isAllTimeRecord: row.is_all_time_record === 1,
+      isFirstEver: row.is_first_ever === 1,
+      isProductionBreach: row.is_canary_breach === 1 || isBelowProductionLine(row.curve_id),
+    });
+  }
+  return items;
+}

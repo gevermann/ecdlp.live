@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  ApiError,
   fetchDrandHistory,
   type BreachedCanaryAlert,
   type DrandHistoryResponse,
@@ -100,7 +101,16 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
     setLoadingMore(true);
     setError(null);
     try {
-      const res = await fetchDrandHistory({ end: meta.nextEndDate, days: 7 });
+      let res: DrandHistoryResponse;
+      try {
+        res = await fetchDrandHistory({ end: meta.nextEndDate, days: 3 });
+      } catch (firstErr) {
+        if (firstErr instanceof ApiError && firstErr.status === 429) {
+          res = await fetchDrandHistory({ end: meta.nextEndDate, days: 2 });
+        } else {
+          throw firstErr;
+        }
+      }
       if (cancelledRef.current) return;
       const { days: olderDays, ...rest } = res;
       setMeta(rest);

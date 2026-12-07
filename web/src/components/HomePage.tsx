@@ -27,12 +27,6 @@ const LeaderboardPanel = lazyWithRetry(() =>
   }))
 );
 
-const PairingReferenceSection = lazyWithRetry(() =>
-  import("@/components/PairingReferenceSection").then((m) => ({
-    default: m.PairingReferenceSection,
-  }))
-);
-
 interface HomePageProps {
   activeTrack?: CurveTrack;
   onBreachedCanaries: (breaches: BreachedCanaryAlert[]) => void;
@@ -123,6 +117,11 @@ export function HomePage({
   const skeletonAboveCount = isPairing ? 4 : 8;
   const skeletonBelowCount = isPairing ? 2 : 4;
 
+  // Quietly highlight the hardest broken pairing curve when viewing the Prime track so visitors discover /pairings
+  const hardestBrokenPairing = overview?.curves
+    .filter((c) => c.track === "pairing" && c.allTimeRecord !== null)
+    .sort((a, b) => b.bits - a.bits)[0];
+
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 sm:px-8">
       <section className="pt-4 pb-3 sm:pt-5 sm:pb-3.5 space-y-1.5">
@@ -194,9 +193,23 @@ export function HomePage({
         </div>
 
         <p className="hidden md:block pb-2 font-mono text-[11px] text-[#574A45]">
-          {isPairing
-            ? "Two-front min(G₁ rho, G_T exTNFS) · e: G₁ × G₂ → G_T"
-            : "1D Pollard's rho hardness · k ≈ r"}
+          {isPairing ? (
+            <>
+              Two-front min(G₁ rho, G_T exTNFS) ·{" "}
+              <Link to="/algorithms#pairings" className="editorial-link text-[#6D2222]">
+                how pairings weaken ECDLP
+              </Link>
+            </>
+          ) : hardestBrokenPairing ? (
+            <>
+              1D Pollard&apos;s rho hardness ·{" "}
+              <Link to="/pairings" className="editorial-link text-[#6D2222]">
+                {hardestBrokenPairing.displayName.split(" ")[0]} cracked on Pairings →
+              </Link>
+            </>
+          ) : (
+            "1D Pollard's rho hardness · k ≈ r"
+          )}
         </p>
       </div>
 
@@ -236,82 +249,41 @@ export function HomePage({
         />
       ) : null}
 
-      {/* Parallel Equivalence Strip on Pairing track — calibrates Pairing curves directly against Prime curves */}
-      {isPairing && (
-        <section
-          aria-label="Parallel security calibration against prime curves"
-          data-testid="pairing-equivalence-strip"
-          className="mt-5 grid grid-cols-1 sm:grid-cols-3 border-y border-[#1B1414]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#1B1414]/12 text-xs"
-        >
-          <div className="py-3 sm:pr-4 space-y-0.5">
-            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
-              <Link to="/curve/bn254" className="hover:text-[#6D2222]">
-                BN254 (~2¹⁰⁰)
-              </Link>{" "}
-              <span className="text-[#574A45]">↔</span>{" "}
-              <Link to="/curve/p192" className="hover:text-[#6D2222]">
-                P-192 (2⁹⁶)
-              </Link>
-            </div>
-            <p className="text-[#524541] leading-snug">
-              3,044-bit F_(p¹²) exTNFS drops BN254 ~27 bits below its 2¹²⁷ G₁ rho front.
-            </p>
-          </div>
+      <section className="mt-9">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          {loadingOverview && !overview ? (
+            <div className="text-xs text-[#574A45] py-1">Loading verified proof ledger…</div>
+          ) : overview ? (
+            <button
+              type="button"
+              onClick={() => setLedgerOpen((v) => !v)}
+              aria-expanded={ledgerOpen}
+              className="inline-flex items-center gap-1.5 py-1.5 text-sm text-[#524541] hover:text-[#6D2222] transition-colors cursor-pointer"
+            >
+              <span className="editorial-link">
+                {ledgerOpen
+                  ? "Hide verified proof ledger"
+                  : isPairing
+                    ? "View pairing verified proof ledger"
+                    : "View verified proof ledger"}
+              </span>
+              {ledgerOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          ) : null}
 
-          <div className="py-3 sm:px-4 space-y-0.5">
-            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
-              <Link to="/curve/bls12-381" className="hover:text-[#6D2222]">
-                BLS12-381 (~2¹²⁴)
-              </Link>{" "}
-              <span className="text-[#574A45]">↔</span>{" "}
-              <Link to="/curve/ed25519" className="hover:text-[#6D2222]">
-                Ed25519 / P-256
-              </Link>
-            </div>
-            <p className="text-[#524541] leading-snug">
-              Balanced two-front security across G₁ and 4,569-bit F_(p¹²); anchors drand.
-            </p>
-          </div>
-
-          <div className="py-3 sm:pl-4 space-y-0.5">
-            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
-              <span className="text-[#6D2222]">381-bit p</span>{" "}
-              <span className="text-[#574A45]">≠</span>{" "}
-              <Link to="/curve/p384" className="hover:text-[#6D2222]">
-                P-384 (2¹⁹²)
-              </Link>
-            </div>
-            <p className="text-[#524541] leading-snug">
-              The wider prime defends F_(p¹²) against SexTNFS; subgroup order r stays 255-bit.
-            </p>
-          </div>
-        </section>
-      )}
-
-      <section className={cn(isPairing ? "mt-6" : "mt-9")}>
-        {loadingOverview && !overview ? (
-          <div className="text-xs text-[#574A45] py-1">Loading verified proof ledger…</div>
-        ) : overview ? (
-          <button
-            type="button"
-            onClick={() => setLedgerOpen((v) => !v)}
-            aria-expanded={ledgerOpen}
-            className="inline-flex items-center gap-1.5 py-1.5 text-sm text-[#524541] hover:text-[#6D2222] transition-colors cursor-pointer"
-          >
-            <span className="editorial-link">
-              {ledgerOpen
-                ? "Hide verified proof ledger"
-                : isPairing
-                  ? "View pairing verified proof ledger"
-                  : "View verified proof ledger"}
-            </span>
-            {ledgerOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
-        ) : null}
+          {isPairing && (
+            <Link
+              to="/algorithms#pairings"
+              className="text-xs text-[#574A45] hover:text-[#6D2222] transition-colors"
+            >
+              MOV, exTNFS &amp; pairing parameters →
+            </Link>
+          )}
+        </div>
 
         {ledgerOpen && (
           <div className="animate-reveal mt-6">
@@ -335,19 +307,6 @@ export function HomePage({
           </div>
         )}
       </section>
-
-      {/* Below-the-fold Pairing Technical Reference on /pairings */}
-      {isPairing && (
-        <Suspense
-          fallback={
-            <div className="mt-10 py-6 text-xs text-[#6D5D57]">
-              Loading pairing security reference…
-            </div>
-          }
-        >
-          <PairingReferenceSection beacon={overview?.beacon ?? null} />
-        </Suspense>
-      )}
     </main>
   );
 }

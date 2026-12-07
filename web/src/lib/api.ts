@@ -258,6 +258,43 @@ function hydrateOverviewCurve(
   };
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  existingId?: number;
+  existingSolveMs?: number;
+  retryAfterSec?: number;
+
+  constructor(
+    message: string,
+    opts: {
+      status: number;
+      code?: string;
+      existingId?: number;
+      existingSolveMs?: number;
+      retryAfterSec?: number;
+    }
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = opts.status;
+    this.code = opts.code;
+    this.existingId = opts.existingId;
+    this.existingSolveMs = opts.existingSolveMs;
+    this.retryAfterSec = opts.retryAfterSec;
+  }
+}
+
+function parseRetryAfterSec(resp: Response, data?: { retryAfterSec?: number }): number | undefined {
+  if (typeof data?.retryAfterSec === "number" && Number.isFinite(data.retryAfterSec)) {
+    return data.retryAfterSec;
+  }
+  const hdr = resp.headers.get("retry-after");
+  if (!hdr) return undefined;
+  const n = Number(hdr);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 export function proofBundleUrl(proofId: number): string {
   return `/api/proof/${proofId}/bundle`;
 }
@@ -269,9 +306,12 @@ export async function fetchOverview(
   const today = todayUtcDate();
   const qs = utcDate && utcDate !== today ? `?date=${encodeURIComponent(utcDate)}` : "";
   const resp = await fetch(`/api/overview${qs}`, { signal });
-  const data = (await resp.json()) as OverviewResponse & { error?: string };
+  const data = (await resp.json()) as OverviewResponse & { error?: string; retryAfterSec?: number };
   if (!resp.ok) {
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    throw new ApiError(data.error || `HTTP ${resp.status}`, {
+      status: resp.status,
+      retryAfterSec: parseRetryAfterSec(resp, data),
+    });
   }
   return {
     ...data,
@@ -287,9 +327,15 @@ export async function fetchCurveDetail(
   const today = todayUtcDate();
   const qs = utcDate && utcDate !== today ? `?date=${encodeURIComponent(utcDate)}` : "";
   const resp = await fetch(`/api/curve/${encodeURIComponent(curveId)}${qs}`, { signal });
-  const data = (await resp.json()) as CurveDetailResponse & { error?: string };
+  const data = (await resp.json()) as CurveDetailResponse & {
+    error?: string;
+    retryAfterSec?: number;
+  };
   if (!resp.ok) {
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    throw new ApiError(data.error || `HTTP ${resp.status}`, {
+      status: resp.status,
+      retryAfterSec: parseRetryAfterSec(resp, data),
+    });
   }
   return data;
 }
@@ -312,9 +358,15 @@ export async function fetchDrandHistory(
   if (params?.days) qs.set("days", String(params.days));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   const resp = await fetch(`/api/history${suffix}`, { signal });
-  const data = (await resp.json()) as DrandHistoryResponse & { error?: string };
+  const data = (await resp.json()) as DrandHistoryResponse & {
+    error?: string;
+    retryAfterSec?: number;
+  };
   if (!resp.ok) {
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    throw new ApiError(data.error || `HTTP ${resp.status}`, {
+      status: resp.status,
+      retryAfterSec: parseRetryAfterSec(resp, data),
+    });
   }
   return data;
 }
@@ -400,9 +452,19 @@ export async function submitProof(payload: {
       compute_ms: payload.computeMs ?? undefined,
     }),
   });
-  const data = (await resp.json()) as SubmitResponse & { error?: string };
+  const data = (await resp.json()) as SubmitResponse & {
+    error?: string;
+    code?: string;
+    existingId?: number;
+    existingSolveMs?: number;
+  };
   if (!resp.ok) {
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    throw new ApiError(data.error || `HTTP ${resp.status}`, {
+      status: resp.status,
+      code: data.code,
+      existingId: data.existingId,
+      existingSolveMs: data.existingSolveMs,
+    });
   }
   return data;
 }
@@ -463,8 +525,38 @@ export async function fetchProofBundle(
   return data;
 }
 
+const CUSTOM_HANDLE_STORAGE_KEY = "ecdlp_custom_handle_v1";
+const ANON_HANDLE_STORAGE_KEY = "ecdlp_anon_handle_v1";
+const VALID_HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
+
 let cachedAnonHandle: string | null = null;
 let inFlightAnonHandle: Promise<string> | null = null;
+
+export function getSavedCustomHandle(): string | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(CUSTOM_HANDLE_STORAGE_KEY)?.trim() ?? "";
+    return VALID_HANDLE_RE.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCustomHandle(handle: string): void {
+  try {
+    if (typeof window === "undefined") return;
+    const trimmed = handle.trim();
+    if (!trimmed) {
+      window.localStorage.removeItem(CUSTOM_HANDLE_STORAGE_KEY);
+      return;
+    }
+    if (VALID_HANDLE_RE.test(trimmed) && !/^anon_[0-9a-f]{8}$/i.test(trimmed)) {
+      window.localStorage.setItem(CUSTOM_HANDLE_STORAGE_KEY, trimmed);
+    }
+  } catch {
+    // Ignore storage quota / strict privacy errors
+  }
+}
 
 export function randomFallbackAnonHandle(): string {
   const buf = new Uint8Array(4);
@@ -478,25 +570,49 @@ export function randomFallbackAnonHandle(): string {
 }
 
 export function getCachedAnonHandle(): string | null {
-  return cachedAnonHandle;
+  if (cachedAnonHandle) return cachedAnonHandle;
+  try {
+    if (typeof window !== "undefined") {
+      const stored = window.sessionStorage.getItem(ANON_HANDLE_STORAGE_KEY)?.trim() ?? "";
+      if (VALID_HANDLE_RE.test(stored)) {
+        cachedAnonHandle = stored;
+        return stored;
+      }
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+  return null;
+}
+
+function storeCachedAnonHandle(handle: string): void {
+  cachedAnonHandle = handle;
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem(ANON_HANDLE_STORAGE_KEY, handle);
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
 }
 
 export async function fetchAnonHandle(): Promise<string> {
-  if (cachedAnonHandle) return cachedAnonHandle;
+  const cached = getCachedAnonHandle();
+  if (cached) return cached;
   if (!inFlightAnonHandle) {
     inFlightAnonHandle = fetch("/api/anon-handle", { cache: "no-store" })
       .then(async (resp) => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = (await resp.json()) as { handle?: string };
-        if (data.handle && /^[A-Za-z0-9_]{1,15}$/.test(data.handle)) {
-          cachedAnonHandle = data.handle;
+        if (data.handle && VALID_HANDLE_RE.test(data.handle)) {
+          storeCachedAnonHandle(data.handle);
           return data.handle;
         }
         throw new Error("Invalid handle payload");
       })
       .catch(() => {
         const fallback = randomFallbackAnonHandle();
-        cachedAnonHandle = fallback;
+        storeCachedAnonHandle(fallback);
         return fallback;
       })
       .finally(() => {
