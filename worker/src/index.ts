@@ -75,7 +75,7 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.3.4";
+const SERVICE_VERSION = "3.4.0-rc.1";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

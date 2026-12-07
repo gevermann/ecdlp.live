@@ -41,9 +41,10 @@ export function CanaryMatrix({
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
     const logWidthPct = Math.max(9, Math.round((p.log2Work / 192) * 100));
-    // Subtle micro-rhythm tier breathing on the Prime ladder so Marathon (80/96b) & Legacy stand out
-    const addTierBreathing =
-      !isPairingTrack && (curve.id === "ecdlp-80" || curve.id === "eccp-109");
+    // Subtle micro-rhythm tier breathing between Sprint -> Marathon and Marathon -> Legacy on both tracks
+    const addTierBreathing = isPairingTrack
+      ? curve.id === "ss-128" || curve.id === "ss-256"
+      : curve.id === "ecdlp-80" || curve.id === "eccp-109";
 
     const meterTooltip = p.secondaryFrontLabel
       ? `Effective classical security: ${p.log2Work}-bit on shared /192 log2 scale (${p.secondaryFrontLabel}).`

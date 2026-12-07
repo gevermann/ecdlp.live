@@ -67,6 +67,18 @@ const NEXT_RUNG_LINKS: Partial<
     to: "/curve/ss-128",
     label: "Next: SS-128 (MOV + NFS)",
   },
+  "ss-128": {
+    to: "/curve/ss-192",
+    label: "Next: SS-192 (384-bit MOV)",
+  },
+  "ss-192": {
+    to: "/curve/ss-256",
+    label: "Next: SS-256 (512-bit MOV)",
+  },
+  "ss-256": {
+    to: "/curve/mnt4-126",
+    label: "Next: MNT4-126 (4D exTNFS)",
+  },
 };
 
 interface ChallengeBenchProps {

@@ -15,6 +15,9 @@ export type CurveId =
   | "ss-36"
   | "ss-52"
   | "ss-128"
+  | "ss-192"
+  | "ss-256"
+  | "mnt4-126"
   | "bn-128"
   | "bn254"
   | "bls12-381";
@@ -65,7 +68,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 19 curves (13 Prime + 6 Pairing-friendly), ordered by ascending difficulty within each track. */
+/** All 22 curves (13 Prime + 9 Pairing-friendly), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -288,7 +291,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     webcryptoNative: true,
     usageNote: "TLS, CNSA 1.0, high-assurance systems",
   },
-  // Pairing-friendly parallel track (6 curves: 4 above Production Use Line + 2 canaries)
+  // Pairing-friendly parallel track (9 curves: 7 above Production Use Line + 2 canaries)
   {
     id: "ss-36",
     displayName: "SS-36",
@@ -353,6 +356,69 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "MOV bottleneck: 63-bit curve rho collapses to 42-bit GNFS in 256-bit GF(p²)",
   },
   {
+    id: "ss-192",
+    displayName: "SS-192",
+    alias: "Supersingular k=2 (SHA-256 NUMS p)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 190,
+    effectiveSecurityBits: 50,
+    coordBytes: 24,
+    sigBytes: 48,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁵⁰ NFS",
+    embeddingDegree: 2,
+    fieldBits: 192,
+    targetFieldBits: 384,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "MOV bottleneck: 95-bit curve rho collapses to ~50-bit GNFS in 384-bit GF(p²)",
+  },
+  {
+    id: "ss-256",
+    displayName: "SS-256",
+    alias: "Supersingular k=2 (SHA-256 NUMS p)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 254,
+    effectiveSecurityBits: 56,
+    coordBytes: 32,
+    sigBytes: 64,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁵⁶ NFS",
+    embeddingDegree: 2,
+    fieldBits: 256,
+    targetFieldBits: 512,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "256-bit supersingular curve: 127-bit curve rho collapses to ~56-bit GNFS in 512-bit GF(p²)",
+  },
+  {
+    id: "mnt4-126",
+    displayName: "MNT4-126",
+    alias: "Miyaji-Nakabayashi-Takano k=4 (CM D=684811)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 126,
+    effectiveSecurityBits: 58,
+    coordBytes: 16,
+    sigBytes: 32,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁵⁸ exTNFS",
+    embeddingDegree: 4,
+    fieldBits: 126,
+    targetFieldBits: 503,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Ordinary prime-order k=4 curve: 63-bit curve rho vs. ~58-bit 4D exTNFS in 503-bit GF(p⁴)",
+  },
+  {
     id: "bn-128",
     displayName: "BN-128",
     alias: "Barreto-Naehrig k=12 (mini-BN254)",
@@ -371,7 +437,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     limitingFront: "G1",
     browserSolvable: false,
     webcryptoNative: false,
-    usageNote: "Same 128b prime as SS-128; raising k: 2 -> 12 restores G1 rho as the bottleneck",
+    usageNote: "Raising k from 2 -> 4 -> 12 widens GF(p¹²) to 1,536 bits and restores 2⁶⁴ curve rho as the bottleneck",
   },
   {
     id: "bn254",
@@ -470,6 +536,9 @@ export type BigIntWeierstrassCurveId =
   | "ss-36"
   | "ss-52"
   | "ss-128"
+  | "ss-192"
+  | "ss-256"
+  | "mnt4-126"
   | "bn-128"
   | "bn254"
   | "bls12-381";
@@ -646,6 +715,48 @@ export const SMALL_AND_112_PARAMS: Record<
     gy: 0x144770100b24a018c5569eb310504222n,
     h2cMap: "svdw",
   },
+  "ss-192": {
+    id: "ss-192",
+    bits: 190,
+    coordBytes: 24,
+    scalarBytes: 24,
+    p: 0xa51058bcd34160fc58257cbb0a1d6caa51175124e9fb106bn,
+    a: 1n,
+    b: 0n,
+    n: 0x2944162f34d0583f16095f2ec2875b2a9445d4493a7ec41bn,
+    h: 4n,
+    gx: 0xan,
+    gy: 0x1166767a3f18f3918c41770a3011b094e97ad0fbd9bb6baen,
+    h2cMap: "svdw",
+  },
+  "ss-256": {
+    id: "ss-256",
+    bits: 254,
+    coordBytes: 32,
+    scalarBytes: 32,
+    p: 0xaf3284467eae6496fafdf4d5083dd823803c95d4be09905c5002cfd9e54d458bn,
+    a: 1n,
+    b: 0n,
+    n: 0x2bcca1119fab9925bebf7d35420f7608e00f25752f8264171400b3f679535163n,
+    h: 4n,
+    gx: 0x5n,
+    gy: 0x64929ddd8aad8db897b103b93d1ce2142f4d012a7dbafa78d193b0728d79df3en,
+    h2cMap: "svdw",
+  },
+  "mnt4-126": {
+    id: "mnt4-126",
+    bits: 126,
+    coordBytes: 16,
+    scalarBytes: 16,
+    p: 0x33596ba8606bb014d1f9f66e65d97751n,
+    a: 0x33596ba8606bb014d1f9f66e65d9774en,
+    b: 0x229a572ee5271aecdb2b04ac17a13bb9n,
+    n: 0x33596ba8606bb01544a140ea0926d901n,
+    h: 1n,
+    gx: 0x4n,
+    gy: 0x19e86a464e2088c96dec50506c955514n,
+    h2cMap: "sswu",
+  },
   "bn-128": {
     id: "bn-128",
     bits: 128,
@@ -748,7 +859,7 @@ export interface Rfc9380SuiteSpec {
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 19 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 22 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -893,6 +1004,33 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     L: 32,
     zSigned: 4,
     rfcSection: "RFC 9380 §6.6.1",
+  },
+  "ss-192": {
+    suiteId: "SS192_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS192_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 40,
+    zSigned: -3,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "ss-256": {
+    suiteId: "SS256_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS256_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 48,
+    zSigned: -1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "mnt4-126": {
+    suiteId: "MNT4126G1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-MNT4126G1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 32,
+    zSigned: -7,
+    rfcSection: "RFC 9380 §6.6.2",
   },
   "bn-128": {
     suiteId: "BN128G1_XMD:SHA-256_SVDW_RO_",

@@ -1,8 +1,9 @@
-//! Full IETF RFC 9380 hash-to-curve across all 18 ecdlp.live curves (12 Prime + 6 Pairing-friendly):
+//! Full IETF RFC 9380 hash-to-curve across all 22 ecdlp.live curves (13 Prime + 9 Pairing-friendly):
 //! - Production Prime curves: official RFC 9380 §8 suites (P-256, P-384, secp256k1, Ed25519)
-//! - Daily & stepping Prime curves (a = p - 3, p ≡ 3 mod 4, h = 1): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
+//! - Daily & stepping Prime curves (h = 1) + MNT4-126 (a = p - 3, h = 1): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
 //! - Pairing-friendly curves (G1 prime-order r subgroup):
-//!   - SS-36, SS-52, SS-128 (y^2 = x^3 + x, h = 4): RFC 9380 §6.6.1 SVDW (XMD:SHA-256) + [4]P cofactor clear
+//!   - SS-36, SS-52, SS-128, SS-192, SS-256 (y^2 = x^3 + x, h = 4): RFC 9380 §6.6.1 SVDW (XMD:SHA-256) + [4]P cofactor clear
+//!   - MNT4-126 (ordinary k = 4, a = p - 3, h = 1): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
 //!   - BN-128, BN254 (y^2 = x^3 + 3, h = 1): RFC 9380 §6.6.1 SVDW (XMD:SHA-256)
 //!   - BLS12-381 G1 (y^2 = x^3 + 4, h = 126b): official RFC 9380 §8.8.1 BLS12381G1_XMD:SHA-256_SSWU_RO_
 
@@ -40,6 +41,9 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ss36 => b"ECDLP.LIVE-V1-with-SS36_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss52 => b"ECDLP.LIVE-V1-with-SS52_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss128 => b"ECDLP.LIVE-V1-with-SS128_XMD:SHA-256_SVDW_RO_",
+        CurveId::Ss192 => b"ECDLP.LIVE-V1-with-SS192_XMD:SHA-256_SVDW_RO_",
+        CurveId::Ss256 => b"ECDLP.LIVE-V1-with-SS256_XMD:SHA-256_SVDW_RO_",
+        CurveId::Mnt4126 => b"ECDLP.LIVE-V1-with-MNT4126G1_XMD:SHA-256_SSWU_RO_",
         CurveId::Bn128 => b"ECDLP.LIVE-V1-with-BN128G1_XMD:SHA-256_SVDW_RO_",
         CurveId::Bn254 => b"ECDLP.LIVE-V1-with-BN254G1_XMD:SHA-256_SVDW_RO_",
         CurveId::Bls12381 => b"ECDLP.LIVE-V1-with-BLS12381G1_XMD:SHA-256_SSWU_RO_",

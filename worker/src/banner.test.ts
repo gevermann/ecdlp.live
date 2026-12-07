@@ -70,6 +70,9 @@ const TEST_SCALARS: Record<CurveId, string> = {
   "ss-36": "0713579bdf",
   "ss-52": "06543210fedcab",
   "ss-128": "123456789abcdef0123456789abcdef1",
+  "ss-192": "13579bdf2468ace013579bdf2468ace013579bdf2468ace1",
+  "ss-256": "2468ace013579bdf2468ace013579bdf2468ace013579bdf2468ace013579bd1",
+  "mnt4-126": "112233445566778899aabbccddeeff01",
   "bn-128": "2468ace013579bdf2468ace013579bdf",
   bn254: "102030405060708090a0b0c0d0e0f001102030405060708090a0b0c0d0e0f001",
   "bls12-381": "2030405060708090a0b0c0d0e0f001122030405060708090a0b0c0d0e0f00112",
@@ -100,6 +103,9 @@ const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes
   "ss-36": { n: SMALL_AND_112_PARAMS["ss-36"].n, scalarBytes: 5 },
   "ss-52": { n: SMALL_AND_112_PARAMS["ss-52"].n, scalarBytes: 7 },
   "ss-128": { n: SMALL_AND_112_PARAMS["ss-128"].n, scalarBytes: 16 },
+  "ss-192": { n: SMALL_AND_112_PARAMS["ss-192"].n, scalarBytes: 24 },
+  "ss-256": { n: SMALL_AND_112_PARAMS["ss-256"].n, scalarBytes: 32 },
+  "mnt4-126": { n: SMALL_AND_112_PARAMS["mnt4-126"].n, scalarBytes: 16 },
   "bn-128": { n: SMALL_AND_112_PARAMS["bn-128"].n, scalarBytes: 16 },
   bn254: { n: SMALL_AND_112_PARAMS.bn254.n, scalarBytes: 32 },
   "bls12-381": { n: SMALL_AND_112_PARAMS["bls12-381"].n, scalarBytes: 32 },
@@ -382,8 +388,8 @@ function createTestD1(): D1Database {
 }
 
 describe("Difficulty sorting & Production Use Line invariants", () => {
-  it("orders 13 prime curves (9 above / 4 below) and 6 pairing-friendly curves (4 above / 2 below) strictly by ascending effective security", () => {
-    expect(ALL_CURVES).toHaveLength(19);
+  it("orders 13 prime curves (9 above / 4 below) and 9 pairing-friendly curves (7 above / 2 below) strictly by ascending effective security", () => {
+    expect(ALL_CURVES).toHaveLength(22);
     expect(PRIME_CURVES.map((c) => c.id)).toEqual([
       "ecdlp-36",
       "ecdlp-52",
@@ -403,6 +409,9 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "ss-36",
       "ss-52",
       "ss-128",
+      "ss-192",
+      "ss-256",
+      "mnt4-126",
       "bn-128",
       "bn254",
       "bls12-381",
@@ -414,7 +423,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       );
     }
     for (let i = 1; i < PAIRING_CURVES.length; i++) {
-      expect(PAIRING_CURVES[i].effectiveSecurityBits).toBeGreaterThanOrEqual(
+      expect(PAIRING_CURVES[i].effectiveSecurityBits).toBeGreaterThan(
         PAIRING_CURVES[i - 1].effectiveSecurityBits
       );
     }
@@ -434,6 +443,9 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "ss-36",
       "ss-52",
       "ss-128",
+      "ss-192",
+      "ss-256",
+      "mnt4-126",
       "bn-128",
     ]);
     expect(below).toEqual(["ed25519", "secp256k1", "p256", "p384", "bn254", "bls12-381"]);
@@ -490,7 +502,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     expect(posLine).toBeLessThan(posEd);
     expect(posEd).toBeLessThan(pos384);
 
-    // Pairing track renders 6 curves with Production use line between BN-128 and BN254 at Prime parity
+    // Pairing track renders 9 curves with Production use line between BN-128 and BN254 at Prime parity
     const pairingHtml = renderToStaticMarkup(
       React.createElement(CanaryMatrix, {
         curves: mockCurves,
@@ -505,6 +517,9 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     expect(pairingHtml).not.toContain("exTNFS limit");
     const posSs36 = pairingHtml.indexOf('data-curve-id="ss-36"');
     const posSs128 = pairingHtml.indexOf('data-curve-id="ss-128"');
+    const posSs192 = pairingHtml.indexOf('data-curve-id="ss-192"');
+    const posSs256 = pairingHtml.indexOf('data-curve-id="ss-256"');
+    const posMnt4 = pairingHtml.indexOf('data-curve-id="mnt4-126"');
     const posBn128 = pairingHtml.indexOf('data-curve-id="bn-128"');
     const posPairLine = pairingHtml.indexOf('data-testid="production-use-line"');
     const posBn254 = pairingHtml.indexOf('data-curve-id="bn254"');
@@ -512,7 +527,10 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
 
     expect(posSs36).toBeGreaterThan(-1);
     expect(posSs36).toBeLessThan(posSs128);
-    expect(posSs128).toBeLessThan(posBn128);
+    expect(posSs128).toBeLessThan(posSs192);
+    expect(posSs192).toBeLessThan(posSs256);
+    expect(posSs256).toBeLessThan(posMnt4);
+    expect(posMnt4).toBeLessThan(posBn128);
     expect(posBn128).toBeLessThan(posPairLine);
     expect(posPairLine).toBeLessThan(posBn254);
     expect(posBn254).toBeLessThan(posBls);
@@ -557,7 +575,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
   });
 });
 
-describe("Real cryptographic verification test vectors across all 19 curves", () => {
+describe("Real cryptographic verification test vectors across all 22 curves", () => {
   it.each(ALL_CURVES.map((c) => c.id))(
     "accepts canonical RFC 6979/8032 signature and rejects forged/malleated signatures on %s",
     async (curveId) => {
@@ -677,12 +695,12 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     return { app, DB, postSubmission, getJson };
   }
 
-  it("keeps banner OFF when validated signatures are submitted for ALL 13 curves above the production line", async () => {
+  it("keeps banner OFF when validated signatures are submitted for ALL 16 curves above the production line", async () => {
     const { postSubmission, getJson } = createWiredTestHarness();
     const aboveLineCurves: CurveId[] = ALL_CURVES.filter((c) => !c.belowProductionLine).map(
       (c) => c.id
     );
-    expect(aboveLineCurves).toHaveLength(13);
+    expect(aboveLineCurves).toHaveLength(16);
 
     for (const curveId of aboveLineCurves) {
       const sig = signTestScalar(curveId, LIVE_BEACON.round, "speed_runner", TEST_SCALARS[curveId]);
@@ -702,7 +720,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       breachedCanaries: unknown[];
     }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
     expect(overview.status).toBe(200);
-    expect(overview.body.totalVerifiedBreaks).toBe(13);
+    expect(overview.body.totalVerifiedBreaks).toBe(16);
     expect(overview.body.breachedCanaries).toEqual([]);
 
     const history = await getJson<{ breachedCanaries: unknown[] }>(

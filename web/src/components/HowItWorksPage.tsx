@@ -154,7 +154,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
               pairing-friendly curves
             </Link>{" "}
-            (from SS-36 through SS-128 and BN-128 to production canaries BN254 and BLS12-381).
+            (from SS-36 through SS-256, MNT4-126, and BN-128 to production canaries BN254 and BLS12-381).
           </p>
 
           <p>

@@ -21,6 +21,9 @@ pub enum H2cMapKind {
 ///   - P-192     (FIPS 186-4 secp192r1, Z = -5, L = 40)
 ///   Pairing-friendly track (G1 prime-order r subgroup):
 ///   - SS-128    (Supersingular y^2 = x^3 + x, k = 2, h = 4, SVDW Z = 4, L = 32)
+///   - SS-192    (Supersingular y^2 = x^3 + x, k = 2, h = 4, SVDW Z = -3, L = 40)
+///   - SS-256    (Supersingular y^2 = x^3 + x, k = 2, h = 4, SVDW Z = -1, L = 48)
+///   - MNT4-126  (Ordinary MNT4 a = p - 3, k = 4, h = 1, CM D = 684811, SSWU Z = -7, L = 32)
 ///   - BN-128    (Barreto-Naehrig y^2 = x^3 + 3, k = 12, h = 1, SVDW Z = 1, L = 32)
 ///   - BN254     (alt_bn128 y^2 = x^3 + 3, k = 12, h = 1, SVDW Z = 1, L = 48)
 ///   - BLS12-381 (IETF CFRG y^2 = x^3 + 4, k = 12, 381b p, 255b r, RFC 9380 §8.8.1 SSWU+11-iso)
@@ -161,7 +164,7 @@ impl BigWeierstrassCurve {
                 gx: from_hex("188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012"),
                 gy: from_hex("07192b95ffc8da78631011ed6b24cdd573f977a11e794811"),
             }),
-            // Supersingular k=2 pairing curve with SHA-256 NUMS non-Crandall 128-bit prime p (GNFS target F_{p^2} = 256b)
+            // Supersingular k=2 pairing curve with SHA-256 NUMS non-Crandall 128-bit prime p (GNFS target GF(p^2) = 256b)
             CurveId::Ss128 => Some(Self {
                 id,
                 coord_bytes: 16,
@@ -176,6 +179,54 @@ impl BigWeierstrassCurve {
                 h: BigUint::from(4u32),
                 gx: from_hex("0b"),
                 gy: from_hex("144770100b24a018c5569eb310504222"),
+            }),
+            // Supersingular k=2 pairing curve with SHA-256 NUMS 192-bit prime p (seed "ecdlp.live:v1:ss-192:p:4141")
+            CurveId::Ss192 => Some(Self {
+                id,
+                coord_bytes: 24,
+                scalar_bytes: 24,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: -3,
+                h2c_l_bytes: 40,
+                p: from_hex("a51058bcd34160fc58257cbb0a1d6caa51175124e9fb106b"),
+                a: BigUint::one(),
+                b: BigUint::zero(),
+                n: from_hex("2944162f34d0583f16095f2ec2875b2a9445d4493a7ec41b"),
+                h: BigUint::from(4u32),
+                gx: from_hex("0a"),
+                gy: from_hex("1166767a3f18f3918c41770a3011b094e97ad0fbd9bb6bae"),
+            }),
+            // Supersingular k=2 pairing curve with SHA-256 NUMS 256-bit prime p (seed "ecdlp.live:v1:ss-256:p:5503")
+            CurveId::Ss256 => Some(Self {
+                id,
+                coord_bytes: 32,
+                scalar_bytes: 32,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: -1,
+                h2c_l_bytes: 48,
+                p: from_hex("af3284467eae6496fafdf4d5083dd823803c95d4be09905c5002cfd9e54d458b"),
+                a: BigUint::one(),
+                b: BigUint::zero(),
+                n: from_hex("2bcca1119fab9925bebf7d35420f7608e00f25752f8264171400b3f679535163"),
+                h: BigUint::from(4u32),
+                gx: from_hex("05"),
+                gy: from_hex("64929ddd8aad8db897b103b93d1ce2142f4d012a7dbafa78d193b0728d79df3e"),
+            }),
+            // Ordinary Miyaji-Nakabayashi-Takano MNT4 k=4 curve (CM D = 684811, h = 1 prime order, a = p - 3, 503b GF(p^4))
+            CurveId::Mnt4126 => Some(Self {
+                id,
+                coord_bytes: 16,
+                scalar_bytes: 16,
+                h2c_map: H2cMapKind::Sswu,
+                z_signed: -7,
+                h2c_l_bytes: 32,
+                p: from_hex("33596ba8606bb014d1f9f66e65d97751"),
+                a: from_hex("33596ba8606bb014d1f9f66e65d9774e"),
+                b: from_hex("229a572ee5271aecdb2b04ac17a13bb9"),
+                n: from_hex("33596ba8606bb01544a140ea0926d901"),
+                h: BigUint::one(),
+                gx: from_hex("04"),
+                gy: from_hex("19e86a464e2088c96dec50506c955514"),
             }),
             // Barreto-Naehrig k=12 mini-BN254 curve: u = 0x57e22f91, y^2 = x^3 + 3, G1 = (1, 2)
             CurveId::Bn128 => Some(Self {
@@ -480,6 +531,9 @@ mod tests {
             (CurveId::P160, 0x1122334455667788u64),
             (CurveId::P192, 0x5566778899aabbccu64),
             (CurveId::Ss128, 0x123456789abcdef1u64),
+            (CurveId::Ss192, 0x13579bdf2468ace1u64),
+            (CurveId::Ss256, 0x2468ace113579bdfu64),
+            (CurveId::Mnt4126, 0x3141592653589793u64),
             (CurveId::Bn128, 0x987654321fedcba9u64),
             (CurveId::Bn254, 0x0fedcba987654321u64),
             (CurveId::Bls12381, 0x2468ace013579bdfu64),
@@ -489,7 +543,7 @@ mod tests {
             assert!(c.is_on_curve(&c.gx, &c.gy), "{} G not on curve", cid.as_str());
             assert!(c.is_in_subgroup(&c.gx, &c.gy), "{} G not in subgroup", cid.as_str());
             assert_eq!(c.scalar_mul_raw(&c.generator(), &c.n), BigPoint::Inf, "{} n*G != Inf", cid.as_str());
-            if cid == CurveId::Ss128 {
+            if matches!(cid, CurveId::Ss128 | CurveId::Ss192 | CurveId::Ss256) {
                 assert!(c.is_on_curve(&BigUint::zero(), &BigUint::zero()));
                 assert!(!c.is_in_subgroup(&BigUint::zero(), &BigUint::zero()));
             }
