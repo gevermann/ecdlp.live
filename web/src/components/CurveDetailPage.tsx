@@ -3,6 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChallengeBench } from "@/components/ChallengeBench";
+import { Pow2 } from "@/components/MathText";
 import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import {
   fetchCurveDetail,
@@ -442,9 +443,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               )}
               <span className="text-[#1B1414]/35">·</span>
               <span className="font-medium text-[#1B1414] tabular">
-                {pres.rhoShort.startsWith("~")
-                  ? `${pres.rhoShort} ops`
-                  : `~${pres.rhoShort} ops`}
+                <Pow2 exp={pres.log2Work} approx suffix="ops" />
               </span>
             </div>
             {pres.pairingComparison && (

@@ -21,6 +21,8 @@ export interface CurvePresentation {
   difficultyPct: number;
   /** Effective work label shown beside the log2 meter (pure power-of-two) */
   rhoShort: string;
+  /** True when effective work is an asymptotic NFS/exTNFS estimate (prefixed with ~) */
+  rhoApprox?: boolean;
   /** Effective classical log2 work (min(G1 rho, GT MOV/exTNFS)) on shared /192 log scale */
   log2Work: number;
   /** Optional G1 Pollard's rho log2 work when distinct from effective work (two-front ghost tick) */
@@ -265,6 +267,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rowBorder: "rgba(122, 91, 0, 0.34)",
     difficultyPct: 37,
     rhoShort: "~2⁴²",
+    rhoApprox: true,
     log2Work: 42,
     rhoLog2Work: 63,
     embeddingDegree: 2,
@@ -302,6 +305,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rowBorder: "rgba(157, 30, 29, 0.38)",
     difficultyPct: 73,
     rhoShort: "~2¹⁰⁰",
+    rhoApprox: true,
     log2Work: 100,
     rhoLog2Work: 127,
     embeddingDegree: 12,
@@ -324,6 +328,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rowBorder: "rgba(127, 18, 38, 0.40)",
     difficultyPct: 84,
     rhoShort: "~2¹²⁴",
+    rhoApprox: true,
     log2Work: 124,
     rhoLog2Work: 127,
     embeddingDegree: 12,
@@ -337,16 +342,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
 };
 
 /**
- * Formats a rough order-of-magnitude comparison against a 256-bit curve
- * given the visitor's observed browser ops/sec rate.
+ * Returns the base-10 exponent for a rough order-of-magnitude comparison against
+ * a 256-bit curve given the visitor's observed browser ops/sec rate.
  */
-export function yearsToCrackBitcoinAtRate(opsPerSec: number): string {
+export function yearsToCrackBitcoinExp(opsPerSec: number): number {
   const rate = Math.max(10_000, opsPerSec);
   const yearsLog10 = Math.log10(4.26e38) - Math.log10(rate) - Math.log10(3.15576e7);
-  const exp = Math.max(20, Math.round(yearsLog10));
-  const superDigits = String(exp)
-    .split("")
-    .map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)] ?? d)
-    .join("");
-  return `10${superDigits}`;
+  return Math.max(20, Math.round(yearsLog10));
 }

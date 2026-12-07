@@ -38,7 +38,8 @@ import {
   type LeaderboardEntry,
   type SubmitResponse,
 } from "@/lib/api";
-import { yearsToCrackBitcoinAtRate } from "@/lib/humanCopy";
+import { Sup } from "@/components/MathText";
+import { yearsToCrackBitcoinExp } from "@/lib/humanCopy";
 import { canonicalMessage, validateHandle, type CurveId } from "@worker/curves";
 import type { DerivedPublicKey } from "@worker/crypto";
 
@@ -347,7 +348,7 @@ export function ChallengeBench({
       `Solved in ${formatDurationMs(rhoSolved.elapsedMs)} local browser WASM ${rhoSolved.mode === "mov" ? "Tate pairing MOV" : "Pollard's rho"} (${rhoSolved.ops.toLocaleString("en-US")} steps).`,
       submitSuccess
         ? `Verified proof #${submitSuccess.submission.id} · Solve time: ${formatDurationMs(submitSuccess.submission.solveMs)}`
-        : `At this speed, a 256-bit curve would take ~${yearsToCrackBitcoinAtRate(rhoSolved.opsPerSec)} years.`,
+        : `At this speed, a 256-bit curve would take ~10^${yearsToCrackBitcoinExp(rhoSolved.opsPerSec)} years.`,
       shareUrl,
     ].join("\n");
     copy("share", text);
@@ -457,7 +458,7 @@ export function ChallengeBench({
               <div>
                 At this speed, a 256-bit curve takes ~
                 <span className="font-semibold text-[#1B1414] tabular">
-                  {yearsToCrackBitcoinAtRate(rhoSolved.opsPerSec)}
+                  10<Sup>{yearsToCrackBitcoinExp(rhoSolved.opsPerSec)}</Sup>
                 </span>{" "}
                 years ·{" "}
                 <button

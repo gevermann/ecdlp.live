@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, RefreshCw } from "lucide-react";
+import { Pow2 } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
   fetchHallOfFame,
@@ -223,7 +224,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                             style={{ color: col.pres.accent }}
                             className="mt-0.5 text-[11px] font-medium tabular"
                           >
-                            {col.pres.rhoShort}
+                            <Pow2 exp={col.pres.log2Work} approx={col.pres.rhoApprox} />
                           </div>
                         </Link>
                       </th>

@@ -90,11 +90,18 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.stroke();
 
   // 3. Left Zone (Editorial Result Summary): x = 68..660
-  // Category & Curve pill
-  const catText = `${pres.bandLabel} · ${pres.curveName} · ${pres.rhoShort} ops`;
+  // Category & Curve pill (draws 2^exp with native Archivo digits instead of Unicode superscripts)
+  const catPrefix = `${pres.bandLabel} · ${pres.curveName} · ${pres.rhoApprox ? "~" : ""}2`;
   ctx.fillStyle = pres.accent;
   ctx.font = '600 16px "Archivo", "Helvetica Neue", sans-serif';
-  ctx.fillText(catText, 68, 154);
+  ctx.fillText(catPrefix, 68, 154);
+  const prefixW = ctx.measureText(catPrefix).width;
+  ctx.font = '600 11.5px "Archivo", "Helvetica Neue", sans-serif';
+  const expText = String(pres.log2Work);
+  ctx.fillText(expText, 68 + prefixW + 0.5, 147);
+  const expW = ctx.measureText(expText).width;
+  ctx.font = '600 16px "Archivo", "Helvetica Neue", sans-serif';
+  ctx.fillText(" ops", 68 + prefixW + expW + 1, 154);
 
   // Personal solver headline (Supabase-inspired human framing)
   ctx.fillStyle = "#1B1414";

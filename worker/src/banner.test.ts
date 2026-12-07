@@ -500,7 +500,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     );
     expect(pairingHtml).not.toContain('data-curve-id="ecdlp-36"');
     expect(pairingHtml).toContain("drand quicknet");
-    expect(pairingHtml).toContain("~2¹⁰⁰");
+    expect(pairingHtml).toContain(">100</sup>");
     expect(pairingHtml).not.toContain("anchors ecdlp.live drand");
     expect(pairingHtml).not.toContain("exTNFS limit");
     const posSs36 = pairingHtml.indexOf('data-curve-id="ss-36"');

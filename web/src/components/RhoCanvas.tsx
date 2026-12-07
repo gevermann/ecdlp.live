@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, Play, Square } from "lucide-react";
+import { Sub, Sup } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import { cn, formatCompactOps, formatDurationMs } from "@/lib/format";
 import type {
@@ -409,7 +410,7 @@ export function RhoCanvas({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1B1414]/10 font-sans text-xs">
             <span className="font-medium text-[#1B1414]">
-              Tate pairing transfer into GF(p²)*
+              Tate pairing transfer into GF(p<Sup>2</Sup>)*
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-[#27543E] tabular">
               <CheckCircle2 className="h-3 w-3" />
@@ -418,13 +419,13 @@ export function RhoCanvas({
             </span>
           </div>
           <div className="truncate">
-            <span className="text-[#574A45]">g = e(G₁, G₁) = </span>
+            <span className="text-[#574A45]">g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) = </span>
             <span className="text-[#1B1414]">
               0x{transferInfo.gReHex} + 0x{transferInfo.gImHex}·i
             </span>
           </div>
           <div className="truncate">
-            <span className="text-[#574A45]">h = e(Q, G₁) = g^d = </span>
+            <span className="text-[#574A45]">h = e(Q, G<Sub>1</Sub>) = g^d = </span>
             <span className="text-[#6D2222]">
               0x{transferInfo.hReHex} + 0x{transferInfo.hImHex}·i
             </span>
@@ -484,9 +485,9 @@ export function RhoCanvas({
           <p className="text-xs text-[#574A45]">
             {mode === "mov" ? (
               <>
-                Live plot of normalized target-field coordinates (Re/p, Im/p) inside GF(p²)* from
-                your browser&apos;s Rust/WASM conjugation-map rho walk (64 parallel trails, zero
-                modular inversions), recovering d to sign a valid ECDSA proof.
+                Live plot of normalized target-field coordinates (Re/p, Im/p) inside GF(p
+                <Sup>2</Sup>)* from your browser&apos;s Rust/WASM conjugation-map rho walk (64
+                parallel trails, zero modular inversions), recovering d to sign a valid ECDSA proof.
               </>
             ) : (
               <>

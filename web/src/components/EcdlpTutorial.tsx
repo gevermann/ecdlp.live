@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, RotateCcw, Shuffle, Square, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Pow2, Sup } from "@/components/MathText";
 import { cn } from "@/lib/format";
 
 // ---------- 1. Continuous Curve over R: y^2 = x^3 - 3x + 4 ----------
@@ -944,7 +945,7 @@ export function EcdlpTutorial() {
                       P[{rhoData.collisionB.step}] = {rhoData.collisionB.a}G + {rhoData.collisionB.b}Q
                     </div>
                     <div className="pt-1 text-[#6D2222] font-medium">
-                      d ≡ {rhoData.aDiff} · {rhoData.bDiff}⁻¹ ≡ {rhoData.recoveredD} (mod 107) ✓
+                      d ≡ {rhoData.aDiff} · {rhoData.bDiff}<Sup>−1</Sup> ≡ {rhoData.recoveredD} (mod 107) ✓
                     </div>
                   </>
                 ) : (
@@ -957,7 +958,7 @@ export function EcdlpTutorial() {
               </div>
 
               <p className="text-xs leading-relaxed text-[#5E504C]">
-                On a 36-bit curve, √n is ~2¹⁸ steps, under a second in your browser. On Bitcoin&apos;s 256-bit curve, √n is ~2¹²⁸, far beyond all computers on Earth.
+                On a 36-bit curve, √n is <Pow2 exp={18} approx /> steps, under a second in your browser. On Bitcoin&apos;s 256-bit curve, √n is <Pow2 exp={128} approx />, far beyond all computers on Earth.
               </p>
             </div>
           )}

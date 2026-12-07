@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
   ALL_CURVES,
@@ -342,7 +343,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                 </code>
                 . Non-standard prime curves use §6.6.2 SSWU ({" "}
                 <code className="font-mono">a = p − 3</code>); supersingular and BN curves use §6.6.1
-                SVDW with cofactor clearing <code className="font-mono">[h]P</code>; BLS12-381 G₁
+                SVDW with cofactor clearing <code className="font-mono">[h]P</code>; BLS12-381 G<Sub>1</Sub>
                 uses the official §8.8.1 suite.
               </p>
             </div>

@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { Pow2 } from "@/components/MathText";
 import { WatchfulCanary } from "@/components/WatchfulCanary";
 import { cn, formatDurationMs } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
@@ -98,7 +99,7 @@ export function CanaryMatrix({
                 style={{ color: p.accent }}
                 title={meterTooltip}
               >
-                {p.rhoShort} ops
+                <Pow2 exp={p.log2Work} approx={p.rhoApprox} suffix="ops" />
               </span>
             </div>
 
@@ -141,7 +142,7 @@ export function CanaryMatrix({
               />
             </div>
             <span className="text-xs font-semibold text-[#1B1414] tabular w-12 text-right shrink-0">
-              {p.rhoShort}
+              <Pow2 exp={p.log2Work} approx={p.rhoApprox} />
             </span>
           </div>
 

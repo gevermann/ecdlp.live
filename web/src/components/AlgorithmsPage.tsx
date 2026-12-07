@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { EcdlpTutorial } from "@/components/EcdlpTutorial";
+import { Pow2, Sub, Sup } from "@/components/MathText";
 import { ALL_CURVES, getWeierstrassBigIntParams, RFC9380_SPECS } from "@worker/curves";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 
@@ -124,7 +125,7 @@ export function AlgorithmsPage() {
             In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
           </p>
           <p className="text-xs text-[#574A45]">
-            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in GF(p<sup>k</sup>)*:{" "}
+            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in GF(p<Sup>k</Sup>)*:{" "}
             <Link to="/pairings" className="editorial-link text-[#6D2222]">
               open the parallel pairing-friendly challenge ladder →
             </Link>
@@ -195,7 +196,7 @@ export function AlgorithmsPage() {
             Why pairing-friendly curves have two attack fronts
           </h2>
           <p className="text-sm text-[#5E504C]">
-            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G₁ × G₂ → G<sub>T</sub> ⊂ GF(p<sup>k</sup>)* exists. Effective classical security is therefore min(G₁ Pollard&apos;s rho, target-field NFS/exTNFS).
+            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G<Sub>1</Sub> × G<Sub>2</Sub> → G<Sub>T</Sub> ⊂ GF(p<Sup>k</Sup>)* exists. Effective classical security is therefore min(G<Sub>1</Sub> Pollard&apos;s rho, target-field NFS/exTNFS).
           </p>
         </div>
 
@@ -207,29 +208,29 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              63-bit G₁ rho front, yet Tate pairing drops it into a 256-bit GF(p²)* target field solvable in under a minute with CADO-NFS.
+              63-bit G<Sub>1</Sub> rho front, yet Tate pairing drops it into a 256-bit GF(p<Sup>2</Sup>)* target field solvable in under a minute with CADO-NFS.
             </p>
           </div>
 
           <div className="py-3 sm:px-4 space-y-0.5">
             <div className="text-xs font-semibold text-[#1B1414] tabular">
               <Link to="/curve/bn254" className="hover:text-[#6D2222]">
-                BN254 (~2¹⁰⁰)
+                BN254 (<Pow2 exp={100} approx />)
               </Link>{" "}
               <span className="text-[#574A45]">↔</span>{" "}
               <Link to="/curve/p192" className="hover:text-[#6D2222]">
-                P-192 (2⁹⁶)
+                P-192 (<Pow2 exp={96} />)
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              3,044-bit GF(p¹²) exTNFS drops BN254 ~27 bits below its 127-bit G₁ rho front.
+              3,044-bit GF(p<Sup>12</Sup>) exTNFS drops BN254 ~27 bits below its 127-bit G<Sub>1</Sub> rho front.
             </p>
           </div>
 
           <div className="py-3 sm:pl-4 space-y-0.5">
             <div className="text-xs font-semibold text-[#1B1414] tabular">
               <Link to="/curve/bls12-381" className="hover:text-[#6D2222]">
-                BLS12-381 (~2¹²⁴)
+                BLS12-381 (<Pow2 exp={124} approx />)
               </Link>{" "}
               <span className="text-[#574A45]">↔</span>{" "}
               <Link to="/curve/ed25519" className="hover:text-[#6D2222]">
@@ -237,7 +238,7 @@ export function AlgorithmsPage() {
               </Link>
             </div>
             <p className="text-[#524541] leading-snug">
-              381-bit prime widens GF(p¹²) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
+              381-bit prime widens GF(p<Sup>12</Sup>) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
             </p>
           </div>
         </div>
@@ -286,7 +287,11 @@ export function AlgorithmsPage() {
                       {c.bits}
                     </td>
                     <td className="py-3 px-3 font-medium text-[#6D2222] tabular whitespace-nowrap">
-                      {c.expectedRhoOps}
+                      <Pow2
+                        exp={CURVE_PRESENTATION[c.id].log2Work}
+                        approx={CURVE_PRESENTATION[c.id].rhoApprox}
+                        suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
+                      />
                     </td>
                     <td className="py-3 px-3 text-[#5E504C] whitespace-nowrap">
                       {c.sigScheme}
