@@ -1952,4 +1952,112 @@ describe("Database preservation & non-destructive migration invariants", () => {
       curves_broken_count: 2,
     });
   });
+
+  it("returns 400 for malformed dates, 425 Too Early + Retry-After for future dates, and valid Atom XML on /feed.xml aliases", async () => {
+    const { d1, rawDb } = createSqliteTestD1();
+    const anchor = seedBeacon(rawDb, "2026-12-05");
+    const app = createApp();
+
+    // Malformed placeholder date must return 400, never 500
+    const badDateRes = await app.fetch(
+      new Request("https://ecdlp.live/api/overview?date=YYYY-MM-DD"),
+      { DB: d1 }
+    );
+    expect(badDateRes.status).toBe(400);
+
+    // Future dates must return 425 Too Early + Retry-After instead of 500
+    const futureCurveRes = await app.fetch(
+      new Request("https://ecdlp.live/api/curve/ecdlp-96?date=2099-01-01"),
+      { DB: d1 }
+    );
+    expect(futureCurveRes.status).toBe(425);
+    expect(Number(futureCurveRes.headers.get("retry-after"))).toBeGreaterThan(0);
+    const futureBody = (await futureCurveRes.json()) as {
+      retryAfterSec: number;
+      utcDate: string;
+    };
+    expect(futureBody.utcDate).toBe("2099-01-01");
+    expect(futureBody.retryAfterSec).toBeGreaterThan(0);
+
+    const futureBeaconRes = await app.fetch(
+      new Request("https://ecdlp.live/api/beacon/daily?date=2099-01-01"),
+      { DB: d1 }
+    );
+    expect(futureBeaconRes.status).toBe(425);
+
+    // Seed a non-trivial break with XML-sensitive client_meta + a non-winner ecdlp-36 solve
+    await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: anchor.round,
+      utcDate: "2026-12-05",
+      handle: "first_36",
+      signatureHex: "aa".repeat(12),
+      publicKeyHex: "020102030405",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 2000,
+      solveMs: 2000,
+      computeMs: 12,
+      clientMeta: "browser-wasm-rho",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: anchor.round,
+      utcDate: "2026-12-05",
+      handle: "second_36",
+      signatureHex: "bb".repeat(12),
+      publicKeyHex: "020102030405",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 9000,
+      solveMs: 9000,
+      computeMs: 50,
+      clientMeta: "browser-wasm-rho",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-80",
+      round: anchor.round,
+      utcDate: "2026-12-05",
+      handle: "gpu_solver",
+      signatureHex: "cc".repeat(20),
+      publicKeyHex: "020102030405060708090a",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 120_000,
+      solveMs: 120_000,
+      computeMs: 45_000,
+      clientMeta: "cuda <RTX 4080> & fast",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+
+    for (const path of ["/feed.xml", "/rss.xml", "/atom.xml", "/feed"]) {
+      const feedRes = await app.fetch(new Request(`https://ecdlp.live${path}`), { DB: d1 });
+      expect(feedRes.status).toBe(200);
+      expect(feedRes.headers.get("content-type")).toContain("application/atom+xml");
+      const xml = await feedRes.text();
+      expect(xml).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
+      expect(xml).toContain("gpu_solver");
+      expect(xml).toContain("first_36");
+      expect(xml).not.toContain("second_36");
+      expect(xml).toContain("cuda &lt;RTX 4080&gt; &amp; fast");
+    }
+
+    // Staging feed gets noindex + no-store
+    const stagingFeed = await app.fetch(new Request("https://staging.ecdlp.live/feed.xml"), {
+      DB: d1,
+      ENVIRONMENT: "staging",
+      PUBLIC_ORIGIN: "https://staging.ecdlp.live",
+    });
+    expect(stagingFeed.status).toBe(200);
+    expect(stagingFeed.headers.get("x-robots-tag")).toContain("noindex");
+    expect(stagingFeed.headers.get("cache-control")).toBe("no-store");
+  });
 });

@@ -41,6 +41,7 @@ import {
   getLeaderboardEntries,
   getOverviewData,
   getProofBundleRecord,
+  getRecentFeedItems,
 } from "./db/reads";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically, listAdminSubmissions } from "./db/admin";
@@ -74,8 +75,85 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
 }
 
-const SERVICE_VERSION = "3.1.0";
+const SERVICE_VERSION = "3.2.0-rc.1";
 const PUBLIC_CORS = cors();
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+type ValidatedDateAnchorResult =
+  | { ok: true; anchor: ReturnType<typeof dailyAnchorForDate> }
+  | { ok: false; status: 400 | 425; retryAfterSec?: number; body: Record<string, unknown> };
+
+function resolveValidatedDateAnchor(dateParam: string): ValidatedDateAnchorResult {
+  if (!ISO_DATE_RE.test(dateParam)) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: "Invalid date format. Expected YYYY-MM-DD (UTC)." },
+    };
+  }
+  let anchor: ReturnType<typeof dailyAnchorForDate>;
+  try {
+    anchor = dailyAnchorForDate(dateParam);
+  } catch (err) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: err instanceof Error ? err.message : "Invalid UTC date" },
+    };
+  }
+  if (anchor.utcDate !== dateParam) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: `Invalid calendar date: '${dateParam}'` },
+    };
+  }
+  if (dateParam < DRAND_QUICKNET.minContestDate) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: `Contest dates start at ${DRAND_QUICKNET.minContestDate}` },
+    };
+  }
+  const waitMs = anchor.beaconTimeSec * 1000 - Date.now();
+  if (waitMs > 0) {
+    const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000));
+    return {
+      ok: false,
+      status: 425,
+      retryAfterSec,
+      body: {
+        error: `Daily drand beacon for ${anchor.utcDate} (round ${anchor.round}) has not been emitted yet`,
+        utcDate: anchor.utcDate,
+        round: anchor.round,
+        beaconTimeSec: anchor.beaconTimeSec,
+        retryAfterSec,
+      },
+    };
+  }
+  return { ok: true, anchor };
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function formatFeedDurationMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const totalSec = ms / 1000;
+  if (totalSec < 60) return `${totalSec.toFixed(1)}s`;
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = Math.floor(totalSec % 60);
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  return `${m}m ${s}s`;
+}
 
 function isStagingEnv(env: Env, url?: URL): boolean {
   return env.ENVIRONMENT === "staging" || url?.hostname === "staging.ecdlp.live";
@@ -287,15 +365,14 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/beacon/daily", async (c) => {
     const rawDate = c.req.query("date");
     const dateParam = rawDate || todayUtcDate();
+    const resolved = resolveValidatedDateAnchor(dateParam);
+    if (!resolved.ok) {
+      c.header("Cache-Control", "no-store");
+      if (resolved.retryAfterSec) c.header("Retry-After", String(resolved.retryAfterSec));
+      return c.json(resolved.body, resolved.status);
+    }
+    const { anchor } = resolved;
     try {
-      if (dateParam < DRAND_QUICKNET.minContestDate) {
-        c.header("Cache-Control", "no-store");
-        return c.json(
-          { error: `Contest dates start at ${DRAND_QUICKNET.minContestDate}` },
-          400
-        );
-      }
-      const anchor = dailyAnchorForDate(dateParam);
       const beacon = await fetchAndVerifyDailyBeacon(
         c.env.DB,
         anchor.round,
@@ -317,7 +394,7 @@ export function createApp(options: AppOptions = {}) {
       c.header("Cache-Control", "no-store");
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to fetch beacon" },
-        400
+        502
       );
     }
   });
@@ -328,6 +405,22 @@ export function createApp(options: AppOptions = {}) {
     if (!anchor) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: "Round is not a valid daily anchor round" }, 400);
+    }
+    const waitMs = anchor.beaconTimeSec * 1000 - Date.now();
+    if (waitMs > 0) {
+      const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000));
+      c.header("Cache-Control", "no-store");
+      c.header("Retry-After", String(retryAfterSec));
+      return c.json(
+        {
+          error: `Round ${round} (${anchor.utcDate}) has not been emitted yet`,
+          utcDate: anchor.utcDate,
+          round,
+          beaconTimeSec: anchor.beaconTimeSec,
+          retryAfterSec,
+        },
+        425
+      );
     }
     try {
       const beacon = await fetchAndVerifyDailyBeacon(
@@ -342,7 +435,7 @@ export function createApp(options: AppOptions = {}) {
       c.header("Cache-Control", "no-store");
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to fetch beacon" },
-        400
+        502
       );
     }
   });
@@ -351,15 +444,14 @@ export function createApp(options: AppOptions = {}) {
     const rawDate = c.req.query("date");
     const today = todayUtcDate();
     const dateParam = rawDate || today;
+    const resolved = resolveValidatedDateAnchor(dateParam);
+    if (!resolved.ok) {
+      c.header("Cache-Control", "no-store");
+      if (resolved.retryAfterSec) c.header("Retry-After", String(resolved.retryAfterSec));
+      return c.json(resolved.body, resolved.status);
+    }
+    const { anchor } = resolved;
     try {
-      if (dateParam < DRAND_QUICKNET.minContestDate) {
-        c.header("Cache-Control", "no-store");
-        return c.json(
-          { error: `Contest dates start at ${DRAND_QUICKNET.minContestDate}` },
-          400
-        );
-      }
-      const anchor = dailyAnchorForDate(dateParam);
       const { beacon, totalVerifiedBreaks, breachedCanaries, curves } =
         await getOverviewData(c.env.DB, anchor);
 
@@ -394,15 +486,14 @@ export function createApp(options: AppOptions = {}) {
     const rawDate = c.req.query("date");
     const today = todayUtcDate();
     const dateParam = rawDate || today;
+    const resolved = resolveValidatedDateAnchor(dateParam);
+    if (!resolved.ok) {
+      c.header("Cache-Control", "no-store");
+      if (resolved.retryAfterSec) c.header("Retry-After", String(resolved.retryAfterSec));
+      return c.json(resolved.body, resolved.status);
+    }
+    const { anchor } = resolved;
     try {
-      if (dateParam < DRAND_QUICKNET.minContestDate) {
-        c.header("Cache-Control", "no-store");
-        return c.json(
-          { error: `Contest dates start at ${DRAND_QUICKNET.minContestDate}` },
-          400
-        );
-      }
-      const anchor = dailyAnchorForDate(dateParam);
       const detail = await getCurveDetailData(
         c.env.DB,
         curveRaw,
@@ -499,7 +590,7 @@ export function createApp(options: AppOptions = {}) {
           anchors,
           derivePkFn,
           usePersistedChallenges,
-          2
+          3
         );
 
       const rounds = beacons.map((b) => b.round);
@@ -1284,6 +1375,91 @@ export function createApp(options: AppOptions = {}) {
         return c.env.ASSETS.fetch(c.req.raw);
       }
       return c.text("Not Found", 404);
+    });
+  }
+
+  // Atom 1.0 feed for verified records, daily First Bloods, >=64-bit breaks, and canary alerts
+  const feedPaths = ["/feed.xml", "/atom.xml", "/rss.xml", "/feed", "/feed/", "/rss"];
+  for (const feedPath of feedPaths) {
+    app.get(feedPath, async (c) => {
+      const reqUrl = new URL(c.req.url);
+      const origin = resolvePublicOrigin(c.env, reqUrl);
+      const staging = isStagingEnv(c.env, reqUrl);
+      const items = await getRecentFeedItems(c.env.DB, 30);
+      const latestMs =
+        items.length > 0 ? items[0].verifiedAtMs : Date.now();
+      const updatedIso = new Date(latestMs).toISOString();
+
+      const entriesXml = items
+        .map((item) => {
+          const meta = getCurveMeta(item.curveId);
+          const tag = item.isProductionBreach
+            ? "[CANARY BREACH] "
+            : item.isAllTimeRecord
+              ? "[Record] "
+              : item.isFirstEver
+                ? "[First Ever] "
+                : item.isFirstBlood
+                  ? "[First Blood] "
+                  : "";
+          const computePart =
+            item.computeMs !== null
+              ? ` (compute ${formatFeedDurationMs(item.computeMs)})`
+              : "";
+          const title = `${tag}${meta.displayName} broken by ${item.handle} in ${formatFeedDurationMs(item.solveMs)}${computePart}`;
+          const link = `${origin}/proof/${item.id}`;
+          const publishedIso = new Date(item.verifiedAtMs).toISOString();
+          const summaryParts = [
+            `Verified proof #${item.id} on ${meta.displayName} (${item.utcDate} UTC, drand round #${item.round}).`,
+            `Handle: ${item.handle}.`,
+            `Elapsed since 00:00 UTC drop: ${formatFeedDurationMs(item.solveMs)}.`,
+          ];
+          if (item.computeMs !== null) {
+            summaryParts.push(`Self-reported compute: ${formatFeedDurationMs(item.computeMs)}.`);
+          }
+          if (item.clientMeta) {
+            summaryParts.push(`Solver: ${item.clientMeta}.`);
+          }
+          summaryParts.push(`Offline JSON bundle: ${origin}/api/proof/${item.id}/bundle`);
+
+          return [
+            "  <entry>",
+            `    <id>tag:ecdlp.live,${item.utcDate}:proof-${item.id}</id>`,
+            `    <title>${escapeXml(title)}</title>`,
+            `    <link href="${escapeXml(link)}" rel="alternate" type="text/html" />`,
+            `    <updated>${publishedIso}</updated>`,
+            `    <published>${publishedIso}</published>`,
+            `    <author><name>${escapeXml(item.handle)}</name></author>`,
+            `    <category term="${escapeXml(item.curveId)}" label="${escapeXml(meta.displayName)}" />`,
+            `    <summary type="text">${escapeXml(summaryParts.join(" "))}</summary>`,
+            "  </entry>",
+          ].join("\n");
+        })
+        .join("\n");
+
+      const xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<feed xmlns="http://www.w3.org/2005/Atom">',
+        `  <id>${escapeXml(origin)}/feed.xml</id>`,
+        `  <title>${staging ? "[STAGING] " : ""}ecdlp.live | Verified Breaks, Records &amp; Canary Alerts</title>`,
+        "  <subtitle>Daily First Bloods, all-time records, >=64-bit breaks, and cryptographic canary alerts from ecdlp.live.</subtitle>",
+        `  <link href="${escapeXml(origin)}/feed.xml" rel="self" type="application/atom+xml" />`,
+        `  <link href="${escapeXml(origin)}/" rel="alternate" type="text/html" />`,
+        `  <updated>${updatedIso}</updated>`,
+        entriesXml,
+        "</feed>",
+        "",
+      ].join("\n");
+
+      c.header("Content-Type", "application/atom+xml; charset=utf-8");
+      c.header("X-Content-Type-Options", "nosniff");
+      if (staging) {
+        c.header("Cache-Control", "no-store");
+        c.header("X-Robots-Tag", "noindex, nofollow");
+      } else {
+        c.header("Cache-Control", "public, max-age=60, s-maxage=180");
+      }
+      return c.body(xml, 200);
     });
   }
 

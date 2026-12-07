@@ -24,6 +24,9 @@ export function Footer(_props: FooterProps) {
           <Link to="/protocol" className="hover:text-[#1B1414] transition-colors">
             Protocol
           </Link>
+          <a href="/feed.xml" className="hover:text-[#1B1414] transition-colors">
+            Feed
+          </a>
           <a
             href="https://github.com/grittygrease/ecdlp.live"
             target="_blank"

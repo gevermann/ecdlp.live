@@ -12,6 +12,15 @@ interface ProofLedgerTableProps {
   onOpenCurve?: (curveId: CurveId) => void;
 }
 
+function formatSolverMetaCaption(clientMeta: string | null): string | null {
+  if (!clientMeta) return null;
+  const trimmed = clientMeta.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("browser-wasm-mov")) return "browser MOV (WASM)";
+  if (trimmed.startsWith("browser-wasm-rho")) return "browser rho (WASM)";
+  return trimmed;
+}
+
 export function ProofLedgerTable({
   entries,
   showCurveColumn = false,
@@ -22,10 +31,11 @@ export function ProofLedgerTable({
 
   return (
     <>
-      {/* Mobile card stack (< sm): clean two-row layout with only universal verified fields */}
+      {/* Mobile card stack (< sm): clean two-row layout with verified timing + optional compute/method */}
       <ul className="sm:hidden divide-y divide-[#1B1414]/12 border-y border-[#1B1414]/12">
         {entries.map((entry) => {
           const audit = auditState[entry.id];
+          const metaCaption = formatSolverMetaCaption(entry.clientMeta);
           return (
             <li key={entry.id} className="py-3 space-y-1.5 text-xs">
               <div className="flex items-baseline justify-between gap-2">
@@ -37,15 +47,34 @@ export function ProofLedgerTable({
                     {entry.handle}
                   </span>
                   {showCurveColumn && (
-                    <span className="font-mono text-[11.5px] text-[#574A45]">
+                    <span className="font-mono text-[11.5px] text-[#574A45] shrink-0">
                       · {entry.curveId}
                     </span>
                   )}
                 </div>
-                <div className="font-mono font-semibold text-[#1B1414] tabular whitespace-nowrap">
-                  {formatDurationMs(entry.solveMs)}
+                <div className="text-right shrink-0">
+                  <div className="font-mono font-semibold text-[#1B1414] tabular whitespace-nowrap">
+                    {formatDurationMs(entry.solveMs)}
+                  </div>
+                  {entry.computeMs !== null && (
+                    <div
+                      title="Self-reported local compute time; ranking uses verifiable elapsed time since 00:00 UTC drand drop"
+                      className="font-mono text-[10.5px] text-[#574A45] tabular whitespace-nowrap"
+                    >
+                      compute {formatDurationMs(entry.computeMs)}
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {metaCaption && (
+                <div
+                  title={entry.clientMeta ?? undefined}
+                  className="font-mono text-[11px] text-[#574A45] truncate"
+                >
+                  {metaCaption}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-[11.5px]">
                 <span className="text-[#574A45]">{entry.utcDate} UTC</span>
@@ -99,7 +128,7 @@ export function ProofLedgerTable({
               {showCurveColumn && <th className="py-2 px-3 font-normal">Curve</th>}
               <th
                 className="py-2 px-3 font-normal"
-                title="Elapsed time since challenge published"
+                title="Verifiable elapsed time since 00:00 UTC drand drop (self-reported local compute shown beneath when supplied)"
               >
                 <span className="metric-dotted">Solve time</span>
               </th>
@@ -109,23 +138,34 @@ export function ProofLedgerTable({
           <tbody className="divide-y divide-[#1B1414]/10">
             {entries.map((entry) => {
               const audit = auditState[entry.id];
+              const metaCaption = formatSolverMetaCaption(entry.clientMeta);
               return (
                 <tr key={entry.id} className="hover:bg-[#EBE3D5]/40">
-                  <td className="py-3 pr-3 font-mono tabular text-[#6D2222] font-medium">
+                  <td className="py-3 pr-3 font-mono tabular text-[#6D2222] font-medium align-top">
                     {entry.rank}
                   </td>
-                  <td className="py-3 px-3 max-w-[200px]">
-                    <div className="font-mono font-medium text-[#1B1414] truncate">
-                      {entry.handle}
+                  <td className="py-3 px-3 max-w-[290px] align-top">
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="font-mono font-medium text-[#1B1414] truncate">
+                        {entry.handle}
+                      </span>
+                      {showDateSubtitle && (
+                        <span className="font-mono text-[11px] text-[#574A45] tabular shrink-0">
+                          {entry.utcDate} UTC
+                        </span>
+                      )}
                     </div>
-                    {showDateSubtitle && (
-                      <div className="font-mono text-[11px] text-[#574A45] tabular">
-                        {entry.utcDate} UTC
+                    {metaCaption && (
+                      <div
+                        title={entry.clientMeta ?? undefined}
+                        className="mt-0.5 font-mono text-[11px] text-[#574A45] truncate"
+                      >
+                        {metaCaption}
                       </div>
                     )}
                   </td>
                   {showCurveColumn && (
-                    <td className="py-3 px-3 font-mono whitespace-nowrap">
+                    <td className="py-3 px-3 font-mono whitespace-nowrap align-top">
                       {onOpenCurve ? (
                         <a
                           href={`/curve/${entry.curveId}`}
@@ -142,10 +182,18 @@ export function ProofLedgerTable({
                       )}
                     </td>
                   )}
-                  <td className="py-3 px-3 font-mono font-medium text-[#1B1414] tabular whitespace-nowrap">
-                    {formatDurationMs(entry.solveMs)}
+                  <td className="py-3 px-3 font-mono font-medium text-[#1B1414] tabular whitespace-nowrap align-top">
+                    <div>{formatDurationMs(entry.solveMs)}</div>
+                    {entry.computeMs !== null && (
+                      <div
+                        title="Self-reported local compute time; ranking uses verifiable elapsed time since 00:00 UTC drand drop"
+                        className="mt-0.5 font-normal text-[11px] text-[#574A45] tabular"
+                      >
+                        compute {formatDurationMs(entry.computeMs)}
+                      </div>
+                    )}
                   </td>
-                  <td className="py-3 pl-3 text-right whitespace-nowrap">
+                  <td className="py-3 pl-3 text-right whitespace-nowrap align-top">
                     <div className="inline-flex items-center gap-3.5">
                       {audit?.status === "valid" ? (
                         <span

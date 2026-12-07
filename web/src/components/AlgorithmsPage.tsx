@@ -51,6 +51,20 @@ const ALGORITHMS: AlgoEntry[] = [
     notes: "Collision search for when the secret scalar d is known to lie in a bounded interval [a, b] of width w ≪ n (expected ~2√w ops in the basic form; ~1.36√w with equivalence-class variants).",
   },
   {
+    name: "MOV / Frey-Rück pairing reduction",
+    time: "L_(p^k)[1/3, c]",
+    memory: "Sub-exponential",
+    model: "Pairing-friendly (small k)",
+    notes: "Maps G₁ ECDLP into the multiplicative group F_(p^k)* via Weil/Tate pairings e(Q, T) = e(G, T)^d. On supersingular k = 2 curves (SS-36, SS-52, SS-128), finite-field index calculus / NFS solves F_(p²)* dramatically faster than O(√r) rho on G₁.",
+  },
+  {
+    name: "exTNFS / SexTNFS",
+    time: "L_(p^k)[1/3, c]",
+    memory: "Sub-exponential",
+    model: "Composite k (BN, BLS12)",
+    notes: "Kim & Barbulescu (2016) extended Tower NFS exploits composite embedding degrees such as k = 12. It cut BN254 (3,044-bit F_(p¹²)) from ~128 bits to ~100 bits, motivating BLS12-381's 381-bit prime (4,569-bit F_(p¹²), ~120–126 bits effective security).",
+  },
+  {
     name: "Shor's algorithm",
     time: "O((log n)³) gates",
     memory: "O(log n) qubits",
@@ -79,6 +93,9 @@ export function AlgorithmsPage() {
             </a>
             <a href="#algorithms" className="hover:text-[#1B1414]">
               Algorithms
+            </a>
+            <a href="#pairings" className="hover:text-[#1B1414]">
+              Pairing attacks
             </a>
             <a href="#parameters" className="hover:text-[#1B1414]">
               {ALL_CURVES.length}-curve parameters
@@ -168,6 +185,61 @@ export function AlgorithmsPage() {
               <ExternalLink className="h-2.5 w-2.5 shrink-0" />
             </a>
           ))}
+        </div>
+      </section>
+
+      {/* Concise Two-Front Pairing Security Summary */}
+      <section id="pairings" className="space-y-4 border-t border-[#1B1414]/15 pt-10">
+        <div className="max-w-[66ch] space-y-1.5">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1B1414]">
+            Why pairing-friendly curves have two attack fronts
+          </h2>
+          <p className="text-sm text-[#5E504C]">
+            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k = 2 on supersingular curves or k = 12 on BN/BLS12) so an efficiently computable map e: G₁ × G₂ → G_T ⊂ F_(p^k)* exists. Effective classical security is therefore min(G₁ Pollard&apos;s rho, F_(p^k)* NFS/exTNFS).
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-[#1B1414]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#1B1414]/12 text-xs">
+          <div className="py-3 sm:pr-4 space-y-0.5">
+            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
+              <Link to="/curve/ss-128" className="hover:text-[#6D2222]">
+                SS-128 (k = 2)
+              </Link>
+            </div>
+            <p className="text-[#524541] leading-snug">
+              2⁶⁴ G₁ rho front, yet Tate pairing drops it into a 256-bit F_(p²)* target field solvable in under a minute with CADO-NFS.
+            </p>
+          </div>
+
+          <div className="py-3 sm:px-4 space-y-0.5">
+            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
+              <Link to="/curve/bn254" className="hover:text-[#6D2222]">
+                BN254 (~2¹⁰⁰)
+              </Link>{" "}
+              <span className="text-[#574A45]">↔</span>{" "}
+              <Link to="/curve/p192" className="hover:text-[#6D2222]">
+                P-192 (2⁹⁶)
+              </Link>
+            </div>
+            <p className="text-[#524541] leading-snug">
+              3,044-bit F_(p¹²) exTNFS drops BN254 ~27 bits below its 2¹²⁷ G₁ rho front.
+            </p>
+          </div>
+
+          <div className="py-3 sm:pl-4 space-y-0.5">
+            <div className="font-mono text-[11.5px] font-semibold text-[#1B1414]">
+              <Link to="/curve/bls12-381" className="hover:text-[#6D2222]">
+                BLS12-381 (~2¹²⁴)
+              </Link>{" "}
+              <span className="text-[#574A45]">↔</span>{" "}
+              <Link to="/curve/ed25519" className="hover:text-[#6D2222]">
+                Ed25519 / P-256
+              </Link>
+            </div>
+            <p className="text-[#524541] leading-snug">
+              381-bit prime widens F_(p¹²) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
+            </p>
+          </div>
         </div>
       </section>
 

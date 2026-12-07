@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   AlertCircle,
+  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Cpu,
   Send,
   ShieldCheck,
 } from "lucide-react";
@@ -27,16 +27,46 @@ import {
   type BrowserCheckResult,
 } from "@/lib/crypto";
 import {
+  ApiError,
   fetchAnonHandle,
   getCachedAnonHandle,
+  getSavedCustomHandle,
   randomFallbackAnonHandle,
+  saveCustomHandle,
   submitProof,
   type CurveOverviewItem,
+  type LeaderboardEntry,
   type SubmitResponse,
 } from "@/lib/api";
 import { yearsToCrackBitcoinAtRate } from "@/lib/humanCopy";
-import { canonicalMessage, validateHandle } from "@worker/curves";
+import { canonicalMessage, validateHandle, type CurveId } from "@worker/curves";
 import type { DerivedPublicKey } from "@worker/crypto";
+
+const NEXT_RUNG_LINKS: Partial<
+  Record<CurveId, { to: string; label: string; secondary?: { to: string; label: string } }>
+> = {
+  "ecdlp-36": {
+    to: "/curve/ecdlp-52",
+    label: "Next: ECDLP-52 (~8s in browser)",
+    secondary: { to: "/curve/ss-36", label: "or SS-36 (MOV attack)" },
+  },
+  "ecdlp-52": {
+    to: "/curve/ecdlp-64",
+    label: "Next: ECDLP-64 (Rust CLI)",
+  },
+  "ecdlp-64": {
+    to: "/curve/ecdlp-80",
+    label: "Next: ECDLP-80",
+  },
+  "ss-36": {
+    to: "/curve/ss-52",
+    label: "Next: SS-52 (~10s in browser)",
+  },
+  "ss-52": {
+    to: "/curve/ss-128",
+    label: "Next: SS-128 (MOV + NFS)",
+  },
+};
 
 interface ChallengeBenchProps {
   curve: CurveOverviewItem & { publicKey: DerivedPublicKey };
@@ -45,6 +75,7 @@ interface ChallengeBenchProps {
   todayDate: string;
   beaconTimeSec: number;
   randomnessHex: string;
+  dailyEntries?: LeaderboardEntry[];
   proofsSlot?: ReactNode;
   onSubmitted: (resp: SubmitResponse) => void;
 }
@@ -56,16 +87,36 @@ export function ChallengeBench({
   todayDate,
   beaconTimeSec,
   randomnessHex,
+  dailyEntries = [],
   proofsSlot,
   onSubmitted,
 }: ChallengeBenchProps) {
-  const userEditedHandleRef = useRef(false);
+  const savedCustom = getSavedCustomHandle();
+  const userEditedHandleRef = useRef(Boolean(savedCustom));
+  const browserHandleInputRef = useRef<HTMLInputElement | null>(null);
+  const manualHandleInputRef = useRef<HTMLInputElement | null>(null);
   const [defaultAnonHandle, setDefaultAnonHandle] = useState<string>(
     () => getCachedAnonHandle() ?? randomFallbackAnonHandle()
   );
-  const [handle, setHandle] = useState<string>(() => getCachedAnonHandle() ?? "");
+  const [handle, setHandle] = useState<string>(
+    () => savedCustom ?? getCachedAnonHandle() ?? ""
+  );
 
+  const isInstantBrowserCurve = curve.id === "ecdlp-36" || curve.id === "ss-36";
+  const isFiftyTwoBrowserCurve = curve.id === "ecdlp-52" || curve.id === "ss-52";
+  const isBrowserSolvableCurve = isInstantBrowserCurve || isFiftyTwoBrowserCurve;
+
+  const [signatureHex, setSignatureHex] = useState("");
+  const [useCustomTestKey, setUseCustomTestKey] = useState(false);
+  const [customPubKeyHex, setCustomPubKeyHex] = useState("");
+  const [submitDrawerOpen, setSubmitDrawerOpen] = useState(false);
+  const { copiedKey, copy } = useCopyFeedback();
+
+  // Only fetch an IP-derived anon handle when needed (solvable curve or manual drawer open)
+  // and when the user does not already have a saved custom handle.
   useEffect(() => {
+    if (userEditedHandleRef.current) return;
+    if (!isBrowserSolvableCurve && !submitDrawerOpen) return;
     let active = true;
     fetchAnonHandle().then((derived) => {
       if (!active) return;
@@ -77,18 +128,21 @@ export function ChallengeBench({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isBrowserSolvableCurve, submitDrawerOpen]);
 
   function updateUserHandle(next: string) {
     userEditedHandleRef.current = true;
     setHandle(next);
+    saveCustomHandle(next);
+    setSubmitError(null);
+    setSubmitConflict(null);
+    if (
+      submitSuccess &&
+      submitSuccess.submission.handle.toLowerCase() !== next.trim().toLowerCase()
+    ) {
+      setSubmitSuccess(null);
+    }
   }
-  const [signatureHex, setSignatureHex] = useState("");
-  const [useCustomTestKey, setUseCustomTestKey] = useState(false);
-  const [customPubKeyHex, setCustomPubKeyHex] = useState("");
-  const [browserShelfOpen, setBrowserShelfOpen] = useState(false);
-  const [submitDrawerOpen, setSubmitDrawerOpen] = useState(false);
-  const { copiedKey, copy } = useCopyFeedback();
 
   const [browserPubKey, setBrowserPubKey] = useState<DerivedPublicKey | null>(null);
   const [keyMatchVerified, setKeyMatchVerified] = useState<boolean | null>(null);
@@ -99,12 +153,24 @@ export function ChallengeBench({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitConflict, setSubmitConflict] = useState<{
+    message: string;
+    existingId?: number;
+    isReusedNonce?: boolean;
+  } | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<SubmitResponse | null>(null);
   const [solveMeta, setSolveMeta] = useState<string | null>(null);
   const [rhoSolved, setRhoSolved] = useState<RhoSolvedPayload | null>(null);
 
   const safeHandle = handle.trim();
   const handleValid = validateHandle(safeHandle);
+  const existingTodayEntry = safeHandle
+    ? dailyEntries.find((e) => e.handle.toLowerCase() === safeHandle.toLowerCase()) ?? null
+    : null;
+  const alreadyRecordedForHandle = Boolean(
+    submitSuccess &&
+      submitSuccess.submission.handle.toLowerCase() === safeHandle.toLowerCase()
+  );
   const isHistorical = utcDate < todayDate;
   const messagePreview = canonicalMessage(
     curve.id,
@@ -137,10 +203,10 @@ export function ChallengeBench({
     setCheckResult(null);
     setCheckedFingerprint(null);
     setSubmitError(null);
+    setSubmitConflict(null);
     setSubmitSuccess(null);
     setSolveMeta(null);
     setRhoSolved(null);
-    setBrowserShelfOpen(false);
     setSubmitDrawerOpen(false);
   }, [curve.id, round]);
 
@@ -170,7 +236,22 @@ export function ChallengeBench({
   const matchesDailyChallengeKey =
     checkResult !== null &&
     checkResult.publicKey.compressedHex === (browserPubKey ?? curve.publicKey).compressedHex;
-  const canSubmitProof = isCheckFreshAndValid && !useCustomTestKey && matchesDailyChallengeKey;
+  const canSubmitProof =
+    isCheckFreshAndValid &&
+    !useCustomTestKey &&
+    matchesDailyChallengeKey &&
+    !alreadyRecordedForHandle &&
+    !existingTodayEntry;
+
+  function focusHandleInput() {
+    const target = isBrowserSolvableCurve
+      ? browserHandleInputRef.current
+      : manualHandleInputRef.current;
+    if (target) {
+      target.focus();
+      target.select();
+    }
+  }
 
   const cleanedSigLenBytes = (() => {
     const clean = signatureHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
@@ -226,6 +307,7 @@ export function ChallengeBench({
     if (!canSubmitProof || !checkResult) return;
     setSubmitting(true);
     setSubmitError(null);
+    setSubmitConflict(null);
     try {
       const resp = await submitProof({
         curveId: curve.id,
@@ -239,7 +321,15 @@ export function ChallengeBench({
       setSubmitSuccess(resp);
       onSubmitted(resp);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Submission failed");
+      if (err instanceof ApiError && err.status === 409) {
+        setSubmitConflict({
+          message: err.message,
+          existingId: err.existingId,
+          isReusedNonce: err.code === "reused_nonce",
+        });
+      } else {
+        setSubmitError(err instanceof Error ? err.message : "Submission failed");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -264,14 +354,49 @@ export function ChallengeBench({
   }
 
   const pk = browserPubKey ?? curve.publicKey;
-  const isInstantBrowserCurve = curve.id === "ecdlp-36" || curve.id === "ss-36";
-  const isShelvedBrowserCurve = curve.id === "ecdlp-52" || curve.id === "ss-52";
   const isNativeCliCurve =
     curve.id === "ecdlp-36" ||
     curve.id === "ecdlp-52" ||
     curve.id === "ecdlp-64" ||
     curve.id === "ss-36" ||
     curve.id === "ss-52";
+  const nextRung = NEXT_RUNG_LINKS[curve.id];
+
+  function renderConflictNotice() {
+    if (!submitConflict) return null;
+    return (
+      <div
+        role="alert"
+        className="rounded-[3px] border border-[#A61C1C]/30 bg-[#A61C1C]/6 px-3.5 py-2.5 text-xs text-[#1B1414] space-y-1.5"
+      >
+        <p className="text-[#A61C1C] font-medium">{submitConflict.message}</p>
+        {!submitConflict.isReusedNonce && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#524541]">
+            <span>
+              {rhoSolved
+                ? "Pick a custom handle above to re-sign instantly (no re-solve needed)."
+                : "Try a custom handle above to record your own entry."}
+            </span>
+            <button
+              type="button"
+              onClick={focusHandleInput}
+              className="editorial-link font-medium text-[#6D2222] cursor-pointer"
+            >
+              Change handle
+            </button>
+            {submitConflict.existingId && (
+              <Link
+                to={`/proof/${submitConflict.existingId}`}
+                className="editorial-link text-[#524541]"
+              >
+                View proof #{submitConflict.existingId}
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   function renderBrowserSolverControls(curveKey: BrowserSolvableCurveId) {
     return (
@@ -285,6 +410,7 @@ export function ChallengeBench({
             <label className="inline-flex items-center gap-2 text-xs text-[#5E504C]">
               <span>Handle</span>
               <input
+                ref={browserHandleInputRef}
                 type="text"
                 maxLength={15}
                 pattern="[A-Za-z0-9_]{1,15}"
@@ -301,6 +427,8 @@ export function ChallengeBench({
             if (!safeHandle) setHandle(h);
             setRhoSolved(payload);
             setSignatureHex(payload.signatureHex);
+            setSubmitError(null);
+            setSubmitConflict(null);
             const engineTag = payload.mode === "mov" ? "browser-wasm-mov" : "browser-wasm-rho";
             setSolveMeta(
               `${engineTag} (${payload.ops.toLocaleString("en-US")} ops, ${formatDurationMs(payload.elapsedMs)}, ${Math.round(payload.opsPerSec / 1000)}k/s)`
@@ -340,53 +468,104 @@ export function ChallengeBench({
                   {copiedKey === "share" ? "Copied receipt" : "Copy share card"}
                 </button>
               </div>
+              {existingTodayEntry && !alreadyRecordedForHandle && (
+                <div className="pt-0.5 text-[#6D2222]">
+                  <span className="font-mono">{existingTodayEntry.handle}</span> already solved
+                  today (proof #{existingTodayEntry.id}).{" "}
+                  <button
+                    type="button"
+                    onClick={focusHandleInput}
+                    className="editorial-link font-medium text-[#6D2222] cursor-pointer"
+                  >
+                    Pick a custom handle
+                  </button>{" "}
+                  to re-sign instantly.
+                </div>
+              )}
             </div>
 
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!canSubmitProof || submitting}
-              onClick={() => void handleSubmit()}
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>
-                {submitting
-                  ? "Submitting…"
-                  : `Submit as ${safeHandle || defaultAnonHandle}`}
+            {alreadyRecordedForHandle ? (
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#27543E] shrink-0">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Recorded as {submitSuccess?.submission.handle}</span>
               </span>
-            </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!canSubmitProof || submitting}
+                onClick={() => void handleSubmit()}
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>
+                  {submitting
+                    ? "Submitting…"
+                    : `Submit as ${safeHandle || defaultAnonHandle}`}
+                </span>
+              </Button>
+            )}
           </div>
         )}
 
         {submitSuccess && (
-          <div className="animate-reveal rounded-[3px] border border-[#27543E]/35 bg-[#27543E]/8 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2.5">
-            <div className="space-y-0.5">
-              <div className="font-medium text-[#27543E]">
-                Proof #{submitSuccess.submission.id} recorded · Daily Rank #{submitSuccess.dailyRank}
-                {submitSuccess.isFirstBlood ? " · First Blood" : ""}
-                {submitSuccess.isAllTimeRecord ? " · All-time record" : ""}
+          <div className="animate-reveal rounded-[3px] border border-[#27543E]/35 bg-[#27543E]/8 px-4 py-3 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <div className="font-medium text-[#27543E]">
+                  Proof #{submitSuccess.submission.id} recorded · Daily Rank #
+                  {submitSuccess.dailyRank}
+                  {submitSuccess.isFirstBlood ? " · First Blood" : ""}
+                  {submitSuccess.isAllTimeRecord ? " · All-time record" : ""}
+                </div>
+                <div className="font-mono text-[#1B1414] tabular">
+                  Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
+                  {submitSuccess.submission.computeMs != null && (
+                    <span className="text-[#524541]">
+                      {" "}
+                      · local compute: {formatDurationMs(submitSuccess.submission.computeMs)}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="font-mono text-[#1B1414] tabular">
-                Solve time: {formatDurationMs(submitSuccess.submission.solveMs)}
-              </div>
+              <Link
+                to={`/proof/${submitSuccess.submission.id}`}
+                className="inline-flex items-center gap-1 font-medium text-[#6D2222] hover:underline"
+              >
+                <span>Open shareable proof card</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
-            <Link
-              to={`/proof/${submitSuccess.submission.id}`}
-              className="inline-flex items-center gap-1 font-medium text-[#6D2222] hover:underline"
-            >
-              <span>Open shareable proof card</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
+
+            {nextRung && (
+              <div className="pt-2 border-t border-[#27543E]/20 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <Link
+                  to={nextRung.to}
+                  className="inline-flex items-center gap-1 font-medium text-[#1B1414] hover:text-[#6D2222] transition-colors"
+                >
+                  <span>{nextRung.label}</span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[#6D2222]" />
+                </Link>
+                {nextRung.secondary && (
+                  <Link
+                    to={nextRung.secondary.to}
+                    className="editorial-link text-[#524541] hover:text-[#6D2222]"
+                  >
+                    {nextRung.secondary.label}
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
         )}
 
+        {renderConflictNotice()}
         {submitError && <p className="text-xs text-[#A61C1C]">{submitError}</p>}
       </div>
     );
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6 sm:space-y-7">
       {/* Main Artifact: Signature Curve-Tinted Daily Public Key Q Band */}
       <DailyPubKeyCard
         pk={pk}
@@ -398,14 +577,21 @@ export function ChallengeBench({
         keyMatchVerified={keyMatchVerified}
       />
 
-      {/* Instant In-Browser Cracker (prominent on 36-bit Prime & Supersingular; idle canvas stays collapsed until Run) */}
-      {isInstantBrowserCurve && (
+      {/* In-Browser Cracker promoted above the proof ledger on all browser-solvable curves (36b & 52b) */}
+      {isBrowserSolvableCurve && (
         <section className="space-y-2.5">
-          <h2 className="text-sm font-semibold text-[#1B1414]">
-            {curve.id === "ss-36"
-              ? "Solve in your browser (Tate pairing MOV or G₁ rho)"
-              : "Solve in your browser"}
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#1B1414]">
+              {curve.id === "ss-36" || curve.id === "ss-52"
+                ? "Solve in your browser (Tate pairing MOV or G₁ rho)"
+                : "Solve in your browser"}
+            </h2>
+            {isFiftyTwoBrowserCurve && (
+              <span className="font-mono text-[11px] text-[#574A45]">
+                ~5–15s in local Rust/WASM
+              </span>
+            )}
+          </div>
           {renderBrowserSolverControls(curve.id as BrowserSolvableCurveId)}
         </section>
       )}
@@ -418,38 +604,6 @@ export function ChallengeBench({
         aria-label="Solver tools and manual submission"
         className="border-y border-[#1B1414]/12 divide-y divide-[#1B1414]/10"
       >
-        {isShelvedBrowserCurve && (
-          <div data-testid="browser-solver-shelf">
-            <button
-              type="button"
-              aria-expanded={browserShelfOpen}
-              onClick={() => setBrowserShelfOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:text-[#6D2222] transition-colors cursor-pointer"
-            >
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-                <Cpu className="h-3.5 w-3.5 text-[#6D2222] shrink-0" />
-                <span className="text-sm font-medium text-[#1B1414]">
-                  Solve in your browser
-                </span>
-                <span className="text-xs text-[#6D5D57]">~1–2m in Rust/WASM</span>
-              </div>
-              {browserShelfOpen ? (
-                <ChevronUp className="h-4 w-4 text-[#6D5D57] shrink-0" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-[#6D5D57] shrink-0" />
-              )}
-            </button>
-
-            {browserShelfOpen && (
-              <div className="animate-reveal pb-4">
-                <div className="rounded-[3px] border border-[#1B1414]/12 bg-[#FAF7F1] p-4">
-                  {renderBrowserSolverControls(curve.id as BrowserSolvableCurveId)}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {isNativeCliCurve && (
           <RustCliQuickstart
             curveId={curve.id}
@@ -457,7 +611,7 @@ export function ChallengeBench({
             round={round}
             handle={handle}
             onHandleChange={updateUserHandle}
-            showHandleInput={!isInstantBrowserCurve}
+            showHandleInput={!isBrowserSolvableCurve}
           />
         )}
 
@@ -494,6 +648,7 @@ export function ChallengeBench({
                     </span>
                   </div>
                   <input
+                    ref={manualHandleInputRef}
                     id="ecdlp-handle"
                     type="text"
                     maxLength={15}
@@ -665,19 +820,31 @@ export function ChallengeBench({
                   </div>
                 )}
 
-                {submitSuccess && !isInstantBrowserCurve && !isShelvedBrowserCurve && (
-                  <div className="animate-reveal rounded-[3px] border border-[#27543E]/40 bg-[#27543E]/10 px-3 py-2.5 text-xs space-y-1">
-                    <div className="font-medium text-[#27543E]">
-                      Recorded · Daily Rank #{submitSuccess.dailyRank}
-                      {submitSuccess.isFirstBlood ? " · First Blood" : ""}
+                {submitSuccess && !isBrowserSolvableCurve && (
+                  <div className="animate-reveal rounded-[3px] border border-[#27543E]/40 bg-[#27543E]/10 px-3 py-2.5 text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-medium text-[#27543E]">
+                        Proof #{submitSuccess.submission.id} recorded · Daily Rank #
+                        {submitSuccess.dailyRank}
+                        {submitSuccess.isFirstBlood ? " · First Blood" : ""}
+                      </div>
+                      <Link
+                        to={`/proof/${submitSuccess.submission.id}`}
+                        className="inline-flex items-center gap-1 font-medium text-[#6D2222] hover:underline"
+                      >
+                        <span>Open proof card</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
                     </div>
                     <div className="font-mono text-[11px] text-[#1B1414] tabular">
-                      Solve time: {formatDurationMs(submitSuccess.submission.solveMs)}
+                      Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
                     </div>
                   </div>
                 )}
 
-                {submitError && !isInstantBrowserCurve && !isShelvedBrowserCurve && (
+                {!isBrowserSolvableCurve && renderConflictNotice()}
+
+                {submitError && !isBrowserSolvableCurve && (
                   <p className="text-xs text-[#A61C1C]">{submitError}</p>
                 )}
               </div>

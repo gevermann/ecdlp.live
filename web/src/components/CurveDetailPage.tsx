@@ -478,7 +478,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             )}
           </section>
 
-          {/* Row 4: Tinted Q Band -> Instant 36b Cracker -> Verified Proofs -> Shelved Tools */}
+          {/* Row 4: Tinted Q Band -> Browser Cracker (36b/52b) -> Verified Proofs -> Shelved Tools */}
           <ChallengeBench
             curve={detail.curve}
             round={detail.beacon.round}
@@ -486,6 +486,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             todayDate={todayDate}
             beaconTimeSec={detail.beacon.beaconTimeSec}
             randomnessHex={detail.beacon.randomnessHex}
+            dailyEntries={detail.dailyEntries}
             proofsSlot={proofsBlock}
             onSubmitted={() => {
               void loadDetail();
