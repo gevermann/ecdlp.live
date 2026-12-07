@@ -6,7 +6,7 @@ export interface SolarApiResponse {
   theme: ActiveSolarTheme;
   sunUp: boolean;
   nextTransitionMs: number | null;
-  source: "ip" | "unknown";
+  source: "ip" | "override" | "unknown";
   serverNowMs: number;
 }
 
@@ -87,6 +87,18 @@ export function getCanvasThemePalette(
   };
 }
 
+function parseClientThemeOverride(search: string): ActiveSolarTheme | null {
+  try {
+    const params = new URLSearchParams(search);
+    const raw = params.get("theme")?.trim().toLowerCase();
+    if (raw === "dark" || raw === "night") return "night";
+    if (raw === "light" || raw === "day") return "day";
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Applies the active solar theme to `<html>` and `<meta name="theme-color">`.
  * When `animate` is true and the theme actually changes, applies a brief CSS
@@ -95,7 +107,7 @@ export function getCanvasThemePalette(
 function applySolarTheme(
   nextTheme: ActiveSolarTheme,
   nextTransitionMs: number | null,
-  source: "ip" | "unknown",
+  source: "ip" | "override" | "unknown",
   animate: boolean
 ): void {
   if (typeof document === "undefined") return;
@@ -173,9 +185,16 @@ export function subscribeThemeChange(
  *     re-check right after `data-solar-next` and smoothly transitions colors).
  *  2. Returning to a backgrounded/sleeping tab after sunset/sunrise.
  */
-export function useSolarTheme(): void {
+export function useSolarTheme(locationSearch?: string): void {
   useEffect(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
+
+    const search = locationSearch ?? window.location.search;
+    const queryOverride = parseClientThemeOverride(search);
+    if (queryOverride) {
+      applySolarTheme(queryOverride, null, "override", false);
+      return;
+    }
 
     let cancelled = false;
     let timerId: number | null = null;
@@ -223,7 +242,12 @@ export function useSolarTheme(): void {
           typeof data.nextTransitionMs === "number" && Number.isFinite(data.nextTransitionMs)
             ? data.nextTransitionMs
             : null;
-        const src = data.source === "ip" ? "ip" : "unknown";
+        const src =
+          data.source === "ip"
+            ? "ip"
+            : data.source === "override"
+              ? "override"
+              : "unknown";
         applySolarTheme(data.theme, nextMs, src, animate);
         scheduleCheck(nextMs);
       } catch {
@@ -235,8 +259,8 @@ export function useSolarTheme(): void {
     const initialSource = document.documentElement.dataset.solarSource;
     const initialNext = readNextTransition();
 
-    if (!initialSource) {
-      // Dev server or non-Worker HTML shell — resolve silently once without jarring animation
+    if (!initialSource || initialSource === "override") {
+      // Dev server, non-Worker shell, or navigated away from a previous ?theme= override
       void syncFromEdge(false);
     } else if (initialSource === "ip") {
       scheduleCheck(initialNext);
@@ -259,5 +283,5 @@ export function useSolarTheme(): void {
       if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [locationSearch]);
 }

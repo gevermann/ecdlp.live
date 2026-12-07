@@ -59,8 +59,8 @@ export function App() {
   const [breachedCanaries, setBreachedCanaries] = useState<BreachedCanaryAlert[]>([]);
   const prevPathRef = useRef<string>("");
 
-  // Quiet background IP-solar monitor (zero UI, transitions live across sunrise/sunset)
-  useSolarTheme();
+  // Quiet background IP-solar monitor (zero UI, transitions live across sunrise/sunset; honors ?theme=light|dark)
+  useSolarTheme(location.search);
 
   const isStaging = isStagingEnvironment();
 

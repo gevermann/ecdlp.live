@@ -13,7 +13,7 @@
  */
 
 export type SolarTheme = "day" | "night";
-export type SolarSource = "ip" | "unknown";
+export type SolarSource = "ip" | "override" | "unknown";
 
 /** Standard USNO/NOAA geometric sunrise/sunset altitude (refraction + solar semi-diameter). */
 export const SUN_HORIZON_DEG = -0.833;
@@ -182,14 +182,41 @@ export function extractCfCoordinates(
 }
 
 /**
- * Resolves the visitor's day/night archival theme solely from Cloudflare's
- * IP-derived `request.cf` coordinates. Defaults cleanly to daytime archival paper
- * if IP coordinates are unavailable (e.g., local dev or unlocated proxy IPs).
+ * Parses an optional `?theme=light|dark` (or `day|night`) URL query override.
+ * Returns null when omitted or unrecognized so automatic IP-solar detection applies.
+ */
+export function parseThemeQueryOverride(urlOrString: URL | string): SolarTheme | null {
+  try {
+    const url = typeof urlOrString === "string" ? new URL(urlOrString) : urlOrString;
+    const raw = url.searchParams.get("theme")?.trim().toLowerCase();
+    if (raw === "dark" || raw === "night") return "night";
+    if (raw === "light" || raw === "day") return "day";
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the visitor's day/night archival theme from an explicit `?theme=light|dark`
+ * query parameter if present, otherwise solely from Cloudflare's IP-derived `request.cf`
+ * coordinates. Defaults cleanly to daytime archival paper if IP coordinates are unavailable.
  */
 export function resolveSolarThemeFromRequest(
   request: Request,
   nowMs: number = Date.now()
 ): SolarThemeResolution {
+  const override = parseThemeQueryOverride(request.url);
+  if (override) {
+    return {
+      theme: override,
+      sunUp: override === "day",
+      nextTransitionMs: null,
+      source: "override",
+      themeColor: override === "night" ? NIGHT_THEME_COLOR : DAY_THEME_COLOR,
+    };
+  }
+
   const coords = extractCfCoordinates(request);
   if (!coords) {
     return {

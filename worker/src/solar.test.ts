@@ -140,4 +140,46 @@ describe("solar elevation & IP-based day/night theming", () => {
     expect(body.source).toBe("ip");
     expect(typeof body.serverNowMs).toBe("number");
   });
+
+  it("supports ?theme=light|dark (and day|night) query parameter overrides", async () => {
+    const app = createApp();
+    const ts = Date.UTC(2026, 11, 7, 20, 0, 0);
+
+    // Force dark during SF daytime
+    const forceDarkReq = new Request("https://ecdlp.live/?theme=dark");
+    Object.defineProperty(forceDarkReq, "cf", {
+      value: { latitude: "37.7749", longitude: "-122.4194" },
+    });
+    const darkRes = resolveSolarThemeFromRequest(forceDarkReq, ts);
+    expect(darkRes.theme).toBe("night");
+    expect(darkRes.source).toBe("override");
+    expect(darkRes.themeColor).toBe(NIGHT_THEME_COLOR);
+    expect(darkRes.nextTransitionMs).toBeNull();
+
+    // Force light during Tokyo nighttime
+    const forceLightReq = new Request("https://ecdlp.live/pairings?theme=light");
+    Object.defineProperty(forceLightReq, "cf", {
+      value: { latitude: "35.6762", longitude: "139.6503" },
+    });
+    const lightRes = resolveSolarThemeFromRequest(forceLightReq, ts);
+    expect(lightRes.theme).toBe("day");
+    expect(lightRes.source).toBe("override");
+    expect(lightRes.themeColor).toBe(DAY_THEME_COLOR);
+
+    // Invalid query param falls back to IP solar
+    const invalidReq = new Request("https://ecdlp.live/?theme=neon");
+    Object.defineProperty(invalidReq, "cf", {
+      value: { latitude: "35.6762", longitude: "139.6503" },
+    });
+    const fallbackRes = resolveSolarThemeFromRequest(invalidReq, ts);
+    expect(fallbackRes.theme).toBe("night");
+    expect(fallbackRes.source).toBe("ip");
+
+    // /api/solar honors ?theme=light directly
+    const apiRes = await app.fetch(new Request("https://ecdlp.live/api/solar?theme=light"), {} as never);
+    expect(apiRes.status).toBe(200);
+    const apiJson = (await apiRes.json()) as { theme: string; source: string };
+    expect(apiJson.theme).toBe("day");
+    expect(apiJson.source).toBe("override");
+  });
 });
