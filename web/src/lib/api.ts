@@ -455,6 +455,8 @@ export interface AdminXPostsResponse {
   config: {
     enabled: boolean;
     credentialsConfigured: boolean;
+    authMode?: "oauth2" | "oauth1" | "none";
+    tokenExpiresAtMs?: number | null;
     environment: string;
     handle: string | null;
   };

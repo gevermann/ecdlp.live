@@ -30,6 +30,7 @@ import {
   listRecentXPosts,
   maybePostDailyDropToX,
   maybePostSubmissionToX,
+  resolveXAuthStatus,
   retryXPostById,
   X_FREE_TIER_MONTHLY_LIMIT,
   X_MAX_WEIGHTED_CHARS,
@@ -80,7 +81,12 @@ export type Env = Pick<Cloudflare.Env, "DB"> &
   Partial<
     Omit<
       Cloudflare.Env,
-      "DB" | "ENVIRONMENT" | "PUBLIC_ORIGIN" | "NOTIFY_EMAIL_ENABLED" | "X_POSTING_ENABLED"
+      | "DB"
+      | "ENVIRONMENT"
+      | "PUBLIC_ORIGIN"
+      | "NOTIFY_EMAIL_ENABLED"
+      | "X_POSTING_ENABLED"
+      | "X_ACCOUNT_HANDLE"
     >
   > & {
     ENVIRONMENT?: string;
@@ -93,6 +99,8 @@ export type Env = Pick<Cloudflare.Env, "DB"> &
     X_API_SECRET?: string;
     X_ACCESS_TOKEN?: string;
     X_ACCESS_SECRET?: string;
+    X_OAUTH2_CLIENT_ID?: string;
+    X_OAUTH2_CLIENT_SECRET?: string;
   };
 
 export interface AppOptions {
@@ -102,7 +110,7 @@ export interface AppOptions {
   xFetchFn?: typeof fetch;
 }
 
-const SERVICE_VERSION = "3.5.1";
+const SERVICE_VERSION = "3.6.0";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1414,10 +1422,11 @@ export function createApp(options: AppOptions = {}) {
     const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
     const xConfig = extractXConfig(c.env, publicOrigin);
 
-    const [posts, monthlyPostedCount, unsolvedCurveIds] = await Promise.all([
+    const [posts, monthlyPostedCount, unsolvedCurveIds, authStatus] = await Promise.all([
       listRecentXPosts(c.env.DB, limit),
       countPostedXPostsLast30Days(c.env.DB),
       getUnsolvedNonBrowserCurves(c.env.DB),
+      resolveXAuthStatus(c.env.DB, xConfig),
     ]);
 
     const upcomingDraft = composeUpcomingChallengeDraft({
@@ -1428,7 +1437,9 @@ export function createApp(options: AppOptions = {}) {
     return c.json({
       config: {
         enabled: xConfig.enabled,
-        credentialsConfigured: xConfig.credentials !== null,
+        credentialsConfigured: authStatus.configured,
+        authMode: authStatus.authMode,
+        tokenExpiresAtMs: authStatus.tokenExpiresAtMs,
         environment: xConfig.environment,
         handle: xConfig.handle,
       },
@@ -1493,6 +1504,8 @@ export function createApp(options: AppOptions = {}) {
       );
     }
 
+    const authStatus = await resolveXAuthStatus(c.env.DB, xConfig);
+
     const dryRun = body.dryRun === true;
     if (dryRun) {
       return c.json({
@@ -1500,7 +1513,7 @@ export function createApp(options: AppOptions = {}) {
         dryRun: true,
         text: rawText,
         weightedLength,
-        wouldPostLive: xConfig.enabled && xConfig.credentials !== null,
+        wouldPostLive: xConfig.enabled && authStatus.configured,
       });
     }
 
@@ -1512,11 +1525,11 @@ export function createApp(options: AppOptions = {}) {
         400
       );
     }
-    if (!xConfig.credentials) {
+    if (!authStatus.configured) {
       return c.json(
         {
           error:
-            "Missing X OAuth 1.0a secrets (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET).",
+            "Missing X credentials (OAuth 2.0 client/token or OAuth 1.0a secrets).",
         },
         400
       );

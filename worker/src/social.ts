@@ -25,12 +25,32 @@ export interface XCredentials {
   accessSecret: string;
 }
 
+export interface XOAuth2ClientConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface XOAuth2TokenRow {
+  accessToken: string;
+  refreshToken: string;
+  expiresAtMs: number;
+  scope: string | null;
+  updatedAtMs: number;
+}
+
 export interface XPostEnvConfig {
   enabled: boolean;
   credentials: XCredentials | null;
+  oauth2Client: XOAuth2ClientConfig | null;
   environment: string;
   publicOrigin: string;
   handle: string | null;
+}
+
+export interface XAuthStatus {
+  configured: boolean;
+  authMode: "oauth2" | "oauth1" | "none";
+  tokenExpiresAtMs: number | null;
 }
 
 export interface XPostRecord {
@@ -73,14 +93,16 @@ export interface XDispatchResult {
 }
 
 export const X_TWEET_ENDPOINT = "https://api.x.com/2/tweets";
+export const X_OAUTH2_TOKEN_ENDPOINT = "https://api.x.com/2/oauth2/token";
 export const X_MAX_WEIGHTED_CHARS = 280;
 export const X_URL_WEIGHTED_LENGTH = 23;
 export const X_FREE_TIER_MONTHLY_LIMIT = 500;
+const OAUTH2_REFRESH_SKEW_MS = 5 * 60 * 1000;
 
 /**
  * Extracts X posting configuration from Worker env bindings.
- * Posting is opt-in (`X_POSTING_ENABLED === "true"`) and disabled by default on both
- * staging and production until account registration and OAuth 1.0a secrets are added.
+ * Supports both OAuth 2.0 User Context (PKCE + auto-rotating refresh token in D1 `x_oauth_tokens`)
+ * and OAuth 1.0a User Context (`X_API_KEY` / `X_API_SECRET` / `X_ACCESS_TOKEN` / `X_ACCESS_SECRET`).
  */
 export function extractXConfig(
   env: {
@@ -92,6 +114,8 @@ export function extractXConfig(
     X_API_SECRET?: string;
     X_ACCESS_TOKEN?: string;
     X_ACCESS_SECRET?: string;
+    X_OAUTH2_CLIENT_ID?: string;
+    X_OAUTH2_CLIENT_SECRET?: string;
   },
   publicOrigin: string
 ): XPostEnvConfig {
@@ -104,11 +128,16 @@ export function extractXConfig(
       ? { apiKey, apiSecret, accessToken, accessSecret }
       : null;
 
+  const clientId = (env.X_OAUTH2_CLIENT_ID ?? "").trim();
+  const clientSecret = (env.X_OAUTH2_CLIENT_SECRET ?? "").trim();
+  const oauth2Client = clientId && clientSecret ? { clientId, clientSecret } : null;
+
   const rawHandle = (env.X_ACCOUNT_HANDLE ?? "").trim().replace(/^@+/, "");
 
   return {
     enabled: env.X_POSTING_ENABLED === "true",
     credentials,
+    oauth2Client,
     environment: env.ENVIRONMENT ?? "production",
     publicOrigin: publicOrigin.replace(/\/+$/, ""),
     handle: rawHandle.length > 0 ? rawHandle : null,
@@ -513,6 +542,269 @@ export async function postTweetToX(
   }
 }
 
+export async function readXOAuth2Token(db: DbClient): Promise<XOAuth2TokenRow | null> {
+  try {
+    const row = await db
+      .prepare(
+        "SELECT access_token, refresh_token, expires_at_ms, scope, updated_at_ms FROM x_oauth_tokens WHERE id = 1"
+      )
+      .first<{
+        access_token: string;
+        refresh_token: string;
+        expires_at_ms: number;
+        scope: string | null;
+        updated_at_ms: number;
+      }>();
+    if (!row?.access_token || !row.refresh_token) return null;
+    return {
+      accessToken: row.access_token,
+      refreshToken: row.refresh_token,
+      expiresAtMs: row.expires_at_ms,
+      scope: row.scope,
+      updatedAtMs: row.updated_at_ms,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveXOAuth2Token(db: DbClient, token: XOAuth2TokenRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO x_oauth_tokens (id, access_token, refresh_token, expires_at_ms, scope, updated_at_ms)
+       VALUES (1, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         access_token = excluded.access_token,
+         refresh_token = excluded.refresh_token,
+         expires_at_ms = excluded.expires_at_ms,
+         scope = excluded.scope,
+         updated_at_ms = excluded.updated_at_ms`
+    )
+    .bind(
+      token.accessToken,
+      token.refreshToken,
+      token.expiresAtMs,
+      token.scope,
+      token.updatedAtMs
+    )
+    .run();
+}
+
+export async function resolveXAuthStatus(
+  db: DbClient,
+  cfg: XPostEnvConfig
+): Promise<XAuthStatus> {
+  if (cfg.oauth2Client) {
+    const tok = await readXOAuth2Token(db);
+    if (tok) {
+      return { configured: true, authMode: "oauth2", tokenExpiresAtMs: tok.expiresAtMs };
+    }
+  }
+  if (cfg.credentials) {
+    return { configured: true, authMode: "oauth1", tokenExpiresAtMs: null };
+  }
+  return { configured: false, authMode: "none", tokenExpiresAtMs: null };
+}
+
+/**
+ * Refreshes an X OAuth 2.0 User Context token pair and persists the newly rotated
+ * `(access_token, refresh_token)` back into D1 (`x_oauth_tokens`).
+ * Handles concurrent isolate refresh races by re-reading D1 if another isolate rotated first.
+ */
+export async function refreshXOAuth2Token(
+  db: DbClient,
+  client: XOAuth2ClientConfig,
+  current: XOAuth2TokenRow,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ ok: true; token: XOAuth2TokenRow } | { ok: false; error: string }> {
+  try {
+    const basicAuth = btoa(`${client.clientId}:${client.clientSecret}`);
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: current.refreshToken,
+      client_id: client.clientId,
+    }).toString();
+
+    const res = await fetchImpl(X_OAUTH2_TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body,
+    });
+
+    const raw = await res.text();
+    type OAuth2TokenResponse = {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      scope?: string;
+      error?: string;
+      error_description?: string;
+    };
+    let parsed: OAuth2TokenResponse | null = null;
+    try {
+      parsed = JSON.parse(raw) as OAuth2TokenResponse;
+    } catch {
+      parsed = null;
+    }
+    const obj: OAuth2TokenResponse | null = parsed;
+
+    if (!res.ok || !obj?.access_token) {
+      // Concurrency race guard: if a sibling Worker isolate just rotated the token, use its fresh row
+      const reread = await readXOAuth2Token(db);
+      if (reread && reread.updatedAtMs > current.updatedAtMs && reread.accessToken !== current.accessToken) {
+        return { ok: true, token: reread };
+      }
+      const detail = obj?.error_description ?? obj?.error ?? raw.slice(0, 200);
+      return { ok: false, error: `X OAuth2 refresh HTTP ${res.status}: ${detail}` };
+    }
+
+    const nowMs = Date.now();
+    const expiresInSec =
+      typeof obj.expires_in === "number" && Number.isFinite(obj.expires_in) && obj.expires_in > 60
+        ? obj.expires_in
+        : 7200;
+    const rotated: XOAuth2TokenRow = {
+      accessToken: obj.access_token,
+      refreshToken: obj.refresh_token ?? current.refreshToken,
+      expiresAtMs: nowMs + expiresInSec * 1000,
+      scope: obj.scope ?? current.scope,
+      updatedAtMs: nowMs,
+    };
+    await saveXOAuth2Token(db, rotated);
+    console.log(
+      JSON.stringify({
+        event: "x_oauth2_refreshed",
+        expiresAtMs: rotated.expiresAtMs,
+        scope: rotated.scope,
+      })
+    );
+    return { ok: true, token: rotated };
+  } catch (err) {
+    return {
+      ok: false,
+      error: `X OAuth2 refresh error: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+async function postTweetWithBearer(
+  text: string,
+  accessToken: string,
+  fetchImpl: typeof fetch
+): Promise<{ ok: true; tweetId: string } | { ok: false; error: string; status: number | null }> {
+  try {
+    const res = await fetchImpl(X_TWEET_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text }),
+    });
+    const rawBody = await res.text();
+    type XApiTweetResponse = {
+      data?: { id?: string };
+      detail?: string;
+      title?: string;
+      errors?: Array<{ message?: string }>;
+    };
+    let parsed: XApiTweetResponse | null = null;
+    try {
+      parsed = JSON.parse(rawBody) as XApiTweetResponse;
+    } catch {
+      parsed = null;
+    }
+    const bodyObj: XApiTweetResponse | null = parsed;
+
+    if (!res.ok) {
+      const detail =
+        bodyObj?.detail ??
+        bodyObj?.errors?.[0]?.message ??
+        bodyObj?.title ??
+        rawBody.slice(0, 240);
+      return { ok: false, error: `X API HTTP ${res.status}: ${detail}`, status: res.status };
+    }
+    const tweetId = bodyObj?.data?.id;
+    if (!tweetId) {
+      return { ok: false, error: `X API HTTP ${res.status} missing data.id`, status: res.status };
+    }
+    return { ok: true, tweetId };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), status: null };
+  }
+}
+
+/**
+ * Posts a tweet using OAuth 2.0 User Context (auto-refreshing before expiry or on HTTP 401).
+ */
+export async function postTweetWithOAuth2(
+  db: DbClient,
+  text: string,
+  client: XOAuth2ClientConfig,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ ok: true; tweetId: string } | { ok: false; error: string; status: number | null }> {
+  const weighted = xWeightedLength(text);
+  if (weighted === 0 || weighted > X_MAX_WEIGHTED_CHARS) {
+    return {
+      ok: false,
+      error: `Tweet length ${weighted} exceeds X limit (${X_MAX_WEIGHTED_CHARS})`,
+      status: null,
+    };
+  }
+
+  let tok = await readXOAuth2Token(db);
+  if (!tok) {
+    return { ok: false, error: "No OAuth 2.0 token seeded in x_oauth_tokens", status: null };
+  }
+
+  let refreshedThisCall = false;
+  if (tok.expiresAtMs - Date.now() < OAUTH2_REFRESH_SKEW_MS) {
+    const ref = await refreshXOAuth2Token(db, client, tok, fetchImpl);
+    if (!ref.ok) {
+      return { ok: false, error: ref.error, status: 401 };
+    }
+    tok = ref.token;
+    refreshedThisCall = true;
+  }
+
+  const attempt = await postTweetWithBearer(text, tok.accessToken, fetchImpl);
+  if (attempt.ok || attempt.status !== 401 || refreshedThisCall) {
+    return attempt;
+  }
+
+  // Token rejected early with 401 -> perform one forced refresh and retry once
+  const forced = await refreshXOAuth2Token(db, client, tok, fetchImpl);
+  if (!forced.ok) {
+    return { ok: false, error: forced.error, status: 401 };
+  }
+  return postTweetWithBearer(text, forced.token.accessToken, fetchImpl);
+}
+
+async function postTweetWithConfiguredAuth(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  text: string,
+  fetchImpl: typeof fetch
+): Promise<{ ok: true; tweetId: string } | { ok: false; error: string; status: number | null }> {
+  if (cfg.oauth2Client) {
+    const tok = await readXOAuth2Token(db);
+    if (tok) {
+      return postTweetWithOAuth2(db, text, cfg.oauth2Client, fetchImpl);
+    }
+  }
+  if (cfg.credentials) {
+    return postTweetToX(text, cfg.credentials, fetchImpl);
+  }
+  return {
+    ok: false,
+    error: "No X credentials configured (OAuth 2.0 token or OAuth 1.0a secrets missing)",
+    status: null,
+  };
+}
+
 /**
  * Returns all non-browser curves that currently have zero verified breaks in `curve_records`.
  */
@@ -573,11 +865,12 @@ export async function dispatchXPost(
     }
 
     const postId = reserve.id;
+    const authStatus = await resolveXAuthStatus(db, cfg);
 
-    if (!cfg.enabled || !cfg.credentials) {
+    if (!cfg.enabled || !authStatus.configured) {
       const reason = !cfg.enabled
         ? `X_POSTING_ENABLED is false (${cfg.environment})`
-        : "Missing X OAuth 1.0a secrets (X_API_KEY / X_API_SECRET / X_ACCESS_TOKEN / X_ACCESS_SECRET)";
+        : "Missing X credentials (OAuth 2.0 client/token or OAuth 1.0a secrets)";
       await db
         .prepare("UPDATE x_posts SET status = 'skipped', error_message = ? WHERE id = ?")
         .bind(reason, postId)
@@ -594,7 +887,7 @@ export async function dispatchXPost(
       return { outcome: "skipped", postId, tweetId: null, error: reason, text: params.text };
     }
 
-    const res = await postTweetToX(params.text, cfg.credentials, fetchImpl);
+    const res = await postTweetWithConfiguredAuth(db, cfg, params.text, fetchImpl);
     if (res.ok) {
       const postedAtMs = Date.now();
       await db
@@ -785,12 +1078,12 @@ export async function retryXPostById(
       error: `X posting is disabled in ${cfg.environment} (set X_POSTING_ENABLED="true" to post).`,
     };
   }
-  if (!cfg.credentials) {
+  const authStatus = await resolveXAuthStatus(db, cfg);
+  if (!authStatus.configured) {
     return {
       ok: false,
       status: 400,
-      error:
-        "Missing X OAuth 1.0a secrets (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET).",
+      error: "Missing X credentials (OAuth 2.0 client/token or OAuth 1.0a secrets).",
     };
   }
 
@@ -824,7 +1117,7 @@ export async function retryXPostById(
     return { ok: false, status: 409, error: `X post #${postId} was already posted (${existing.tweet_id}).` };
   }
 
-  const res = await postTweetToX(existing.text, cfg.credentials, fetchImpl);
+  const res = await postTweetWithConfiguredAuth(db, cfg, existing.text, fetchImpl);
   if (res.ok) {
     const postedAtMs = Date.now();
     await db

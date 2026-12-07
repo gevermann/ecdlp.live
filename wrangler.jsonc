@@ -24,7 +24,8 @@
     "ENVIRONMENT": "production",
     "PUBLIC_ORIGIN": "https://ecdlp.live",
     "NOTIFY_EMAIL_ENABLED": "true",
-    "X_POSTING_ENABLED": "false"
+    "X_POSTING_ENABLED": "true",
+    "X_ACCOUNT_HANDLE": "ecdlplive"
   },
   "triggers": {
     "crons": ["0 0 * * *"]
@@ -107,7 +108,8 @@
         "ENVIRONMENT": "staging",
         "PUBLIC_ORIGIN": "https://staging.ecdlp.live",
         "NOTIFY_EMAIL_ENABLED": "false",
-        "X_POSTING_ENABLED": "false"
+        "X_POSTING_ENABLED": "false",
+        "X_ACCOUNT_HANDLE": "ecdlplive"
       },
       "triggers": {
         "crons": ["5 0 * * *"]

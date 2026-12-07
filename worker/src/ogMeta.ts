@@ -319,6 +319,16 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
         if (meta.imageAlt) el.setAttribute("content", meta.imageAlt);
       },
     })
+    .on('meta[name="twitter:site"]', {
+      element(el) {
+        if (meta.twitterSite) el.setAttribute("content", meta.twitterSite);
+      },
+    })
+    .on('meta[name="twitter:creator"]', {
+      element(el) {
+        if (meta.twitterSite) el.setAttribute("content", meta.twitterSite);
+      },
+    })
     .on('meta[name="twitter:title"]', {
       element(el) {
         el.setAttribute("content", meta.title);
@@ -350,20 +360,11 @@ export function rewriteHtmlWithMeta(response: Response, meta: RouteMetaTags): Re
       },
     });
 
-  if (meta.envMeta || meta.twitterSite) {
+  if (meta.envMeta) {
     const envVal = meta.envMeta;
-    const siteVal = meta.twitterSite;
     rewriter = rewriter.on("head", {
       element(el) {
-        if (envVal) {
-          el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
-        }
-        if (siteVal) {
-          const safeSite = siteVal.replace(/[^@A-Za-z0-9_]/g, "");
-          if (safeSite.length > 1) {
-            el.append(`<meta name="twitter:site" content="${safeSite}" />`, { html: true });
-          }
-        }
+        el.append(`<meta name="ecdlp-env" content="${envVal}" />`, { html: true });
       },
     });
   }

@@ -43,6 +43,7 @@
 ## Public Read/Verify API & Open Source
 
 - Open-source repository & Rust CLI (`ecdlp-solver`): https://github.com/grittygrease/ecdlp.live
+- Live challenge & first-blood tracker on X: https://x.com/ecdlplive
 - Install CLI: `cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver`
 - Atom feed (records, First Bloods, >=64-bit breaks & canary alerts): `GET https://ecdlp.live/feed.xml`
 - Daily overview JSON: `GET https://ecdlp.live/api/overview?date=YYYY-MM-DD`

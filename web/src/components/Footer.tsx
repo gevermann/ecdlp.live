@@ -28,6 +28,14 @@ export function Footer(_props: FooterProps) {
             Feed
           </a>
           <a
+            href="https://x.com/ecdlplive"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-[#1B1414] transition-colors"
+          >
+            @ecdlplive
+          </a>
+          <a
             href="https://github.com/grittygrease/ecdlp.live"
             target="_blank"
             rel="noreferrer"

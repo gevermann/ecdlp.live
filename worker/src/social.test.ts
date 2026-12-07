@@ -22,7 +22,11 @@ import {
   extractXConfig,
   maybePostDailyDropToX,
   percentEncode,
+  postTweetWithOAuth2,
+  readXOAuth2Token,
+  saveXOAuth2Token,
   X_MAX_WEIGHTED_CHARS,
+  X_OAUTH2_TOKEN_ENDPOINT,
   X_TWEET_ENDPOINT,
   xWeightedLength,
   type XCredentials,
@@ -452,6 +456,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(adminList.config).toEqual({
       enabled: true,
       credentialsConfigured: true,
+      authMode: "oauth1",
+      tokenExpiresAtMs: null,
       environment: "production",
       handle: "ecdlplive",
     });
@@ -528,5 +534,68 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       .get(skippedRow!.id) as { status: string; tweet_id: string | null };
     expect(updatedRow.status).toBe("posted");
     expect(updatedRow.tweet_id).toBe("1004");
+  });
+
+  it("posts via OAuth 2.0 User Context, auto-refreshes expired tokens, and persists rotated refresh tokens in D1", async () => {
+    const { d1 } = createSqliteTestD1();
+    const now = Date.now();
+    await saveXOAuth2Token(d1, {
+      accessToken: "expired-access-token",
+      refreshToken: "initial-refresh-token",
+      expiresAtMs: now - 60_000, // already expired -> forces refresh before POST /2/tweets
+      scope: "tweet.read tweet.write users.read offline.access",
+      updatedAtMs: now - 7_200_000,
+    });
+
+    const calls: Array<{ url: string; auth: string | null; body: string }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      const body = String(init?.body ?? "");
+      calls.push({ url, auth: headers.get("authorization"), body });
+
+      if (url === X_OAUTH2_TOKEN_ENDPOINT) {
+        return new Response(
+          JSON.stringify({
+            token_type: "bearer",
+            expires_in: 7200,
+            access_token: "fresh-access-token-2",
+            refresh_token: "rotated-refresh-token-2",
+            scope: "tweet.read tweet.write users.read offline.access",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+
+      if (url === X_TWEET_ENDPOINT) {
+        expect(headers.get("authorization")).toBe("Bearer fresh-access-token-2");
+        return new Response(JSON.stringify({ data: { id: "9001" } }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const res = await postTweetWithOAuth2(
+      d1,
+      "Live from @ecdlplive! https://ecdlp.live",
+      { clientId: "cid-1", clientSecret: "csec-1" },
+      mockFetch
+    );
+    expect(res).toEqual({ ok: true, tweetId: "9001" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toBe(X_OAUTH2_TOKEN_ENDPOINT);
+    expect(calls[0].auth).toBe(`Basic ${btoa("cid-1:csec-1")}`);
+    expect(calls[0].body).toContain("grant_type=refresh_token");
+    expect(calls[0].body).toContain("refresh_token=initial-refresh-token");
+    expect(calls[1].url).toBe(X_TWEET_ENDPOINT);
+
+    // Rotated tokens must be persisted back into x_oauth_tokens
+    const persisted = await readXOAuth2Token(d1);
+    expect(persisted?.accessToken).toBe("fresh-access-token-2");
+    expect(persisted?.refreshToken).toBe("rotated-refresh-token-2");
+    expect(persisted!.expiresAtMs).toBeGreaterThan(Date.now() + 6000 * 1000);
   });
 });

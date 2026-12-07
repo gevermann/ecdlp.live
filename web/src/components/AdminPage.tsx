@@ -670,10 +670,10 @@ export function AdminPage() {
                   )}
                 >
                   {xData.config.enabled && xData.config.credentialsConfigured
-                    ? `Live${xData.config.handle ? ` (@${xData.config.handle})` : ""}`
+                    ? `Live${xData.config.handle ? ` (@${xData.config.handle})` : ""}${xData.config.authMode === "oauth2" ? " · OAuth 2.0" : xData.config.authMode === "oauth1" ? " · OAuth 1.0a" : ""}`
                     : !xData.config.enabled
                       ? `Paused (X_POSTING_ENABLED=false · ${xData.config.environment})`
-                      : "Missing OAuth 1.0a secrets"}
+                      : "Missing X credentials"}
                 </span>
               </div>
               <p className="text-xs text-[#5E504C]">
@@ -729,8 +729,8 @@ export function AdminPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-[11px] text-[#5E504C]">
                 {xData.config.enabled && xData.config.credentialsConfigured
-                  ? "Publishes immediately via X API v2 (OAuth 1.0a)."
-                  : "Set X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET via wrangler secret put and flip X_POSTING_ENABLED=\"true\" to enable publishing."}
+                  ? `Publishes immediately via X API v2 (${xData.config.authMode === "oauth2" ? "OAuth 2.0 with auto-refresh" : "OAuth 1.0a"}).`
+                  : "Configure X OAuth 2.0 or OAuth 1.0a secrets and set X_POSTING_ENABLED=\"true\" to enable publishing."}
               </div>
               <Button
                 type="submit"
