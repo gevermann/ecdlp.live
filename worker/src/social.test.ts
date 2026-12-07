@@ -325,6 +325,13 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
     };
 
+    const waitUntil = async (pred: () => boolean, timeoutMs = 1500) => {
+      const deadline = Date.now() + timeoutMs;
+      while (!pred() && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    };
+
     // 1. All 4 in-browser curves produce ZERO x_posts rows and ZERO HTTP calls
     for (const browserCurve of ["ecdlp-36", "ecdlp-52", "ss-36", "ss-52"] as const) {
       const r = await app.fetch(
@@ -362,7 +369,9 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       { ...liveXEnv, X_POSTING_ENABLED: "false" }
     );
     expect(rDisabled.status).toBe(201);
-    await new Promise((r) => setTimeout(r, 25));
+    await waitUntil(() =>
+      Boolean(rawDb.prepare("SELECT id FROM x_posts WHERE dedupe_key = 'first_ever:ecdlp-64'").get())
+    );
     expect(postedPayloads).toHaveLength(0);
 
     const skippedRow = rawDb
@@ -407,7 +416,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       liveXEnv
     );
     expect(rDay2.status).toBe(201);
-    await new Promise((r) => setTimeout(r, 25));
+    await waitUntil(() => postedPayloads.length >= 1);
     expect(postedPayloads).toHaveLength(1);
     expect(postedPayloads[0].url).toBe(X_TWEET_ENDPOINT);
     expect(postedPayloads[0].auth).toMatch(/^OAuth /);
