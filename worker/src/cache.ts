@@ -82,6 +82,23 @@ export function applyProofBundleCache<E extends object>(
 }
 
 /**
+ * Long-lived edge & crawler cache for per-proof 1200x630 Open Graph PNG preview cards.
+ * Tagged with `proof:<id>` so admin moderation automatically purges the preview too.
+ */
+export function applyProofOgImageCache<E extends object>(
+  c: Context<{ Bindings: E }>,
+  proofId: number,
+  verifiedAtMs: number,
+  templateVersion: string
+): string {
+  const etag = `"proof-og-v${templateVersion}-${proofId}-${verifiedAtMs}"`;
+  c.header("Cache-Control", "public, max-age=86400, s-maxage=604800, must-revalidate");
+  c.header("ETag", etag);
+  c.header("Cache-Tag", `proof:${proofId}`);
+  return etag;
+}
+
+/**
  * Synchronously purges ONLY the affected Workers Cache tags after a verified submission
  * or admin deletion — keeping unrelated curves, proof bundles, and history pages warm.
  * Purges `"canary"` only when a production-curve canary breach changes.

@@ -34,6 +34,7 @@
   "dependencies": {
     "@noble/curves": "^1.9.1",
     "@noble/hashes": "^1.8.0",
+    "@resvg/resvg-wasm": "^2.6.2",
     "hono": "^4.10.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

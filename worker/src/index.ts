@@ -76,9 +76,15 @@ import {
   applyImmutableBeaconCache,
   applyMutableApiCache,
   applyProofBundleCache,
+  applyProofOgImageCache,
   purgeSubmissionCaches,
   safeWaitUntil,
 } from "./cache";
+import {
+  loadProofOgFontsFromAssets,
+  PROOF_OG_TEMPLATE_VERSION,
+  renderProofOgPng,
+} from "./proofOgImage";
 
 export type { BreachedCanaryAlert } from "./db/types";
 export { queryBreachedCanaries } from "./db/reads";
@@ -116,6 +122,8 @@ export interface AppOptions {
   derivePublicKeyFn?: typeof derivePublicKey;
   /** Override ONLY in automated verification tests to stub outbound X API calls. */
   xFetchFn?: typeof fetch;
+  /** Override ONLY in automated verification tests to supply local OG TTF buffers without ASSETS. */
+  loadProofOgFontsFn?: () => Promise<Uint8Array[]>;
 }
 
 const SERVICE_VERSION = "3.8.1";
@@ -769,6 +777,108 @@ export function createApp(options: AppOptions = {}) {
     });
 
     return c.json(data);
+  });
+
+  /** Custom 1200x630 archival-editorial Open Graph / share PNG for any verified proof */
+  app.get("/api/proof/:id/og.png", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id < 1) {
+      c.header("Cache-Control", "no-store");
+      return c.text("Invalid proof ID", 400);
+    }
+
+    const record = await getProofBundleRecord(c.env.DB, id, usePersistedChallenges);
+    if (!record || !isCurveId(record.submission.curve_id)) {
+      c.header("Cache-Control", "no-store");
+      return c.text("Proof not found", 404);
+    }
+
+    const { submission: row, beacon, challenge } = record;
+    const curveId = record.submission.curve_id;
+    const etag = applyProofOgImageCache(
+      c,
+      row.id,
+      row.verified_at_ms,
+      PROOF_OG_TEMPLATE_VERSION
+    );
+
+    const ifNoneMatch = c.req.header("if-none-match");
+    if (ifNoneMatch && (ifNoneMatch.trim() === etag || ifNoneMatch.includes(etag))) {
+      return c.body(null, 304);
+    }
+
+    const reqUrl = new URL(c.req.url);
+    const publicOrigin = resolvePublicOrigin(c.env, reqUrl);
+    const derivedPk =
+      challenge ?? derivePkFn(curveId, row.round, beacon.randomness_hex);
+
+    let fontBuffers: Uint8Array[];
+    try {
+      if (options.loadProofOgFontsFn) {
+        fontBuffers = await options.loadProofOgFontsFn();
+      } else if (c.env.ASSETS) {
+        fontBuffers = await loadProofOgFontsFromAssets(c.env.ASSETS, reqUrl.origin);
+      } else {
+        c.header("Cache-Control", "no-store");
+        return c.text("OG font assets unavailable", 503);
+      }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "proof_og_font_load_error",
+          proofId: row.id,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+      c.header("Cache-Control", "no-store");
+      return c.text("Failed to load preview fonts", 500);
+    }
+
+    let png: Uint8Array;
+    try {
+      png = await renderProofOgPng(
+        {
+          proofId: row.id,
+          curveId,
+          handle: row.handle,
+          utcDate: row.utc_date,
+          round: row.round,
+          solveMs: row.solve_ms,
+          computeMs: row.compute_ms,
+          publicKeyHex: derivedPk.compressedHex || row.public_key_hex,
+          signatureHex: row.signature_hex,
+          publicOrigin,
+        },
+        fontBuffers
+      );
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "proof_og_render_error",
+          proofId: row.id,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+      c.header("Cache-Control", "no-store");
+      return c.text("Failed to render proof preview", 500);
+    }
+
+    const download = reqUrl.searchParams.get("download") === "1";
+    const filename = `ecdlp-proof-${row.id}-${curveId}-${row.handle}.png`;
+    c.header("Content-Type", "image/png");
+    c.header(
+      "Content-Disposition",
+      `${download ? "attachment" : "inline"}; filename="${filename}"`
+    );
+    c.header("X-Content-Type-Options", "nosniff");
+    if (isStagingEnv(c.env, reqUrl)) {
+      c.header("X-Robots-Tag", "noindex, nofollow");
+    }
+    const bodyBuf = png.buffer.slice(
+      png.byteOffset,
+      png.byteOffset + png.byteLength
+    ) as ArrayBuffer;
+    return c.body(bodyBuf, 200);
   });
 
   /** Downloadable self-contained Offline Verification Bundle for any confirmed proof */

@@ -12,6 +12,11 @@ import type { SolarThemeResolution } from "./solar";
 
 export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=3.8";
 export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=3.8";
+export const PROOF_OG_IMAGE_VERSION = "1";
+
+export function proofOgImagePath(proofId: number): string {
+  return `/api/proof/${proofId}/og.png?v=${PROOF_OG_IMAGE_VERSION}`;
+}
 
 export interface RouteMetaTags {
   title: string;
@@ -86,8 +91,7 @@ export async function resolveRouteMetaTags(
           sub.compute_ms !== null
             ? ` (self-reported compute: ${formatDurationCompact(sub.compute_ms)})`
             : "";
-        const imagePath =
-          meta.track === "pairing" ? OG_PAIRING_IMAGE_PATH : OG_PRIME_IMAGE_PATH;
+        const imagePath = proofOgImagePath(sub.id);
         return applyEnvironmentMeta(
           {
             title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) | ecdlp.live`,
@@ -96,7 +100,7 @@ export async function resolveRouteMetaTags(
             ogType: "article",
             heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
             imageUrl: `${origin}${imagePath}`,
-            imageAlt: `Verified ${meta.displayName} proof #${sub.id} by ${sub.handle} on ${sub.utc_date} UTC (${elapsed} verified elapsed solve time).`,
+            imageAlt: `Verified ${meta.displayName} proof #${sub.id}: ${sub.handle} solved ${meta.displayName} in ${elapsed} on ${sub.utc_date} UTC.`,
           },
           opts
         );

@@ -300,6 +300,14 @@ export function proofBundleUrl(proofId: number): string {
   return `/api/proof/${proofId}/bundle`;
 }
 
+export function proofOgImageUrl(
+  proofId: number,
+  opts?: { download?: boolean }
+): string {
+  const dl = opts?.download ? "&download=1" : "";
+  return `/api/proof/${proofId}/og.png?v=1${dl}`;
+}
+
 export async function fetchOverview(
   utcDate?: string,
   signal?: AbortSignal

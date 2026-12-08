@@ -17,13 +17,13 @@ import { Button } from "@/components/ui/button";
 import {
   fetchProofBundle,
   proofBundleUrl,
+  proofOgImageUrl,
   type ProofBundleResponse,
 } from "@/lib/api";
 import { verifyBeaconInBrowser, type BrowserBeaconVerification } from "@/lib/beaconVerify";
 import { checkSignatureInBrowser, type BrowserCheckResult } from "@/lib/crypto";
 import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
-import { renderVerifiedResultShareCard } from "@/lib/shareCardCanvas";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
   getPublicKeyEncodingSpec,
@@ -113,26 +113,11 @@ export function ProofDetailPage() {
 
   function handleDownloadPng() {
     if (!bundle) return;
-    const dataUrl = renderVerifiedResultShareCard({
-      proofId: bundle.proof.id,
-      curveId: bundle.curve.id,
-      handle: bundle.proof.handle,
-      utcDate: bundle.drand.utcDate,
-      round: bundle.drand.round,
-      solveMs: bundle.proof.solveMs,
-      computeMs: bundle.proof.computeMsSelfReported,
-      publicKeyHex: bundle.curve.derivedPublicKey.compressedHex,
-      signatureHex: bundle.proof.signatureHex,
-      derivationVersion:
-        bundle.derivation?.version ??
-        bundle.curve.derivedPublicKey.derivationVersion ??
-        H2C_DERIVATION_VERSION,
-      signatureVerified: sigAudit?.valid,
-      randomnessVerified: beaconAudit?.verified,
-    });
-    setSharePreviewUrl(dataUrl);
+    const previewUrl = proofOgImageUrl(bundle.proof.id);
+    const downloadUrl = proofOgImageUrl(bundle.proof.id, { download: true });
+    setSharePreviewUrl(previewUrl);
     const a = document.createElement("a");
-    a.href = dataUrl;
+    a.href = downloadUrl;
     a.download = `ecdlp-proof-${bundle.proof.id}-${bundle.curve.id}-${bundle.proof.handle}.png`;
     a.click();
   }
@@ -357,7 +342,7 @@ export function ProofDetailPage() {
               <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>Generated 1200×630 share card preview</span>
                 <a
-                  href={sharePreviewUrl}
+                  href={proofOgImageUrl(bundle.proof.id, { download: true })}
                   download={`ecdlp-proof-${bundle.proof.id}-${bundle.curve.id}-${bundle.proof.handle}.png`}
                   className="editorial-link text-oxblood"
                 >

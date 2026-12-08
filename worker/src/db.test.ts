@@ -20,6 +20,7 @@ import {
 import {
   OG_PAIRING_IMAGE_PATH,
   OG_PRIME_IMAGE_PATH,
+  proofOgImagePath,
   resolveRouteMetaTags,
 } from "./ogMeta";
 import { buildSolutionEmail, sendSolutionNotificationEmail } from "./notify";
@@ -1195,7 +1196,68 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(proofMeta?.description).toContain("self-reported compute: 19ms");
     expect(proofMeta?.description).not.toContain("local compute");
     expect(proofMeta?.canonicalUrl).toBe(`https://ecdlp.live/proof/${created.submission.id}`);
-    expect(proofMeta?.imageUrl).toBe(`https://ecdlp.live${OG_PRIME_IMAGE_PATH}`);
+    expect(proofMeta?.imageUrl).toBe(
+      `https://ecdlp.live${proofOgImagePath(created.submission.id)}`
+    );
+
+    // Verify custom per-proof OG PNG endpoint end-to-end (200 image/png 1200x630, 304 ETag, ?download=1, 400, 404)
+    const ogFontDir = path.resolve(__dirname, "../../web/public/og-fonts");
+    const testFonts = [
+      "Archivo-400.ttf",
+      "Archivo-600.ttf",
+      "IBMPlexMono-500.ttf",
+      "Newsreader-400-italic.ttf",
+      "Newsreader-500.ttf",
+    ].map((f) => new Uint8Array(fs.readFileSync(path.join(ogFontDir, f))));
+    const ogApp = createApp({
+      loadProofOgFontsFn: async () => testFonts,
+    });
+
+    const ogRes = await ogApp.fetch(
+      new Request(`https://ecdlp.live${proofOgImagePath(created.submission.id)}`),
+      { DB: d1 }
+    );
+    expect(ogRes.status).toBe(200);
+    expect(ogRes.headers.get("content-type")).toBe("image/png");
+    expect(ogRes.headers.get("cache-tag")).toBe(`proof:${created.submission.id}`);
+    expect(ogRes.headers.get("content-disposition")).toContain("inline;");
+    const etag = ogRes.headers.get("etag");
+    expect(etag).toBeTruthy();
+    const pngBytes = new Uint8Array(await ogRes.arrayBuffer());
+    expect(pngBytes.byteLength).toBeGreaterThan(20_000);
+    expect(Array.from(pngBytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const dv = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+    expect(dv.getUint32(16, false)).toBe(1200);
+    expect(dv.getUint32(20, false)).toBe(630);
+
+    const notModRes = await ogApp.fetch(
+      new Request(`https://ecdlp.live${proofOgImagePath(created.submission.id)}`, {
+        headers: { "if-none-match": etag! },
+      }),
+      { DB: d1 }
+    );
+    expect(notModRes.status).toBe(304);
+
+    const dlRes = await ogApp.fetch(
+      new Request(`https://ecdlp.live${proofOgImagePath(created.submission.id)}&download=1`),
+      { DB: d1 }
+    );
+    expect(dlRes.status).toBe(200);
+    expect(dlRes.headers.get("content-disposition")).toContain("attachment;");
+    expect(dlRes.headers.get("content-disposition")).toContain(
+      `ecdlp-proof-${created.submission.id}-ecdlp-36-og_tester.png`
+    );
+
+    const badOgRes = await ogApp.fetch(new Request("https://ecdlp.live/api/proof/abc/og.png"), {
+      DB: d1,
+    });
+    expect(badOgRes.status).toBe(400);
+
+    const missingOgRes = await ogApp.fetch(
+      new Request("https://ecdlp.live/api/proof/999999/og.png"),
+      { DB: d1 }
+    );
+    expect(missingOgRes.status).toBe(404);
 
     // Verify SEO/AEO metadata coverage on /algorithms, /history, /admin, plus valid JSON-LD & AEO assets
     const algoMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/algorithms"), d1);
