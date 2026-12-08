@@ -535,45 +535,61 @@ export function CurveDetailPage({
                 />
               </span>
             </div>
-            {pres.pairingComparison && (
-              <div className="pt-1.5 space-y-1">
-                <div
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
-                  aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve subgroup (shared /${SHARED_LOG2_SCALE_MAX} scale)`}
-                >
+            {pres.pairingComparison && (() => {
+              const isG1Limited = detail.curve.limitingFront === "G1";
+              const limitingBits = Math.min(
+                pres.pairingComparison.groupBits,
+                pres.pairingComparison.targetBits
+              );
+              const groupText = `${pres.rhoApprox && isG1Limited ? "~" : ""}${pres.pairingComparison.groupBits}-bit curve subgroup`;
+              const targetText = `~${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel}`;
+              return (
+                <div className="pt-1.5 space-y-1">
                   <div
-                    className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
-                    aria-hidden="true"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
+                    aria-label={`Security comparison: ${isG1Limited ? `${groupText} vs ${targetText}` : `${targetText} vs ${groupText}`} (shared /${SHARED_LOG2_SCALE_MAX} scale)`}
                   >
                     <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${Math.max(
-                          7,
-                          Math.round((pres.pairingComparison.targetBits / SHARED_LOG2_SCALE_MAX) * 100)
-                        )}%`,
-                        backgroundColor: pres.accent,
-                      }}
-                    />
-                  </div>
-                  <span className="text-ink-muted tabular">
-                    <span className="font-medium text-ink">
-                      {pres.rhoApprox ? "~" : ""}
-                      {pres.pairingComparison.targetBits}-bit {pres.pairingComparison.targetLabel}
+                      className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.max(
+                            7,
+                            Math.round((limitingBits / SHARED_LOG2_SCALE_MAX) * 100)
+                          )}%`,
+                          backgroundColor: pres.accent,
+                        }}
+                      />
+                    </div>
+                    <span className="text-ink-muted tabular">
+                      {isG1Limited ? (
+                        <>
+                          <span className="font-medium text-ink">{groupText}</span>
+                          <span className="mx-1.5 text-ink/35">·</span>
+                          <span>{targetText}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-medium text-ink">{targetText}</span>
+                          <span className="mx-1.5 text-ink/35">·</span>
+                          <span>{groupText}</span>
+                        </>
+                      )}
                     </span>
-                    <span className="mx-1.5 text-ink/35">·</span>
-                    <span>{pres.pairingComparison.groupBits}-bit curve subgroup</span>
-                  </span>
+                  </div>
+                  {detail.curve.limitingFront === "GT" && (
+                    <p className="text-[11.5px] text-ink-muted">
+                      One-time field precomputation for fixed{" "}
+                      <code className="font-mono text-[11px] text-ink">p</code>; daily keys require
+                      only online individual-log descent.
+                    </p>
+                  )}
                 </div>
-                {detail.curve.limitingFront === "GT" && (
-                  <p className="text-[11.5px] text-ink-muted">
-                    One-time field precomputation for fixed{" "}
-                    <code className="font-mono text-[11px] text-ink">p</code>; daily keys require
-                    only online individual-log descent.
-                  </p>
-                )}
-              </div>
-            )}
+              );
+            })()}
           </section>
 
           {/* Row 4: Tinted Q Band -> Browser Cracker (36b/52b) -> Verified Proofs -> Shelved Tools */}
