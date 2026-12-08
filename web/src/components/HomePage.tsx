@@ -173,9 +173,9 @@ export function HomePage({
     };
   }, [overview]);
 
-  // Quietly highlight the hardest broken pairing curve when viewing the Prime track so visitors discover /pairings
+  // Quietly highlight the hardest broken main-ladder pairing curve when viewing the Prime track so visitors discover /pairings
   const hardestBrokenPairing = overview?.curves
-    .filter((c) => c.track === "pairing" && c.allTimeRecord !== null)
+    .filter((c) => c.track === "pairing" && !c.auxiliary && c.allTimeRecord !== null)
     .sort((a, b) =>
       b.effectiveSecurityBits !== a.effectiveSecurityBits
         ? b.effectiveSecurityBits - a.effectiveSecurityBits
