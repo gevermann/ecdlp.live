@@ -99,6 +99,24 @@ export function applyProofOgImageCache<E extends object>(
 }
 
 /**
+ * Edge & crawler cache for per-solver 1200x630 Open Graph PNG dossier cards.
+ * Tagged with `solver:<handle>` so new verified submissions automatically purge it.
+ */
+export function applySolverOgImageCache<E extends object>(
+  c: Context<{ Bindings: E }>,
+  handle: string,
+  fingerprint: string,
+  templateVersion: string
+): string {
+  const cleanHandle = handle.toLowerCase();
+  const etag = `"solver-og-v${templateVersion}-${cleanHandle}-${fingerprint}"`;
+  c.header("Cache-Control", "public, max-age=300, s-maxage=3600, must-revalidate");
+  c.header("ETag", etag);
+  c.header("Cache-Tag", `solver:${cleanHandle}, canary`);
+  return etag;
+}
+
+/**
  * Synchronously purges ONLY the affected Workers Cache tags after a verified submission
  * or admin deletion — keeping unrelated curves, proof bundles, and history pages warm.
  * Purges `"canary"` only when a production-curve canary breach changes.

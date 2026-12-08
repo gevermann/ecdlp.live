@@ -48,7 +48,7 @@ interface CurveVisualSpec {
   family: CurveFamilyId;
 }
 
-const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
+export const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
   "ecdlp-36": { accentHex: "#0C635C", bandLabel: "Warm-up", family: "weierstrass_a3" },
   "ecdlp-52": { accentHex: "#166B3A", bandLabel: "Sprint", family: "weierstrass_a3" },
   "ecdlp-64": { accentHex: "#2F6A1B", bandLabel: "Sprint", family: "weierstrass_a3" },
@@ -74,10 +74,10 @@ const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
 };
 
 // Exact 36-bulb incandescent LIVE sign coordinates (mirrored from TelemetryHeader.tsx)
-const SIGN_X = 668;
-const SIGN_Y = 26;
-const SIGN_W = 460;
-const SIGN_H = 176;
+export const SIGN_X = 668;
+export const SIGN_Y = 26;
+export const SIGN_W = 460;
+export const SIGN_H = 176;
 const BULB_ORIGIN_X = SIGN_X + 36;
 const BULB_R = 11.3;
 
@@ -211,7 +211,7 @@ const PATH_J0_CUBIC = plotWeierstrassPath(
 const PATH_SS_ORIGIN = plotWeierstrassPath(1, 0, 0, 2.05, 5.2, 1.95, 3.4, 8);
 const PATH_EDWARDS_REAL = plotEdwardsPath(18, 6.1, 8, 8);
 
-function renderCurveGlyphShapes(
+export function renderCurveGlyphShapes(
   family: CurveFamilyId,
   color: string,
   strokeScale = 1
@@ -250,7 +250,7 @@ function renderCurveGlyphShapes(
   }
 }
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/&/g, "&amp;")
@@ -262,7 +262,7 @@ function escapeXml(value: string): string {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function formatReadableUtcDate(utcDate: string): string {
+export function formatReadableUtcDate(utcDate: string): string {
   const m = utcDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return utcDate;
   const mon = MONTHS[Number(m[2]) - 1];
@@ -296,7 +296,7 @@ function formatRoundCommas(round: number): string {
     .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-function renderLiveWordmarkBulbs(): string {
+export function renderLiveWordmarkBulbs(): string {
   return LIVE_BULBS.map((bulb) => {
     const cx = BULB_ORIGIN_X + bulb.x;
     const cy = bulb.y;
@@ -539,14 +539,13 @@ export async function loadProofOgFontsFromAssets(
 }
 
 /**
- * Rasterizes the 1200x630 proof SVG into a crisp PNG using @resvg/resvg-wasm.
+ * Rasterizes any 1200x630 archival OG SVG into a crisp PNG using @resvg/resvg-wasm.
  */
-export async function renderProofOgPng(
-  input: ProofOgCardInput,
+export async function renderSvgToOgPng(
+  svg: string,
   fontBuffers: Uint8Array[]
 ): Promise<Uint8Array> {
   await ensureResvgInitialized();
-  const svg = buildProofOgSvg(input);
   const resvg = new Resvg(svg, {
     fitTo: { mode: "width", value: PROOF_OG_WIDTH },
     font: {
@@ -562,4 +561,14 @@ export async function renderProofOgPng(
     rendered.free();
     resvg.free();
   }
+}
+
+/**
+ * Rasterizes the 1200x630 proof SVG into a crisp PNG using @resvg/resvg-wasm.
+ */
+export async function renderProofOgPng(
+  input: ProofOgCardInput,
+  fontBuffers: Uint8Array[]
+): Promise<Uint8Array> {
+  return renderSvgToOgPng(buildProofOgSvg(input), fontBuffers);
 }

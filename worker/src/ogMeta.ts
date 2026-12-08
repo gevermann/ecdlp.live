@@ -13,9 +13,18 @@ import type { SolarThemeResolution } from "./solar";
 export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.0";
 export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.0";
 export const PROOF_OG_IMAGE_VERSION = "1";
+export const SOLVER_OG_IMAGE_VERSION = "1";
 
 export function proofOgImagePath(proofId: number): string {
   return `/api/proof/${proofId}/og.png?v=${PROOF_OG_IMAGE_VERSION}`;
+}
+
+export function solverOgImagePath(handle: string, totalSolves?: number): string {
+  const ver =
+    totalSolves !== undefined
+      ? `${SOLVER_OG_IMAGE_VERSION}-${totalSolves}`
+      : SOLVER_OG_IMAGE_VERSION;
+  return `/api/solver/${encodeURIComponent(handle)}/og.png?v=${ver}`;
 }
 
 export interface RouteMetaTags {
@@ -121,8 +130,18 @@ export async function resolveRouteMetaTags(
     if (validateHandle(rawHandle)) {
       const summary = db ? await getSolverMetaSummary(db, rawHandle) : null;
       const displayHandle = summary?.handle ?? rawHandle;
+      const winsClause =
+        summary && summary.dailyWins > 0
+          ? ` (${summary.dailyWins} daily ${summary.dailyWins === 1 ? "win" : "wins"})`
+          : "";
       const description = summary
-        ? `${displayHandle}: ${summary.totalSolves} verified elliptic-curve ${summary.totalSolves === 1 ? "break" : "breaks"} across ${summary.curvesBrokenCount} ${summary.curvesBrokenCount === 1 ? "curve" : "curves"} on ecdlp.live (since ${summary.firstSeenUtcDate} UTC).`
+        ? `${displayHandle}: ${summary.totalSolves} verified elliptic-curve ${summary.totalSolves === 1 ? "break" : "breaks"} across ${summary.curvesBrokenCount} ${summary.curvesBrokenCount === 1 ? "curve" : "curves"}${winsClause} since ${summary.firstSeenUtcDate} UTC. Inspect personal bests, signed proofs, and offline audit bundles.`
+        : `Verified elliptic-curve break history for ${displayHandle} on ecdlp.live.`;
+      const imagePath = summary
+        ? solverOgImagePath(displayHandle, summary.totalSolves)
+        : OG_PRIME_IMAGE_PATH;
+      const imageAlt = summary
+        ? `${displayHandle} solver history on ecdlp.live: ${summary.totalSolves} verified ${summary.totalSolves === 1 ? "break" : "breaks"} across ${summary.curvesBrokenCount} ${summary.curvesBrokenCount === 1 ? "curve" : "curves"}${winsClause}.`
         : `Verified elliptic-curve break history for ${displayHandle} on ecdlp.live.`;
       return applyEnvironmentMeta(
         {
@@ -131,8 +150,8 @@ export async function resolveRouteMetaTags(
           canonicalUrl: `${origin}/solver/${encodeURIComponent(displayHandle)}`,
           ogType: "profile",
           heading: `${displayHandle} — Verified Breaks`,
-          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
-          imageAlt: `Verified elliptic-curve break history for ${displayHandle} on ecdlp.live.`,
+          imageUrl: `${origin}${imagePath}`,
+          imageAlt,
         },
         opts
       );
