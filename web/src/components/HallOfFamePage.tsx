@@ -161,10 +161,6 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
             </span>
           </button>
         </div>
-
-        <span className="hidden sm:inline pb-2 text-xs text-ink-muted">
-          Dashed crimson divider marks the Production Use Line
-        </span>
       </div>
 
       {error && (

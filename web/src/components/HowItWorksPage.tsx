@@ -217,9 +217,6 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
               />
             </span>
           </div>
-          <figcaption className="mt-0.5 font-editorial italic text-[12px] text-ink-muted text-center">
-            Perched on the Production Use Line
-          </figcaption>
         </figure>
       </section>
 

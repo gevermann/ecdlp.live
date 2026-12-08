@@ -534,9 +534,7 @@ export function AlgorithmsPage() {
           </h2>
           <p className="text-xs text-ink-muted">
             Every daily challenge key is derived deterministically from the 00:00 UTC drand quicknet
-            beacon using the RFC 9380 hash-to-curve suite listed below. The crimson rule marks the{" "}
-            <em className="font-editorial italic text-prod-line">Production use line</em> on each
-            track.
+            beacon using the RFC 9380 hash-to-curve suite listed below.
           </p>
         </div>
 
