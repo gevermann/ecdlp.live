@@ -1,5 +1,6 @@
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
-import { AlertCircle, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
 import type { LeaderboardEntry } from "@/lib/api";
 import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
@@ -11,6 +12,9 @@ interface ProofLedgerTableProps {
   entries: LeaderboardEntry[];
   showCurveColumn?: boolean;
   showDateSubtitle?: boolean;
+  curveAccent?: string;
+  initialCount?: number;
+  stepCount?: number;
   onOpenCurve?: (curveId: CurveId) => void;
 }
 
@@ -23,19 +27,51 @@ function formatSolverMetaCaption(clientMeta: string | null): string | null {
   return trimmed;
 }
 
+/** Logarithmic depth hint (px) for stacked folded folio lines beneath the visible ledger. */
+function folioFoldDepthPx(remaining: number): number {
+  if (remaining <= 0) return 0;
+  return Math.round(14 + Math.log10(remaining + 1) * 16);
+}
+
 export function ProofLedgerTable({
   entries,
   showCurveColumn = false,
   showDateSubtitle = false,
+  curveAccent,
+  initialCount = 8,
+  stepCount = 15,
   onOpenCurve,
 }: ProofLedgerTableProps) {
   const { auditState, verifyProof } = useProofAudit();
+  const [visibleCount, setVisibleCount] = useState<number>(initialCount);
+
+  const datasetKey = `${entries.length}:${entries[0]?.id ?? 0}:${entries[entries.length - 1]?.id ?? 0}:${initialCount}`;
+  useEffect(() => {
+    setVisibleCount(initialCount);
+  }, [datasetKey, initialCount]);
+
+  const clampedVisible = Math.min(entries.length, visibleCount);
+  const shownEntries = entries.slice(0, clampedVisible);
+  const remaining = Math.max(0, entries.length - clampedVisible);
+  const nextStep = Math.min(stepCount, remaining);
+  const isExpanded = clampedVisible > initialCount;
+  const foldColor = curveAccent ?? "var(--ink-primary)";
+  const foldHeightPx = folioFoldDepthPx(remaining);
+  const foldMask =
+    "linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0) 100%)";
+
+  const foldSkirtStyle: CSSProperties = {
+    height: `${foldHeightPx}px`,
+    backgroundImage: `repeating-linear-gradient(to bottom, color-mix(in srgb, ${foldColor} 22%, transparent) 0px, color-mix(in srgb, ${foldColor} 22%, transparent) 1.5px, transparent 1.5px, transparent 5.5px)`,
+    WebkitMaskImage: foldMask,
+    maskImage: foldMask,
+  };
 
   return (
-    <>
-      {/* Mobile card stack (< sm): clean booktabs framing */}
+    <div className="space-y-0">
+      {/* Mobile list (< sm): clean booktabs framing */}
       <ul className="sm:hidden divide-y divide-ink/8 border-t-[1.5px] border-t-ink/24 border-b border-b-ink/18">
-        {entries.map((entry) => {
+        {shownEntries.map((entry) => {
           const audit = auditState[entry.id];
           const metaCaption = formatSolverMetaCaption(entry.clientMeta);
           return (
@@ -141,11 +177,11 @@ export function ProofLedgerTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-ink/8">
-            {entries.map((entry) => {
+            {shownEntries.map((entry) => {
               const audit = auditState[entry.id];
               const metaCaption = formatSolverMetaCaption(entry.clientMeta);
               return (
-                <tr key={entry.id} className="hover:bg-linen/40">
+                <tr key={entry.id} className="hover:bg-linen/40 transition-colors">
                   <td className="py-3 pr-3 tabular text-oxblood font-medium align-top">
                     {entry.rank}
                   </td>
@@ -251,6 +287,66 @@ export function ProofLedgerTable({
           </tbody>
         </table>
       </div>
-    </>
+
+      {/* Whimsical folded archival folio footer when ledger extends beyond visible window */}
+      {(remaining > 0 || isExpanded) && (
+        <div data-testid="ledger-folio-fold" className="pt-2.5 space-y-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 text-xs">
+            <span className="font-editorial italic text-[13px] text-ink-muted tabular">
+              {remaining > 0
+                ? `Showing 1–${clampedVisible} of ${entries.length.toLocaleString("en-US")} verified proofs`
+                : `All ${entries.length.toLocaleString("en-US")} verified proofs unfolded`}
+            </span>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {remaining > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((c) => Math.min(entries.length, c + stepCount))}
+                    className="group inline-flex items-center gap-1 font-medium text-oxblood hover:underline underline-offset-4 cursor-pointer"
+                  >
+                    <span>
+                      Unfold {nextStep} more{remaining > nextStep ? ` (+${remaining} folded)` : ""}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-y-0.5" />
+                  </button>
+                  {remaining > stepCount && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(entries.length)}
+                      className="editorial-link text-ink-muted hover:text-ink cursor-pointer"
+                    >
+                      Show all ({entries.length})
+                    </button>
+                  )}
+                </>
+              )}
+              {isExpanded && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(initialCount)}
+                  className="inline-flex items-center gap-1 text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  <span>Fold back to top {initialCount}</span>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Fading stacked-folio lines hinting at the folded pages beneath */}
+          {remaining > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => Math.min(entries.length, c + stepCount))}
+              aria-label={`Unfold ${nextStep} more verified proofs`}
+              style={foldSkirtStyle}
+              className="block w-full cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
+            />
+          )}
+        </div>
+      )}
+    </div>
   );
 }

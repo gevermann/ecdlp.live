@@ -189,9 +189,8 @@ export function ProofDetailPage() {
             aria-labelledby="proof-cert-heading"
             style={{
               backgroundImage: pres.rowWash,
-              borderTopColor: pres.accent,
             }}
-            className="border-t-[3px] border-b border-b-ink/14 py-5 px-4 sm:py-6 sm:px-5 space-y-5"
+            className="py-5 px-4 sm:py-6 sm:px-5 space-y-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
@@ -247,7 +246,7 @@ export function ProofDetailPage() {
             </div>
 
             {/* Official verified elapsed time */}
-            <div className="rounded-[3px] border border-ink/15 bg-paper-lift px-4 py-3 flex flex-wrap items-baseline justify-between gap-2">
+            <div className="border-l-2 border-oxblood/45 pl-4 py-0.5 flex flex-wrap items-baseline justify-between gap-2">
               <div className="space-y-0.5">
                 <div className="text-xs text-ink-muted">
                   Solve time
@@ -358,8 +357,8 @@ export function ProofDetailPage() {
           )}
 
           {/* Full Cryptographic Evidence & Offline Verification Spec */}
-          <section className="rounded-[3px] border border-ink/14 bg-paper-lift p-5 space-y-4 text-xs">
-            <h2 className="text-sm font-semibold text-ink">
+          <section className="space-y-4 pt-2 text-xs">
+            <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
               Cryptographic proof &amp; independent verification
             </h2>
 
@@ -430,7 +429,7 @@ export function ProofDetailPage() {
                     Download prebuilt binary ↗
                   </a>
                 </dt>
-                <dd className="rounded-[2px] border border-ink/12 bg-paper p-2.5 text-ink whitespace-pre-wrap break-all select-all">
+                <dd className="border-l-2 border-ink/20 pl-3 py-1 text-ink whitespace-pre-wrap break-all select-all">
                   {bundle.offlineVerifyCommands.verifyWithRustCli}
                 </dd>
               </div>

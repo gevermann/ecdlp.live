@@ -5,11 +5,11 @@ type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const BASE_CLASSES =
-  "pressable inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium rounded-[3px] text-sm cursor-pointer disabled:pointer-events-none disabled:opacity-40 select-none shrink-0";
+  "pressable inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium rounded-[2px] text-sm cursor-pointer disabled:pointer-events-none disabled:opacity-40 select-none shrink-0";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-oxblood-btn text-oxblood-btn-text hover:bg-oxblood-btn-hover hover:-translate-y-[1px] hover:shadow-[0_8px_22px_var(--btn-primary-shadow)] border border-oxblood-btn",
+    "bg-oxblood-btn text-oxblood-btn-text hover:bg-oxblood-btn-hover border border-oxblood-btn",
   secondary:
     "bg-paper-lift text-ink border border-ink/20 hover:border-oxblood/55 hover:text-oxblood",
   outline:

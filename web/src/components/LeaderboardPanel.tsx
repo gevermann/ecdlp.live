@@ -1,6 +1,9 @@
+import { ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/format";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import type { LeaderboardEntry } from "@/lib/api";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import {
   ALL_CURVES,
   getCurveMeta,
@@ -43,18 +46,22 @@ export function LeaderboardPanel({
 
   return (
     <section className="space-y-4 pt-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div role="tablist" aria-label="Leaderboard scope" className="flex items-center gap-4 text-xs">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2.5 border-b border-ink/12">
+        <div
+          role="tablist"
+          aria-label="Leaderboard scope"
+          className="flex items-center gap-5 -mb-px text-xs"
+        >
           <button
             role="tab"
             type="button"
             aria-selected={scope === "daily"}
             onClick={() => onScopeChange("daily")}
             className={cn(
-              "cursor-pointer transition-colors",
+              "pb-2 border-b-2 cursor-pointer transition-colors whitespace-nowrap",
               scope === "daily"
-                ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
-                : "text-ink-faint hover:text-ink"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-secondary hover:text-ink"
             )}
           >
             Daily ({utcDate})
@@ -65,44 +72,66 @@ export function LeaderboardPanel({
             aria-selected={scope === "alltime"}
             onClick={() => onScopeChange("alltime")}
             className={cn(
-              "cursor-pointer transition-colors",
+              "pb-2 border-b-2 cursor-pointer transition-colors whitespace-nowrap",
               scope === "alltime"
-                ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
-                : "text-ink-faint hover:text-ink"
+                ? "border-oxblood text-ink font-semibold"
+                : "border-transparent text-ink-secondary hover:text-ink"
             )}
           >
             All-time fastest
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <button
-            type="button"
-            onClick={() => onCurveFilterChange("all")}
-            className={cn(
-              "cursor-pointer",
-              curveFilter === "all"
-                ? "text-oxblood font-medium underline underline-offset-4"
-                : "text-ink-faint hover:text-ink"
+        <div className="flex items-center gap-2 pb-1.5">
+          <label htmlFor="ledger-curve-select" className="text-xs text-ink-muted">
+            Curve
+          </label>
+          <div className="relative flex items-center">
+            {curveFilter !== "all" && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2 flex items-center"
+              >
+                <CurveGlyph
+                  curveId={curveFilter}
+                  color={CURVE_PRESENTATION[curveFilter].accent}
+                  size={12}
+                />
+              </span>
             )}
-          >
-            all
-          </button>
-          {curvesForTrack.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => onCurveFilterChange(c.id)}
+            <select
+              id="ledger-curve-select"
+              aria-label="Filter proof ledger by curve"
+              value={curveFilter}
+              onChange={(e) => onCurveFilterChange(e.target.value as CurveId | "all")}
               className={cn(
-                "cursor-pointer whitespace-nowrap",
-                curveFilter === c.id
-                  ? "text-oxblood font-medium underline underline-offset-4"
-                  : "text-ink-faint hover:text-ink"
+                "h-7 appearance-none rounded-[2px] border border-ink/18 bg-paper-lift pr-6 text-xs font-medium text-ink hover:border-ink/35 focus-visible:outline-2 focus-visible:outline-oxblood cursor-pointer",
+                curveFilter !== "all" ? "pl-6" : "pl-2"
               )}
             >
-              {c.displayName.split(" ")[0]}
+              <option value="all">All ({curvesForTrack.length})</option>
+              {curvesForTrack.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {CURVE_PRESENTATION[c.id].curveName}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-1.5 h-3 w-3 text-ink-muted"
+            />
+          </div>
+          {curveFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => onCurveFilterChange("all")}
+              aria-label="Clear curve filter"
+              className="inline-flex items-center gap-0.5 text-xs text-ink-muted hover:text-oxblood cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+              <span>Clear</span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -142,6 +171,8 @@ export function LeaderboardPanel({
           entries={entries}
           showCurveColumn
           showDateSubtitle
+          curveAccent={curveFilter !== "all" ? CURVE_PRESENTATION[curveFilter].accent : undefined}
+          initialCount={8}
           onOpenCurve={onOpenCurve}
         />
       )}

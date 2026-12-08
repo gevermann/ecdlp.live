@@ -226,7 +226,7 @@ export function AdminPage() {
         <div className="w-full max-w-md border-t border-b border-ink/15 py-8 space-y-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
+              <h1 className="font-editorial text-[28px] font-medium tracking-[-0.02em] text-ink">
                 Submissions admin
               </h1>
               <p className="mt-1 text-xs text-ink-subtle">
@@ -298,7 +298,7 @@ export function AdminPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
-          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-ink">
+          <h1 className="font-editorial text-[28px] sm:text-[34px] font-medium tracking-[-0.02em] text-ink leading-tight">
             Submissions admin
           </h1>
           <p className="text-xs text-ink-subtle">
@@ -658,7 +658,7 @@ export function AdminPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-lg font-semibold tracking-[-0.015em] text-ink">
+                <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
                   X automation &amp; upcoming announcements
                 </h2>
                 <span
@@ -692,7 +692,7 @@ export function AdminPage() {
 
           <form
             onSubmit={handlePostXAnnouncement}
-            className="rounded-[3px] border border-ink/14 bg-paper-lift p-4 space-y-3"
+            className="border-y border-ink/12 bg-paper-lift/55 px-4 py-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <label htmlFor="admin-x-composer" className="font-medium text-ink">

@@ -75,8 +75,8 @@ export function FamousKeysPage({
         </h1>
 
         <p className="text-sm text-ink-secondary leading-relaxed max-w-[66ch]">
-          Ten well-known public keys on curves below the production line. Any valid signature
-          flips the canary site-wide.
+          {SPECIAL_KEYS.length} well-known public keys on curves below the production line, ordered
+          from easiest to hardest. Any valid signature flips the canary site-wide.
         </p>
       </section>
 
@@ -100,7 +100,7 @@ export function FamousKeysPage({
         <section aria-label="Tracked famous public keys" className="space-y-1">
           <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_172px_188px] items-baseline gap-x-4 px-3.5 pb-1.5 leading-4 text-xs font-medium text-ink-muted">
             <span className="pl-[22px]">Public key</span>
-            <span>Curve</span>
+            <span>Curve &amp; work</span>
             <span className="text-right pr-6">Status</span>
           </div>
 
@@ -124,20 +124,26 @@ export function FamousKeysPage({
                     className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_172px_188px] sm:items-center gap-x-4 py-2.5 sm:py-[10px] px-3 sm:px-3.5"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                          <CurveGlyph curveId={item.curveId} color={pres.accent} size={14} />
-                          <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
-                            {item.name}
+                      <div className="flex items-start sm:items-center justify-between gap-2">
+                        <div className="flex items-start sm:items-center gap-x-2 min-w-0">
+                          <span className="mt-[2px] sm:mt-0 shrink-0">
+                            <CurveGlyph curveId={item.curveId} color={pres.accent} size={14} />
                           </span>
-                          <span className="text-xs text-ink-muted tabular">{item.year}</span>
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                            <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
+                              {item.name}
+                            </span>
+                            <span className="text-xs text-ink-muted tabular">{item.year}</span>
+                          </div>
                         </div>
 
-                        <span
-                          className="sm:hidden text-xs font-medium shrink-0"
-                          style={{ color: pres.accent }}
-                        >
-                          {shortCurveName(item.curveId)}
+                        <span className="sm:hidden inline-flex items-baseline gap-1.5 text-xs shrink-0">
+                          <span className="font-medium" style={{ color: pres.accent }}>
+                            {shortCurveName(item.curveId)}
+                          </span>
+                          <span className="text-[11px] text-ink-muted tabular">
+                            <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} />
+                          </span>
                         </span>
                       </div>
 

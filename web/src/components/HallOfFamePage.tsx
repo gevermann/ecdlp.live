@@ -181,18 +181,15 @@ export function HallOfFamePage({
         data-hof-solved={isSolvedCurve ? "true" : "false"}
         className="min-w-0 flex flex-col"
       >
-        {/* Open-paper mineral column header — zero spreadsheet border chrome */}
+        {/* Open-paper mineral column header — zero top accent bar or spreadsheet box chrome */}
         <Link
           to={`/curve/${col.curveId}`}
           style={{
-            borderTopColor: isSolvedCurve
-              ? col.pres.accent
-              : `color-mix(in srgb, ${col.pres.accent} 48%, transparent)`,
             backgroundColor: isSolvedCurve
               ? `color-mix(in srgb, ${col.pres.accent} 22%, var(--bg-paper-lift))`
               : `color-mix(in srgb, ${col.pres.accent} 5.5%, var(--bg-paper-lift))`,
           }}
-          className="group block border-t-[3.5px] px-2 py-2.5 transition-colors hover:brightness-[0.98]"
+          className="group block px-2 py-2.5 transition-colors hover:brightness-[0.98]"
         >
           <div
             className={cn(
