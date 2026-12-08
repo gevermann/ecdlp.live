@@ -348,13 +348,13 @@ mod tests {
             if spec.id == CurveId::Cp3240 {
                 assert_eq!(
                     pk.compressed_hex,
-                    "037fbe61bbf50c89bef078f025e77daced6af671b6ac63db4ad769efa300d0"
+                    "038e327df05cfdfc78ced58a9d7e5a0fe7b62989f60536cf9c432d81fd6d2f"
                 );
             }
             if spec.id == CurveId::Mnt6159 {
                 assert_eq!(
                     pk.compressed_hex,
-                    "0204dabda754c7f4f36dc3f91faf935f37ee6aeef4"
+                    "02099bf362fb20670513845759beca192b15018df6"
                 );
             }
         }

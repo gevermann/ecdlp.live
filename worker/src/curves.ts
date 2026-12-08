@@ -1435,7 +1435,7 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     hash: "SHA-256",
     map: "SSWU",
     L: 48,
-    zSigned: 2,
+    zSigned: -4,
     rfcSection: "RFC 9380 §6.6.2",
   },
   "mnt6-159": {
@@ -1443,8 +1443,8 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     dst: "ECDLP.LIVE-V1-with-MNT6159G1_XMD:SHA-256_SSWU_RO_",
     hash: "SHA-256",
     map: "SSWU",
-    L: 32,
-    zSigned: 2,
+    L: 36,
+    zSigned: 5,
     rfcSection: "RFC 9380 §6.6.2",
   },
   "ss-384": {

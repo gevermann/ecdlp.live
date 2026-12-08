@@ -3,7 +3,7 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render images:** https://ecdlp.live/og-image.png?v=4.6.0 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.6.0 (Pairing-friendly curves)
+**Social render images:** https://ecdlp.live/og-image.png?v=4.6.1 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.6.1 (Pairing-friendly curves)
 **Official X tracker:** https://x.com/ecdlplive
 
 ## Summary
@@ -56,8 +56,8 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ss-256` | 256-bit MOV legacy (k=2) | 254 | `~2^49` NFS | `SS256_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 48B | -1 |
 | `mnt4-126` | Ordinary MNT4 legacy (k=4) | 126 | `~2^52` NFS | `MNT4126G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 32B | -7 |
 | `ss-320` | 320-bit MOV legacy (k=2) | 318 | `~2^55` NFS | `SS320_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 56B | -1 |
-| `cp3-240` | Ordinary Cocks-Pinch legacy (k=3) | 118 | `~2^57` NFS | `CP3240G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU + `[h]P` | 48B | 2 |
-| `mnt6-159` | Ordinary MNT6 legacy (k=6) | 158 | `~2^58` exTNFS | `MNT6159G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU + `[3]P` | 32B | 2 |
+| `cp3-240` | Ordinary Cocks-Pinch legacy (k=3) | 118 | `~2^57` NFS | `CP3240G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU + `[h]P` | 48B | -4 |
+| `mnt6-159` | Ordinary MNT6 legacy (k=6) | 158 | `~2^58` exTNFS | `MNT6159G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU + `[3]P` | 36B | 5 |
 | `ss-384` | 384-bit MOV legacy (k=2) | 382 | `~2^60` NFS | `SS384_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 64B | 1 |
 | `bn-128` | Pairing stepping (k=12) | 128 | `2^64` ops | `BN128G1_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 32B | 1 |
 | `bn254` | Production pairing canary | 254 | `~2^100` NFS | `BN254G1_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 48B | 1 |

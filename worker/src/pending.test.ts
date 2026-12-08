@@ -516,14 +516,14 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
       "cp3-240": {
         pubHex: "0312ff30aaeb5b0a78faceff5b4da4b819465f94bdd39331dc005e126c6b55",
         sigHex: "124e9a5dca4fd66e07dcf87434fcb60f5963e660744ee3ad9db3aeac3bb2",
-        drandDerivedHex: "037fbe61bbf50c89bef078f025e77daced6af671b6ac63db4ad769efa300d0",
+        drandDerivedHex: "038e327df05cfdfc78ced58a9d7e5a0fe7b62989f60536cf9c432d81fd6d2f",
         expectedStatus: 201,
         cofactor: 0x3ef543e4f5d9f4197dd10d3e3d2c218n,
       },
       "mnt6-159": {
         pubHex: "035d473a36af92a5fe4abadcad7a83ddbe827d574a",
         sigHex: "19a0c7087d778945588f1235e5147c65e73fd7150fc1f6820ecb5d3fafffa593b1a80740cb83dade",
-        drandDerivedHex: "0204dabda754c7f4f36dc3f91faf935f37ee6aeef4",
+        drandDerivedHex: "02099bf362fb20670513845759beca192b15018df6",
         expectedStatus: 201,
         cofactor: 3n,
       },

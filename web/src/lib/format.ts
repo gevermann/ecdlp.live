@@ -41,6 +41,47 @@ export function formatDurationMs(ms: number): string {
   return `${secs}.${pad3(remMs)}s`;
 }
 
+/**
+ * Rounded 2-unit duration for summary leaderboards (exact ms preserved on hover & detail pages):
+ *   < 1s   -> 412ms
+ *   < 10s  -> 1.2s
+ *   < 60s  -> 42s
+ *   < 60m  -> 4m 19s (or 4m when exact)
+ *   < 24h  -> 1h 22m (or 2h when exact)
+ *   >= 24h -> 2d 4h  (or 3d when exact)
+ */
+export function formatCompactDurationMs(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "-";
+  const roundedMs = Math.round(ms);
+  if (roundedMs < 1000) {
+    return `${roundedMs}ms`;
+  }
+  const tenths = Math.round(ms / 100);
+  if (tenths < 100) {
+    return `${(tenths / 10).toFixed(1)}s`;
+  }
+  const roundedSec = Math.round(ms / 1000);
+  if (roundedSec < 60) {
+    return `${roundedSec}s`;
+  }
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  if (roundedSec < 3600) {
+    const mins = Math.floor(roundedSec / 60);
+    const secs = roundedSec % 60;
+    return secs === 0 ? `${mins}m` : `${mins}m ${pad2(secs)}s`;
+  }
+  const roundedMin = Math.round(ms / 60_000);
+  if (roundedMin < 1440) {
+    const hours = Math.floor(roundedMin / 60);
+    const mins = roundedMin % 60;
+    return mins === 0 ? `${hours}h` : `${hours}h ${pad2(mins)}m`;
+  }
+  const roundedHr = Math.round(ms / 3_600_000);
+  const days = Math.floor(roundedHr / 24);
+  const hours = roundedHr % 24;
+  return hours === 0 ? `${days.toLocaleString("en-US")}d` : `${days.toLocaleString("en-US")}d ${hours}h`;
+}
+
 export function formatResetRemaining(sec: number): string {
   const clamped = Math.max(0, Math.floor(sec));
   if (clamped === 0) return "";

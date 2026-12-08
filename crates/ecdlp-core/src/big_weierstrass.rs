@@ -247,6 +247,7 @@ impl BigWeierstrassCurve {
                 gy: from_hex("011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650"),
             }),
             // Supersingular k=2 pairing curve with SHA-256 NUMS non-Crandall 128-bit prime p (GNFS target GF(p^2) = 256b)
+            // Seed: SHA-256("ecdlp.live:v1:ss-128:prime")[:16] | 2^127 | 3, stepping by +4 to first (p, (p+1)/4) prime pair (step 1437)
             CurveId::Ss128 => Some(Self {
                 id,
                 coord_bytes: 16,
@@ -262,7 +263,8 @@ impl BigWeierstrassCurve {
                 gx: from_hex("0b"),
                 gy: from_hex("144770100b24a018c5569eb310504222"),
             }),
-            // Supersingular k=2 pairing curve with SHA-256 NUMS 192-bit prime p (seed "ecdlp.live:v1:ss-192:p:4141")
+            // Supersingular k=2 pairing curve with SHA-256 NUMS 192-bit prime p:
+            // (SHA-256("ecdlp.live:v1:ss-192:p:4141")[:24] & ~7) | 2^191 | 3 (p ≡ 3 mod 8, first valid counter 4141)
             CurveId::Ss192 => Some(Self {
                 id,
                 coord_bytes: 24,
@@ -278,7 +280,8 @@ impl BigWeierstrassCurve {
                 gx: from_hex("0a"),
                 gy: from_hex("1166767a3f18f3918c41770a3011b094e97ad0fbd9bb6bae"),
             }),
-            // Supersingular k=2 pairing curve with SHA-256 NUMS 256-bit prime p (seed "ecdlp.live:v1:ss-256:p:5503")
+            // Supersingular k=2 pairing curve with SHA-256 NUMS 256-bit prime p:
+            // (SHA-256("ecdlp.live:v1:ss-256:p:5503")[:32] & ~7) | 2^255 | 3 (p ≡ 3 mod 8, first valid counter 5503)
             CurveId::Ss256 => Some(Self {
                 id,
                 coord_bytes: 32,
@@ -310,7 +313,8 @@ impl BigWeierstrassCurve {
                 gx: from_hex("04"),
                 gy: from_hex("19e86a464e2088c96dec50506c955514"),
             }),
-            // Supersingular k=2 pairing curve with SHA-512 NUMS 320-bit prime p (seed "ecdlp.live:v1:ss-320:p:35372", 640b GF(p^2))
+            // Supersingular k=2 pairing curve with SHA-512 NUMS 320-bit prime p (640b GF(p^2)):
+            // (SHA-512("ecdlp.live:v1:ss-320:p:35372")[:40] & ~7) | 2^319 | 3 (p ≡ 3 mod 8, first valid counter 35372)
             CurveId::Ss320 => Some(Self {
                 id,
                 coord_bytes: 40,
@@ -326,13 +330,13 @@ impl BigWeierstrassCurve {
                 gx: from_hex("06"),
                 gy: from_hex("5af0f2681583b15ffdb56ef4a3aff97c00702e698634cc9caa05c19026c34df4bdca77ae3fab4676"),
             }),
-            // Ordinary Cocks-Pinch k=3 curve (SHA-256 NUMS seed "ecdlp.live:cp3-240:r:3063", D=7, j=-3375, non-special 240b p, 118b r, 720b GF(p^3))
+            // Ordinary Cocks-Pinch k=3 curve (SHA-256 NUMS seed "ecdlp.live:cp3-240:r:3063", D=7, j=-3375, non-special 240b p, 118b r, 720b GF(p^3), canonical RFC 9380 H.2 Z=-4, L=48)
             CurveId::Cp3240 => Some(Self {
                 id,
                 coord_bytes: 30,
                 scalar_bytes: 15,
                 h2c_map: H2cMapKind::Sswu,
-                z_signed: 2,
+                z_signed: -4,
                 h2c_l_bytes: 48,
                 p: from_hex("baca1639f4241c52b76306849f4c38f5fdc91c3ca837de60c77b984ce283"),
                 a: from_hex("baca1639f4241c52b76306849f4c38f5fdc91c3ca837de60c77b984ce260"),
@@ -342,14 +346,14 @@ impl BigWeierstrassCurve {
                 gx: from_hex("acc83d8fc322df37f2ed02576a3c04c0a00bc8e343a9f371d1ac982ec78e"),
                 gy: from_hex("0b257e05e4f87387b8ac1f9f91605c4f4c1d89d87d2382263b1c64304793"),
             }),
-            // Ordinary Miyaji-Nakabayashi-Takano MNT6 k=6 curve (minimal CM D = 62003, h = 3, 159b p, 158b r, 954b GF(p^6))
+            // Ordinary Miyaji-Nakabayashi-Takano MNT6 k=6 curve (minimal CM D = 62003, h = 3, 159b p, 158b r, 954b GF(p^6), canonical RFC 9380 H.2 Z=5, L=36)
             CurveId::Mnt6159 => Some(Self {
                 id,
                 coord_bytes: 20,
                 scalar_bytes: 20,
                 h2c_map: H2cMapKind::Sswu,
-                z_signed: 2,
-                h2c_l_bytes: 32,
+                z_signed: 5,
+                h2c_l_bytes: 36,
                 p: from_hex("6da035d6c365b49575d31c38205468fcfd6a65c5"),
                 a: from_hex("4d435d10b8eab42c337b0a012a9ad2d823d4c2e8"),
                 b: from_hex("4279bf796017095e72b303eed8b24b7685f83749"),
@@ -358,7 +362,8 @@ impl BigWeierstrassCurve {
                 gx: from_hex("28c5dff9f2eae5a3128e58ef8bce65919c57ca03"),
                 gy: from_hex("4c9eceef2b7dda7dea5633be072f7c39673cb8ac"),
             }),
-            // Supersingular k=2 pairing curve with SHA-512 NUMS 384-bit prime p (seed "ecdlp.live:v1:ss-384:p:33578", 768b GF(p^2))
+            // Supersingular k=2 pairing curve with SHA-512 NUMS 384-bit prime p (768b GF(p^2)):
+            // (SHA-512("ecdlp.live:v1:ss-384:p:33578")[:48] & ~7) | 2^383 | 3 (p ≡ 3 mod 8, first valid counter 33578)
             CurveId::Ss384 => Some(Self {
                 id,
                 coord_bytes: 48,

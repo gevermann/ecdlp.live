@@ -34,6 +34,7 @@ import {
 import { createApp } from "./index";
 import { CanaryBreachedBanner } from "../../web/src/components/CanaryBreachedBanner";
 import { CanaryMatrix } from "../../web/src/components/CanaryMatrix";
+import { formatCompactDurationMs } from "../../web/src/lib/format";
 import {
   initSync,
   sign_with_scalar_hex,
@@ -704,10 +705,24 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
 
     expect(html).toContain("All-time best");
     expect(html).toContain("alltime_goat");
+    expect(html).toContain("4.2s");
+    expect(html).toContain("Exact elapsed: 4.200s");
     expect(html).toContain("Dec 5, 2026");
     expect(html).not.toContain("today_slower");
     expect(html).not.toContain("8ms CPU");
     expect(html).not.toContain("12ms CPU");
+
+    // Verify rounded 2-unit leaderboard duration formatting & boundary rollovers
+    expect(formatCompactDurationMs(412)).toBe("412ms");
+    expect(formatCompactDurationMs(999.6)).toBe("1.0s");
+    expect(formatCompactDurationMs(1_242)).toBe("1.2s");
+    expect(formatCompactDurationMs(9_960)).toBe("10s");
+    expect(formatCompactDurationMs(42_400)).toBe("42s");
+    expect(formatCompactDurationMs(59_600)).toBe("1m");
+    expect(formatCompactDurationMs(259_318)).toBe("4m 19s");
+    expect(formatCompactDurationMs(4_915_000)).toBe("1h 22m");
+    expect(formatCompactDurationMs(86_380_000)).toBe("1d");
+    expect(formatCompactDurationMs(187_200_000)).toBe("2d 4h");
   });
 });
 

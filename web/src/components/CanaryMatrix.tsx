@@ -3,7 +3,12 @@ import { ArrowRight } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2 } from "@/components/MathText";
 import { WatchfulCanary } from "@/components/WatchfulCanary";
-import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
+import {
+  cn,
+  formatCompactDurationMs,
+  formatDurationMs,
+  formatReadableUtcDate,
+} from "@/lib/format";
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import type { CurveOverviewItem } from "@/lib/api";
 import {
@@ -164,8 +169,19 @@ export function CanaryMatrix({
                   backgroundColor: p.accent,
                 }}
               />
+              {/* Subtle 16-bit (~65,000x) etched graduations aligned to the shared /264 track */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  backgroundImage:
+                    "repeating-linear-gradient(to right, transparent 0, transparent calc(100% - 1px), var(--bg-paper) calc(100% - 1px), var(--bg-paper) 100%)",
+                  backgroundSize: `${(16 / SHARED_LOG2_SCALE_MAX) * 100}% 100%`,
+                  opacity: 0.45,
+                }}
+              />
             </div>
-            <span className="text-xs font-semibold text-ink tabular w-[52px] text-right shrink-0 whitespace-nowrap">
+            <span className="text-[11.5px] font-medium text-ink-secondary tabular w-[52px] text-right shrink-0 whitespace-nowrap">
               <Pow2 exp={p.log2Work} approx={p.rhoApprox} />
             </span>
           </div>
@@ -175,8 +191,11 @@ export function CanaryMatrix({
             <div className={cn("min-w-0", isPreProductionRow && "pr-[74px] sm:pr-0 overflow-hidden")}>
               {isBreachedProduction && best ? (
                 <>
-                  <div className="text-xs font-semibold text-crimson tabular whitespace-nowrap">
-                    Breached · {formatDurationMs(best.solveMs)}
+                  <div
+                    title={`Exact elapsed: ${formatDurationMs(best.solveMs)}`}
+                    className="text-xs font-semibold text-crimson tabular whitespace-nowrap"
+                  >
+                    Breached · {formatCompactDurationMs(best.solveMs)}
                   </div>
                   <div className="text-[11.5px] text-ink-body whitespace-nowrap">
                     {best.handle} · {formatReadableUtcDate(best.utcDate)}
@@ -184,8 +203,11 @@ export function CanaryMatrix({
                 </>
               ) : best ? (
                 <>
-                  <div className="text-[13.5px] leading-[1.25] font-semibold text-ink tabular whitespace-nowrap">
-                    {formatDurationMs(best.solveMs)}
+                  <div
+                    title={`Exact elapsed: ${formatDurationMs(best.solveMs)}`}
+                    className="text-[13.5px] leading-[1.25] font-semibold text-ink tabular whitespace-nowrap"
+                  >
+                    {formatCompactDurationMs(best.solveMs)}
                   </div>
                   <div className="mt-0.5 text-[11.5px] leading-[1.25] text-ink-body whitespace-nowrap">
                     <span>{best.handle}</span>
@@ -226,14 +248,24 @@ export function CanaryMatrix({
           Curve
         </h2>
         <span
-          className="metric-dotted justify-self-start"
+          className="justify-self-stretch flex items-baseline gap-2.5"
           title={
             isPairingTrack
-              ? `Effective classical work on the shared /${SHARED_LOG2_SCALE_MAX} log2 scale: min(curve subgroup rho, one-time target-field NFS precomputation).`
-              : `Expected Pollard's rho operations (√n) on the shared /${SHARED_LOG2_SCALE_MAX} log2 scale across all ${sortedCurves.length} curves.`
+              ? `Effective classical work on the shared /${SHARED_LOG2_SCALE_MAX} log2 scale (ticks every 16 bits, ~65,000x harder per notch; major marks at 2^64, 2^128, 2^192).`
+              : `Expected Pollard's rho operations (√n) on the shared /${SHARED_LOG2_SCALE_MAX} log2 scale (ticks every 16 bits, ~65,000x harder per notch; major marks at 2^64, 2^128, 2^192).`
           }
         >
-          {isPairingTrack ? "Expected work" : "Expected ops"}
+          <span className="relative flex-1 min-w-0 flex items-baseline">
+            <span className="metric-dotted">
+              {isPairingTrack ? "Expected work" : "Expected ops"}
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className="hidden lg:inline text-[10px] font-mono text-ink-muted/65 tabular w-[52px] text-right shrink-0 whitespace-nowrap"
+          >
+            log₂
+          </span>
         </span>
         <span
           className="metric-dotted text-right justify-self-end pr-6"

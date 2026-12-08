@@ -13,7 +13,12 @@ import {
   type HallOfFameResponse,
   type LeaderboardEntry,
 } from "@/lib/api";
-import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
+import {
+  cn,
+  formatCompactDurationMs,
+  formatDurationMs,
+  formatReadableUtcDate,
+} from "@/lib/format";
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import {
   isBelowProductionLine,
@@ -270,13 +275,13 @@ export function HallOfFamePage({
                 >
                   <Link
                     to={`/proof/${entry.id}`}
-                    title={`#${rowIdx + 1} · Proof #${entry.id} · ${entry.handle} · ${formatReadableUtcDate(entry.utcDate)} UTC${entry.computeMs !== null ? ` · self-reported compute ${formatDurationMs(entry.computeMs)}` : ""}`}
+                    title={`#${rowIdx + 1} · Proof #${entry.id} · ${entry.handle} · Exact ${formatDurationMs(entry.solveMs)} · ${formatReadableUtcDate(entry.utcDate)} UTC${entry.computeMs !== null ? ` · self-reported compute ${formatDurationMs(entry.computeMs)}` : ""}`}
                     className={cn(
                       "block text-ink hover:text-oxblood transition-colors tabular tracking-[-0.02em] whitespace-nowrap leading-tight truncate",
                       rowIdx === 0 ? "text-[12px] font-semibold" : "text-[11.5px] font-medium"
                     )}
                   >
-                    {formatDurationMs(entry.solveMs)}
+                    {formatCompactDurationMs(entry.solveMs)}
                   </Link>
 
                   <Link
@@ -648,8 +653,11 @@ export function HallOfFamePage({
                           </div>
 
                           <div className="inline-flex items-center gap-1.5 shrink-0">
-                            <span className="text-[13.5px] font-semibold text-ink tabular whitespace-nowrap">
-                              {formatDurationMs(first.solveMs)}
+                            <span
+                              title={`Exact elapsed: ${formatDurationMs(first.solveMs)}`}
+                              className="text-[13.5px] font-semibold text-ink tabular whitespace-nowrap"
+                            >
+                              {formatCompactDurationMs(first.solveMs)}
                             </span>
                             {isExpanded ? (
                               <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
@@ -714,12 +722,13 @@ export function HallOfFamePage({
                                   </div>
                                   <Link
                                     to={`/proof/${entry.id}`}
+                                    title={`Exact elapsed: ${formatDurationMs(entry.solveMs)}`}
                                     className={cn(
                                       "tabular whitespace-nowrap shrink-0 text-ink hover:text-oxblood",
                                       idx === 0 ? "font-semibold" : "font-medium"
                                     )}
                                   >
-                                    {formatDurationMs(entry.solveMs)}
+                                    {formatCompactDurationMs(entry.solveMs)}
                                   </Link>
                                   <span
                                     aria-hidden="true"

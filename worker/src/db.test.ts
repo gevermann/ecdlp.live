@@ -3082,4 +3082,40 @@ describe("Database preservation & non-destructive migration invariants", () => {
     const allMask = Object.values(CURVE_BITMASK).reduce((acc, bit) => acc + bit, 0);
     expect(decodeCurveBitmask(allMask)).toHaveLength(ALL_CURVES.length);
   });
+
+  it("applies migration 0022 with zero row deletions and automatically regenerates cached cp3-240 & mnt6-159 keys", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0021");
+    expect(pre).toHaveLength(21);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    // Seed pre-v4.6.1 cached Z=2 keys for cp3-240 and mnt6-159
+    rawDb
+      .prepare(
+        `INSERT INTO daily_challenges (round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms)
+         VALUES (?, 'cp3-240', 'rfc9380-v1', 0, '03oldcp3', '04oldcp3', 'oldcp3', 'oldy', NULL, 1000),
+                (?, 'mnt6-159', 'rfc9380-v1', 0, '02oldmnt6', '04oldmnt6', 'oldmnt6', 'oldy', NULL, 1000)`
+      )
+      .run(anchor.round, anchor.round);
+
+    const applied0022 = applyMigrations("0022");
+    expect(applied0022).toEqual(["0022_refresh_cp3_mnt6_h2c.sql"]);
+    // Zero rows deleted
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM daily_challenges").get()?.c).toBe(2);
+
+    const app = createApp();
+    for (const cid of ["cp3-240", "mnt6-159"] as const) {
+      const resp = await app.fetch(
+        new Request(`https://ecdlp.live/api/curve/${cid}?date=2026-12-06`),
+        { DB: d1 }
+      );
+      expect(resp.status).toBe(200);
+      const body = (await resp.json()) as {
+        curve: { publicKey: { compressedHex: string; derivationVersion?: string } };
+      };
+      const expectedPk = derivePublicKey(cid, anchor.round, anchor.randomnessHex);
+      expect(body.curve.publicKey.compressedHex).toBe(expectedPk.compressedHex);
+      expect(body.curve.publicKey.derivationVersion).toBe(H2C_DERIVATION_VERSION);
+    }
+  });
 });

@@ -16,7 +16,12 @@ import {
   type OverviewResponse,
 } from "@/lib/api";
 import { SPECIAL_KEYS } from "@worker/specialKeys";
-import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
+import {
+  cn,
+  formatCompactDurationMs,
+  formatDurationMs,
+  formatReadableUtcDate,
+} from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
@@ -421,8 +426,11 @@ export function HomePage({
                   {latestBiggestAchievement.pres.curveName}
                 </Link>{" "}
                 in{" "}
-                <span className="tabular">
-                  {formatDurationMs(latestBiggestAchievement.record.solveMs)}
+                <span
+                  title={`Exact elapsed: ${formatDurationMs(latestBiggestAchievement.record.solveMs)}`}
+                  className="tabular"
+                >
+                  {formatCompactDurationMs(latestBiggestAchievement.record.solveMs)}
                 </span>
               </h2>
 
