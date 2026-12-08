@@ -180,15 +180,28 @@ function checkPreflightGates(pkgVersion) {
     }
   }
 
-  // 2. SERVICE_VERSION parity BEFORE mutating D1
+  // 2. Unified version parity (package.json === Cargo.toml === worker SERVICE_VERSION) BEFORE mutating D1
   const workerIndex = fs.readFileSync(path.join(ROOT, "worker/src/index.ts"), "utf8");
-  const m = workerIndex.match(/const\s+SERVICE_VERSION\s*=\s*"([^"]+)"/);
-  if (!m) {
-    throw new Error("Could not locate SERVICE_VERSION in worker/src/index.ts");
+  const usesPkgVersion = /const\s+SERVICE_VERSION\s*=\s*packageJson\.version\b/.test(workerIndex);
+  if (!usesPkgVersion) {
+    const m = workerIndex.match(/const\s+SERVICE_VERSION\s*=\s*"([^"]+)"/);
+    if (!m) {
+      throw new Error("Could not locate SERVICE_VERSION in worker/src/index.ts");
+    }
+    if (m[1] !== pkgVersion) {
+      throw new Error(
+        `ABORT: Version mismatch before deploy — package.json=${pkgVersion} vs worker/src/index.ts SERVICE_VERSION=${m[1]}.`
+      );
+    }
   }
-  if (m[1] !== pkgVersion) {
+  const cargoToml = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
+  const cargoMatch = cargoToml.match(/\[workspace\.package\][\s\S]*?^version\s*=\s*"([^"]+)"/m);
+  if (!cargoMatch) {
+    throw new Error("Could not locate [workspace.package] version in Cargo.toml");
+  }
+  if (cargoMatch[1] !== pkgVersion) {
     throw new Error(
-      `ABORT: Version mismatch before deploy — package.json=${pkgVersion} vs worker/src/index.ts SERVICE_VERSION=${m[1]}.`
+      `ABORT: Version mismatch before deploy — package.json=${pkgVersion} vs Cargo.toml=${cargoMatch[1]}. Run \`npm run release:bump -- ${pkgVersion}\`.`
     );
   }
 

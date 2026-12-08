@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import packageJson from "../../package.json";
 import { bodyLimit } from "hono/body-limit";
 import { bytesToHex } from "@noble/hashes/utils";
 import {
@@ -126,7 +127,7 @@ export interface AppOptions {
   loadProofOgFontsFn?: () => Promise<Uint8Array[]>;
 }
 
-const SERVICE_VERSION = "3.8.1";
+const SERVICE_VERSION = packageJson.version;
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

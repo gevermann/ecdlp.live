@@ -93,4 +93,4 @@ npm run db:status:staging
 npm run db:backup
 ```
 
-See [docs/DATABASE_OPERATIONS.md](docs/DATABASE_OPERATIONS.md) for staging/production isolation, D1 schema evolution, migration rehearsal, backup, and two-tier rollback / Time Travel recovery procedures.
+See [docs/RELEASING.md](docs/RELEASING.md) for the unified SemVer release workflow and [docs/DATABASE_OPERATIONS.md](docs/DATABASE_OPERATIONS.md) for staging/production isolation, D1 schema evolution, migration rehearsal, backup, and two-tier rollback / Time Travel recovery procedures.

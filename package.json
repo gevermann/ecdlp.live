@@ -1,6 +1,6 @@
 {
   "name": "ecdlp-live",
-  "version": "3.8.1",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -29,6 +29,7 @@
     "deploy:staging:dry-run": "node scripts/safe-deploy.mjs --env staging --dry-run",
     "rollback:prod": "node scripts/rollback.mjs --env prod",
     "rollback:staging": "node scripts/rollback.mjs --env staging",
+    "release:bump": "node scripts/release.mjs",
     "test:worker": "vitest run"
   },
   "dependencies": {

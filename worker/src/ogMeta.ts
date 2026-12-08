@@ -10,8 +10,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=3.8";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=3.8";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.0";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.0";
 export const PROOF_OG_IMAGE_VERSION = "1";
 
 export function proofOgImagePath(proofId: number): string {

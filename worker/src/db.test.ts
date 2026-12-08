@@ -1725,6 +1725,13 @@ describe("Database preservation & non-destructive migration invariants", () => {
       curveCount: number;
     };
     expect(health.ok).toBe(true);
+    const pkgJson = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")
+    ) as { version: string };
+    const cargoToml = fs.readFileSync(path.resolve(__dirname, "../../Cargo.toml"), "utf8");
+    const cargoVer = cargoToml.match(/\[workspace\.package\][\s\S]*?^version\s*=\s*"([^"]+)"/m)?.[1];
+    expect(cargoVer).toBe(pkgJson.version);
+    expect(health.version).toBe(pkgJson.version);
     expect(health.environment).toBe("production");
     expect(health.curveCount).toBe(22);
 

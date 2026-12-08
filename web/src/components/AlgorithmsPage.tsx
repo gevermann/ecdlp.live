@@ -173,9 +173,12 @@ const ALGORITHMS: AlgoEntry[] = [
     model: "Fault-tolerant quantum",
     notes: (
       <>
-        Recovers d in polynomial quantum circuit size via quantum Fourier sampling over ℤ/nℤ × ℤ/nℤ
-        (~2,100–2,330 logical qubits for 256-bit ECDLP in Roetteler et al. / Häner et al. resource
-        estimates, before surface-code error-correction overhead).
+        Recovers d in polynomial circuit size via quantum Fourier sampling over ℤ/nℤ × ℤ/nℤ. Unlike
+        exponential classical work (2<Sup>18</Sup> → 2<Sup>128</Sup>), logical width scales linearly
+        in bit length: ~680 logical qubits at 64-bit, ~1,170 at 112-bit, ~1,650 at 160-bit, and
+        ~2,330–2,620 (~2.5B T-gates) at 256-bit in Roetteler / Häner et al. schedules, or down to
+        1,193 logical qubits on P-256 via Chevignard–Fouque–Schrottenloher (2024) at ~22 runs and
+        ~2<Sup>40</Sup> Toffolis/run, before physical QEC overhead.
       </>
     ),
   },
@@ -379,27 +382,77 @@ export function AlgorithmsPage() {
           </table>
         </div>
 
-        {/* Open-source solver implementation references */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-ink-muted">
-          <span className="font-editorial italic text-[13px]">
-            Reference implementation (Crandall-batched ρ):
-          </span>
-          {[
-            { label: "crates/ecdlp-core/src/rho.rs", path: "crates/ecdlp-core/src/rho.rs" },
-            { label: "crates/ecdlp-solver/src/main.rs", path: "crates/ecdlp-solver/src/main.rs" },
-            { label: "crates/ecdlp-wasm/src/lib.rs", path: "crates/ecdlp-wasm/src/lib.rs" },
-          ].map((f) => (
+        {/* Classical vs. quantum crossover + references */}
+        <div className="space-y-2.5 pt-1 text-xs">
+          <p className="max-w-[74ch] text-[13px] leading-relaxed text-ink-body">
+            <span className="font-editorial italic text-[14px] text-ink">
+              Classical–quantum crossover:
+            </span>{" "}
+            Because fault-tolerant QEC cycles incur steep constant-factor overhead, classical GPUs
+            break 36–96-bit curves in milliseconds to seconds where an early fault-tolerant quantum
+            circuit would spend minutes. The empirical crossover sits around 112–160 bits (
+            <Link to="/curve/secp112r1" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
+              secp112r1
+            </Link>{" "}
+            and{" "}
+            <Link to="/curve/p160" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
+              P-160
+            </Link>
+            ), just above the Production Use Line.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-muted">
+            <span className="font-editorial italic text-[13px]">
+              Reference implementation (Crandall-batched ρ):
+            </span>
+            {[
+              { label: "crates/ecdlp-core/src/rho.rs", path: "crates/ecdlp-core/src/rho.rs" },
+              { label: "crates/ecdlp-solver/src/main.rs", path: "crates/ecdlp-solver/src/main.rs" },
+              { label: "crates/ecdlp-wasm/src/lib.rs", path: "crates/ecdlp-wasm/src/lib.rs" },
+            ].map((f) => (
+              <a
+                key={f.path}
+                href={`${REPO_BLOB}/${f.path}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-oxblood hover:underline"
+              >
+                <span>{f.label}</span>
+                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+              </a>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-muted">
+            <span className="font-editorial italic text-[13px]">Related benchmarks:</span>
             <a
-              key={f.path}
-              href={`${REPO_BLOB}/${f.path}`}
+              href="https://www.certicom.com/content/certicom/en/challenges.html"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-oxblood hover:underline"
+              className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
             >
-              <span>{f.label}</span>
+              <span>Certicom ECC Challenges (1997)</span>
               <ExternalLink className="h-2.5 w-2.5 shrink-0" />
             </a>
-          ))}
+            <a
+              href="https://eprint.iacr.org/2009/398"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
+            >
+              <span>Bos et al. — 112-bit PS3 record (2009)</span>
+              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+            </a>
+            <a
+              href="https://arxiv.org/abs/2508.14011"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
+            >
+              <span>Dallaire-Demers, Doyle &amp; Foo — Quantum ECDLP ladder (arXiv:2508.14011)</span>
+              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+            </a>
+          </div>
         </div>
       </section>
 
