@@ -4,7 +4,7 @@ import {
   isBelowProductionLine,
   type CurveId,
 } from "./curves";
-import type { SolverCurveBest } from "./db/types";
+import type { SolverCurveBest } from "./db/reads";
 import {
   CURVE_VISUALS,
   escapeXml,
