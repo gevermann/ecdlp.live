@@ -4,6 +4,7 @@ export type SpecialKeySlug =
   | "satoshi-genesis"
   | "dual-ec-p256"
   | "com-dnssec-ksk"
+  | "cloudflare-nimbus2027"
   | "isrg-root-x2"
   | "digicert-root-g3"
   | "github-ssh-ed25519"
@@ -92,6 +93,27 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
     nativeEncodingLabel: "DNSKEY base64 (flags 257, alg 13, tag 19718)",
     nativeEncodingValue:
       "tx8EZRAd2+K/DJRV0S+hbBzaRPS/G6JVNBitHzqpsGlz8huE61Ms9ANe6NSDLKJtiTBqfTJWDAywEp1FCsEINQ==",
+  },
+  {
+    slug: "cloudflare-nimbus2027",
+    name: "Cloudflare Nimbus2027 CT Log",
+    curveId: "p256",
+    year: "2025",
+    keyNature: "operational_key",
+    shortContext: "Browser-trusted Certificate Transparency log (2027 shard)",
+    provenanceSummary:
+      "Cloudflare's browser-trusted Certificate Transparency log for 2027 TLS certificates, active in Chrome's CT log list since November 2025. A valid signature proves a P-256 break or log key compromise, allowing forged Signed Certificate Timestamps.",
+    breachInterpretation:
+      "Proves either a P-256 discrete-log break or compromise of Cloudflare's Nimbus2027 CT log key.",
+    sourceLabel: "Chrome CT log_list v3 · log_id TGPcmOWc…zBviY=",
+    sourceUrl: "https://www.gstatic.com/ct/log_list/v3/log_list.json",
+    verifyCommand:
+      "curl -fsS https://www.gstatic.com/ct/log_list/v3/log_list.json | jq -r '.operators[].logs[] | select(.description==\"Cloudflare Nimbus2027\") | .key' | base64 -d | tail -c 65 | xxd -p -c 65",
+    rawPublicKeyHex:
+      "0462377f8c4d04a0084d05b7dc361ad36fb174c75d0a64af2bd920e3c7519d8c9ef9849ac7c7638243e0574635e2f9cce8444375bb48fd71697c77a3a83cc3e881",
+    nativeEncodingLabel: "SPKI DER base64 (Log ID TGPcmOWcHauI9h6KPd6uj6tEozd7X5uUw/uhnPzBviY=)",
+    nativeEncodingValue:
+      "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYjd/jE0EoAhNBbfcNhrTb7F0x10KZK8r2SDjx1GdjJ75hJrHx2OCQ+BXRjXi+czoREN1u0j9cWl8d6OoPMPogQ==",
   },
   {
     slug: "isrg-root-x2",

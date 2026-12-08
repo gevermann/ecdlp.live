@@ -75,7 +75,7 @@ export function FamousKeysPage({
         </h1>
 
         <p className="text-sm text-ink-secondary leading-relaxed max-w-[66ch]">
-          Nine well-known public keys on curves below the production line. Any valid signature
+          Ten well-known public keys on curves below the production line. Any valid signature
           flips the canary site-wide.
         </p>
       </section>

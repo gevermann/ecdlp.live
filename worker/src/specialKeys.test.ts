@@ -254,8 +254,8 @@ function signSpecialMessage(
 }
 
 describe("Famous Public Keys cryptographic catalog & provenance", () => {
-  it("parses and validates all 9 real famous public keys on-curve and in the prime-order subgroup", () => {
-    expect(SPECIAL_KEYS).toHaveLength(9);
+  it("parses and validates all 10 real famous public keys on-curve and in the prime-order subgroup", () => {
+    expect(SPECIAL_KEYS).toHaveLength(10);
 
     const expectedCompressed: Record<SpecialKeySlug, string> = {
       "satoshi-genesis":
@@ -264,6 +264,8 @@ describe("Famous Public Keys cryptographic catalog & provenance", () => {
         "02c97445f45cdef9f0d3e05e1e585fc297235b82b5be8ff3efca67c59852018192",
       "com-dnssec-ksk":
         "03b71f0465101ddbe2bf0c9455d12fa16c1cda44f4bf1ba2553418ad1f3aa9b069",
+      "cloudflare-nimbus2027":
+        "0362377f8c4d04a0084d05b7dc361ad36fb174c75d0a64af2bd920e3c7519d8c9e",
       "isrg-root-x2":
         "02cd9bd59f80830aec094af3164a3e5ccf77acde67050d1d07b6dc16fb5a8b14dbe27160c4ba459511898eea06dff72a16",
       "digicert-root-g3":
@@ -321,9 +323,12 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     const preBody = (await preOv.json()) as { breachedSpecialKeys: unknown[] };
     expect(preBody.breachedSpecialKeys).toEqual([]);
 
-    // Apply 0016 and enforce trigger validation
-    const newlyApplied = applyMigrations("0016");
-    expect(newlyApplied).toEqual(["0016_add_special_challenges.sql"]);
+    // Apply 0016 + 0017 and enforce trigger validation
+    const newlyApplied = applyMigrations("0017");
+    expect(newlyApplied).toEqual([
+      "0016_add_special_challenges.sql",
+      "0017_add_ct_log_special_key.sql",
+    ]);
     expect(() =>
       rawDb
         .prepare(
@@ -370,17 +375,18 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       X_ACCESS_SECRET: "as",
     };
 
-    // Representative famous key per production curve (6 curves)
+    // Representative famous keys across all 6 production curves (including CT log)
     const sampleSlugs: SpecialKeySlug[] = [
       "satoshi-genesis",
       "dual-ec-p256",
+      "cloudflare-nimbus2027",
       "isrg-root-x2",
       "github-ssh-ed25519",
       "ppot-bn254-tau",
       "ethereum-kzg-tau",
     ];
 
-    // Before any break: /api/special shows all 9 unbroken
+    // Before any break: /api/special shows all 10 unbroken
     const beforeList = await app.fetch(new Request("https://ecdlp.live/api/special"), env);
     expect(beforeList.status).toBe(200);
     const beforeData = (await beforeList.json()) as {
@@ -388,7 +394,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       keys: Array<{ slug: string; solveCount: number }>;
     };
     expect(beforeData.breachedSpecialKeys).toEqual([]);
-    expect(beforeData.keys).toHaveLength(9);
+    expect(beforeData.keys).toHaveLength(10);
 
     for (const slug of sampleSlugs) {
       const spec = SPECIAL_KEYS.find((k) => k.slug === slug)!;
@@ -468,20 +474,20 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     // Wait a tick for waitUntil fire-and-forget email & held X draft promises
     await new Promise((r) => setTimeout(r, 25));
 
-    // X MUST NEVER auto-post; all 6 drafts must be held as `skipped` in x_posts!
+    // X MUST NEVER auto-post; all 7 drafts must be held as `skipped` in x_posts!
     expect(xFetchCalls).toBe(0);
     const heldPosts = rawDb
       .prepare("SELECT kind, status, dedupe_key, error_message FROM x_posts WHERE dedupe_key LIKE 'special_breach:%'")
       .all() as Array<{ kind: string; status: string; dedupe_key: string; error_message: string }>;
-    expect(heldPosts).toHaveLength(6);
+    expect(heldPosts).toHaveLength(7);
     for (const p of heldPosts) {
       expect(p.kind).toBe("canary_breach");
       expect(p.status).toBe("skipped");
       expect(p.error_message).toMatch(/Held for independent offline verification/);
     }
 
-    // Alert emails fired for all 6 breaches
-    expect(sentEmails).toHaveLength(6);
+    // Alert emails fired for all 7 breaches
+    expect(sentEmails).toHaveLength(7);
     expect(sentEmails[0].subject).toContain("FAMOUS KEY BREACHED");
     expect(sentEmails[0].subject).toContain("Satoshi Genesis Block #0");
 
@@ -504,7 +510,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       }>;
     };
     expect(ov.breachedCanaries).toEqual([]);
-    expect(ov.breachedSpecialKeys).toHaveLength(6);
+    expect(ov.breachedSpecialKeys).toHaveLength(7);
     expect(ov.breachedSpecialKeys[0].slug).toBe("satoshi-genesis");
 
     // WatchfulCanary in CanaryMatrix flips upside down when anySpecialBreached is true!
