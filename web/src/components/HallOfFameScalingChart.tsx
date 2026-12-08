@@ -164,7 +164,8 @@ interface CollinearChartGeometry {
   prodLineX: number;
 }
 
-const Y_MIN_LOG = -3.35;
+const MIN_CHART_BITS = 40;
+const Y_MIN_LOG = -1.5;
 const B_REF_BASE = (Y_MIN_LOG + Math.log10(RATE_REF_OPS_PER_SEC)) / LOG10_2;
 
 /**
@@ -473,13 +474,12 @@ export function HallOfFameScalingChart({
   const isPairing = track === "pairing";
   const today = utcDate ?? todayUtcDate();
   const includeScheduled = isStagingEnvironment();
-  const trackCurves = useMemo(
-    () =>
-      isPairing
-        ? getActivePairingCurves(today, includeScheduled)
-        : getActivePrimeCurves(today, includeScheduled),
-    [isPairing, today, includeScheduled]
-  );
+  const trackCurves = useMemo(() => {
+    const all = isPairing
+      ? getActivePairingCurves(today, includeScheduled)
+      : getActivePrimeCurves(today, includeScheduled);
+    return all.filter((c) => c.effectiveSecurityBits >= MIN_CHART_BITS);
+  }, [isPairing, today, includeScheduled]);
 
   const hasComputeData = useMemo(() => {
     for (const meta of trackCurves) {
@@ -613,10 +613,10 @@ export function HallOfFameScalingChart({
     padT,
     padB,
     segA: isPairing
-      ? { b0: 15, b1: 106, x0: padL, x1: 734 }
+      ? { b0: 36, b1: 106, x0: padL, x1: 734 }
       : hasHighMarginPrime
-        ? { b0: 15, b1: 103, x0: padL, x1: 560 }
-        : { b0: 15, b1: 103, x0: padL, x1: 604 },
+        ? { b0: 36, b1: 103, x0: padL, x1: 560 }
+        : { b0: 36, b1: 103, x0: padL, x1: 604 },
     segB: isPairing
       ? { b0: 112, b1: 142, x0: 760, x1: w - padR }
       : hasHighMarginPrime
@@ -638,8 +638,6 @@ export function HallOfFameScalingChart({
   const dProdLineX = dGeo.prodLineX;
 
   const dYTicks: Array<{ label: string; log: number; seg: "A" | "B" | "C"; strong?: boolean; minor?: boolean }> = [
-    { label: "1ms", log: -3, seg: "A" },
-    { label: "10ms", log: -2, seg: "A", minor: true },
     { label: "100ms", log: -1, seg: "A", minor: true },
     { label: "1s", log: 0, seg: "A", strong: true },
     { label: "1m", log: Math.log10(60), seg: "A" },
@@ -821,10 +819,10 @@ export function HallOfFameScalingChart({
     padT: mPadT,
     padB: mPadB,
     segA: isPairing
-      ? { b0: 15, b1: 106, x0: mPadL, x1: 264 }
+      ? { b0: 36, b1: 106, x0: mPadL, x1: 264 }
       : hasHighMarginPrime
-        ? { b0: 15, b1: 103, x0: mPadL, x1: 206 }
-        : { b0: 15, b1: 103, x0: mPadL, x1: 220 },
+        ? { b0: 36, b1: 103, x0: mPadL, x1: 206 }
+        : { b0: 36, b1: 103, x0: mPadL, x1: 220 },
     segB: isPairing
       ? { b0: 112, b1: 142, x0: 278, x1: mw - mPadR }
       : hasHighMarginPrime
@@ -962,8 +960,8 @@ export function HallOfFameScalingChart({
           </h2>
           <p className="text-xs text-ink-secondary">
             {isPairing
-              ? "Fastest verified breaks against target-field NFS and rho scaling."
-              : "Fastest verified breaks against Pollard's rho scaling."}
+              ? "Fastest verified breaks (≥2⁴⁰ work) against target-field NFS and rho scaling."
+              : "Fastest verified breaks from 80-bit (≥2⁴⁰ ops) upward against Pollard's rho scaling."}
           </p>
         </div>
 
