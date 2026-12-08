@@ -123,8 +123,8 @@ export function RustCliQuickstart({
   const solveArgs = `solve --curve ${curveId} --round ${round} --handle ${effectiveHandle} --submit ${siteOrigin}`;
 
   const twoLineCmd = platform.isWindows
-    ? `Invoke-WebRequest "${downloadUrl}" -OutFile ecdlp-solver.zip; Expand-Archive -Force ecdlp-solver.zip .\n.\\ecdlp-solver.exe ${solveArgs}`
-    : `curl -fsSL ${downloadUrl} | tar -xz\n./ecdlp-solver ${solveArgs}`;
+    ? `Invoke-WebRequest "${downloadUrl}" \`\n  -OutFile ecdlp-solver.zip\nExpand-Archive -Force ecdlp-solver.zip .\n.\\ecdlp-solver.exe ${solveArgs}`
+    : `curl -fsSL ${downloadUrl} \\\n  | tar -xz\n./ecdlp-solver ${solveArgs}`;
 
   const cargoBuildCmd = `${INSTALL_CLI_CMD}\necdlp-solver ${solveArgs}`;
 
@@ -233,8 +233,8 @@ export function RustCliQuickstart({
                 </button>
               </div>
 
-              <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65 px-3.5 py-2.5">
-                <pre className="font-mono text-[11.5px] leading-[1.7] text-ink whitespace-pre select-all">
+              <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65 px-3 py-2.5">
+                <pre className="font-mono text-[11px] leading-[1.7] text-ink whitespace-pre select-all">
                   <code>{twoLineCmd}</code>
                 </pre>
               </div>
@@ -335,8 +335,8 @@ export function RustCliQuickstart({
                     )}
                   </button>
                 </div>
-                <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65 px-3.5 py-2.5">
-                  <pre className="font-mono text-[11.5px] leading-[1.7] text-ink whitespace-pre select-all">
+                <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65 px-3 py-2.5">
+                  <pre className="font-mono text-[11px] leading-[1.7] text-ink whitespace-pre select-all">
                     <code>{cargoBuildCmd}</code>
                   </pre>
                 </div>
