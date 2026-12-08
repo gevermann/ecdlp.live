@@ -149,7 +149,7 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
     curveId: "secp256k1",
     year: "2010",
     keyNature: "operational_key",
-    shortContext: "Largest dormant whale with an exposed pubkey (12ib7…N1dr, idle since July 2010)",
+    shortContext: "Largest unmoved whale with an exposed pubkey (12ib7…N1dr)",
     provenanceSummary:
       "Bitcoin address 12ib7dApVFvg82TXKycWBNpN8kFyiAN1dr holds 31,000 BTC untouched since July 24, 2010. Larger dormant wallets (like the 79,957 BTC Mt. Gox 1Feex address or James Howells' 8,000 BTC landfill drive) have never spent an output, so their raw public keys stay hidden behind a hash. Because this 2010 whale spent four times before going silent, its uncompressed secp256k1 key sits permanently exposed on-chain.",
     breachInterpretation:

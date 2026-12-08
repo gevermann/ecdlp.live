@@ -124,13 +124,17 @@ export function FamousKeysPage({
                     className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_172px_188px] sm:items-center gap-x-4 py-2.5 sm:py-[10px] px-3 sm:px-3.5"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                          <CurveGlyph curveId={item.curveId} color={pres.accent} size={14} />
-                          <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
-                            {item.name}
+                      <div className="flex items-start sm:items-center justify-between gap-2">
+                        <div className="flex items-start sm:items-center gap-x-2 min-w-0">
+                          <span className="mt-[2px] sm:mt-0 shrink-0">
+                            <CurveGlyph curveId={item.curveId} color={pres.accent} size={14} />
                           </span>
-                          <span className="text-xs text-ink-muted tabular">{item.year}</span>
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                            <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
+                              {item.name}
+                            </span>
+                            <span className="text-xs text-ink-muted tabular">{item.year}</span>
+                          </div>
                         </div>
 
                         <span className="sm:hidden inline-flex items-baseline gap-1.5 text-xs shrink-0">
