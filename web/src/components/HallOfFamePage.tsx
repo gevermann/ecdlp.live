@@ -238,14 +238,14 @@ export function HallOfFamePage({
                   key={entry.id}
                   data-hof-cell-solved="true"
                   style={tileStyle}
-                  className="ledger-specimen-row relative overflow-hidden px-2 pt-2 pb-2.5 transition-colors"
+                  className="ledger-specimen-row relative overflow-hidden px-1.5 pt-2 pb-2.5 transition-colors"
                 >
                   <Link
                     to={`/proof/${entry.id}`}
                     title={`#${rowIdx + 1} · Proof #${entry.id} · ${entry.handle} · ${formatReadableUtcDate(entry.utcDate)} UTC${entry.computeMs !== null ? ` · self-reported compute ${formatDurationMs(entry.computeMs)}` : ""}`}
                     className={cn(
-                      "block text-ink hover:text-oxblood transition-colors tabular whitespace-nowrap leading-tight truncate",
-                      rowIdx === 0 ? "text-[12.5px] font-semibold" : "text-[11.5px] font-medium"
+                      "block text-ink hover:text-oxblood transition-colors tabular tracking-[-0.02em] whitespace-nowrap leading-tight truncate",
+                      rowIdx === 0 ? "text-[12px] font-semibold" : "text-[11.5px] font-medium"
                     )}
                   >
                     {formatDurationMs(entry.solveMs)}
@@ -262,9 +262,9 @@ export function HallOfFamePage({
                   {/* Subtle log-time duration rule at base of tile */}
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-2 bottom-1 h-[2px] rounded-[1px]"
+                    className="pointer-events-none absolute left-1.5 bottom-1 h-[2px] rounded-[1px]"
                     style={{
-                      width: `calc((100% - 16px) * ${barPct / 100})`,
+                      width: `calc((100% - 12px) * ${barPct / 100})`,
                       backgroundColor: col.pres.accent,
                       opacity: rowIdx === 0 ? 0.78 : 0.45,
                     }}
