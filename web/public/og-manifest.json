@@ -1,13 +1,13 @@
 {
   "majorMinor": "4.8",
-  "version": "4.8.1",
-  "generatedAtUtc": "2026-12-08T19:57:20.399Z",
+  "version": "4.8.2",
+  "generatedAtUtc": "2026-12-08T20:44:55.438Z",
   "images": {
     "og-image.png": {
       "width": 1200,
       "height": 630,
-      "bytes": 773126,
-      "sha256": "026ae2fa73702e13776fc010131b44604dbb70b36ae48b37d4a38d88a4ac4944"
+      "bytes": 773155,
+      "sha256": "849b72accf44baf363afb0a9258e8c76361add2bb922c03135e640b4b1e6799e"
     },
     "og-pairings.png": {
       "width": 1200,

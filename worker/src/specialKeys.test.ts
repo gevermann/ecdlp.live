@@ -681,8 +681,12 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(html).toContain("secp112r1");
     expect(html).toContain("P-160");
     expect(html).toContain("P-192");
+    expect(html).toContain("Ed25519");
+    expect(html).toContain("P-384");
+    expect(html).toContain("1ms");
     expect(html).toContain("Generic scaling");
     expect(html).toContain("Production line");
+    expect(html).not.toContain("universe age");
     expect(html).not.toContain("asymptotic outlier zone");
     expect(html).not.toContain("publish floor");
     expect(html).not.toContain("ops/s range");
