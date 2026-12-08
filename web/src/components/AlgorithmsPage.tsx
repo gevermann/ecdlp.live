@@ -45,11 +45,12 @@ const ALGORITHMS: AlgoEntry[] = [
     name: "Exhaustive scan",
     time: "O(n)",
     memory: "O(1)",
-    model: "Generic (classical)",
+    model: "Any curve",
     notes: (
       <>
-        Evaluates G, [2]G, [3]G, … sequentially against Q; expected n/2 group additions with no
-        algebraic leverage.
+        Checks G, [2]G, [3]G, … one by one until a point matches Q, taking n/2 additions on
+        average. Works on any curve, but scales linearly with group size and is only practical on
+        tiny toy parameters.
       </>
     ),
   },
@@ -65,17 +66,13 @@ const ALGORITHMS: AlgoEntry[] = [
         O(1) to O(√p<Sub>max</Sub>)
       </>
     ),
-    model: (
-      <>
-        Composite n = ∏ p<Sub>i</Sub>
-        <Sup>e</Sup>
-      </>
-    ),
+    model: "Composite group order",
     notes: (
       <>
-        Projects ECDLP into each prime-power subgroup and recombines residues via CRT, reducing
-        hardness to the largest prime factor p<Sub>max</Sub> of n. Every curve on ecdlp.live clears
-        cofactors and operates strictly in a large prime-order subgroup r.
+        When the group size n factors into smaller primes, breaks the search into independent
+        discrete logs for each prime-power factor and stitches the results back together with the
+        Chinese Remainder Theorem. That leaves a curve only as strong as its largest prime factor p
+        <Sub>max</Sub>, which is why every challenge on ecdlp.live uses a prime-order subgroup.
       </>
     ),
   },
@@ -83,53 +80,60 @@ const ALGORITHMS: AlgoEntry[] = [
     name: "Baby-Step Giant-Step (BSGS)",
     time: "O(√n)",
     memory: "O(√n)",
-    model: "Generic (classical)",
+    model: "Any curve",
     notes: (
       <>
-        Deterministic meet-in-the-middle search storing m = ⌈√n⌉ precomputed baby steps [j]G and
-        stepping Q − [im]G. Achieves square-root time, but O(√n) memory becomes the hard ceiling
-        long before compute time does.
+        Precomputes a lookup table of √n consecutive multiples of G (baby steps), then walks
+        backward from Q in strides of √n (giant steps) until a jump lands in the table. It cuts
+        work from O(n) to O(√n), but runs out of RAM long before compute time becomes the
+        bottleneck.
       </>
     ),
   },
   {
     name: "Pollard’s rho",
     time: "O(√n)",
-    memory: "O(1) serial · tunable (DP)",
-    model: "Generic (classical)",
+    memory: "O(1) · tunable",
+    model: "Any curve",
     notes: (
       <>
-        Randomized r-adding collision walk with expected √(πn / 2) group operations. Storing
-        distinguished points (k trailing zero bits, van Oorschot–Wiener) trades O(√n / 2
-        <Sup>k</Sup>) memory for linear parallel speedup; exploiting point negation (−P) halves the
-        search space to √(πn / 4) ops.
+        Runs a pseudorandom walk over combinations of G and Q until two paths collide on the same
+        point, using the birthday paradox to match BSGS’s O(√n) time in almost no memory. Clusters
+        parallelize it by storing only rare “distinguished” points (such as x-coordinates ending in
+        k zero bits) to catch collisions, and pairing each point P with its negative −P halves the
+        search space for a √2 speedup.
       </>
     ),
   },
   {
     name: "Pollard’s rho + GLV endomorphism",
     time: "O(√n)",
-    memory: "O(1) serial · tunable (DP)",
-    model: "j = 0 curves (secp256k1, BN, BLS12)",
+    memory: "O(1) · tunable",
+    model: (
+      <>
+        Symmetric y<Sup>2</Sup> = x<Sup>3</Sup> + b curves
+      </>
+    ),
     notes: (
       <>
-        Curves with j-invariant 0 (y<Sup>2</Sup> = x<Sup>3</Sup> + b) over primes p ≡ 1 (mod 3)
-        admit an efficiently computable order-3 automorphism φ(x, y) = (βx, y) = [λ](x, y). Combined
-        with negation, orbits partition into 6-element equivalence classes, reducing expected work
-        to √(πn / 12) ops (√6 ≈ 2.45× over plain rho; √3 ≈ 1.73× over negation-only rho).
+        Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including secp256k1, BN254,
+        and BLS12-381) have a cheap algebraic symmetry that maps each point to two related
+        multiples. Combined with point negation, every 6 equivalent points collapse into one search
+        state, giving Pollard’s rho a constant √6 ≈ 2.45× speedup without changing its O(√n)
+        scaling.
       </>
     ),
   },
   {
     name: "Pollard’s Kangaroo (Lambda)",
     time: "O(√w)",
-    memory: "O(1) serial · tunable (DP)",
-    model: "Bounded interval d ∈ [a, b]",
+    memory: "O(1) · tunable",
+    model: "Key in a known range",
     notes: (
       <>
-        Tame-and-wild collision search when d is known to lie in a sub-interval of width w ≪ n
-        (~2√w expected ops in classic form; ~1.36√w with equivalence-class variants). Not applicable
-        to uniform RFC 9380 daily targets.
+        A collision walk for cases where the private key d is already known to sit inside a narrow
+        range of width w ≪ n, cutting work from O(√n) down to O(√w). It does not apply on
+        ecdlp.live because every daily target is drawn uniformly across the entire group.
       </>
     ),
   },
@@ -140,10 +144,10 @@ const ALGORITHMS: AlgoEntry[] = [
     model: "Small embedding degree k",
     notes: (
       <>
-        Maps ECDLP from G<Sub>1</Sub> into the order-r multiplicative subgroup μ<Sub>r</Sub> ⊂{" "}
-        <FieldStar exp="k" /> via Weil or Tate pairings e(Q, T) = e(G, T)<Sup>d</Sup>. On
-        supersingular k = 2 curves (SS-36 through SS-256), finite-field index calculus / NFS solves
-        the target field dramatically faster than O(√r) rho on G<Sub>1</Sub>.
+        Uses a bilinear pairing to translate the curve problem into a finite-field discrete log in{" "}
+        <FieldStar exp="k" />, where sub-exponential sieving algorithms (like the Number Field
+        Sieve) apply. On our supersingular k = 2 curves (SS-128 through SS-384), this shortcut
+        breaks keys vastly faster than running Pollard’s rho on the curve.
       </>
     ),
   },
@@ -154,11 +158,11 @@ const ALGORITHMS: AlgoEntry[] = [
     model: "Composite k (MNT4, BN, BLS12)",
     notes: (
       <>
-        Kim &amp; Barbulescu (2016) extended Tower NFS exploits composite extension degrees such as
-        k = 4 (MNT4-126, 503-bit target field) and k = 12; Special exTNFS further leverages
-        polynomial-parameterized primes p(u). This reduced BN254 (3,044-bit target field) from ~128
-        bits to ~100 bits and motivated BLS12-381’s 381-bit prime (4,569-bit target field, ~120–126
-        bits effective security).
+        Stronger variants of the Number Field Sieve (Kim &amp; Barbulescu, 2016) that exploit
+        pairing-friendly curves whose extension degree k factors (such as k = 4 or k = 12) and
+        whose primes come from structured polynomials. These attacks cut BN254 from its original
+        ~128-bit target down to ~100 bits and prompted newer curves like BLS12-381 to widen their
+        base prime to 381 bits.
       </>
     ),
   },
@@ -173,12 +177,11 @@ const ALGORITHMS: AlgoEntry[] = [
     model: "Fault-tolerant quantum",
     notes: (
       <>
-        Recovers d in polynomial circuit size via quantum Fourier sampling over ℤ/nℤ × ℤ/nℤ. Unlike
-        exponential classical work (2<Sup>18</Sup> → 2<Sup>128</Sup>), logical width scales linearly
-        in bit length: ~680 logical qubits at 64-bit, ~1,170 at 112-bit, ~1,650 at 160-bit, and
-        ~2,330–2,620 (~2.5B T-gates) at 256-bit in Roetteler / Häner et al. schedules, or down to
-        1,193 logical qubits on P-256 via Chevignard–Fouque–Schrottenloher (2024) at ~22 runs and
-        ~2<Sup>40</Sup> Toffolis/run, before physical QEC overhead.
+        Uses quantum period-finding to recover d in time polynomial in the key’s bit length,
+        eliminating the exponential scaling that classical attacks face. Logical qubit counts grow
+        linearly with key size (~2,300 logical qubits for a 256-bit curve in standard estimates, or
+        ~1,200 with slower space-saving circuits), before accounting for the much larger physical
+        qubit overhead of quantum error correction.
       </>
     ),
   },
@@ -327,17 +330,19 @@ export function AlgorithmsPage() {
             Classical, pairing &amp; quantum algorithms
           </h2>
           <p className="text-[13.5px] leading-relaxed text-ink-body">
-            In an ordinary prime-order elliptic-curve subgroup (where embedding degree{" "}
-            <code className="font-mono text-[12px] text-ink">k ≈ r</code>), no classical
-            sub-exponential index-calculus algorithm comparable to the number field sieve for RSA is
-            known. Classical solvers therefore rely on generic square-root collision search plus
-            constant-factor speedups from curve automorphisms—point negation across all curves and
-            the GLV endomorphism on{" "}
-            <code className="font-mono text-[12px] text-ink">j = 0</code> curves.
+            On an ordinary prime-order elliptic curve, no classical shortcut comparable to the
+            Number Field Sieve for RSA is known. Classical attackers are limited to generic
+            square-root collision search, plus modest constant-factor speedups from curve symmetries
+            like point negation and (on curves of the form{" "}
+            <code className="font-mono text-[12px] text-ink">
+              y<Sup>2</Sup> = x<Sup>3</Sup> + b
+            </code>
+            ) the GLV endomorphism.
           </p>
           <p className="text-xs text-ink-muted">
-            When the embedding degree <code className="font-mono text-ink">k</code> is small,
-            bilinear pairings open a second sub-exponential front in{" "}
+            When a curve has a small embedding degree{" "}
+            <code className="font-mono text-ink">k</code>, bilinear pairings open a second,
+            sub-exponential finite-field front in{" "}
             <code className="font-mono text-ink">
               <FieldStar exp="k" />
             </code>
@@ -389,9 +394,10 @@ export function AlgorithmsPage() {
             <span className="font-editorial italic text-[14px] text-ink">
               Classical–quantum crossover:
             </span>{" "}
-            Because fault-tolerant QEC cycles incur steep constant-factor overhead, classical GPUs
-            break 36–96-bit curves in milliseconds to seconds where an early fault-tolerant quantum
-            circuit would spend minutes. The empirical crossover sits around 112–160 bits (
+            Because quantum error correction carries heavy clock-speed overhead, classical GPUs
+            break small curves (up through ~80 bits) in milliseconds to minutes where an early
+            fault-tolerant quantum computer would still be slower. The practical crossover sits
+            around 112–160 bits (
             <Link to="/curve/secp112r1" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
               secp112r1
             </Link>{" "}
@@ -404,7 +410,7 @@ export function AlgorithmsPage() {
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-muted">
             <span className="font-editorial italic text-[13px]">
-              Reference implementation (Crandall-batched ρ):
+              Reference implementation (batched Pollard’s ρ):
             </span>
             {[
               { label: "crates/ecdlp-core/src/rho.rs", path: "crates/ecdlp-core/src/rho.rs" },
