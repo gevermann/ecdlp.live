@@ -121,7 +121,7 @@ export function HomePage({
   const skeletonAboveCount = isPairing ? 7 : 9;
   const skeletonBelowCount = isPairing ? 2 : 4;
 
-  // Select the single biggest verified achievement across all 22 curves:
+  // Select the single biggest verified achievement across all 24 curves:
   // production breaches take top priority; otherwise highest effective security work
   // (shared /192 log2 scale), breaking ties by most recent verification timestamp, then bit width.
   const latestBiggestAchievement = useMemo(() => {

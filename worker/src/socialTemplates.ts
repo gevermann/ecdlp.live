@@ -1,4 +1,4 @@
-import { ALL_CURVES, getCurveMeta, type CurveId } from "./curves";
+import { ALL_CURVES, PAIRING_CURVES, PRIME_CURVES, getCurveMeta, type CurveId } from "./curves";
 import { formatNotifyDurationMs } from "./notify";
 
 export interface HistoricalBenchmarkContext {
@@ -46,6 +46,14 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
   "mnt4-126": {
     benchmarkNote: "MNT4-126 is the first ordinary pairing curve on the ladder: 2^63 rho on G1 vs 4D exTNFS in a 503-bit F_{p^4}* target field.",
     shortBenchmark: "ordinary k=4 curve, 503-bit 4D exTNFS",
+  },
+  "ss-320": {
+    benchmarkNote: "At a 640-bit F_{p^2}* target field (~2^55 NFS), SS-320 pushes past the 2015 595-bit F_{p^2}* literature record despite a 318-bit subgroup order.",
+    shortBenchmark: "640-bit F_{p^2}* (~2^55 NFS), past 2015's 595-bit record",
+  },
+  "ss-384": {
+    benchmarkNote: "Direct rho on SS-384 would cost ~2^191 ops like NIST P-384, yet the Tate pairing collapses it to a 768-bit F_{p^2}* NFS problem (~2^60 NFS).",
+    shortBenchmark: "768-bit F_{p^2}* (~2^60 NFS) vs 2^191 direct rho",
   },
   "bn-128": {
     benchmarkNote: "With k=12 pushing the target field to 1,536 bits, BN-128 restores 2^64 curve rho as the bottleneck (~256x beyond 2009's PS3 record).",
@@ -214,7 +222,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
     `${v.label} is live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
   (v) => [
-    `${v.label} is ready (drand #${v.round}). 13 prime-field curves, 9 pairing-friendly curves, 0 precomputed trapdoors.\n\n${v.u6}\n\n${v.origin}`,
+    `${v.label} is ready (drand #${v.round}). ${PRIME_CURVES.length} prime-field curves, ${PAIRING_CURVES.length} pairing-friendly curves, 0 precomputed trapdoors.\n\n${v.u6}\n\n${v.origin}`,
     `${v.label} is ready (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `${v.label} ready (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
@@ -239,7 +247,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
     `${v.label} open (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
   (v) => [
-    `Twenty-two fresh public keys, one quiet songbird on the production line. ${v.label} is live via drand #${v.round}.\n\n${v.u6}\n\n${v.origin}`,
+    `${v.curveCount} fresh public keys, one quiet songbird on the production line. ${v.label} is live via drand #${v.round}.\n\n${v.u6}\n\n${v.origin}`,
     `One quiet songbird on the line: ${v.label} is live (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `${v.label} is live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],

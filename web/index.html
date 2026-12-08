@@ -45,7 +45,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="ecdlp.live daily elliptic-curve challenge ladder across 13 prime curves (ECDLP-36 through P-384) and 9 pairing-friendly curves (SS-36 through SS-256, MNT4-126, BN-128, BN254, and BLS12-381)."
+      content="ecdlp.live daily elliptic-curve challenge ladder across 13 prime curves (ECDLP-36 through P-384) and 11 pairing-friendly curves (SS-36 through SS-384, MNT4-126, BN-128, BN254, and BLS12-381)."
     />
 
     <!-- Twitter / X Card -->
@@ -60,7 +60,7 @@
     <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=4.1" />
     <meta
       name="twitter:image:alt"
-      content="ecdlp.live daily elliptic-curve challenge ladder across 13 prime curves (ECDLP-36 through P-384) and 9 pairing-friendly curves (SS-36 through SS-256, MNT4-126, BN-128, BN254, and BLS12-381)."
+      content="ecdlp.live daily elliptic-curve challenge ladder across 13 prime curves (ECDLP-36 through P-384) and 11 pairing-friendly curves (SS-36 through SS-384, MNT4-126, BN-128, BN254, and BLS12-381)."
     />
 
     <!-- Watchful Canary Bird Icons & Web App Manifest -->
@@ -230,7 +230,7 @@
           </p>
           <p style="font-size:13px;margin:0 0 18px">
             <a href="/" style="color:var(--ink-primary,#1B1414);font-weight:600;margin-right:16px">Prime curves (13)</a>
-            <a href="/pairings" style="color:var(--accent-oxblood,#6D2222)">Pairing-friendly curves (9)</a>
+            <a href="/pairings" style="color:var(--accent-oxblood,#6D2222)">Pairing-friendly curves (11)</a>
           </p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums">
             <thead>
@@ -257,10 +257,12 @@
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p384" style="color:var(--accent-oxblood,#6D2222)">P-384</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^192 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.3 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-36" style="color:var(--ink-primary,#1B1414)">SS-36</a></td><td style="padding:6px 8px">Pairing warm-up (k=2)</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-52" style="color:var(--ink-primary,#1B1414)">SS-52</a></td><td style="padding:6px 8px">Pairing sprint (k=2)</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-128" style="color:var(--ink-primary,#1B1414)">SS-128</a></td><td style="padding:6px 8px">MOV bottleneck (k=2)</td><td style="padding:6px 8px">~2^42 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-192" style="color:var(--ink-primary,#1B1414)">SS-192</a></td><td style="padding:6px 8px">MOV marathon (k=2)</td><td style="padding:6px 8px">~2^50 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-256" style="color:var(--ink-primary,#1B1414)">SS-256</a></td><td style="padding:6px 8px">256-bit MOV (k=2)</td><td style="padding:6px 8px">~2^56 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/mnt4-126" style="color:var(--ink-primary,#1B1414)">MNT4-126</a></td><td style="padding:6px 8px">Ordinary pairing (k=4)</td><td style="padding:6px 8px">~2^58 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-128" style="color:var(--ink-primary,#1B1414)">SS-128</a></td><td style="padding:6px 8px">MOV bottleneck (k=2)</td><td style="padding:6px 8px">~2^34 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-192" style="color:var(--ink-primary,#1B1414)">SS-192</a></td><td style="padding:6px 8px">MOV marathon (k=2)</td><td style="padding:6px 8px">~2^42 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-256" style="color:var(--ink-primary,#1B1414)">SS-256</a></td><td style="padding:6px 8px">256-bit MOV (k=2)</td><td style="padding:6px 8px">~2^49 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/mnt4-126" style="color:var(--ink-primary,#1B1414)">MNT4-126</a></td><td style="padding:6px 8px">Ordinary pairing (k=4)</td><td style="padding:6px 8px">~2^52 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-320" style="color:var(--ink-primary,#1B1414)">SS-320</a></td><td style="padding:6px 8px">320-bit MOV (k=2)</td><td style="padding:6px 8px">~2^55 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-384" style="color:var(--ink-primary,#1B1414)">SS-384</a></td><td style="padding:6px 8px">384-bit MOV (k=2)</td><td style="padding:6px 8px">~2^60 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn-128" style="color:var(--ink-primary,#1B1414)">BN-128</a></td><td style="padding:6px 8px">Pairing stepping (k=12)</td><td style="padding:6px 8px">2^64 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn254" style="color:var(--accent-oxblood,#6D2222)">BN254</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^100 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bls12-381" style="color:var(--accent-oxblood,#6D2222)">BLS12-381</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^124 SexTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.8.1 SSWU + 11-isogeny</td></tr>

@@ -498,7 +498,7 @@ export function AlgorithmsPage() {
                 size={14}
               />
               <Link to="/curve/ss-128" className="hover:text-oxblood transition-colors">
-                SS-128 → SS-256
+                SS-128 → SS-384
               </Link>
               <span className="font-mono text-[11px] font-normal text-ink-muted">(k = 2)</span>
             </div>
@@ -580,7 +580,7 @@ export function AlgorithmsPage() {
         </div>
       </section>
 
-      {/* Complete 22-Curve Domain Parameter Ledger */}
+      {/* Complete 24-Curve Domain Parameter Ledger */}
       <section id="parameters" className="space-y-6 scroll-mt-20">
         <div className="max-w-[70ch] space-y-2">
           <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />

@@ -79,6 +79,18 @@ const NEXT_RUNG_LINKS: Partial<
     to: "/curve/mnt4-126",
     label: "Next: MNT4-126",
   },
+  "mnt4-126": {
+    to: "/curve/ss-320",
+    label: "Next: SS-320",
+  },
+  "ss-320": {
+    to: "/curve/ss-384",
+    label: "Next: SS-384",
+  },
+  "ss-384": {
+    to: "/curve/bn-128",
+    label: "Next: BN-128",
+  },
 };
 
 interface ChallengeBenchProps {

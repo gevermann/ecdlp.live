@@ -2104,7 +2104,7 @@ export function resolveScheduledTargetUtcDate(
  * 1. Resolves the target UTC day (advancing to the upcoming day when woken early before 00:00 UTC)
  *    and sleeps cleanly at 0ms CPU until `anchor.beaconTimeSec + 250ms`.
  * 2. Fetches (with short retry backoff at midnight), BLS12-381 verifies, and materializes the
- *    drand beacon + all 22 daily_challenges keys.
+ *    drand beacon + all 24 daily_challenges keys.
  * 3. Immediately dispatches the daily challenge drop announcement to X (idempotent per UTC date).
  * 4. Prunes submitter network forensics older than 90 days without touching public proof records.
  */

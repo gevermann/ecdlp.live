@@ -423,7 +423,7 @@ function formatUnsolvedLine(unsolvedCurveIds: CurveId[], maxExplicitNames = 6): 
     .filter((m) => m.belowProductionLine).length;
 
   if (nonProd.length === 0 && prodCount === 0) {
-    return "All 22 curves have at least one verified break.";
+    return `All ${ALL_CURVES.length} curves have at least one verified break.`;
   }
 
   const shown = nonProd.slice(0, maxExplicitNames).map((m) => m.displayName);

@@ -243,12 +243,12 @@ export async function resolveRouteMetaTags(
       {
         title: "Pairing-Friendly Curves | ecdlp.live",
         description:
-          "Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (SS-36, SS-52, SS-128, SS-192, SS-256, MNT4-126, BN-128) to BN254 and BLS12-381 canaries on the shared log2 security scale.",
+          "Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (SS-36 through SS-384, MNT4-126, BN-128) to BN254 and BLS12-381 canaries on the shared log2 security scale.",
         canonicalUrl: `${origin}/pairings`,
         heading: "Pairing-Friendly Elliptic Curves",
         imageUrl: `${origin}${OG_PAIRING_IMAGE_PATH}`,
         imageAlt:
-          "ecdlp.live pairing-friendly elliptic-curve ladder across 9 curves: SS-36, SS-52, SS-128, SS-192, SS-256, MNT4-126, BN-128, BN254, and BLS12-381.",
+          "ecdlp.live pairing-friendly elliptic-curve ladder across 11 curves: SS-36, SS-52, SS-128, SS-192, SS-256, MNT4-126, SS-320, SS-384, BN-128, BN254, and BLS12-381.",
       },
       opts
     );

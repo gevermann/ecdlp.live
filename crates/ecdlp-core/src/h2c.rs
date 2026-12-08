@@ -1,4 +1,4 @@
-//! Full IETF RFC 9380 hash-to-curve across all 22 ecdlp.live curves (13 Prime + 9 Pairing-friendly):
+//! Full IETF RFC 9380 hash-to-curve across all 24 ecdlp.live curves (13 Prime + 11 Pairing-friendly):
 //! - Production Prime curves: official RFC 9380 §8 suites (P-256, P-384, secp256k1, Ed25519)
 //! - Daily & stepping Prime curves (h = 1) + MNT4-126 (a = p - 3, h = 1): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
 //! - Pairing-friendly curves (G1 prime-order r subgroup):
@@ -44,6 +44,8 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ss192 => b"ECDLP.LIVE-V1-with-SS192_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss256 => b"ECDLP.LIVE-V1-with-SS256_XMD:SHA-256_SVDW_RO_",
         CurveId::Mnt4126 => b"ECDLP.LIVE-V1-with-MNT4126G1_XMD:SHA-256_SSWU_RO_",
+        CurveId::Ss320 => b"ECDLP.LIVE-V1-with-SS320_XMD:SHA-256_SVDW_RO_",
+        CurveId::Ss384 => b"ECDLP.LIVE-V1-with-SS384_XMD:SHA-256_SVDW_RO_",
         CurveId::Bn128 => b"ECDLP.LIVE-V1-with-BN128G1_XMD:SHA-256_SVDW_RO_",
         CurveId::Bn254 => b"ECDLP.LIVE-V1-with-BN254G1_XMD:SHA-256_SVDW_RO_",
         CurveId::Bls12381 => b"ECDLP.LIVE-V1-with-BLS12381G1_XMD:SHA-256_SSWU_RO_",

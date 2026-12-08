@@ -1733,7 +1733,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(cargoVer).toBe(pkgJson.version);
     expect(health.version).toBe(pkgJson.version);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(22);
+    expect(health.curveCount).toBe(24);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -2422,6 +2422,94 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(stats).toEqual({
       curves_broken_mask: 16384 | 524288 | 1048576 | 2097152,
       curves_broken_count: 4,
+    });
+  });
+
+  it("upgrades a seeded 0014 database cleanly through 0015 and supports ss-320 and ss-384 with append-only bitmasks", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0014");
+    expect(pre).toHaveLength(14);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const seed256 = await recordVerifiedSubmission(d1, {
+      curveId: "ss-256",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "tower_nfs_640",
+      signatureHex: "cd".repeat(64),
+      publicKeyHex: "03aa236f1560b9f1bea96f33d103c27c11663928d3cc5be81936f62380a8a05b83",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 4000,
+      solveMs: 4000,
+      computeMs: 1000,
+      clientMeta: "cado-nfs",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seed256.status).toBe("created");
+
+    // Pre-0015 triggers reject both new curves
+    for (const cid of ["ss-320", "ss-384"]) {
+      expect(() =>
+        rawDb
+          .prepare(
+            `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+             VALUES (?, ?, '2026-12-06', 'tower_nfs_640', 'deadbeef', '0200', 1796515209000, 9000)`
+          )
+          .run(cid, anchor.round)
+      ).toThrow(/Invalid curve_id/);
+    }
+
+    // Apply 0015 in-place (trigger swap only, zero table rebuild)
+    const applied0015 = applyMigrations("0015");
+    expect(applied0015).toEqual(["0015_add_ss320_ss384.sql"]);
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    const newSubs: Array<{ curveId: "ss-320" | "ss-384"; sig: string; pk: string; ms: number }> = [
+      {
+        curveId: "ss-320",
+        sig: "1e6a8cb43d2731f9d3592d71b359f5e7f3fab3f8d6621aa48497626e9fd6276dab794316028314ac08e83a07f1dd454af7a73f20eba568c458d5cffb8c91597f92ec1f2d062b71cbee9beda79bf58000",
+        pk: "0203b9dd3c801746103febb32be4547ae69c8575635a3bf284209588ce958d863e82d8611fe7e35eae",
+        ms: 18000,
+      },
+      {
+        curveId: "ss-384",
+        sig: "28e79db26a32edbe4e10697887d47f5f46d0c76b3d6dba1fdc2b10ec1d4824ff9a7fa9cba219b533ad3f477a679b805b04f0bbccb11acc2dab76e9e1e543190d0cded9a9003c35ae62191c0603a7480c68d308a3ee235875d2b164e4b063b63d",
+        pk: "030ac35d4bccbeef6e4605a623f177a9cb33953fd62514a0f46e8837b5e0a8c9865831f7e335bc6ee24539ef2c4d4518fc",
+        ms: 42000,
+      },
+    ];
+    for (const item of newSubs) {
+      const rec = await recordVerifiedSubmission(d1, {
+        curveId: item.curveId,
+        round: anchor.round,
+        utcDate: "2026-12-06",
+        handle: "tower_nfs_640",
+        signatureHex: item.sig,
+        publicKeyHex: item.pk,
+        verifiedAtMs: anchor.beaconTimeSec * 1000 + item.ms,
+        solveMs: item.ms,
+        computeMs: Math.floor(item.ms / 2),
+        clientMeta: "cado-nfs-fp2",
+        verifiedBy: "ts-ecdsa",
+        telemetry: {
+          ip: null, country: null, region: null, city: null, asn: null,
+          asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+        },
+      });
+      expect(rec.status, `${item.curveId} created`).toBe("created");
+    }
+
+    const stats = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'tower_nfs_640'")
+      .get();
+    expect(stats).toEqual({
+      curves_broken_mask: 1048576 | 4194304 | 8388608,
+      curves_broken_count: 3,
     });
   });
 
