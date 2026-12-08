@@ -679,6 +679,14 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(html).toContain('data-testid="hof-scaling-chart"');
     expect(html).toContain("Observed breaks vs. generic scaling");
     expect(html).toContain("secp112r1");
-    expect(html).toContain("asymptotic outlier zone");
+    expect(html).toContain("P-160");
+    expect(html).toContain("P-192");
+    expect(html).toContain("Generic scaling");
+    expect(html).toContain("Production line");
+    expect(html).not.toContain("asymptotic outlier zone");
+    expect(html).not.toContain("publish floor");
+    expect(html).not.toContain("ops/s range");
+    expect(html).not.toContain("off-chart");
+    expect(html).not.toContain("FourQ");
   });
 });

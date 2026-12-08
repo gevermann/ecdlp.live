@@ -8,8 +8,8 @@ import {
   type Rect,
 } from "./chartLabelLayout";
 
-const DESKTOP_BOUNDS: Rect = { left: 77, right: 829, top: 6, bottom: 247 };
-const MOBILE_BOUNDS: Rect = { left: 46, right: 334, top: 6, bottom: 199 };
+const DESKTOP_BOUNDS: Rect = { left: 67, right: 932, top: 6, bottom: 244 };
+const MOBILE_BOUNDS: Rect = { left: 44, right: 333, top: 6, bottom: 199 };
 
 function assertNoOverlaps(
   placed: PlacedLabel[],
@@ -76,7 +76,7 @@ describe("placeChartLabels", () => {
     ];
 
     // Desktop
-    const dProj = makeProjectors(960, 290, 74, 128, 22, 40, 15, 102, -0.55, 18.2);
+    const dProj = makeProjectors(960, 286, 64, 24, 22, 38, 15, 104, -0.55, 18.2);
     const dInputs: LabelInput[] = [
       ...prodPrime.map((p) => ({
         id: p.id,
@@ -88,16 +88,25 @@ describe("placeChartLabels", () => {
         priority: 2,
         preferSide: "above" as const,
       })),
-      {
-        id: "p192",
-        text: "P-192",
-        cx: dProj.xOf(96),
-        cy: dProj.yOfSec(Math.pow(2, 96) / 1e12 + 0.8),
-        dotRadius: 3.4,
-        fontSize: 9.5,
-        priority: 1,
-        preferSide: "below" as const,
-      },
+      ...[
+        { id: "curve125", text: "Curve125", bits: 61 },
+        { id: "eccp-131", text: "ECCp-131", bits: 65 },
+        { id: "secp144k1", text: "secp144k1", bits: 71 },
+        { id: "p160", text: "P-160", bits: 80 },
+        { id: "p192", text: "P-192", bits: 96 },
+      ].map((m, idx) => {
+        const cy = dProj.yOfSec(Math.pow(2, m.bits) / 1e12 + 0.8);
+        return {
+          id: m.id,
+          text: m.text,
+          cx: dProj.xOf(m.bits),
+          cy,
+          dotRadius: 3.6,
+          fontSize: 9.5,
+          priority: 1,
+          preferSide: (cy < 50 || idx % 2 === 0 ? "below" : "above") as "above" | "below",
+        };
+      }),
     ];
     const dPlaced = placeChartLabels(dInputs, {
       bounds: DESKTOP_BOUNDS,
@@ -108,7 +117,7 @@ describe("placeChartLabels", () => {
     assertNoOverlaps(dPlaced, DESKTOP_BOUNDS, 5.5, 3.5);
 
     // Mobile
-    const mProj = makeProjectors(350, 236, 44, 14, 18, 34, 15, 102, -0.55, 18.2);
+    const mProj = makeProjectors(350, 236, 42, 14, 18, 34, 15, 104, -0.55, 18.2);
     const mInputs: LabelInput[] = [
       ...prodPrime.map((p) => ({
         id: p.id,
@@ -120,16 +129,25 @@ describe("placeChartLabels", () => {
         priority: 2,
         preferSide: "above" as const,
       })),
-      {
-        id: "p192",
-        text: "P-192",
-        cx: mProj.xOf(96),
-        cy: mProj.yOfSec(Math.pow(2, 96) / 1e12 + 0.8),
-        dotRadius: 3.0,
-        fontSize: 8.5,
-        priority: 1,
-        preferSide: "below" as const,
-      },
+      ...[
+        { id: "curve125", text: "Curve125", bits: 61 },
+        { id: "eccp-131", text: "ECCp-131", bits: 65 },
+        { id: "secp144k1", text: "secp144k1", bits: 71 },
+        { id: "p160", text: "P-160", bits: 80 },
+        { id: "p192", text: "P-192", bits: 96 },
+      ].map((m, idx) => {
+        const cy = mProj.yOfSec(Math.pow(2, m.bits) / 1e12 + 0.8);
+        return {
+          id: m.id,
+          text: m.text,
+          cx: mProj.xOf(m.bits),
+          cy,
+          dotRadius: 3.1,
+          fontSize: 8.5,
+          priority: 1,
+          preferSide: (cy < 42 || idx % 2 === 0 ? "below" : "above") as "above" | "below",
+        };
+      }),
     ];
     const mPlaced = placeChartLabels(mInputs, {
       bounds: MOBILE_BOUNDS,
@@ -140,7 +158,7 @@ describe("placeChartLabels", () => {
     assertNoOverlaps(mPlaced, MOBILE_BOUNDS, 3.5, 2.5);
   });
 
-  it("keeps live production Pairing labels (SS-36 through SS-256 along the 1s floor) strictly non-overlapping on mobile and desktop", () => {
+  it("keeps live production Pairing labels plus all Dec 9 intermediate unbroken curves strictly non-overlapping on desktop and mobile", () => {
     const prodPairing = [
       { id: "ss-36", text: "SS-36", bits: 18, sec: 0.636 },
       { id: "ss-52", text: "SS-52", bits: 26, sec: 0.895 },
@@ -148,46 +166,76 @@ describe("placeChartLabels", () => {
       { id: "ss-192", text: "SS-192", bits: 42, sec: 15.144 },
       { id: "ss-256", text: "SS-256", bits: 49, sec: 428.872 },
     ];
-
-    const mProj = makeProjectors(350, 236, 44, 14, 18, 34, 15, 106, -0.55, 19.2);
-    const mInputs: LabelInput[] = [
-      ...prodPairing.map((p) => ({
-        id: p.id,
-        text: p.text,
-        cx: mProj.xOf(p.bits),
-        cy: mProj.yOfSec(p.sec),
-        dotRadius: 4.2,
-        fontSize: 9,
-        priority: 2,
-        preferSide: "above" as const,
-      })),
-      {
-        id: "bn-128",
-        text: "BN-128",
-        cx: mProj.xOf(64),
-        cy: mProj.yOfSec(Math.pow(2, 64) / 1e12 + 0.8),
-        dotRadius: 3.0,
-        fontSize: 8.5,
-        priority: 1,
-        preferSide: "below" as const,
-      },
-      {
-        id: "bn254",
-        text: "BN254",
-        cx: mProj.xOf(100),
-        cy: mProj.yOfSec(Math.pow(2, 100) / 1e12 + 0.8),
-        dotRadius: 3.0,
-        fontSize: 8.5,
-        priority: 1,
-        preferSide: "below" as const,
-      },
+    const unbrokenPairing = [
+      { id: "mnt4-126", text: "MNT4-126", bits: 52 },
+      { id: "ss-320", text: "SS-320", bits: 55 },
+      { id: "cp3-240", text: "CP3-240", bits: 57 },
+      { id: "mnt6-159", text: "MNT6-159", bits: 58 },
+      { id: "ss-384", text: "SS-384", bits: 60 },
+      { id: "bn-128", text: "BN-128", bits: 64 },
+      { id: "bn254", text: "BN254", bits: 100 },
     ];
-    const mPlaced = placeChartLabels(mInputs, {
-      bounds: MOBILE_BOUNDS,
-      gapX: 4,
-      gapY: 3,
-      compact: true,
-    });
+
+    const dProj = makeProjectors(960, 286, 64, 24, 22, 38, 15, 106, -0.55, 19.2);
+    const dPlaced = placeChartLabels(
+      [
+        ...prodPairing.map((p) => ({
+          id: p.id,
+          text: p.text,
+          cx: dProj.xOf(p.bits),
+          cy: dProj.yOfSec(p.sec),
+          dotRadius: 4.8,
+          fontSize: 10,
+          priority: 2,
+          preferSide: "above" as const,
+        })),
+        ...unbrokenPairing.map((m, idx) => {
+          const cy = dProj.yOfSec(Math.pow(2, m.bits) / 1e12 + 0.8);
+          return {
+            id: m.id,
+            text: m.text,
+            cx: dProj.xOf(m.bits),
+            cy,
+            dotRadius: 3.6,
+            fontSize: 9.5,
+            priority: 1,
+            preferSide: (cy < 50 || idx % 2 === 0 ? "below" : "above") as "above" | "below",
+          };
+        }),
+      ],
+      { bounds: DESKTOP_BOUNDS, gapX: 6, gapY: 4, compact: false }
+    );
+    assertNoOverlaps(dPlaced, DESKTOP_BOUNDS, 5.5, 3.5);
+
+    const mProj = makeProjectors(350, 236, 42, 14, 18, 34, 15, 106, -0.55, 19.2);
+    const mPlaced = placeChartLabels(
+      [
+        ...prodPairing.map((p) => ({
+          id: p.id,
+          text: p.text,
+          cx: mProj.xOf(p.bits),
+          cy: mProj.yOfSec(p.sec),
+          dotRadius: 4.2,
+          fontSize: 9,
+          priority: 2,
+          preferSide: "above" as const,
+        })),
+        ...unbrokenPairing.map((m, idx) => {
+          const cy = mProj.yOfSec(Math.pow(2, m.bits) / 1e12 + 0.8);
+          return {
+            id: m.id,
+            text: m.text,
+            cx: mProj.xOf(m.bits),
+            cy,
+            dotRadius: 3.1,
+            fontSize: 8.5,
+            priority: 1,
+            preferSide: (cy < 42 || idx % 2 === 0 ? "below" : "above") as "above" | "below",
+          };
+        }),
+      ],
+      { bounds: MOBILE_BOUNDS, gapX: 4, gapY: 3, compact: true }
+    );
     assertNoOverlaps(mPlaced, MOBILE_BOUNDS, 3.5, 2.5);
   });
 

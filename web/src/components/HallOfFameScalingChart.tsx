@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatDurationMs } from "@/lib/format";
+import { formatCompactDurationMs, formatDurationMs } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import {
   computeTextBox,
@@ -14,7 +14,6 @@ import type { HallOfFameCurveRecord, LeaderboardEntry } from "@/lib/api";
 import {
   getActivePairingCurves,
   getActivePrimeCurves,
-  getCurveMeta,
   todayUtcDate,
   type CurveId,
   type CurveTrack,
@@ -63,27 +62,32 @@ function formatSuperscriptInt(n: number): string {
     .join("");
 }
 
-function formatLongDurationSec(sec: number): string {
-  if (!Number.isFinite(sec) || sec <= 0) return "<1ms";
-  if (sec < 86_400 * 14) {
-    return formatDurationMs(sec * 1000);
-  }
+/** Order-of-magnitude human duration for unbroken generic-scaling guesses (no false precision). */
+function formatRoughDurationSec(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return "<1s";
+  if (sec < 60) return `~${Math.max(1, Math.round(sec))}s`;
+  const mins = sec / 60;
+  if (mins < 60) return `~${Math.round(mins)}m`;
+  const hrs = sec / 3600;
+  if (hrs < 36) return `~${Math.round(hrs)}h`;
   const days = sec / 86_400;
-  if (days < 365.25) return `${Math.round(days)}d`;
+  if (days < 60) return `~${Math.round(days)}d`;
+  if (days < 365.25) return `~${Math.round(days / 30.44)} mo`;
   const years = sec / SEC_PER_YEAR;
-  if (years < 1_000) return `${Math.round(years).toLocaleString("en-US")} yr`;
-  if (years < 1_000_000) return `${(years / 1_000).toFixed(years < 10_000 ? 1 : 0)}k yr`;
-  if (years < 1e9) return `${(years / 1e6).toFixed(years < 1e7 ? 1 : 0)}M yr`;
+  if (years < 1_000) return `~${Math.round(years)} yr`;
+  if (years < 1_000_000) {
+    const k = years / 1_000;
+    return `~${k < 10 ? k.toFixed(1) : Math.round(k)}k yr`;
+  }
+  if (years < 1e9) {
+    const m = years / 1e6;
+    return `~${m < 10 ? m.toFixed(1) : Math.round(m)}M yr`;
+  }
   const exp = Math.floor(Math.log10(years));
-  const mant = years / Math.pow(10, exp);
-  return `${mant.toFixed(1)}×10${formatSuperscriptInt(exp)} yr`;
-}
-
-function formatOpsRate(opsPerSec: number): string {
-  if (!Number.isFinite(opsPerSec) || opsPerSec <= 0) return "-";
-  const exp = Math.floor(Math.log10(opsPerSec));
-  const mant = opsPerSec / Math.pow(10, exp);
-  return `${mant.toFixed(1)}×10${formatSuperscriptInt(exp)} ops/s`;
+  const mant = Math.round(years / Math.pow(10, exp));
+  if (mant >= 10) return `~10${formatSuperscriptInt(exp + 1)} yr`;
+  if (mant === 1) return `~10${formatSuperscriptInt(exp)} yr`;
+  return `~${mant}×10${formatSuperscriptInt(exp)} yr`;
 }
 
 function shortLabel(curveId: CurveId): string {
@@ -105,16 +109,20 @@ interface PlottedCurve {
   bestSec: number;
   bestEntry: LeaderboardEntry;
   otherSecs: number[];
-  expectedFastSec: number;
-  expectedSlowSec: number;
-  impliedOpsPerSec: number;
   isOutlier: boolean;
 }
 
+interface UnbrokenCurvePoint {
+  curveId: CurveId;
+  label: string;
+  bits: number;
+  sec: number;
+  accent: string;
+}
+
 /**
- * Subtle editorial log–log chart comparing observed Hall of Fame break times against
- * expected generic-algorithm scaling (Pollard's rho O(sqrt(n)) or target-field NFS).
- * Any genuine asymptotic improvement drops conspicuously beneath the shaded cluster band.
+ * Quiet editorial log-log chart comparing observed Hall of Fame break times
+ * against generic-algorithm scaling (Pollard's rho or target-field NFS).
  */
 export function HallOfFameScalingChart({
   track,
@@ -135,24 +143,6 @@ export function HallOfFameScalingChart({
     () => (isPairing ? getActivePairingCurves(today) : getActivePrimeCurves(today)),
     [isPairing, today]
   );
-  const primeProdHorizon = useMemo(() => {
-    const prod = getActivePrimeCurves(today).filter((c) => c.belowProductionLine);
-    const first = prod[0];
-    const last = prod[prod.length - 1];
-    const firstName = first ? shortLabel(first.id) : "Ed25519";
-    const lastName = last ? shortLabel(last.id) : "P-384";
-    const minBits = first?.effectiveSecurityBits ?? 126;
-    const maxBits = last?.effectiveSecurityBits ?? 192;
-    const minYrExp = Math.round(Math.log10(Math.pow(2, minBits) / (RATE_REF_OPS_PER_SEC * SEC_PER_YEAR)));
-    const maxYrExp = Math.round(Math.log10(Math.pow(2, maxBits) / (RATE_REF_OPS_PER_SEC * SEC_PER_YEAR)));
-    const approx = first?.expectedRhoOps.startsWith("~") ? "~" : "";
-    return {
-      arrowRange: `${firstName} → ${lastName}`,
-      proseRange: `${firstName} through ${lastName}`,
-      opsRange: `${approx}2${formatSuperscriptInt(minBits)} – 2${formatSuperscriptInt(maxBits)} ops`,
-      yearsRange: `~10${formatSuperscriptInt(minYrExp)}–10${formatSuperscriptInt(maxYrExp)} yr`,
-    };
-  }, [today]);
 
   const hasComputeData = useMemo(() => {
     for (const meta of trackCurves) {
@@ -172,107 +162,112 @@ export function HallOfFameScalingChart({
   const effectiveBasis: TimeBasis = basis === "compute" && hasComputeData ? "compute" : "elapsed";
   const includeFloor = effectiveBasis === "elapsed";
 
-  const { plotted, xMin, xMax, yLogMin, yLogMax, prodBits, offAxisHorizon } =
-    useMemo(() => {
-      const items: PlottedCurve[] = [];
+  const { plotted, xMin, xMax, yLogMin, yLogMax, prodBits } = useMemo(() => {
+    const items: PlottedCurve[] = [];
 
-      for (const meta of trackCurves) {
-        const rec = recordsById.get(meta.id);
-        if (!rec || rec.totalSolves === 0) continue;
-        const entries: LeaderboardEntry[] =
-          rec.topRecords && rec.topRecords.length > 0
-            ? rec.topRecords
-            : rec.fastestRecord
-              ? [rec.fastestRecord]
-              : [];
+    for (const meta of trackCurves) {
+      const rec = recordsById.get(meta.id);
+      if (!rec || rec.totalSolves === 0) continue;
+      const entries: LeaderboardEntry[] =
+        rec.topRecords && rec.topRecords.length > 0
+          ? rec.topRecords
+          : rec.fastestRecord
+            ? [rec.fastestRecord]
+            : [];
 
-        const timed: Array<{ sec: number; entry: LeaderboardEntry }> = [];
-        for (const e of entries) {
-          const rawMs = effectiveBasis === "compute" ? e.computeMs : e.solveMs;
-          if (rawMs === null || rawMs <= 0) continue;
-          timed.push({ sec: rawMs / 1000, entry: e });
-        }
-        if (timed.length === 0) continue;
-        timed.sort((a, b) => a.sec - b.sec);
-
-        const best = timed[0];
-        const bits = meta.effectiveSecurityBits;
-        const expFast = expectedSec(bits, RATE_FAST_OPS_PER_SEC, includeFloor);
-        const expSlow = expectedSec(bits, RATE_SLOW_OPS_PER_SEC, includeFloor);
-        const implied = Math.pow(2, bits) / Math.max(best.sec, 0.0005);
-        // Flag extreme outlier only well above network floor (>= 40b) and >50x faster than 10^13 ops/s cluster
-        const isOutlier = bits >= 40 && best.sec < expFast / 50;
-
-        items.push({
-          curveId: meta.id,
-          label: shortLabel(meta.id),
-          bits,
-          accent: CURVE_PRESENTATION[meta.id].accent,
-          bestSec: best.sec,
-          bestEntry: best.entry,
-          otherSecs: timed.slice(1).map((t) => t.sec),
-          expectedFastSec: expFast,
-          expectedSlowSec: expSlow,
-          impliedOpsPerSec: implied,
-          isOutlier,
-        });
+      const timed: Array<{ sec: number; entry: LeaderboardEntry }> = [];
+      for (const e of entries) {
+        const rawMs = effectiveBasis === "compute" ? e.computeMs : e.solveMs;
+        if (rawMs === null || rawMs <= 0) continue;
+        timed.push({ sec: rawMs / 1000, entry: e });
       }
+      if (timed.length === 0) continue;
+      timed.sort((a, b) => a.sec - b.sec);
 
-      const maxSolvedBits = items.reduce((m, it) => Math.max(m, it.bits), 40);
-      // Focus continuous axis on the legible region (up to ~universe age at ~2^100),
-      // moving 2^124..2^192 production targets cleanly into the right-margin horizon callout
-      // unless a production curve actually breaks.
-      const xStart = 15;
-      const xEnd = isPairing
-        ? maxSolvedBits >= 108
-          ? 128
-          : 106
-        : maxSolvedBits >= 100
-          ? Math.max(134, maxSolvedBits + 6)
-          : 102;
-      const prodLineBits = isPairing ? 82 : 126;
+      const best = timed[0];
+      const bits = meta.effectiveSecurityBits;
+      const expFast = expectedSec(bits, RATE_FAST_OPS_PER_SEC, includeFloor);
+      // Flag extreme outlier only well above network floor (>= 40b) and >50x faster than 10^13 ops/s cluster
+      const isOutlier = bits >= 40 && best.sec < expFast / 50;
 
-      // Y log10(seconds): -2.2 (~6ms) for compute or adaptive below -0.55 (~0.28s) for elapsed
-      const minDataLog = items.reduce(
-        (m, it) => Math.min(m, Math.log10(Math.max(it.bestSec, 0.001))),
-        0
-      );
-      const yMin =
-        effectiveBasis === "compute"
-          ? Math.min(-2.2, Math.floor(minDataLog) - 0.3)
-          : Math.min(-0.55, Math.floor(minDataLog * 2) / 2 - 0.2);
-      const yMax = isPairing ? 19.2 : 18.2;
+      items.push({
+        curveId: meta.id,
+        label: shortLabel(meta.id),
+        bits,
+        accent: CURVE_PRESENTATION[meta.id].accent,
+        bestSec: best.sec,
+        bestEntry: best.entry,
+        otherSecs: timed.slice(1).map((t) => t.sec),
+        isOutlier,
+      });
+    }
 
-      return {
-        plotted: items,
-        xMin: xStart,
-        xMax: xEnd,
-        yLogMin: yMin,
-        yLogMax: yMax,
-        prodBits: prodLineBits,
-        offAxisHorizon: isPairing ? xEnd < 124 : xEnd < 126,
-      };
-    }, [trackCurves, recordsById, effectiveBasis, includeFloor, isPairing]);
+    const maxSolvedBits = items.reduce((m, it) => Math.max(m, it.bits), 40);
+    // Focus continuous axis on the legible region (up to ~universe age near 2^96..2^100),
+    // extending automatically if a production curve ever breaks.
+    const xStart = 15;
+    const xEnd = isPairing
+      ? maxSolvedBits >= 108
+        ? 128
+        : 106
+      : maxSolvedBits >= 100
+        ? Math.max(134, maxSolvedBits + 6)
+        : 104;
+    const prodLineBits = isPairing ? 82 : 126;
 
-  // Keep chart quiet if fewer than 2 curves have data on this track
+    const minDataLog = items.reduce(
+      (m, it) => Math.min(m, Math.log10(Math.max(it.bestSec, 0.001))),
+      0
+    );
+    const yMin =
+      effectiveBasis === "compute"
+        ? Math.min(-2.2, Math.floor(minDataLog) - 0.3)
+        : Math.min(-0.55, Math.floor(minDataLog * 2) / 2 - 0.2);
+    const yMax = isPairing ? 19.2 : 18.2;
+
+    return {
+      plotted: items,
+      xMin: xStart,
+      xMax: xEnd,
+      yLogMin: yMin,
+      yLogMax: yMax,
+      prodBits: prodLineBits,
+    };
+  }, [trackCurves, recordsById, effectiveBasis, includeFloor, isPairing]);
+
   if (plotted.length === 0) return null;
 
+  // Plot every active unbroken curve within the chart's x-range along the generic scaling line
+  const unbrokenCurves: UnbrokenCurvePoint[] = trackCurves
+    .filter((meta) => {
+      const rec = recordsById.get(meta.id);
+      return (!rec || rec.totalSolves === 0) && meta.effectiveSecurityBits <= xMax;
+    })
+    .map((meta) => ({
+      curveId: meta.id,
+      label: shortLabel(meta.id),
+      bits: meta.effectiveSecurityBits,
+      sec: expectedSec(meta.effectiveSecurityBits, RATE_REF_OPS_PER_SEC, includeFloor),
+      accent: CURVE_PRESENTATION[meta.id].accent,
+    }));
+
+  const prodInAxis = prodBits <= xMax;
+
+  // Desktop SVG geometry: full-width open-paper proportions
   const w = 960;
-  const h = 290;
-  const padL = 74;
-  const padR = offAxisHorizon ? 128 : 44;
+  const h = 286;
+  const padL = 64;
+  const padR = 24;
   const padT = 22;
-  const padB = 40;
+  const padB = 38;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
   const xOf = (bits: number) => padL + ((bits - xMin) / (xMax - xMin)) * plotW;
-  // Unclamped linear projection in log10(seconds) — SVG clipPath clips cleanly at plot boundaries without artificial flattening
   const yOfLog = (logSec: number) =>
     padT + ((yLogMax - logSec) / (yLogMax - yLogMin)) * plotH;
   const yOfSec = (sec: number) => yOfLog(Math.log10(Math.max(sec, 1e-4)));
 
-  // Build smooth SVG polygon for the generic algorithm corridor (10^10 to 10^13 ops/s)
   const sampleCount = 72;
   const sampleBits: number[] = [];
   for (let i = 0; i <= sampleCount; i++) {
@@ -293,7 +288,10 @@ export function HallOfFameScalingChart({
   const refPath =
     "M " +
     sampleBits
-      .map((b) => `${xOf(b).toFixed(1)},${yOfSec(expectedSec(b, RATE_REF_OPS_PER_SEC, includeFloor)).toFixed(1)}`)
+      .map(
+        (b) =>
+          `${xOf(b).toFixed(1)},${yOfSec(expectedSec(b, RATE_REF_OPS_PER_SEC, includeFloor)).toFixed(1)}`
+      )
       .join(" L ");
 
   const yTicks: Array<{ label: string; logSec: number; subtle?: string }> = [
@@ -307,13 +305,13 @@ export function HallOfFameScalingChart({
     { label: "10¹⁰ yr", logSec: Math.log10(SEC_PER_YEAR) + 10, subtle: "universe age" },
   ].filter((t) => t.logSec >= yLogMin - 0.1 && t.logSec <= yLogMax + 0.1);
 
-  // Selected x-axis ticks corresponding to real curves on this track, strictly non-overlapping on desktop
+  // Selected x-axis ticks corresponding to plotted curves on this track, strictly non-overlapping
   const rawXTickCurves = trackCurves.filter((c) => c.effectiveSecurityBits <= xMax);
   const xTickCurves = selectNonOverlappingTicks(
     rawXTickCurves.map((c) => {
       const isSolved = (recordsById.get(c.id)?.totalSolves ?? 0) > 0;
       const isAnchor =
-        isSolved || c.id === "secp112r1" || c.id === "p192" || c.id === "bn254";
+        isSolved || c.id === "p160" || c.id === "p192" || c.id === "bn-128" || c.id === "bn254";
       return {
         item: c,
         x: xOf(c.effectiveSecurityBits),
@@ -321,47 +319,37 @@ export function HallOfFameScalingChart({
         isAnchor,
       };
     }),
-    16,
-    44
+    18,
+    24
   );
 
-  // Subtle connecting line across observed fastest breaks
   const observedPath =
     plotted.length >= 2
       ? "M " +
         plotted.map((p) => `${xOf(p.bits).toFixed(1)},${yOfSec(p.bestSec).toFixed(1)}`).join(" L ")
       : null;
 
-  const activePoint =
-    (hoveredCurveId ? plotted.find((p) => p.curveId === hoveredCurveId) : null) ??
-    plotted[plotted.length - 1];
+  // Active readout curve (hovered solved or unbroken curve, defaulting to the highest solved frontier)
+  const activeSolved =
+    (hoveredCurveId ? plotted.find((p) => p.curveId === hoveredCurveId) : null) ?? null;
+  const activeUnbroken =
+    !activeSolved && hoveredCurveId
+      ? unbrokenCurves.find((m) => m.curveId === hoveredCurveId) ?? null
+      : null;
+  const defaultSolved = !activeSolved && !activeUnbroken ? plotted[plotted.length - 1] : null;
+  const shownSolved = activeSolved ?? defaultSolved;
+  const activeId: CurveId | null =
+    activeUnbroken?.curveId ?? shownSolved?.curveId ?? null;
 
-  // Quietly label only two well-spaced future milestones along the 10^12 centerline so the plot stays uncluttered
-  const milestoneIds: CurveId[] = isPairing
-    ? ["bn-128", "bn254"]
-    : ["secp112r1", "p192"];
-  const unbrokenMilestones = milestoneIds
-    .filter((id) => {
-      const rec = recordsById.get(id);
-      const bits = getCurveMeta(id).effectiveSecurityBits;
-      return (!rec || rec.totalSolves === 0) && bits <= xMax;
-    })
-    .map((id) => {
-      const meta = getCurveMeta(id);
-      const sec = expectedSec(meta.effectiveSecurityBits, RATE_REF_OPS_PER_SEC, includeFloor);
-      return {
-        id,
-        label: shortLabel(id),
-        bits: meta.effectiveSecurityBits,
-        sec,
-        accent: CURVE_PRESENTATION[id].accent,
-      };
-    });
+  const accentById = new Map<CurveId, string>([
+    ...plotted.map((p) => [p.curveId, p.accent] as const),
+    ...unbrokenCurves.map((m) => [m.curveId, m.accent] as const),
+  ]);
 
   // Mobile-native 1:1 SVG geometry (no horizontal clipping on 390px viewports)
   const mw = 350;
   const mh = 236;
-  const mPadL = 44;
+  const mPadL = 42;
   const mPadR = 14;
   const mPadT = 18;
   const mPadB = 34;
@@ -386,7 +374,10 @@ export function HallOfFameScalingChart({
   const mRefPath =
     "M " +
     sampleBits
-      .map((b) => `${mxOf(b).toFixed(1)},${myOfSec(expectedSec(b, RATE_REF_OPS_PER_SEC, includeFloor)).toFixed(1)}`)
+      .map(
+        (b) =>
+          `${mxOf(b).toFixed(1)},${myOfSec(expectedSec(b, RATE_REF_OPS_PER_SEC, includeFloor)).toFixed(1)}`
+      )
       .join(" L ");
   const mObservedPath =
     plotted.length >= 2
@@ -399,7 +390,7 @@ export function HallOfFameScalingChart({
     rawXTickCurves.map((c) => {
       const isSolved = (recordsById.get(c.id)?.totalSolves ?? 0) > 0;
       const isAnchor =
-        isSolved || c.id === "secp112r1" || c.id === "p192" || c.id === "bn254";
+        isSolved || c.id === "p160" || c.id === "p192" || c.id === "bn-128" || c.id === "bn254";
       return {
         item: c,
         x: mxOf(c.effectiveSecurityBits),
@@ -408,23 +399,26 @@ export function HallOfFameScalingChart({
       };
     }),
     20,
-    30
-  );
-  const mCorridorLabelBits = isPairing ? 76 : 74;
-  const mCorridorLabelX = mxOf(mCorridorLabelBits);
-  const mCorridorLabelY = myOfSec(
-    expectedSec(mCorridorLabelBits, RATE_REF_OPS_PER_SEC, includeFloor)
+    28
   );
 
-  // Label position for the diagonal corridor annotation
-  const corridorLabelBits = isPairing ? 76 : 70;
-  const corridorLabelX = xOf(corridorLabelBits);
-  const corridorLabelY = yOfSec(expectedSec(corridorLabelBits, RATE_REF_OPS_PER_SEC, includeFloor));
+  // Quiet single-phrase band label placed cleanly in open space above the upper-middle stretch
+  const bandLabelText = "Generic scaling";
+  const bandLabelBits = isPairing ? 76 : 74;
+  const bandLabelX = xOf(bandLabelBits) - 6;
+  const bandLabelY =
+    yOfSec(expectedSec(bandLabelBits, RATE_SLOW_OPS_PER_SEC, includeFloor)) - 9;
 
-  // 2D collision-free label placement for both desktop and mobile plots
+  const mBandLabelX = mxOf(bandLabelBits) - 4;
+  const mBandLabelY = Math.max(
+    mPadT + 22,
+    myOfSec(expectedSec(bandLabelBits, RATE_SLOW_OPS_PER_SEC, includeFloor)) - 8
+  );
+
+  // 2D collision-free label placement for desktop
   const desktopFixedObstacles: Rect[] = [];
   const universeTick = yTicks.find((t) => t.subtle);
-  if (universeTick && universeTick.subtle) {
+  if (universeTick?.subtle) {
     desktopFixedObstacles.push(
       computeTextBox(
         padL + 6,
@@ -435,39 +429,25 @@ export function HallOfFameScalingChart({
       )
     );
   }
-  if (includeFloor) {
+  desktopFixedObstacles.push(
+    computeTextBox(bandLabelX, bandLabelY, "end", estimateLabelWidth(bandLabelText, 10), 10)
+  );
+  if (prodInAxis) {
     desktopFixedObstacles.push(
       computeTextBox(
-        xOf(50) + 5,
-        yOfSec(NETWORK_FLOOR_SEC) + 3,
+        xOf(prodBits) + 6,
+        padT + 11,
         "start",
-        estimateLabelWidth("~0.8s publish floor", 9.5),
+        estimateLabelWidth("Production line", 9.5),
         9.5
       )
     );
-  }
-  desktopFixedObstacles.push(
-    computeTextBox(
-      corridorLabelX - 8,
-      corridorLabelY - 22,
-      "end",
-      estimateLabelWidth("Expected generic band (10¹⁰–10¹³ ops/s)", 10),
-      10
-    ),
-    computeTextBox(
-      xOf(isPairing ? 94 : 80),
-      yOfLog(2.4),
-      "middle",
-      estimateLabelWidth("asymptotic outlier zone", 10),
-      10
-    )
-  );
-  if (prodBits <= xMax) {
+  } else {
     desktopFixedObstacles.push(
       computeTextBox(
-        xOf(prodBits) + 5,
-        padT + 11,
-        "start",
+        w - padR - 6,
+        h - padB - 10,
+        "end",
         estimateLabelWidth("Production line", 9.5),
         9.5
       )
@@ -485,23 +465,26 @@ export function HallOfFameScalingChart({
       priority: 2,
       preferSide: "above" as const,
     })),
-    ...unbrokenMilestones.map((m) => ({
-      id: m.id,
-      text: m.label,
-      cx: xOf(m.bits),
-      cy: yOfSec(m.sec),
-      dotRadius: 3.4,
-      fontSize: 9.5,
-      priority: 1,
-      preferSide: "below" as const,
-    })),
+    ...unbrokenCurves.map((m, idx) => {
+      const cy = yOfSec(m.sec);
+      return {
+        id: m.curveId,
+        text: compactPlotLabel(m.curveId),
+        cx: xOf(m.bits),
+        cy,
+        dotRadius: 3.6,
+        fontSize: 9.5,
+        priority: 1,
+        preferSide: (cy < padT + 28 || idx % 2 === 0 ? "below" : "above") as "above" | "below",
+      };
+    }),
   ];
   const desktopPlacedList = placeChartLabels(desktopLabelInputs, {
     bounds: {
       left: padL + 3,
-      right: w - padR - 3,
+      right: w - padR - 4,
       top: 6,
-      bottom: h - padB - 3,
+      bottom: h - padB - 4,
     },
     fixedObstacles: desktopFixedObstacles,
     softPointObstacles: plotted.flatMap((p) =>
@@ -516,9 +499,10 @@ export function HallOfFameScalingChart({
     desktopPlacedList.map((pl) => [pl.id, pl])
   );
 
+  // 2D collision-free label placement for mobile
   const mobileFixedObstacles: Rect[] = [];
   const mUniverseTick = mYTicks.find((t) => t.subtle);
-  if (mUniverseTick && mUniverseTick.subtle) {
+  if (mUniverseTick?.subtle) {
     mobileFixedObstacles.push(
       computeTextBox(
         mPadL + 5,
@@ -530,28 +514,25 @@ export function HallOfFameScalingChart({
     );
   }
   mobileFixedObstacles.push(
-    computeTextBox(
-      mCorridorLabelX - 4,
-      Math.max(mPadT + 26, mCorridorLabelY - 16),
-      "end",
-      estimateLabelWidth("Generic band (10¹⁰–10¹³ ops/s)", 9.5),
-      9.5
-    ),
-    computeTextBox(
-      mxOf(isPairing ? 84 : 76),
-      myOfLog(2.1),
-      "middle",
-      estimateLabelWidth("outlier zone", 9),
-      9
-    )
+    computeTextBox(mBandLabelX, mBandLabelY, "end", estimateLabelWidth(bandLabelText, 9), 9)
   );
-  if (prodBits <= xMax) {
+  if (prodInAxis) {
     mobileFixedObstacles.push(
       computeTextBox(
         mxOf(prodBits) - 4,
         mPadT + 10,
         "end",
-        estimateLabelWidth("Prod line", 8.5),
+        estimateLabelWidth("Production line", 8.5),
+        8.5
+      )
+    );
+  } else {
+    mobileFixedObstacles.push(
+      computeTextBox(
+        mw - mPadR - 5,
+        mh - mPadB - 8,
+        "end",
+        estimateLabelWidth("Production line", 8.5),
         8.5
       )
     );
@@ -568,21 +549,24 @@ export function HallOfFameScalingChart({
       priority: 2,
       preferSide: "above" as const,
     })),
-    ...unbrokenMilestones.map((m) => ({
-      id: m.id,
-      text: m.label,
-      cx: mxOf(m.bits),
-      cy: myOfSec(m.sec),
-      dotRadius: 3.0,
-      fontSize: 8.5,
-      priority: 1,
-      preferSide: "below" as const,
-    })),
+    ...unbrokenCurves.map((m, idx) => {
+      const cy = myOfSec(m.sec);
+      return {
+        id: m.curveId,
+        text: compactPlotLabel(m.curveId),
+        cx: mxOf(m.bits),
+        cy,
+        dotRadius: 3.1,
+        fontSize: 8.5,
+        priority: 1,
+        preferSide: (cy < mPadT + 24 || idx % 2 === 0 ? "below" : "above") as "above" | "below",
+      };
+    }),
   ];
   const mobilePlacedList = placeChartLabels(mobileLabelInputs, {
     bounds: {
       left: mPadL + 2,
-      right: mw - mPadR - 2,
+      right: mw - mPadR - 3,
       top: 6,
       bottom: mh - mPadB - 3,
     },
@@ -603,7 +587,7 @@ export function HallOfFameScalingChart({
     <section
       aria-labelledby="hof-scaling-heading"
       data-testid="hof-scaling-chart"
-      className="pt-4 space-y-3"
+      className="pt-4 space-y-2.5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="space-y-0.5">
@@ -613,10 +597,10 @@ export function HallOfFameScalingChart({
           >
             Observed breaks vs. generic scaling
           </h2>
-          <p className="text-xs text-ink-secondary max-w-[74ch]">
+          <p className="text-xs text-ink-secondary">
             {isPairing
-              ? "Fastest breaks on a log–log scale against expected target-field NFS / rho work (10¹⁰–10¹³ op-equiv/s). Points far below the band would indicate faster-than-expected descent."
-              : "Fastest breaks on a log–log scale against expected Pollard's rho time (2ᵏ ops at 10¹⁰–10¹³ ops/s). Points far below the shaded band would suggest a sub-generic breakthrough."}
+              ? "Fastest verified breaks against target-field NFS and rho scaling."
+              : "Fastest verified breaks against Pollard's rho scaling."}
           </p>
         </div>
 
@@ -652,84 +636,59 @@ export function HallOfFameScalingChart({
         )}
       </div>
 
-      {/* Mobile touch selector pills so readers can inspect any curve without mouse hover */}
-      {plotted.length > 1 && (
-        <div
-          role="group"
-          aria-label="Inspect curve on scaling chart"
-          className="sm:hidden flex flex-wrap items-center gap-1.5"
-        >
-          {plotted.map((p) => {
-            const isSelected = activePoint?.curveId === p.curveId;
-            return (
+      {/* Quiet single-line readout for hovered or frontier curve */}
+      {(shownSolved || activeUnbroken) && (
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-ink-secondary border-t border-ink/10 pt-2 tabular">
+          {activeUnbroken ? (
+            <>
               <button
-                key={p.curveId}
                 type="button"
-                onClick={() => setHoveredCurveId(p.curveId)}
-                style={{
-                  borderColor: isSelected ? p.accent : undefined,
-                  color: isSelected ? p.accent : undefined,
-                  backgroundColor: isSelected
-                    ? `color-mix(in srgb, ${p.accent} 14%, var(--bg-paper-lift))`
-                    : undefined,
-                }}
-                className={`px-2 py-1 rounded-[3px] border text-[11px] tabular transition-colors cursor-pointer ${
-                  isSelected
-                    ? "font-semibold"
-                    : "border-ink/14 text-ink-secondary bg-paper-lift/60"
-                }`}
+                onClick={() => onOpenCurve?.(activeUnbroken.curveId)}
+                className="font-semibold hover:underline underline-offset-2 cursor-pointer"
+                style={{ color: activeUnbroken.accent }}
               >
-                {p.label}
+                {activeUnbroken.label}
               </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Live readout strip — calm single-line editorial telemetry */}
-      {activePoint && (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-ink-secondary border-t border-ink/10 pt-2">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular">
-            <button
-              type="button"
-              onClick={() => onOpenCurve?.(activePoint.curveId)}
-              className="font-semibold hover:underline underline-offset-2 cursor-pointer"
-              style={{ color: activePoint.accent }}
-            >
-              {activePoint.label}
-            </button>
-            <span className="text-ink-muted">
-              ({isPairing && activePoint.bits >= 34 ? "~" : ""}2{formatSuperscriptInt(activePoint.bits)})
-            </span>
-            <span>·</span>
-            <span className="font-semibold text-ink">
-              {formatDurationMs(Math.round(activePoint.bestSec * 1000))}
-            </span>
-            <span>by {activePoint.bestEntry.handle}</span>
-            <span className="text-ink-muted">
-              · implied {formatOpsRate(activePoint.impliedOpsPerSec)}
-            </span>
-            {activePoint.isOutlier && (
-              <span className="font-semibold text-crimson">· below generic band</span>
-            )}
-          </div>
-          <div className="text-[11.5px] text-ink-muted tabular">
-            Generic 10¹⁰–10¹³ ops/s range:{" "}
-            <span className="text-ink-body">
-              {formatLongDurationSec(activePoint.expectedFastSec)} –{" "}
-              {formatLongDurationSec(activePoint.expectedSlowSec)}
-            </span>
-          </div>
+              <span className="text-ink-faint">·</span>
+              <span className="font-editorial italic text-ink-muted">Unbroken</span>
+              <span className="text-ink-faint">·</span>
+              <span className="text-ink-secondary">
+                {formatRoughDurationSec(activeUnbroken.sec)} expected
+              </span>
+            </>
+          ) : shownSolved ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenCurve?.(shownSolved.curveId)}
+                className="font-semibold hover:underline underline-offset-2 cursor-pointer"
+                style={{ color: shownSolved.accent }}
+              >
+                {shownSolved.label}
+              </button>
+              <span className="text-ink-faint">·</span>
+              <span
+                className="font-semibold text-ink"
+                title={`Exact ${effectiveBasis}: ${formatDurationMs(Math.round(shownSolved.bestSec * 1000))}`}
+              >
+                {formatCompactDurationMs(Math.round(shownSolved.bestSec * 1000))}
+              </span>
+              <span>by {shownSolved.bestEntry.handle}</span>
+              {shownSolved.isOutlier && (
+                <span className="font-semibold text-crimson">· below generic band</span>
+              )}
+            </>
+          ) : null}
         </div>
       )}
 
       {/* Mobile (< sm): Native 1:1 non-clipping SVG plot */}
-      <div className="sm:hidden space-y-2">
+      <div className="sm:hidden">
         <svg
           viewBox={`0 0 ${mw} ${mh}`}
           className="w-full h-auto block select-none"
           role="img"
-          aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times versus expected generic algorithm times`}
+          aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times versus generic scaling`}
         >
           <defs>
             <clipPath id={`hof-plot-clip-mobile-${track}`}>
@@ -779,7 +738,7 @@ export function HallOfFameScalingChart({
 
           {mXTickCurves.map((c) => {
             const x = mxOf(c.effectiveSecurityBits);
-            const isSolved = recordsById.get(c.id)?.totalSolves ? true : false;
+            const isSolved = (recordsById.get(c.id)?.totalSolves ?? 0) > 0;
             return (
               <g key={c.id}>
                 <line
@@ -823,48 +782,36 @@ export function HallOfFameScalingChart({
             fontSize="9.5"
             fontFamily="Archivo, sans-serif"
           >
-            {isPairing ? "Effective work (log₂ op-equiv)" : "Pollard's rho work (log₂ ops)"}
+            {isPairing ? "Effective security work (log₂)" : "Pollard's rho work (log₂)"}
           </text>
 
           <g clipPath={`url(#hof-plot-clip-mobile-${track})`}>
-            <path d={mBandPath} fill="var(--accent-oxblood)" fillOpacity={0.08} />
+            <path d={mBandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
             <path
               d={mRefPath}
               fill="none"
               stroke="var(--accent-oxblood)"
-              strokeOpacity={0.44}
+              strokeOpacity={0.42}
               strokeDasharray="3 3"
-              strokeWidth={1.2}
+              strokeWidth={1.15}
             />
           </g>
 
           <text
-            x={mCorridorLabelX - 4}
-            y={Math.max(mPadT + 26, mCorridorLabelY - 16)}
+            x={mBandLabelX}
+            y={mBandLabelY}
             textAnchor="end"
             fill="var(--accent-oxblood)"
-            fillOpacity={0.82}
-            fontSize="9.5"
-            fontStyle="italic"
-            fontFamily="Newsreader, Georgia, serif"
-          >
-            Generic band (10¹⁰–10¹³ ops/s)
-          </text>
-
-          <text
-            x={mxOf(isPairing ? 84 : 76)}
-            y={myOfLog(2.1)}
-            textAnchor="middle"
-            fill="var(--ink-faint)"
-            fillOpacity={0.75}
+            fillOpacity={0.8}
             fontSize="9"
             fontStyle="italic"
             fontFamily="Newsreader, Georgia, serif"
           >
-            outlier zone
+            {bandLabelText}
           </text>
 
-          {prodBits <= xMax && (
+          {/* Production line (in-axis on Pairing, subtle right edge on Prime) */}
+          {prodInAxis ? (
             <g>
               <line
                 x1={mxOf(prodBits)}
@@ -885,16 +832,41 @@ export function HallOfFameScalingChart({
                 fontStyle="italic"
                 fontFamily="Newsreader, Georgia, serif"
               >
-                Prod line
+                Production line
+              </text>
+            </g>
+          ) : (
+            <g>
+              <line
+                x1={mw - mPadR}
+                y1={mPadT}
+                x2={mw - mPadR}
+                y2={mh - mPadB}
+                stroke="var(--accent-prod-line)"
+                strokeOpacity={0.42}
+                strokeDasharray="3 3"
+                strokeWidth={1.15}
+              />
+              <text
+                x={mw - mPadR - 5}
+                y={mh - mPadB - 8}
+                textAnchor="end"
+                fill="var(--accent-prod-line)"
+                fontSize="8.5"
+                fontStyle="italic"
+                fontFamily="Newsreader, Georgia, serif"
+              >
+                Production line
               </text>
             </g>
           )}
 
-          {/* Hairline leaders for displaced mobile curve & milestone labels (painted below dots) */}
+          {/* Hairline leaders for displaced mobile curve & unbroken labels */}
           {mobilePlacedList.map((pl) => {
             if (!pl.leader) return null;
-            const curve = plotted.find((p) => p.curveId === pl.id);
-            const isSelected = curve && activePoint?.curveId === curve.curveId;
+            const id = pl.id as CurveId;
+            const isSelected = activeId === id;
+            const accent = accentById.get(id);
             return (
               <line
                 key={`m-leader-${pl.id}`}
@@ -902,41 +874,34 @@ export function HallOfFameScalingChart({
                 y1={pl.leader.y1}
                 x2={pl.leader.x2}
                 y2={pl.leader.y2}
-                stroke={isSelected && curve ? curve.accent : "var(--ink-muted)"}
-                strokeOpacity={isSelected ? 0.65 : 0.36}
+                stroke={isSelected && accent ? accent : "var(--ink-muted)"}
+                strokeOpacity={isSelected ? 0.65 : 0.34}
                 strokeWidth={0.85}
               />
             );
           })}
 
-          {unbrokenMilestones.map((m) => {
+          {/* Unbroken curve hollow rings on mobile */}
+          {unbrokenCurves.map((m) => {
             const cx = mxOf(m.bits);
             const cy = myOfSec(m.sec);
-            const placed = mobilePlacedById.get(m.id);
+            const isSelected = activeId === m.curveId;
             return (
-              <g key={m.id} opacity={0.74}>
+              <g
+                key={`m-unbroken-dot-${m.curveId}`}
+                className="cursor-pointer"
+                onClick={() => setHoveredCurveId(m.curveId)}
+              >
+                <circle cx={cx} cy={cy} r={12} fill="transparent" />
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={2.8}
+                  r={isSelected ? 4 : 2.9}
                   fill="var(--bg-paper)"
                   stroke={m.accent}
-                  strokeWidth={1.2}
+                  strokeWidth={isSelected ? 1.8 : 1.35}
+                  opacity={isSelected ? 1 : 0.9}
                 />
-                <text
-                  x={placed?.x ?? cx}
-                  y={placed?.y ?? cy + 12}
-                  textAnchor={placed?.textAnchor ?? "middle"}
-                  fill="var(--ink-muted)"
-                  stroke="var(--bg-paper)"
-                  strokeWidth={2.5}
-                  strokeLinejoin="round"
-                  paintOrder="stroke"
-                  fontSize="8.5"
-                  fontFamily="Archivo, sans-serif"
-                >
-                  {m.label}
-                </text>
               </g>
             );
           })}
@@ -964,11 +929,11 @@ export function HallOfFameScalingChart({
             ))
           )}
 
-          {/* Mobile primary dots */}
+          {/* Mobile solved dots */}
           {plotted.map((p) => {
             const cx = mxOf(p.bits);
             const cy = myOfSec(p.bestSec);
-            const isSelected = activePoint?.curveId === p.curveId;
+            const isSelected = activeId === p.curveId;
             return (
               <g
                 key={`m-dot-${p.curveId}`}
@@ -988,18 +953,41 @@ export function HallOfFameScalingChart({
             );
           })}
 
-          {/* Mobile collision-free curve labels (active label painted last on top) */}
+          {/* Mobile unbroken curve labels */}
+          {unbrokenCurves.map((m) => {
+            const placed = mobilePlacedById.get(m.curveId);
+            const isSelected = activeId === m.curveId;
+            return (
+              <text
+                key={`m-unbroken-lbl-${m.curveId}`}
+                x={placed?.x ?? mxOf(m.bits)}
+                y={placed?.y ?? myOfSec(m.sec) + 12}
+                textAnchor={placed?.textAnchor ?? "middle"}
+                fill={isSelected ? m.accent : "var(--ink-secondary)"}
+                fillOpacity={isSelected ? 1 : 0.85}
+                stroke="var(--bg-paper)"
+                strokeWidth={2.5}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                fontSize="8.5"
+                fontWeight={isSelected ? 700 : 500}
+                fontFamily="Archivo, sans-serif"
+                className="cursor-pointer"
+                onClick={() => setHoveredCurveId(m.curveId)}
+              >
+                {compactPlotLabel(m.curveId)}
+              </text>
+            );
+          })}
+
+          {/* Mobile solved curve labels (active label painted last on top) */}
           {[...plotted]
             .sort((a, b) =>
-              a.curveId === activePoint?.curveId
-                ? 1
-                : b.curveId === activePoint?.curveId
-                  ? -1
-                  : 0
+              a.curveId === activeId ? 1 : b.curveId === activeId ? -1 : 0
             )
             .map((p) => {
               const placed = mobilePlacedById.get(p.curveId);
-              const isSelected = activePoint?.curveId === p.curveId;
+              const isSelected = activeId === p.curveId;
               return (
                 <text
                   key={`m-lbl-${p.curveId}`}
@@ -1032,15 +1020,6 @@ export function HallOfFameScalingChart({
             strokeWidth={1}
           />
         </svg>
-
-        {offAxisHorizon && (
-          <p className="text-[11px] text-ink-muted leading-snug tabular">
-            <span className="font-editorial italic text-prod-line">Off-chart horizon:</span>{" "}
-            {isPairing
-              ? "BLS12-381 (~2¹²⁴, ~10¹⁸ yr)"
-              : `${primeProdHorizon.proseRange} (${primeProdHorizon.opsRange}, ${primeProdHorizon.yearsRange})`}
-          </p>
-        )}
       </div>
 
       {/* Desktop (>= sm): Open-paper monograph SVG plot */}
@@ -1049,7 +1028,7 @@ export function HallOfFameScalingChart({
           viewBox={`0 0 ${w} ${h}`}
           className="w-full min-w-[640px] h-auto select-none"
           role="img"
-          aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times versus expected generic algorithm times`}
+          aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times versus generic scaling`}
         >
           <defs>
             <clipPath id={`hof-plot-clip-${track}`}>
@@ -1098,10 +1077,10 @@ export function HallOfFameScalingChart({
             );
           })}
 
-          {/* Subtle vertical tick marks at each curve's work level */}
+          {/* Subtle vertical tick marks at plotted curves */}
           {xTickCurves.map((c) => {
             const x = xOf(c.effectiveSecurityBits);
-            const isSolved = recordsById.get(c.id)?.totalSolves ? true : false;
+            const isSolved = (recordsById.get(c.id)?.totalSolves ?? 0) > 0;
             return (
               <g key={c.id}>
                 <line
@@ -1140,44 +1119,16 @@ export function HallOfFameScalingChart({
           {/* X-axis title */}
           <text
             x={padL + plotW / 2}
-            y={h - 6}
+            y={h - 5}
             textAnchor="middle"
             fill="var(--ink-muted)"
             fontSize="10.5"
             fontFamily="Archivo, sans-serif"
           >
-            {isPairing
-              ? "Effective security work (log₂ op-equivalent)"
-              : "Expected Pollard's rho work (log₂ operations)"}
+            {isPairing ? "Effective security work (log₂)" : "Pollard's rho work (log₂)"}
           </text>
 
-          {/* Subtle horizontal ~0.8s network/publish floor on Elapsed mode (placed in clean open space to the right) */}
-          {includeFloor && (
-            <g>
-              <line
-                x1={padL}
-                y1={yOfSec(NETWORK_FLOOR_SEC)}
-                x2={xOf(50)}
-                y2={yOfSec(NETWORK_FLOOR_SEC)}
-                stroke="var(--ink-faint)"
-                strokeOpacity={0.35}
-                strokeDasharray="2 3"
-                strokeWidth={1}
-              />
-              <text
-                x={xOf(50) + 5}
-                y={yOfSec(NETWORK_FLOOR_SEC) + 3}
-                fill="var(--ink-faint)"
-                fontSize="9.5"
-                fontStyle="italic"
-                fontFamily="Newsreader, Georgia, serif"
-              >
-                ~0.8s publish floor
-              </text>
-            </g>
-          )}
-
-          {/* Shaded expected generic-algorithm corridor (10^10 to 10^13 ops/s), cleanly clipped to plot bounds */}
+          {/* Shaded generic-algorithm corridor, cleanly clipped to plot bounds */}
           <g clipPath={`url(#hof-plot-clip-${track})`}>
             <path d={bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
             <path
@@ -1190,10 +1141,10 @@ export function HallOfFameScalingChart({
             />
           </g>
 
-          {/* Quiet annotation along the generic corridor */}
+          {/* Quiet italic corridor label */}
           <text
-            x={corridorLabelX - 8}
-            y={corridorLabelY - 22}
+            x={bandLabelX}
+            y={bandLabelY}
             textAnchor="end"
             fill="var(--accent-oxblood)"
             fillOpacity={0.78}
@@ -1201,25 +1152,11 @@ export function HallOfFameScalingChart({
             fontStyle="italic"
             fontFamily="Newsreader, Georgia, serif"
           >
-            Expected generic band (10¹⁰–10¹³ ops/s)
+            {bandLabelText}
           </text>
 
-          {/* Quiet callout in the empty sub-generic outlier zone */}
-          <text
-            x={xOf(isPairing ? 94 : 80)}
-            y={yOfLog(2.4)}
-            textAnchor="middle"
-            fill="var(--ink-faint)"
-            fillOpacity={0.72}
-            fontSize="10"
-            fontStyle="italic"
-            fontFamily="Newsreader, Georgia, serif"
-          >
-            asymptotic outlier zone
-          </text>
-
-          {/* In-axis Production Use Line for Pairing track (or if Prime axis extended past 126) */}
-          {prodBits <= xMax && (
+          {/* Production line (in-axis on Pairing, subtle right-edge whisper on Prime) */}
+          {prodInAxis ? (
             <g>
               <line
                 x1={xOf(prodBits)}
@@ -1229,11 +1166,35 @@ export function HallOfFameScalingChart({
                 stroke="var(--accent-prod-line)"
                 strokeOpacity={0.45}
                 strokeDasharray="3 3"
-                strokeWidth={1.25}
+                strokeWidth={1.2}
               />
               <text
-                x={xOf(prodBits) + 5}
+                x={xOf(prodBits) + 6}
                 y={padT + 11}
+                fill="var(--accent-prod-line)"
+                fontSize="9.5"
+                fontStyle="italic"
+                fontFamily="Newsreader, Georgia, serif"
+              >
+                Production line
+              </text>
+            </g>
+          ) : (
+            <g>
+              <line
+                x1={w - padR}
+                y1={padT}
+                x2={w - padR}
+                y2={h - padB}
+                stroke="var(--accent-prod-line)"
+                strokeOpacity={0.42}
+                strokeDasharray="3 3"
+                strokeWidth={1.2}
+              />
+              <text
+                x={w - padR - 6}
+                y={h - padB - 10}
+                textAnchor="end"
                 fill="var(--accent-prod-line)"
                 fontSize="9.5"
                 fontStyle="italic"
@@ -1244,11 +1205,12 @@ export function HallOfFameScalingChart({
             </g>
           )}
 
-          {/* Hairline leaders for displaced desktop curve & milestone labels (painted below dots) */}
+          {/* Hairline leaders for displaced desktop curve & unbroken labels */}
           {desktopPlacedList.map((pl) => {
             if (!pl.leader) return null;
-            const curve = plotted.find((p) => p.curveId === pl.id);
-            const isHovered = curve && activePoint?.curveId === curve.curveId;
+            const id = pl.id as CurveId;
+            const isHovered = activeId === id;
+            const accent = accentById.get(id);
             return (
               <line
                 key={`leader-${pl.id}`}
@@ -1256,135 +1218,39 @@ export function HallOfFameScalingChart({
                 y1={pl.leader.y1}
                 x2={pl.leader.x2}
                 y2={pl.leader.y2}
-                stroke={isHovered && curve ? curve.accent : "var(--ink-muted)"}
-                strokeOpacity={isHovered ? 0.65 : 0.36}
+                stroke={isHovered && accent ? accent : "var(--ink-muted)"}
+                strokeOpacity={isHovered ? 0.65 : 0.34}
                 strokeWidth={0.9}
               />
             );
           })}
 
-          {/* Unbroken future milestones along the 10^12 centerline */}
-          {unbrokenMilestones.map((m) => {
+          {/* Unbroken curve hollow rings along the generic scaling centerline */}
+          {unbrokenCurves.map((m) => {
             const cx = xOf(m.bits);
             const cy = yOfSec(m.sec);
-            const placed = desktopPlacedById.get(m.id);
+            const isHovered = activeId === m.curveId;
             return (
-              <g key={m.id} opacity={0.74}>
+              <g
+                key={`unbroken-dot-${m.curveId}`}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredCurveId(m.curveId)}
+                onMouseLeave={() => setHoveredCurveId(null)}
+                onClick={() => onOpenCurve?.(m.curveId)}
+              >
+                <circle cx={cx} cy={cy} r={12} fill="transparent" />
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={3.2}
+                  r={isHovered ? 4.6 : 3.4}
                   fill="var(--bg-paper)"
                   stroke={m.accent}
-                  strokeWidth={1.3}
+                  strokeWidth={isHovered ? 2 : 1.45}
+                  opacity={isHovered ? 1 : 0.9}
                 />
-                <text
-                  x={placed?.x ?? cx}
-                  y={placed?.y ?? cy + 14}
-                  textAnchor={placed?.textAnchor ?? "middle"}
-                  fill="var(--ink-muted)"
-                  stroke="var(--bg-paper)"
-                  strokeWidth={2.8}
-                  strokeLinejoin="round"
-                  paintOrder="stroke"
-                  fontSize="9.5"
-                  fontFamily="Archivo, sans-serif"
-                >
-                  {m.label}
-                </text>
               </g>
             );
           })}
-
-          {/* Off-axis high-security horizon callout */}
-          {offAxisHorizon && (
-            <g>
-              <line
-                x1={w - padR + 10}
-                y1={padT}
-                x2={w - padR + 10}
-                y2={h - padB}
-                stroke={isPairing ? "var(--ink-faint)" : "var(--accent-prod-line)"}
-                strokeOpacity={0.42}
-                strokeDasharray="3 3"
-                strokeWidth={1.25}
-              />
-              {isPairing ? (
-                <>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 14}
-                    fill="var(--accent-prod-line)"
-                    fontSize="10"
-                    fontWeight={600}
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    Beyond chart
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 30}
-                    fill="var(--ink-muted)"
-                    fontSize="9.5"
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    BLS12-381 · ~2¹²⁴
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 44}
-                    fill="var(--ink-faint)"
-                    fontSize="9.5"
-                    fontStyle="italic"
-                    fontFamily="Newsreader, Georgia, serif"
-                  >
-                    ~10¹⁸ yr off-chart
-                  </text>
-                </>
-              ) : (
-                <>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 14}
-                    fill="var(--accent-prod-line)"
-                    fontSize="10"
-                    fontWeight={600}
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    Production line
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 31}
-                    fill="var(--ink-body)"
-                    fontSize="9.5"
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    {primeProdHorizon.arrowRange}
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 46}
-                    fill="var(--ink-muted)"
-                    fontSize="9.5"
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    {primeProdHorizon.opsRange}
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 61}
-                    fill="var(--ink-faint)"
-                    fontSize="9.5"
-                    fontStyle="italic"
-                    fontFamily="Newsreader, Georgia, serif"
-                  >
-                    {primeProdHorizon.yearsRange} off-chart
-                  </text>
-                </>
-              )}
-            </g>
-          )}
 
           {/* Subtle connecting polyline across observed fastest breaks */}
           {observedPath && (
@@ -1415,7 +1281,7 @@ export function HallOfFameScalingChart({
           {plotted.map((p) => {
             const cx = xOf(p.bits);
             const cy = yOfSec(p.bestSec);
-            const isHovered = activePoint?.curveId === p.curveId;
+            const isHovered = activeId === p.curveId;
             return (
               <g
                 key={`dot-${p.curveId}`}
@@ -1424,7 +1290,6 @@ export function HallOfFameScalingChart({
                 onMouseLeave={() => setHoveredCurveId(null)}
                 onClick={() => onOpenCurve?.(p.curveId)}
               >
-                {/* Invisible hit target */}
                 <circle cx={cx} cy={cy} r={14} fill="transparent" />
                 <circle
                   cx={cx}
@@ -1438,18 +1303,43 @@ export function HallOfFameScalingChart({
             );
           })}
 
+          {/* Unbroken curve collision-free labels */}
+          {unbrokenCurves.map((m) => {
+            const placed = desktopPlacedById.get(m.curveId);
+            const isHovered = activeId === m.curveId;
+            return (
+              <text
+                key={`unbroken-lbl-${m.curveId}`}
+                x={placed?.x ?? xOf(m.bits)}
+                y={placed?.y ?? yOfSec(m.sec) + 14}
+                textAnchor={placed?.textAnchor ?? "middle"}
+                fill={isHovered ? m.accent : "var(--ink-secondary)"}
+                fillOpacity={isHovered ? 1 : 0.86}
+                stroke="var(--bg-paper)"
+                strokeWidth={2.8}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                fontSize="9.5"
+                fontWeight={isHovered ? 700 : 500}
+                fontFamily="Archivo, sans-serif"
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredCurveId(m.curveId)}
+                onMouseLeave={() => setHoveredCurveId(null)}
+                onClick={() => onOpenCurve?.(m.curveId)}
+              >
+                {compactPlotLabel(m.curveId)}
+              </text>
+            );
+          })}
+
           {/* Observed #1 collision-free curve labels (hovered label painted last on top) */}
           {[...plotted]
             .sort((a, b) =>
-              a.curveId === activePoint?.curveId
-                ? 1
-                : b.curveId === activePoint?.curveId
-                  ? -1
-                  : 0
+              a.curveId === activeId ? 1 : b.curveId === activeId ? -1 : 0
             )
             .map((p) => {
               const placed = desktopPlacedById.get(p.curveId);
-              const isHovered = activePoint?.curveId === p.curveId;
+              const isHovered = activeId === p.curveId;
               return (
                 <text
                   key={`lbl-${p.curveId}`}
