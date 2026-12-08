@@ -86,7 +86,7 @@ export function CanaryBreachedBanner({
                 {otherSpecials.length > 0 && breaches.length > 0 ? " · " : ""}
                 {breaches.length > 0 && (
                   <>
-                    Also breached below production line:{" "}
+                    Also breached below the Production Use Line:{" "}
                     {breaches.map((b, i) => (
                       <span key={b.id}>
                         {i > 0 ? ", " : ""}
@@ -146,7 +146,7 @@ export function CanaryBreachedBanner({
             {isStaging ? " (Staging test)" : ""}
           </div>
           <p className="text-xs sm:text-[13px] text-[#F4EFE6]/85 tabular">
-            First break below production line by {primary.handle} · round #{primary.round} (
+            First break below the Production Use Line by {primary.handle} · round #{primary.round} (
             {formatReadableUtcDate(primary.utcDate)}) · {formatDurationMs(primary.solveMs)}
             {others.length > 0 && (
               <>

@@ -72,7 +72,8 @@ export function computeSolverOgFingerprint(input: SolverOgCardInput): string {
         `${b.curveId}:${b.fastestProofId}:${b.fastestSolveMs}:${b.solveCount}:${b.holdsAllTimeRecord ? 1 : 0}:${b.isFirstEver ? 1 : 0}`
     )
     .join("|");
-  const raw = `${input.handle}|${input.totalSolves}|${input.dailyWins}|${input.curvesBrokenCount}|${input.lastSeenUtcDate}|${topSig}`;
+  const totalCurves = input.totalCurves ?? getActiveCurves().length;
+  const raw = `${input.handle}|${input.totalSolves}|${input.dailyWins}|${input.curvesBrokenCount}|${totalCurves}|${input.lastSeenUtcDate}|${topSig}`;
   // Fast deterministic 32-bit FNV-1a hex digest for compact ETag suffix
   let hash = 0x811c9dc5;
   for (let i = 0; i < raw.length; i++) {
@@ -151,7 +152,7 @@ export function buildSolverOgSvg(input: SolverOgCardInput): string {
     } else {
       col3Sub = Number.isFinite(fastestOverallMs)
         ? `Fastest: ${formatCompactDuration(fastestOverallMs)}`
-        : "First blood finishes";
+        : "First-solve finishes";
     }
   } else if (recordCount > 0) {
     col3Label = recordCount === 1 ? "All-time record" : "All-time records";

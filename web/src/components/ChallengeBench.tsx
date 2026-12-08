@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DailyPubKeyCard } from "@/components/DailyPubKeyCard";
+import { Pow2, Sup } from "@/components/MathText";
 import {
   RhoCanvas,
   type BrowserSolvableCurveId,
@@ -41,7 +42,6 @@ import {
   type PendingStatusResponse,
   type SubmitResponse,
 } from "@/lib/api";
-import { Sup } from "@/components/MathText";
 import { yearsToCrackBitcoinExp } from "@/lib/humanCopy";
 import {
   canonicalMessage,
@@ -768,7 +768,7 @@ export function ChallengeBench({
                     <code className="font-mono text-ink">R || S</code> where{" "}
                     <code className="font-mono text-ink">R = [r]G</code> is 32B FourQlib compressed
                     (prime-order subgroup <code className="font-mono text-ink">[N]R = O</code>, bit
-                    127 clear, <code className="font-mono text-ink">y0, y1 &lt; 2¹²⁷−1</code>),{" "}
+                    127 clear, <code className="font-mono text-ink">y0, y1 &lt; 2<Sup>127</Sup> − 1</code>),{" "}
                     <code className="font-mono text-ink">
                       h = LE(SHA-512(R || Q || msg)[0..32]) mod N
                     </code>
@@ -789,7 +789,7 @@ export function ChallengeBench({
                         : curve.id === "ed448"
                           ? "114B canonical RFC 8032 PureEd448 R||S"
                           : curve.id === "fourq"
-                            ? "64B strict SchnorrQ R||S, 0 <= S < N"
+                            ? "64B strict SchnorrQ R||S, 0 ≤ S < N"
                             : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
                       )
                     </label>
@@ -1010,9 +1010,9 @@ export function ChallengeBench({
                           .slice(0, 19)}{" "}
                         UTC
                       </span>
-                      ) are locked. Submissions at or above 2^60 effective work undergo independent
-                      offline verification before publishing to the ledger and Hall of Fame. You
-                      will not lose your time or placement while waiting.
+                      ) are locked. Submissions at or above <Pow2 exp={60} /> effective work undergo
+                      independent offline verification before publishing to the ledger and Hall of
+                      Fame. You will not lose your time or placement while waiting.
                     </p>
                     <div className="font-mono text-[11px] text-ink-muted">
                       Fingerprint: {pendingSubmit.receipt.signatureSha256.slice(0, 16)}
@@ -1049,7 +1049,7 @@ export function ChallengeBench({
                         to={`/proof/${acceptedSubmit.submission.id}`}
                         className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
                       >
-                        <span>Open proof card</span>
+                        <span>Open shareable proof card</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>

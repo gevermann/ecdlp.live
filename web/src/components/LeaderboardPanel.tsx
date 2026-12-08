@@ -38,13 +38,13 @@ export function LeaderboardPanel({
   entries,
   loading,
 }: LeaderboardPanelProps) {
-  const today = todayUtcDate();
+  const effectiveDate = utcDate || todayUtcDate();
   const curvesForTrack =
     track === "pairing"
-      ? getActivePairingCurves(today)
+      ? getActivePairingCurves(effectiveDate)
       : track === "prime"
-        ? getActivePrimeCurves(today)
-        : getActiveCurves(today);
+        ? getActivePrimeCurves(effectiveDate)
+        : getActiveCurves(effectiveDate);
 
   return (
     <section className="space-y-4 pt-2">

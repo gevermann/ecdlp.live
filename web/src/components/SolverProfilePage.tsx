@@ -186,7 +186,7 @@ export function SolverProfilePage({
       <div>
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
+          className="inline-flex items-center gap-1.5 py-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to leaderboard</span>
@@ -330,45 +330,74 @@ export function SolverProfilePage({
                   Proof history
                 </h2>
 
-                {data.curveBests.length > 1 && (
-                  <div
-                    role="tablist"
-                    aria-label="Filter proofs by curve"
-                    className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={curveFilter === "all"}
-                      onClick={() => setCurveFilter("all")}
-                      className={cn(
-                        "cursor-pointer transition-colors",
-                        curveFilter === "all"
-                          ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
-                          : "text-ink-faint hover:text-ink"
-                      )}
+                {data.curveBests.length > 1 &&
+                  (data.curveBests.length > 6 ? (
+                    <div className="flex items-center gap-2 text-xs">
+                      <label htmlFor="solver-curve-select" className="text-ink-muted">
+                        Curve
+                      </label>
+                      <div className="relative flex items-center">
+                        <select
+                          id="solver-curve-select"
+                          aria-label="Filter proofs by curve"
+                          value={curveFilter}
+                          onChange={(e) =>
+                            setCurveFilter(e.target.value as CurveId | "all")
+                          }
+                          className="h-8 appearance-none rounded-[3px] border border-ink/18 bg-paper-lift pl-2.5 pr-7 text-xs font-medium text-ink hover:border-ink/35 focus-visible:outline-2 focus-visible:outline-oxblood cursor-pointer"
+                        >
+                          <option value="all">All ({data.totalSolves})</option>
+                          {data.curveBests.map((item) => (
+                            <option key={item.curveId} value={item.curveId}>
+                              {CURVE_PRESENTATION[item.curveId].curveName} ({item.solveCount})
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      role="tablist"
+                      aria-label="Filter proofs by curve"
+                      className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs"
                     >
-                      all ({data.totalSolves})
-                    </button>
-                    {data.curveBests.map((item) => (
                       <button
-                        key={item.curveId}
                         type="button"
                         role="tab"
-                        aria-selected={curveFilter === item.curveId}
-                        onClick={() => setCurveFilter(item.curveId)}
+                        aria-selected={curveFilter === "all"}
+                        onClick={() => setCurveFilter("all")}
                         className={cn(
-                          "cursor-pointer whitespace-nowrap transition-colors",
-                          curveFilter === item.curveId
+                          "cursor-pointer py-1 transition-colors",
+                          curveFilter === "all"
                             ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
-                            : "text-ink-faint hover:text-ink"
+                            : "text-ink-secondary hover:text-ink"
                         )}
                       >
-                        {CURVE_PRESENTATION[item.curveId].curveName.split(" ")[0]}
+                        All ({data.totalSolves})
                       </button>
-                    ))}
-                  </div>
-                )}
+                      {data.curveBests.map((item) => (
+                        <button
+                          key={item.curveId}
+                          type="button"
+                          role="tab"
+                          aria-selected={curveFilter === item.curveId}
+                          onClick={() => setCurveFilter(item.curveId)}
+                          className={cn(
+                            "cursor-pointer py-1 whitespace-nowrap transition-colors",
+                            curveFilter === item.curveId
+                              ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
+                              : "text-ink-secondary hover:text-ink"
+                          )}
+                        >
+                          {CURVE_PRESENTATION[item.curveId].curveName.split(" ")[0]}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
               </div>
             </div>
 
@@ -394,10 +423,18 @@ export function SolverProfilePage({
                             <CurveGlyph curveId={entry.curveId} color={pres.accent} size={13} />
                             <span>{pres.curveName}</span>
                           </Link>
-                          <div className="text-right tabular">
-                            <span className="font-semibold text-ink">
+                          <div className="text-right tabular shrink-0">
+                            <div className="font-semibold text-ink whitespace-nowrap">
                               {formatDurationMs(entry.solveMs)}
-                            </span>
+                            </div>
+                            {entry.computeMs !== null && (
+                              <div
+                                title="Self-reported local compute time (unverified); ranking uses verifiable elapsed time since 00:00 UTC drand drop"
+                                className="text-[11px] text-ink-muted whitespace-nowrap"
+                              >
+                                self-reported compute {formatDurationMs(entry.computeMs)}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -411,7 +448,10 @@ export function SolverProfilePage({
                           </span>
                           <div className="inline-flex items-center gap-3">
                             {audit?.status === "valid" ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-medium text-moss">
+                              <span
+                                title={audit.label}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-moss"
+                              >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Verified
                               </span>
@@ -425,16 +465,16 @@ export function SolverProfilePage({
                                 type="button"
                                 disabled={audit?.status === "checking" || !entry.beaconRandomnessHex}
                                 onClick={() => void verifyProof(entry)}
-                                className="editorial-link text-xs text-ink-secondary cursor-pointer disabled:opacity-40"
+                                className="editorial-link py-1.5 -my-1 text-xs text-ink-secondary cursor-pointer disabled:opacity-40"
                               >
                                 {audit?.status === "checking" ? "Verifying…" : "Verify"}
                               </button>
                             )}
                             <Link
                               to={`/proof/${entry.id}`}
-                              className="inline-flex items-center gap-0.5 text-xs font-medium text-oxblood hover:underline"
+                              className="inline-flex items-center gap-0.5 py-1.5 -my-1 text-xs font-medium text-oxblood hover:underline"
                             >
-                              <span>Proof</span>
+                              <span>Proof #{entry.id}</span>
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </Link>
                           </div>
@@ -449,9 +489,14 @@ export function SolverProfilePage({
                   <table className="w-full text-left border-collapse text-xs border-b border-ink/18">
                     <thead>
                       <tr className="border-b-[1.5px] border-ink/26 text-[11.5px] text-ink-muted">
-                        <th className="py-2 pr-3 font-normal w-[132px]">Date</th>
+                        <th className="py-2 pr-3 font-normal w-[144px]">Date (UTC)</th>
                         <th className="py-2 px-3 font-normal w-[190px]">Curve</th>
-                        <th className="py-2 px-3 font-normal">Solve time</th>
+                        <th
+                          className="py-2 px-3 font-normal"
+                          title="Verifiable elapsed time since 00:00 UTC drand drop (self-reported local compute shown beneath when supplied)"
+                        >
+                          <span className="metric-dotted">Solve time</span>
+                        </th>
                         <th className="py-2 pl-3 text-right font-normal w-[195px]">Proof</th>
                       </tr>
                     </thead>
@@ -485,10 +530,10 @@ export function SolverProfilePage({
                                 </span>
                                 {entry.computeMs !== null && (
                                   <span
-                                    title="Self-reported local compute time (unverified)"
+                                    title="Self-reported local compute time (unverified); ranking uses verifiable elapsed time since 00:00 UTC drand drop"
                                     className="text-[11.5px] text-ink-muted tabular whitespace-nowrap"
                                   >
-                                    compute {formatDurationMs(entry.computeMs)}
+                                    self-reported compute {formatDurationMs(entry.computeMs)}
                                   </span>
                                 )}
                               </div>

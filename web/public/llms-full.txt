@@ -3,7 +3,7 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render images:** https://ecdlp.live/og-image.png?v=4.8.5 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.8.5 (Pairing-friendly curves)
+**Social render images:** https://ecdlp.live/og-image.png?v=4.8.6 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.8.6 (Pairing-friendly curves)
 **Official X tracker:** https://x.com/ecdlplive
 
 ## Summary
@@ -24,11 +24,11 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 
 ## Key Derivation (Full IETF RFC 9380, Map Version `rfc9380-v1`)
 
-- **Input message:** `ecdlp.live:v1:round:<round>:<randomness_32B_hex>`
+- **Input message:** `ecdlp.live:v1:round:<round>:<randomness_32B>` (ASCII prefix concatenated with the raw 32-byte binary beacon randomness)
 - **Domain Separation Tag (DST):** `ECDLP.LIVE-V1-with-<SUITE_ID>`
 - **Map:** IETF RFC 9380 random-oracle two-point sum (`hash_to_curve`), zero try-and-increment loops, verified byte-for-byte between Rust (`ecdlp-core`) and TypeScript (`worker/src/crypto.ts`).
 
-| Curve | Tier | Bits | Expected Pollard's Rho Work | RFC 9380 Suite ID | Spec | Map | L | Z |
+| Curve | Tier | Bits | Expected Work | RFC 9380 Suite ID | Spec | Map | L | Z |
 |---|---|---:|---|---|---|---|---:|---:|
 | `ecdlp-36` | Browser warm-up | 36 | `2^18` ops | `ECDLP36_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 21B | -5 |
 | `ecdlp-52` | Daily sprint | 52 | `2^26` ops | `ECDLP52_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 23B | -3 |

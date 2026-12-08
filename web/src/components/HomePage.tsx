@@ -102,12 +102,15 @@ export function HomePage({
     };
   }, [today, loadOverview]);
 
+  const isPairing = activeTrack === "pairing";
+  const effectiveDate = overview?.beacon?.utcDate ?? today;
+
   useEffect(() => {
     if (!ledgerOpen) return;
     const ac = new AbortController();
     setLoadingLb(true);
     fetchLeaderboard(
-      { scope: lbScope, curve: lbCurve, utcDate: today, track: activeTrack },
+      { scope: lbScope, curve: lbCurve, utcDate: effectiveDate, track: activeTrack },
       ac.signal
     )
       .then((res) => {
@@ -120,7 +123,7 @@ export function HomePage({
         if (!ac.signal.aborted) setLoadingLb(false);
       });
     return () => ac.abort();
-  }, [ledgerOpen, lbScope, lbCurve, today, activeTrack]);
+  }, [ledgerOpen, lbScope, lbCurve, effectiveDate, activeTrack]);
 
   const openCurve = useCallback(
     (curveId: CurveId) => {
@@ -129,8 +132,6 @@ export function HomePage({
     [navigate]
   );
 
-  const isPairing = activeTrack === "pairing";
-  const effectiveDate = overview?.beacon?.utcDate ?? today;
   const activePrimeLadder = getActivePrimeLadderCurves(effectiveDate);
   const activePairingLadder = getActivePairingLadderCurves(effectiveDate);
   const activeAuxiliary = getActiveAuxiliaryCurves(effectiveDate);
@@ -138,7 +139,7 @@ export function HomePage({
   const skeletonAboveCount = trackMetaList.filter((c) => !c.belowProductionLine).length;
   const skeletonBelowCount = trackMetaList.filter((c) => c.belowProductionLine).length;
 
-  // Select the single biggest verified achievement across all 32 curves:
+  // Select the single biggest verified achievement across all 33 curves:
   // production breaches take top priority; otherwise highest effective security work
   // (shared /264 log2 scale), breaking ties by most recent verification timestamp, then bit width.
   const latestBiggestAchievement = useMemo(() => {
@@ -175,7 +176,11 @@ export function HomePage({
   // Quietly highlight the hardest broken pairing curve when viewing the Prime track so visitors discover /pairings
   const hardestBrokenPairing = overview?.curves
     .filter((c) => c.track === "pairing" && c.allTimeRecord !== null)
-    .sort((a, b) => b.bits - a.bits)[0];
+    .sort((a, b) =>
+      b.effectiveSecurityBits !== a.effectiveSecurityBits
+        ? b.effectiveSecurityBits - a.effectiveSecurityBits
+        : b.bits - a.bits
+    )[0];
 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 sm:px-8">
@@ -184,7 +189,7 @@ export function HomePage({
         <svg
           viewBox="0 0 290 96"
           aria-hidden="true"
-          className="pointer-events-none hidden lg:block absolute right-0 top-1.5 w-[224px] h-[74px] overflow-visible select-none"
+          className="pointer-events-none hidden lg:block absolute right-[-4px] top-2 w-[196px] h-[65px] overflow-visible select-none"
         >
           <defs>
             <linearGradient id="hero-ec-fade" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -394,7 +399,7 @@ export function HomePage({
             const isExpanded = auxOpen || auxBreachedCanaryCount > 0;
             const auxLegacy = auxItems.filter((c) => !c.belowProductionLine);
             const auxCanaries = auxItems.filter((c) => c.belowProductionLine);
-            const auxNameList = [...auxCanaries, ...auxLegacy]
+            const auxNameList = [...auxLegacy, ...auxCanaries]
               .map((c) => CURVE_PRESENTATION[c.id].curveName)
               .join(", ");
             const auxCountLabel = `${auxItems.length} ${auxItems.length === 1 ? "curve" : "curves"}`;
@@ -405,7 +410,7 @@ export function HomePage({
                     auxCanaryNames.length === 1
                       ? `${auxCanaryNames[0]} sits`
                       : `${auxCanaryNames.slice(0, -1).join(", ")} and ${auxCanaryNames[auxCanaryNames.length - 1]} sit`
-                  } below the production canary line and enter offline validation before publishing.`
+                  } below the Production Use Line and enter offline validation before publishing.`
                 : "";
 
             const renderAuxRow = (curve: CurveOverviewItem) => {
@@ -555,7 +560,7 @@ export function HomePage({
                     <span className="font-editorial italic text-[13.5px] text-ink-secondary group-hover:text-oxblood transition-colors shrink-0">
                       Auxiliary challenges
                     </span>
-                    <span aria-hidden="true" className="hidden sm:inline text-[11.5px] text-ink-muted">
+                    <span aria-hidden="true" className="text-[11.5px] text-ink-muted">
                       ·
                     </span>
                     <span className="text-[11.5px] text-ink-muted truncate">
@@ -635,12 +640,11 @@ export function HomePage({
           <div
             style={
               {
-                "--row-wash": latestBiggestAchievement.pres.rowWash,
-                "--row-wash-hover": latestBiggestAchievement.pres.rowWashHover,
+                backgroundColor: latestBiggestAchievement.pres.rowWash,
                 borderLeftColor: latestBiggestAchievement.pres.accent,
               } as CSSProperties
             }
-            className="ledger-specimen-row flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-[2.5px] px-4 py-4 sm:px-5"
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-[2.5px] px-4 py-4 sm:px-5"
           >
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -752,7 +756,7 @@ export function HomePage({
                 onCurveFilterChange={setLbCurve}
                 track={activeTrack}
                 onOpenCurve={openCurve}
-                utcDate={today}
+                utcDate={effectiveDate}
                 entries={lbEntries}
                 loading={loadingLb}
               />

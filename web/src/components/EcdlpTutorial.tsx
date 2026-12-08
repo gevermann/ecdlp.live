@@ -987,7 +987,7 @@ export function EcdlpTutorial() {
   const rhoReachedCollision = rhoStepCursor >= rhoData.trail.length - 1;
 
   return (
-    <section id="ecdlp-tutorial" className="space-y-6">
+    <section id="ecdlp-tutorial" className="space-y-6 scroll-mt-20">
       <div className="space-y-4">
         <div className="max-w-[70ch] space-y-1.5">
           <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
@@ -1601,7 +1601,8 @@ export function EcdlpTutorial() {
                 {movCursor === 7 && (
                   <>
                     <div className="text-ink-subtle">
-                      f<Sub>raw</Sub> norm = {movData.hTrace.fRawModNorm.toString()} (mod 283) ≢ 1
+                      f<Sub>raw</Sub> norm = {movData.hTrace.fRawModNorm.toString()} (mod 283){" "}
+                      {movData.hTrace.fRawModNorm === 1n ? "≡ 1" : "≢ 1"}
                     </div>
                     <div className="text-ochre">
                       f<Sup>p−1</Sup> = f̄·f<Sup>−1</Sup> = {movData.hTrace.fEasy.re.toString()} +{" "}

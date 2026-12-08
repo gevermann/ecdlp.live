@@ -73,7 +73,7 @@ What [scripts/safe-deploy.mjs](../scripts/safe-deploy.mjs) enforces automaticall
 
 ## Two-Tier Rollback Procedures ([scripts/rollback.mjs](../scripts/rollback.mjs))
 
-### Tier 1 — Instant Worker-Only Rollback (Zero Data Loss, ~15s)
+### Tier 1: Instant Worker-Only Rollback (Zero Data Loss, ~15s)
 
 Use when the migrated schema is healthy (forward/backward compatible) and only the new Worker/frontend code needs to be reverted. **Preserves all new submissions written since the deploy.**
 
@@ -91,7 +91,7 @@ What Tier 1 does:
 3. Calls `POST /api/admin/cache/purge` (if `ADMIN_TOKEN` is set in the environment) to clear stale Workers Cache tags.
 4. Verifies `/api/health` responds `ok: true` with the reverted version.
 
-### Tier 2 — Full Worker + D1 Time Travel Rollback (Destructive to Post-Deploy Writes)
+### Tier 2: Full Worker + D1 Time Travel Rollback (Destructive to Post-Deploy Writes)
 
 Use **only** if a bad migration corrupted D1 data and must be rewound to the pre-deploy bookmark.
 

@@ -1,8 +1,10 @@
-import { useEffect } from "react";
+import { Fragment, useEffect, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Copy } from "lucide-react";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
   DRAND_QUICKNET,
@@ -12,7 +14,9 @@ import {
   getActivePairingLadderCurves,
   getActivePrimeCurves,
   getActivePrimeLadderCurves,
+  getCurveMeta,
   H2C_DERIVATION_VERSION,
+  isBelowProductionLine,
   isCurveActiveOnDate,
   RFC9380_SPECS,
   SMALL_AND_112_PARAMS,
@@ -66,7 +70,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           ? "Public keys (Ed25519 & Ed448)"
           : "Public keys (Ed25519)",
       spec: hasFourQ
-        ? "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748); 32-byte canonical FourQlib compressed y0 || y1 with bit-126 sign bit (bit 127 clear, y0, y1 < 2^127 - 1) for FourQ."
+        ? "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748); 32-byte canonical FourQlib compressed y0 || y1 (y0, y1 < 2^127 - 1, bit 127 clear, bit 255 = bit 126 of x0 or x1) for FourQ."
         : hasEd448
           ? "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748)."
           : "32-byte compressed y with x sign bit (RFC 8032; X25519 u-coordinate also shown per RFC 7748).",
@@ -85,7 +89,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
     },
     {
       label: "Signed message",
-      spec: `ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b ECDSA, SHA-384 on P-384, SHA-512 on ${[hasP521 ? "P-521" : null, "Ed25519", hasFourQ ? "FourQ" : null].filter(Boolean).join("/")}${hasEd448 ? ", SHAKE256 on Ed448" : ""}).`,
+      spec: `Daily: ecdlp.live|v1|<curve_id>|<round>|<handle>; Vault: ecdlp.live|v1|special|<slug>|<handle> (UTF-8; SHA-256 on all other ECDSA curves, SHA-384 on P-384, SHA-512 on ${[hasP521 ? "P-521" : null, "Ed25519", hasFourQ ? "FourQ" : null].filter(Boolean).join("/")}${hasEd448 ? ", SHAKE256 on Ed448" : ""}).`,
     },
     {
       label: "Handle & deduplication",
@@ -106,7 +110,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
     },
     {
       method: "GET",
-      path: "/api/leaderboard?scope=daily|alltime&curve=all|<curve_id>&date=YYYY-MM-DD",
+      path: "/api/leaderboard?scope=daily|alltime&curve=all|<curve_id>&track=prime|pairing&date=YYYY-MM-DD",
       summary: "Tiered proof ledger (fastest only for ≤32-bit effective work: ECDLP-36/52/64, SS-36/52; all proofs for larger curves).",
     },
     {
@@ -143,8 +147,8 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
     {
       method: "POST",
       path: "/api/submissions",
-      body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }",
-      summary: "Submit a verified break (publishes immediately below 2⁶⁰ work; returns HTTP 202 pending validation at or above 2⁶⁰ work or below the production line).",
+      body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms?, client_meta? }",
+      summary: "Submit a verified break (publishes immediately below 2⁶⁰ work; returns HTTP 202 pending validation at or above 2⁶⁰ work or below the Production Use Line).",
     },
     {
       method: "GET",
@@ -158,9 +162,20 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
     },
     {
       method: "POST",
-      path: "/api/special/<slug>/submissions",
+      path: "/api/special/<slug>/verify",
       body: "{ handle, signature_hex, public_key_hex? }",
+      summary: "Stateless dry-run verifier for any Vault public key (or custom test public key).",
+    },
+    {
+      method: "POST",
+      path: "/api/special/<slug>/submissions",
+      body: "{ handle, signature_hex, public_key_hex?, client_meta? }",
       summary: "Submit a signature for a Vault key (always enters offline validation, HTTP 202, before publishing or flipping the global canary).",
+    },
+    {
+      method: "GET",
+      path: "/api/special/proof/<id>/bundle",
+      summary: "Standalone offline verification JSON bundle for a published Vault proof.",
     },
     {
       method: "GET",
@@ -173,7 +188,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 drand    = quicknet (bls-unchained-g1-rfc9380)
 chain    = ${DRAND_QUICKNET.chainHash}
 map_ver  = ${H2C_DERIVATION_VERSION}
-h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B_hex
+h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B
 Q        = RFC9380_hash_to_curve(h2c_msg, "ECDLP.LIVE-V1-with-<SUITE_ID>")
 pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q)${hasFourQ ? " | FourQ_32B_compressed(Q)" : ""}
 payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
@@ -181,6 +196,24 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
   const auxListText = activeAuxiliary
     .map((c) => (c.id === "fourq" ? "FourQ over GF((2¹²⁷ − 1)²)" : c.displayName))
     .join(", ");
+
+  const sswuExtras = [
+    hasBp256 ? "BrainpoolP256r1" : null,
+    "MNT4-126",
+    hasCp3 ? "CP3-240" : null,
+    hasMnt6 ? "MNT6-159" : null,
+  ].filter((x): x is string => Boolean(x));
+  const sswuListText =
+    sswuExtras.length <= 1
+      ? `other prime curves and ${sswuExtras[0]}`
+      : `other prime curves, ${sswuExtras.slice(0, -1).join(", ")}, and ${sswuExtras[sswuExtras.length - 1]}`;
+
+  const activeCustomPrimeIds = activeCustomParamIds.filter(
+    (id) => getCurveMeta(id).track === "prime"
+  );
+  const activeCustomPairingIds = activeCustomParamIds.filter(
+    (id) => getCurveMeta(id).track === "pairing"
+  );
 
   useEffect(() => {
     if (scrollProtocol) {
@@ -195,20 +228,20 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-ink-subtle hover:text-oxblood transition-colors"
+            className="inline-flex items-center gap-1.5 py-1.5 text-ink-secondary hover:text-oxblood transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
           </Link>
 
-          <nav aria-label="Page sections" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-subtle">
-            <a href="#overview" className="hover:text-ink">
+          <nav aria-label="Page sections" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-secondary">
+            <a href="#overview" className="py-1 editorial-link hover:text-oxblood">
               Overview
             </a>
-            <a href="#fairness" className="hover:text-ink">
+            <a href="#fairness" className="py-1 editorial-link hover:text-oxblood">
               Fairness &amp; verification
             </a>
-            <a href="#protocol" className="editorial-link text-oxblood">
+            <a href="#protocol" className="py-1 editorial-link hover:text-oxblood">
               Protocol &amp; API
             </a>
           </nav>
@@ -243,7 +276,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
                 {" "}
                 plus {activeAuxiliary.length} auxiliary{" "}
                 {activeAuxiliary.length === 1 ? "challenge" : "challenges"} ({auxListText}) tucked
-                beneath The Vault
+                beneath The Vault bar on the home page
               </>
             )}
             . Across both tracks, {activePrimeCurves.length} curves target{" "}
@@ -254,8 +287,8 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
           <p>
             Given a curve generator G and target point Q = [d]G, finding d is the Elliptic Curve
             Discrete Logarithm Problem (ECDLP). To claim a solve without revealing d, use it to sign{" "}
-            <code className="bg-paper-lift/80 px-1.5 py-0.5 font-mono text-[12.5px] text-oxblood break-all">
-              ecdlp.live|v1|&lt;curve&gt;|&lt;round&gt;|&lt;handle&gt;
+            <code className="bg-paper-lift/80 px-1.5 py-0.5 font-mono text-[12.5px] text-oxblood [overflow-wrap:anywhere]">
+              ecdlp.live|v1|&lt;curve_id&gt;|&lt;round&gt;|&lt;handle&gt;
             </code>{" "}
             and submit the signature. Including your handle inside the message stops anyone from
             hijacking your submission in transit. If a valid signature ever lands on a curve below
@@ -312,14 +345,14 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
                 src="/canary-finch.png"
                 width={196}
                 height={193}
-                alt="Watchful crimson finch perched on the dashed Production Use Line"
+                alt="Watchful crimson finch perched on the tapered Production Use Line"
                 className="finch-day-img w-full h-full object-contain pointer-events-none"
               />
               <img
                 src="/canary-finch-night.png"
                 width={196}
                 height={193}
-                alt="Watchful crimson finch perched on the dashed Production Use Line"
+                alt="Watchful crimson finch perched on the tapered Production Use Line"
                 className="finch-night-img w-full h-full object-contain pointer-events-none"
               />
             </span>
@@ -387,7 +420,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
             <button
               type="button"
               onClick={() => copy("derivation", derivationFormula)}
-              className="inline-flex items-center gap-1 text-xs text-ink-secondary hover:text-oxblood transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 py-1.5 px-2 -my-1 -mr-2 text-xs text-ink-secondary hover:text-oxblood transition-colors cursor-pointer"
             >
               {copiedKey === "derivation" ? (
                 <>
@@ -414,18 +447,18 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
           <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
             Key and signature formats
           </h3>
-          <div className="overflow-x-auto">
+          <div className="sm:overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20">
               <tbody className="divide-y divide-ink/8">
                 {formatRows.map((row) => (
-                  <tr key={row.label} className="align-top">
+                  <tr key={row.label} className="block sm:table-row align-top py-2.5 sm:py-0">
                     <th
                       scope="row"
-                      className="py-2.5 pr-4 font-medium text-ink whitespace-nowrap w-[230px]"
+                      className="block sm:table-cell sm:py-2.5 sm:pr-4 font-medium text-ink sm:whitespace-nowrap sm:w-[230px]"
                     >
                       {row.label}
                     </th>
-                    <td className="py-2.5 text-ink-body text-xs leading-relaxed">
+                    <td className="block sm:table-cell pt-0.5 sm:py-2.5 text-ink-body text-xs leading-relaxed">
                       {row.spec}
                     </td>
                   </tr>
@@ -442,21 +475,23 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
           </h3>
           <ul className="divide-y divide-ink/8 border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20 bg-paper-lift/65">
             {apiEndpoints.map((ep) => (
-              <li key={ep.path} className="px-4 py-3 space-y-1">
-                <div className="overflow-x-auto">
-                  <div className="inline-flex items-baseline gap-2.5 font-mono text-[12px] whitespace-nowrap">
-                    <span
-                      className={
-                        ep.method === "POST"
-                          ? "font-semibold text-oxblood"
-                          : "font-semibold text-moss"
-                      }
-                    >
-                      {ep.method}
+              <li key={ep.path} className="px-3.5 sm:px-4 py-3 space-y-1">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 font-mono text-[12px]">
+                  <span
+                    className={
+                      ep.method === "POST"
+                        ? "font-semibold text-oxblood shrink-0"
+                        : "font-semibold text-moss shrink-0"
+                    }
+                  >
+                    {ep.method}
+                  </span>
+                  <span className="text-ink [overflow-wrap:anywhere]">{ep.path}</span>
+                  {ep.body && (
+                    <span className="text-ink-subtle text-[11.5px] [overflow-wrap:anywhere]">
+                      {ep.body}
                     </span>
-                    <span className="text-ink">{ep.path}</span>
-                    {ep.body && <span className="text-ink-subtle">{ep.body}</span>}
-                  </div>
+                  )}
                 </div>
                 <p className="text-xs text-ink-subtle">{ep.summary}</p>
               </li>
@@ -470,52 +505,113 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
             <summary className="cursor-pointer font-medium text-ink select-none">
               RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all {activeCurves.length} curves)
             </summary>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left font-mono text-[11px]">
-                <thead>
-                  <tr className="border-b-[1.5px] border-ink/24 text-ink-faint">
-                    <th className="py-1.5 pr-3 font-normal">Curve</th>
-                    <th className="py-1.5 px-3 font-normal">Suite ID</th>
-                    <th className="py-1.5 px-3 font-normal">Spec</th>
-                    <th className="py-1.5 px-2 font-normal text-right">L</th>
-                    <th className="py-1.5 pl-2 font-normal text-right">Z</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink/8 text-ink">
-                  {activeCurves.map((c) => {
-                    const s = RFC9380_SPECS[c.id];
-                    return (
-                      <tr key={c.id}>
-                        <td className="py-1.5 pr-3 text-oxblood font-medium whitespace-nowrap">
-                          {c.id}
-                        </td>
-                        <td className="py-1.5 px-3 whitespace-nowrap" title={`DST: ${s.dst}`}>
-                          {s.suiteId}
-                        </td>
-                        <td className="py-1.5 px-3 text-ink-subtle whitespace-nowrap">
-                          {s.rfcSection}
-                        </td>
-                        <td className="py-1.5 px-2 text-right tabular whitespace-nowrap">{s.L}B</td>
-                        <td className="py-1.5 pl-2 text-right tabular whitespace-nowrap">
-                          {s.zSigned}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="mt-2.5 font-sans text-[11px] text-ink-faint">
+            <div className="mt-3 space-y-5">
+              {(
+                [
+                  {
+                    key: "prime",
+                    heading: hasFourQ
+                      ? `Prime & extension curves (${activePrimeCurves.length})`
+                      : `Prime curves (${activePrimeCurves.length})`,
+                    list: activePrimeCurves,
+                  },
+                  {
+                    key: "pairing",
+                    heading: `Pairing-friendly curves (${activePairingCurves.length})`,
+                    list: activePairingCurves,
+                  },
+                ] as const
+              ).map((group) => (
+                <div key={group.key} className="space-y-1.5">
+                  <div className="font-editorial italic text-[13.5px] text-ink-secondary">
+                    {group.heading}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left font-mono text-[11px] border-separate border-spacing-y-[2px]">
+                      <thead>
+                        <tr className="text-ink-muted">
+                          <th className="py-1 pr-3 pl-2 font-normal">Curve</th>
+                          <th className="py-1 px-3 font-normal">Suite ID</th>
+                          <th className="py-1 px-3 font-normal">Spec</th>
+                          <th className="py-1 px-2 font-normal text-right">L</th>
+                          <th className="py-1 pl-2 pr-2 font-normal text-right">Z</th>
+                        </tr>
+                      </thead>
+                      <tbody className="text-ink">
+                        {group.list.map((c, idx) => {
+                          const s = RFC9380_SPECS[c.id];
+                          const pres = CURVE_PRESENTATION[c.id];
+                          const isFirstProd =
+                            isBelowProductionLine(c.id) &&
+                            (idx === 0 || !isBelowProductionLine(group.list[idx - 1].id));
+                          const washStyle = {
+                            "--row-wash": pres.rowWash,
+                            "--row-wash-hover": pres.rowWashHover,
+                          } as CSSProperties;
+                          return (
+                            <Fragment key={c.id}>
+                              {isFirstProd && (
+                                <tr>
+                                  <td colSpan={5} className="py-1.5 px-1">
+                                    <div className="flex items-center gap-2.5">
+                                      <span className="font-editorial italic text-[11.5px] font-medium text-prod-line shrink-0">
+                                        Production use line
+                                      </span>
+                                      <span
+                                        aria-hidden="true"
+                                        className="flex-1 h-[1.25px]"
+                                        style={{
+                                          background:
+                                            "linear-gradient(90deg, var(--accent-prod-line) 0%, var(--accent-prod-line) 74%, transparent 100%)",
+                                        }}
+                                      />
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                              <tr style={washStyle} className="ledger-specimen-row">
+                                <td className="py-1.5 pr-3 pl-2 font-sans font-medium whitespace-nowrap">
+                                  <Link
+                                    to={`/curve/${c.id}`}
+                                    className="inline-flex items-center gap-1.5 text-ink hover:text-oxblood transition-colors"
+                                  >
+                                    <CurveGlyph curveId={c.id} color={pres.accent} size={13} />
+                                    <span>{pres.curveName}</span>
+                                    <span className="font-mono text-[10px] text-ink-muted">
+                                      ({c.id})
+                                    </span>
+                                  </Link>
+                                </td>
+                                <td className="py-1.5 px-3 whitespace-nowrap" title={`DST: ${s.dst}`}>
+                                  {s.suiteId}
+                                </td>
+                                <td className="py-1.5 px-3 text-ink-subtle whitespace-nowrap">
+                                  {s.rfcSection}
+                                </td>
+                                <td className="py-1.5 px-2 text-right tabular whitespace-nowrap">
+                                  {s.L}B
+                                </td>
+                                <td className="py-1.5 pl-2 pr-2 text-right tabular whitespace-nowrap">
+                                  {s.zSigned}
+                                </td>
+                              </tr>
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+              <p className="font-sans text-[11px] text-ink-muted">
                 Domain Separation Tag per RFC 9380 §3.1:{" "}
                 <code className="font-mono text-ink">
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
                 . Standard production curves (Ed25519, secp256k1, P-256, P-384
                 {hasEd448 ? ", Ed448" : ""}
-                {hasP521 ? ", P-521" : ""}, and BLS12-381 G<Sub>1</Sub>) use official §8 suites;
-                other prime curves
-                {hasBp256 ? ", BrainpoolP256r1" : ""}, MNT4-126
-                {hasCp3 ? ", CP3-240" : ""}
-                {hasMnt6 ? ", and MNT6-159" : ""} use §6.6.2 SSWU (with cofactor clearing{" "}
+                {hasP521 ? ", P-521" : ""}, and BLS12-381 G<Sub>1</Sub>) use official §8 suites;{" "}
+                {sswuListText} use §6.6.2 SSWU (with cofactor clearing{" "}
                 <code className="font-mono">[h]P</code> where <code className="font-mono">h &gt; 1</code>
                 ),
                 {hasFourQ && (
@@ -530,7 +626,8 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
                 {hasSecp144k1 ? (
                   <>
                     <code className="font-mono">secp144k1</code> (
-                    <code className="font-mono">a = 0</code>) plus the supersingular and BN curves
+                    <code className="font-mono">a = 0, b = 7</code>) plus the supersingular and BN
+                    curves
                   </>
                 ) : (
                   <>the supersingular and BN curves</>
@@ -542,40 +639,101 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
 
           <details className="py-3 text-xs">
             <summary className="cursor-pointer font-medium text-ink select-none">
-              Weierstrass curve parameters (prime &amp; pairing-friendly)
+              Custom / non-NIST Weierstrass curve parameters (prime &amp; pairing-friendly)
             </summary>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left font-mono text-[11px]">
-                <thead>
-                  <tr className="border-b-[1.5px] border-ink/24 text-ink-faint">
-                    <th className="py-1.5 pr-3 font-normal">Curve</th>
-                    <th className="py-1.5 px-3 font-normal">Prime p</th>
-                    <th className="py-1.5 px-3 font-normal">a, b</th>
-                    <th className="py-1.5 pl-3 font-normal">Order n (h)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink/8 text-ink">
-                  {activeCustomParamIds.map((id) => {
-                    const c = SMALL_AND_112_PARAMS[id];
-                    const aLabel = c.a === c.p - 3n ? "p−3" : `0x${c.a.toString(16)}`;
-                    return (
-                      <tr key={id}>
-                        <td className="py-1.5 pr-3 text-oxblood font-medium whitespace-nowrap">
-                          {id}
-                        </td>
-                        <td className="py-1.5 px-3 whitespace-nowrap">0x{c.p.toString(16)}</td>
-                        <td className="py-1.5 px-3 whitespace-nowrap">
-                          a={aLabel}, b=0x{c.b.toString(16)}
-                        </td>
-                        <td className="py-1.5 pl-3 whitespace-nowrap">
-                          0x{c.n.toString(16)}
-                          {c.h > 1n ? ` (h=0x${c.h.toString(16)})` : ""}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="mt-3 space-y-5">
+              {(
+                [
+                  {
+                    key: "prime",
+                    heading: `Prime curves (${activeCustomPrimeIds.length})`,
+                    ids: activeCustomPrimeIds,
+                  },
+                  {
+                    key: "pairing",
+                    heading: `Pairing-friendly curves (${activeCustomPairingIds.length})`,
+                    ids: activeCustomPairingIds,
+                  },
+                ] as const
+              )
+                .filter((g) => g.ids.length > 0)
+                .map((group) => (
+                  <div key={group.key} className="space-y-1.5">
+                    <div className="font-editorial italic text-[13.5px] text-ink-secondary">
+                      {group.heading}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left font-mono text-[11px] border-separate border-spacing-y-[2px]">
+                        <thead>
+                          <tr className="text-ink-muted">
+                            <th className="py-1 pr-3 pl-2 font-normal">Curve</th>
+                            <th className="py-1 px-3 font-normal">Prime p</th>
+                            <th className="py-1 px-3 font-normal">a, b</th>
+                            <th className="py-1 pl-3 pr-2 font-normal">Order n (h)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="text-ink">
+                          {group.ids.map((id, idx) => {
+                            const c = SMALL_AND_112_PARAMS[id];
+                            const pres = CURVE_PRESENTATION[id];
+                            const aLabel = c.a === c.p - 3n ? "p−3" : `0x${c.a.toString(16)}`;
+                            const isFirstProd =
+                              isBelowProductionLine(id) &&
+                              (idx === 0 || !isBelowProductionLine(group.ids[idx - 1]));
+                            const washStyle = {
+                              "--row-wash": pres.rowWash,
+                              "--row-wash-hover": pres.rowWashHover,
+                            } as CSSProperties;
+                            return (
+                              <Fragment key={id}>
+                                {isFirstProd && (
+                                  <tr>
+                                    <td colSpan={4} className="py-1.5 px-1">
+                                      <div className="flex items-center gap-2.5">
+                                        <span className="font-editorial italic text-[11.5px] font-medium text-prod-line shrink-0">
+                                          Production use line
+                                        </span>
+                                        <span
+                                          aria-hidden="true"
+                                          className="flex-1 h-[1.25px]"
+                                          style={{
+                                            background:
+                                              "linear-gradient(90deg, var(--accent-prod-line) 0%, var(--accent-prod-line) 74%, transparent 100%)",
+                                          }}
+                                        />
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                                <tr style={washStyle} className="ledger-specimen-row">
+                                  <td className="py-1.5 pr-3 pl-2 font-sans font-medium whitespace-nowrap">
+                                    <Link
+                                      to={`/curve/${id}`}
+                                      className="inline-flex items-center gap-1.5 text-ink hover:text-oxblood transition-colors"
+                                    >
+                                      <CurveGlyph curveId={id} color={pres.accent} size={13} />
+                                      <span>{pres.curveName}</span>
+                                    </Link>
+                                  </td>
+                                  <td className="py-1.5 px-3 whitespace-nowrap">
+                                    0x{c.p.toString(16)}
+                                  </td>
+                                  <td className="py-1.5 px-3 whitespace-nowrap">
+                                    a={aLabel}, b=0x{c.b.toString(16)}
+                                  </td>
+                                  <td className="py-1.5 pl-3 pr-2 whitespace-nowrap">
+                                    0x{c.n.toString(16)}
+                                    {c.h > 1n ? ` (h=0x${c.h.toString(16)})` : ""}
+                                  </td>
+                                </tr>
+                              </Fragment>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
             </div>
           </details>
         </div>

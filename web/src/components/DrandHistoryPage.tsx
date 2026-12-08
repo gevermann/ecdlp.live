@@ -42,6 +42,7 @@ import {
   getActivePairingCurves,
   getActivePrimeCurves,
   getCurveMeta,
+  getCurveMinDate,
   isBelowProductionLine,
   isCurveActiveOnDate,
   isCurveId,
@@ -82,16 +83,19 @@ function shortCurveLabel(curveId: CurveId): string {
 
 function summarizeDayBreaks(
   challenges: HistoryChallengeItem[],
-  trackFilter: "all" | CurveTrack
+  trackFilter: "all" | CurveTrack,
+  curveFilter: CurveId | "all"
 ): {
   totalBreaks: number;
   hardest: HistoryChallengeItem | null;
   others: HistoryChallengeItem[];
 } {
   const scoped =
-    trackFilter === "all"
-      ? challenges
-      : challenges.filter((c) => getCurveMeta(c.curveId).track === trackFilter);
+    curveFilter !== "all"
+      ? challenges.filter((c) => c.curveId === curveFilter)
+      : trackFilter === "all"
+        ? challenges
+        : challenges.filter((c) => getCurveMeta(c.curveId).track === trackFilter);
 
   const totalBreaks = scoped.reduce((acc, c) => acc + c.solveCount, 0);
   const solved = scoped.filter((c) => c.solveCount > 0 && c.fastestSolveMs !== null);
@@ -131,11 +135,6 @@ export function DrandHistoryPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const dateInputRef = useRef<HTMLInputElement | null>(null);
   const todayDate = todayUtcDate();
-  const activeCurves = getActiveCurves(todayDate);
-  const activePrimeCurves = getActivePrimeCurves(todayDate);
-  const activePairingCurves = getActivePairingCurves(todayDate);
-  const activePrimeIds: readonly CurveId[] = activePrimeCurves.map((c) => c.id);
-  const activePairingIds: readonly CurveId[] = activePairingCurves.map((c) => c.id);
 
   const rawEnd = searchParams.get("end")?.trim();
   const activeEndDate =
@@ -155,6 +154,12 @@ export function DrandHistoryPage({
       : "all";
 
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
+  const effectiveTodayDate = meta?.todayDate ?? todayDate;
+  const activeCurves = getActiveCurves(effectiveTodayDate);
+  const activePrimeCurves = getActivePrimeCurves(effectiveTodayDate);
+  const activePairingCurves = getActivePairingCurves(effectiveTodayDate);
+  const activePrimeIds: readonly CurveId[] = activePrimeCurves.map((c) => c.id);
+  const activePairingIds: readonly CurveId[] = activePairingCurves.map((c) => c.id);
   const [days, setDays] = useState<HistoryDayItem[]>([]);
   const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -419,9 +424,10 @@ export function DrandHistoryPage({
     const primeRows = pickIds(activePrimeIds);
     const pairingRows = pickIds(activePairingIds);
     if (primeRows.length > 0) {
+      const hasFourQ = primeRows.some((c) => c.curveId === "fourq");
       groups.push({
         key: "prime",
-        heading: `Prime-field curves (${primeRows.length})`,
+        heading: `${hasFourQ ? "Prime & extension curves" : "Prime curves"} (${primeRows.length})`,
         rows: primeRows,
       });
     }
@@ -470,7 +476,7 @@ export function DrandHistoryPage({
             return (
               <Fragment key={ch.curveId}>
                 {isFirstProd && (
-                  <li aria-hidden="true" className="py-2.5 px-1">
+                  <li role="separator" aria-label="Production use line" className="py-2.5 px-1">
                     <div className="flex items-center gap-3">
                       <span className="font-editorial italic text-[12.5px] font-medium text-prod-line shrink-0">
                         Production use line
@@ -496,6 +502,9 @@ export function DrandHistoryPage({
                     >
                       <CurveGlyph curveId={ch.curveId} color={pres.accent} size={14} />
                       <span className="truncate">{pres.curveName}</span>
+                      {getCurveMeta(ch.curveId).auxiliary && (
+                        <span className="text-[10px] font-normal text-ink-muted shrink-0">aux</span>
+                      )}
                     </Link>
 
                     <Link
@@ -519,7 +528,7 @@ export function DrandHistoryPage({
                       type="button"
                       onClick={() => copy(pkKey, ch.publicKey.compressedHex)}
                       aria-label={`Copy ${ch.displayName} public key for ${day.utcDate}`}
-                      className="inline-flex items-center text-ink-faint hover:text-oxblood shrink-0 cursor-pointer transition-colors"
+                      className="inline-flex items-center p-1.5 -m-1.5 text-ink-faint hover:text-oxblood shrink-0 cursor-pointer transition-colors"
                     >
                       {copiedKey === pkKey ? (
                         <Check className="h-3 w-3 text-moss" />
@@ -685,7 +694,7 @@ export function DrandHistoryPage({
         <div
           role="tablist"
           aria-label="Filter challenges by track"
-          className="flex items-center gap-5 -mb-px"
+          className="flex items-center gap-5 -mb-px w-full sm:w-auto border-b border-ink/12 sm:border-b-0"
         >
           {(
             [
@@ -811,8 +820,10 @@ export function DrandHistoryPage({
             const check = blsChecks[day.beacon.round];
             const trackGroups = buildTrackGroups(day.challenges);
             const isToday = day.utcDate === meta?.todayDate;
-            const isOpen = curveFilter !== "all" || Boolean(expandedDays[day.utcDate]);
-            const digest = summarizeDayBreaks(day.challenges, trackFilter);
+            const isOpen =
+              (curveFilter !== "all" && trackGroups.length > 0) ||
+              Boolean(expandedDays[day.utcDate]);
+            const digest = summarizeDayBreaks(day.challenges, trackFilter, curveFilter);
             const hardestPres = digest.hardest ? CURVE_PRESENTATION[digest.hardest.curveId] : null;
 
             return (
@@ -923,20 +934,25 @@ export function DrandHistoryPage({
                       </Link>
                     )}
                     {digest.others.length > 0 && (
-                      <span className="text-ink-muted">
-                        · also{" "}
-                        {digest.others.map((c, idx) => (
-                          <Fragment key={c.curveId}>
-                            {idx > 0 && ", "}
-                            <Link
-                              to={`/curve/${c.curveId}?date=${day.utcDate}`}
-                              className="hover:text-oxblood hover:underline underline-offset-2 transition-colors"
-                            >
-                              {shortCurveLabel(c.curveId)}
-                            </Link>
-                          </Fragment>
-                        ))}
-                      </span>
+                      <>
+                        <span aria-hidden="true" className="hidden sm:inline text-ink-faint">
+                          ·
+                        </span>
+                        <span className="text-ink-muted">
+                          also{" "}
+                          {digest.others.map((c, idx) => (
+                            <Fragment key={c.curveId}>
+                              {idx > 0 && ", "}
+                              <Link
+                                to={`/curve/${c.curveId}?date=${day.utcDate}`}
+                                className="hover:text-oxblood hover:underline underline-offset-2 transition-colors"
+                              >
+                                {shortCurveLabel(c.curveId)}
+                              </Link>
+                            </Fragment>
+                          ))}
+                        </span>
+                      </>
                     )}
                   </div>
                 )}
@@ -960,7 +976,7 @@ export function DrandHistoryPage({
                           type="button"
                           onClick={() => copy(`seed-${day.utcDate}`, day.beacon.randomnessHex)}
                           aria-label={`Copy drand randomness for ${day.utcDate}`}
-                          className="inline-flex items-center text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
+                          className="inline-flex items-center p-1.5 -m-1.5 text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
                         >
                           {copiedKey === `seed-${day.utcDate}` ? (
                             <Check className="h-3 w-3 text-moss" />
@@ -984,7 +1000,7 @@ export function DrandHistoryPage({
                           type="button"
                           onClick={() => copy(`sig-${day.utcDate}`, day.beacon.signatureHex)}
                           aria-label={`Copy BLS12-381 signature for ${day.utcDate}`}
-                          className="inline-flex items-center text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
+                          className="inline-flex items-center p-1.5 -m-1.5 text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
                         >
                           {copiedKey === `sig-${day.utcDate}` ? (
                             <Check className="h-3 w-3 text-moss" />
@@ -996,18 +1012,25 @@ export function DrandHistoryPage({
                     </div>
 
                     {/* Track-separated open-paper mineral specimen ledgers */}
-                    <div className="space-y-6">
-                      {trackGroups.map((group) => (
-                        <div key={group.key} className="space-y-2">
-                          {group.heading && (
-                            <h3 className="font-editorial italic text-[14.5px] font-medium text-ink-secondary">
-                              {group.heading}
-                            </h3>
-                          )}
-                          {renderSpecimenList(day, group.rows, curveFilter === "all")}
-                        </div>
-                      ))}
-                    </div>
+                    {trackGroups.length > 0 ? (
+                      <div className="space-y-6">
+                        {trackGroups.map((group) => (
+                          <div key={group.key} className="space-y-2">
+                            {group.heading && (
+                              <h3 className="font-editorial italic text-[14.5px] font-medium text-ink-secondary">
+                                {group.heading}
+                              </h3>
+                            )}
+                            {renderSpecimenList(day, group.rows, curveFilter === "all")}
+                          </div>
+                        ))}
+                      </div>
+                    ) : curveFilter !== "all" ? (
+                      <p className="text-xs font-editorial italic text-ink-muted">
+                        {CURVE_PRESENTATION[curveFilter].curveName} was not active prior to{" "}
+                        {formatReadableUtcDate(getCurveMinDate(curveFilter))} UTC.
+                      </p>
+                    ) : null}
                   </div>
                 )}
               </article>

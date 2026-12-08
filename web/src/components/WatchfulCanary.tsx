@@ -7,13 +7,13 @@ interface WatchfulCanaryProps {
 }
 
 const DAY_WHISPERS = [
-  "Production line · still singing.",
+  "Production use line · still singing.",
   "Watching the wire.",
   "Production curves intact.",
 ] as const;
 
 const NIGHT_WHISPERS = [
-  "Production line · night watch.",
+  "Production use line · night watch.",
   "Awake till sunrise.",
   "Production curves intact.",
 ] as const;

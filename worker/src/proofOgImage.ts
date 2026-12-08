@@ -387,7 +387,13 @@ export function buildProofOgSvg(input: ProofOgCardInput): string {
   const workUnit = meta.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
   const verb = isBreach ? "breached" : "solved";
   const schemeShort =
-    input.curveId === "ed25519" ? "Ed25519 (RFC 8032)" : "ECDSA low-s (P1363)";
+    input.curveId === "fourq"
+      ? "SchnorrQ"
+      : input.curveId === "ed448"
+        ? "Ed448 (RFC 8032)"
+        : input.curveId === "ed25519"
+          ? "Ed25519 (RFC 8032)"
+          : "ECDSA low-s (P1363)";
   const h2cSummary = `${h2c.rfcSection} \u00B7 ${h2c.map}`;
   const h2cDisplay =
     h2cSummary.length > 38 ? `${h2cSummary.slice(0, 37)}\u2026` : h2cSummary;

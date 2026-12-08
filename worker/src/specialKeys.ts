@@ -102,7 +102,7 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
       "ad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
     nativeEncodingLabel: "IETF / Zcash 48-byte compressed G1",
     nativeEncodingValue:
-      "0xad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
+      "ad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
   },
   {
     slug: "github-ssh-ed25519",

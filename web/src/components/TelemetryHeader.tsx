@@ -107,6 +107,12 @@ export function TelemetryHeader({ width = "default" }: TelemetryHeaderProps) {
     normalized.startsWith("/solver/") ||
     normalized.startsWith("/u/");
 
+  const isHowItWorksSection =
+    normalized === "/how-it-works" ||
+    normalized === "/protocol" ||
+    normalized === "/how" ||
+    normalized === "/about";
+
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(
       "inline-flex items-center py-1 sm:py-1.5 transition-colors whitespace-nowrap",
@@ -298,9 +304,13 @@ export function TelemetryHeader({ width = "default" }: TelemetryHeaderProps) {
           >
             Leaderboard
           </Link>
-          <NavLink to="/how-it-works" className={navClass}>
+          <Link
+            to="/how-it-works"
+            aria-current={isHowItWorksSection ? "page" : undefined}
+            className={navClass({ isActive: isHowItWorksSection })}
+          >
             How it works
-          </NavLink>
+          </Link>
           <NavLink to="/algorithms" className={navClass}>
             Algorithms
           </NavLink>

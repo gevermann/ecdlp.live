@@ -118,12 +118,12 @@ export function App() {
     }
 
     if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
-      document.title = `${prefix}How the challenge works | ecdlp.live`;
-    } else if (pathname === "/algorithms") {
+      document.title = `${prefix}How ecdlp.live works | ecdlp.live`;
+    } else if (pathname === "/algorithms" || pathname === "/algo") {
       document.title = `${prefix}ECDLP Algorithms & Visual Deep Dive | ecdlp.live`;
     } else if (pathname === "/pairings" || pathname === "/pairing-friendly" || pathname === "/bls12-381") {
-      document.title = `${prefix}Pairing-Friendly Curves Ladder & BLS12-381 | ecdlp.live`;
-    } else if (pathname === "/history" || pathname === "/drand") {
+      document.title = `${prefix}Pairing-Friendly Curves | ecdlp.live`;
+    } else if (pathname === "/history" || pathname === "/drand" || pathname === "/drand-history") {
       document.title = `${prefix}drand History & Daily Challenges | ecdlp.live`;
     } else if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
       document.title = `${prefix}Hall of Fame | ecdlp.live`;
@@ -139,15 +139,26 @@ export function App() {
         : pathname.startsWith("/famous/")
           ? pathname.slice("/famous/".length)
           : pathname.slice("/special/".length);
-      const label = isSpecialKeySlug(seg) ? getSpecialKeySpec(seg).name : seg;
-      document.title = `${prefix}${label} | The Vault | ecdlp.live`;
+      if (isSpecialKeySlug(seg)) {
+        const spec = getSpecialKeySpec(seg);
+        const curveLabel = ALL_CURVES.find((c) => c.id === spec.curveId)?.displayName ?? spec.curveId;
+        document.title = `${prefix}${spec.name} (${curveLabel}) | The Vault | ecdlp.live`;
+      } else {
+        document.title = `${prefix}${seg} | The Vault | ecdlp.live`;
+      }
     } else if (pathname === "/admin") {
       document.title = `${prefix}Admin | ecdlp.live`;
     } else if (pathname.startsWith("/proof/")) {
       const seg = pathname.slice("/proof/".length);
-      document.title = `${prefix}Verified Proof #${seg} | ecdlp.live`;
-    } else if (pathname.startsWith("/solver/")) {
-      const rawSeg = location.pathname.replace(/\/+$/, "").slice("/solver/".length);
+      // Preserve rich SSR title if already populated; ProofDetailPage updates with exact handle/curve once loaded
+      if (!document.title.includes(" | ecdlp.live") || document.title.startsWith(`${prefix}ecdlp.live |`)) {
+        document.title = `${prefix}Verified Proof #${seg} | ecdlp.live`;
+      }
+    } else if (pathname.startsWith("/solver/") || pathname.startsWith("/u/")) {
+      const cleanRaw = location.pathname.replace(/\/+$/, "");
+      const rawSeg = cleanRaw.toLowerCase().startsWith("/solver/")
+        ? cleanRaw.slice("/solver/".length)
+        : cleanRaw.slice("/u/".length);
       let decoded = rawSeg;
       try {
         decoded = decodeURIComponent(rawSeg);
@@ -157,14 +168,16 @@ export function App() {
       const seg = pathname.slice("/curve/".length);
       if (isCurveId(seg) && isCurveActiveOnDate(seg, todayUtcDate())) {
         const label = ALL_CURVES.find((c) => c.id === seg)?.displayName ?? seg;
-        document.title = `${prefix}${label} | ecdlp.live`;
+        const dateParam = new URLSearchParams(location.search).get("date")?.trim();
+        const dateSuffix = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? ` (${dateParam} UTC)` : "";
+        document.title = `${prefix}${label}${dateSuffix} | ecdlp.live`;
       } else {
-        document.title = `${prefix}ecdlp.live | Elliptic Curve Speedrun Leaderboard`;
+        document.title = `${prefix}ecdlp.live | Daily Elliptic Curve Speedrun Leaderboard & Canary`;
       }
     } else {
-      document.title = `${prefix}ecdlp.live | Elliptic Curve Speedrun Leaderboard`;
+      document.title = `${prefix}ecdlp.live | Daily Elliptic Curve Speedrun Leaderboard & Canary`;
     }
-  }, [pathname, isStaging]);
+  }, [pathname, location.search, isStaging]);
 
   function openCurveFromBanner(curveId: CurveId, targetDate?: string) {
     const today = todayUtcDate();
@@ -258,6 +271,7 @@ export function App() {
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
+            <Route path="/algo" element={<Navigate to="/algorithms" replace />} />
             <Route
               path="/pairings"
               element={

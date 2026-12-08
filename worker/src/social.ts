@@ -118,10 +118,11 @@ export const X_FREE_TIER_MONTHLY_LIMIT = 500;
  */
 export const X_DAILY_FIRST_SOLVE_MIN_RECORD_MS = 10 * 60 * 1000;
 /**
- * Anomaly & canary safety gate: curves at or above 80 bits of effective classical security
- * (P-160, P-192, BN254, BLS12-381, Ed25519, secp256k1, P-256, P-384) NEVER auto-publish to X.
- * They queue in `x_posts` as `skipped` (held for independent offline bundle verification) so
- * an operator can audit with a separate verifier before clicking "Post now" in /admin.
+ * Anomaly & canary safety gate: curves at or above 60 bits of effective classical security
+ * (SS-384, Curve125, BN-128, ECCp-131, secp144k1, P-160, P-192, and all production canaries)
+ * NEVER auto-publish to X. They queue in `x_posts` as `skipped` (held for independent offline
+ * bundle verification) so an operator can audit with a separate verifier before clicking
+ * "Post now" in /admin.
  */
 export const X_MANUAL_REVIEW_MIN_SECURITY_BITS = OFFLINE_VALIDATION_MIN_SECURITY_BITS;
 const OAUTH2_REFRESH_SKEW_MS = 5 * 60 * 1000;

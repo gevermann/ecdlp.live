@@ -16,8 +16,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.8.5";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.8.5";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.8.6";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.8.6";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
@@ -102,9 +102,10 @@ export async function resolveRouteMetaTags(
     const id = Number(proofMatch[1]);
     if (Number.isInteger(id) && id >= 1) {
       const record = await getProofBundleRecord(db, id);
-      if (record) {
+      if (record && isCurveId(record.submission.curve_id) && isCurveActiveOnDate(record.submission.curve_id, today)) {
         const sub = record.submission;
         const meta = getCurveMeta(sub.curve_id as Parameters<typeof getCurveMeta>[0]);
+        const verb = meta.belowProductionLine ? "breached" : "solved";
         const elapsed = formatDurationCompact(sub.solve_ms);
         const computeNote =
           sub.compute_ms !== null
@@ -113,13 +114,13 @@ export async function resolveRouteMetaTags(
         const imagePath = proofOgImagePath(sub.id);
         return applyEnvironmentMeta(
           {
-            title: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC) | ecdlp.live`,
-            description: `Verified proof #${sub.id}: ${sub.handle} broke ${meta.displayName} in ${elapsed} elapsed since 00:00 UTC${computeNote}. Inspect the signature or download the offline verification bundle.`,
+            title: `${sub.handle} ${verb} ${meta.displayName} (${sub.utc_date} UTC) | ecdlp.live`,
+            description: `Verified proof #${sub.id}: ${sub.handle} ${verb} ${meta.displayName} in ${elapsed} elapsed since 00:00 UTC${computeNote}. Inspect the signature or download the offline verification bundle.`,
             canonicalUrl: `${origin}/proof/${sub.id}`,
             ogType: "article",
-            heading: `${sub.handle} solved ${meta.displayName} (${sub.utc_date} UTC)`,
+            heading: `${sub.handle} ${verb} ${meta.displayName} (${sub.utc_date} UTC)`,
             imageUrl: `${origin}${imagePath}`,
-            imageAlt: `Verified ${meta.displayName} proof #${sub.id}: ${sub.handle} solved ${meta.displayName} in ${elapsed} on ${sub.utc_date} UTC.`,
+            imageAlt: `Verified ${meta.displayName} proof #${sub.id}: ${sub.handle} ${verb} ${meta.displayName} in ${elapsed} on ${sub.utc_date} UTC.`,
           },
           opts
         );
@@ -213,6 +214,7 @@ export async function resolveRouteMetaTags(
         canonicalUrl: `${origin}/vault`,
         heading: "The Vault: Famous Public Keys",
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: `The Vault on ecdlp.live tracking ${SPECIAL_KEYS.length} famous real-world elliptic-curve public keys below the Production Use Line.`,
       },
       opts
     );
@@ -231,6 +233,7 @@ export async function resolveRouteMetaTags(
         canonicalUrl: `${origin}/vault/${spec.slug}`,
         heading: `${spec.name} (${meta.displayName})`,
         imageUrl: `${origin}${imagePath}`,
+        imageAlt: `${spec.name} (${meta.displayName}) tracked in The Vault on ecdlp.live.`,
       },
       opts
     );
@@ -243,19 +246,38 @@ export async function resolveRouteMetaTags(
         description: `Fastest verified elliptic-curve breaks across all ${activeCurves.length} curves, ranked by elapsed time since challenge published.`,
         canonicalUrl: `${origin}/hall-of-fame`,
         heading: "Hall of Fame: Fastest Verified Breaks",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: `ecdlp.live Hall of Fame showing the fastest verified breaks across all ${activeCurves.length} curves and observed vs. generic scaling.`,
       },
       opts
     );
   }
 
-  if (pathname === "/how-it-works" || pathname === "/protocol") {
+  if (pathname === "/protocol") {
     return applyEnvironmentMeta(
       {
-        title: "How ecdlp.live works",
+        title: "Protocol & REST API | ecdlp.live",
+        description:
+          "Cryptographic protocol specification, IETF RFC 9380 hash-to-curve suites, wire formats, and public REST API for ecdlp.live.",
+        canonicalUrl: `${origin}/how-it-works`,
+        heading: "Protocol & REST API Specification",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: "ecdlp.live cryptographic protocol specification, RFC 9380 suites, and REST API.",
+      },
+      opts
+    );
+  }
+
+  if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
+    return applyEnvironmentMeta(
+      {
+        title: "How ecdlp.live works | ecdlp.live",
         description:
           "How daily elliptic-curve challenges are generated from drand via RFC 9380 without precomputation, wire formats, and the REST API.",
         canonicalUrl: `${origin}/how-it-works`,
         heading: "How the daily elliptic-curve challenge works",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: "How ecdlp.live derives daily elliptic-curve challenges from drand via RFC 9380.",
       },
       opts
     );
@@ -269,6 +291,8 @@ export async function resolveRouteMetaTags(
           "Interactive walkthrough of elliptic-curve math and Pollard's rho, plus a comparison of classical and quantum ECDLP algorithms.",
         canonicalUrl: `${origin}/algorithms`,
         heading: "ECDLP Algorithms & Pollard's Rho Explorer",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: "Interactive elliptic-curve group law, Pollard's rho, and pairing attack walkthrough on ecdlp.live.",
       },
       opts
     );
@@ -301,13 +325,15 @@ export async function resolveRouteMetaTags(
     );
   }
 
-  if (pathname === "/history" || pathname === "/drand") {
+  if (pathname === "/history" || pathname === "/drand" || pathname === "/drand-history") {
     return applyEnvironmentMeta(
       {
-        title: "Daily Challenge History | ecdlp.live",
+        title: "drand History & Daily Challenges | ecdlp.live",
         description: `Archive of past daily challenges, public keys across all ${activeCurves.length} curves, and verifiable drand randomness beacons.`,
         canonicalUrl: `${origin}/history`,
         heading: "Daily Challenge & drand Beacon History",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: `Daily drand quicknet beacon archive and derived public keys across all ${activeCurves.length} curves on ecdlp.live.`,
       },
       opts
     );
@@ -321,6 +347,8 @@ export async function resolveRouteMetaTags(
         canonicalUrl: `${origin}/admin`,
         robots: "noindex, nofollow",
         heading: "Admin Console",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: "ecdlp.live administrative console.",
       },
       opts
     );
@@ -415,6 +443,11 @@ export function rewriteHtmlWithMeta(
     .on("[data-seo-aux-count]", {
       element(el) {
         el.setInnerContent(String(activeAuxCount));
+      },
+    })
+    .on("[data-seo-vault-count]", {
+      element(el) {
+        el.setInnerContent(String(SPECIAL_KEYS.length));
       },
     });
 

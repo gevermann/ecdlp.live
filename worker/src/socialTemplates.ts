@@ -291,7 +291,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
     `${v.label} open (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
   (v) => [
-    `${v.curveCount} fresh public keys, one quiet songbird on the production line. ${v.label} is live via drand #${v.round}.\n\n${v.u6}\n\n${v.origin}`,
+    `${v.curveCount} fresh public keys, one quiet songbird on the production use line. ${v.label} is live via drand #${v.round}.\n\n${v.u6}\n\n${v.origin}`,
     `One quiet songbird on the line: ${v.label} is live (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `${v.label} is live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
@@ -327,7 +327,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
  */
 export const DAILY_DROP_MILESTONE_TEMPLATES: readonly TweetCandidateBuilder<DailyDropTemplateVars>[] = [
   (v) => [
-    `Milestone drop: ${v.label} is live (drand #${v.round}). ${v.curveCount} fresh curves, canary still singing on the production line.\n\n${v.u6}\n\n${v.origin}`,
+    `Milestone drop: ${v.label} is live (drand #${v.round}). ${v.curveCount} fresh curves, canary still singing on the production use line.\n\n${v.u6}\n\n${v.origin}`,
     `Milestone drop: ${v.label} is live (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `${v.label} milestone live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
-import { Pow2 } from "@/components/MathText";
+import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
   fetchSpecialKeys,
@@ -18,6 +18,17 @@ import { SPECIAL_KEYS } from "@worker/specialKeys";
 function shortCurveName(curveId: CurveId): string {
   if (curveId === "ed25519") return "Ed25519";
   return CURVE_PRESENTATION[curveId].curveName;
+}
+
+function renderVaultKeyName(name: string) {
+  if (!name.includes("G₁")) return name;
+  const parts = name.split("G₁");
+  return (
+    <>
+      {parts[0]}G<Sub>1</Sub>
+      {parts.slice(1).join("G₁")}
+    </>
+  );
 }
 
 interface FamousKeysPageProps {
@@ -64,7 +75,7 @@ export function FamousKeysPage({
       <section className="space-y-2">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
+          className="inline-flex items-center gap-1.5 py-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to leaderboard</span>
@@ -75,8 +86,8 @@ export function FamousKeysPage({
         </h1>
 
         <p className="text-sm text-ink-secondary leading-relaxed max-w-[66ch]">
-          {SPECIAL_KEYS.length} famous real-world public keys on curves below the production line,
-          ordered from easiest to hardest. Valid signatures enter offline validation before
+          {SPECIAL_KEYS.length} famous real-world public keys on curves below the Production Use
+          Line, ordered from easiest to hardest. Valid signatures enter offline validation before
           publishing or flipping the global canary.
         </p>
       </section>
@@ -99,7 +110,7 @@ export function FamousKeysPage({
         </div>
       ) : data ? (
         <section aria-label="Tracked famous public keys" className="space-y-1">
-          <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_172px_188px] items-baseline gap-x-4 px-3.5 pb-1.5 leading-4 text-xs font-medium text-ink-muted">
+          <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_148px_156px] lg:grid-cols-[minmax(0,1fr)_172px_188px] items-baseline gap-x-4 px-3.5 pb-1.5 leading-4 text-xs font-medium text-ink-muted">
             <span className="pl-[22px]">Public key</span>
             <span>Curve &amp; work</span>
             <span className="text-right pr-6">Status</span>
@@ -122,7 +133,7 @@ export function FamousKeysPage({
                   <Link
                     to={`/vault/${item.slug}`}
                     style={washStyle}
-                    className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_172px_188px] sm:items-center gap-x-4 py-2.5 sm:py-[10px] px-3 sm:px-3.5"
+                    className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_148px_156px] lg:grid-cols-[minmax(0,1fr)_172px_188px] sm:items-center gap-x-4 py-2.5 sm:py-[10px] px-3 sm:px-3.5"
                   >
                     <div className="min-w-0">
                       <div className="flex items-start sm:items-center justify-between gap-2">
@@ -130,19 +141,21 @@ export function FamousKeysPage({
                           <span className="mt-[2px] sm:mt-0 shrink-0">
                             <CurveGlyph curveId={item.curveId} color={pres.accent} size={14} />
                           </span>
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                          <div className="min-w-0">
                             <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
-                              {item.name}
+                              {renderVaultKeyName(item.name)}
                             </span>
-                            <span className="text-xs text-ink-muted tabular">{item.year}</span>
+                            <span className="ml-2 text-xs text-ink-muted tabular whitespace-nowrap">
+                              {item.year}
+                            </span>
                           </div>
                         </div>
 
-                        <span className="sm:hidden inline-flex items-baseline gap-1.5 text-xs shrink-0">
-                          <span className="font-medium" style={{ color: pres.accent }}>
+                        <span className="sm:hidden inline-flex items-baseline gap-1.5 text-xs shrink-0 pt-[2px]">
+                          <span className="font-medium whitespace-nowrap" style={{ color: pres.accent }}>
                             {shortCurveName(item.curveId)}
                           </span>
-                          <span className="text-[11px] text-ink-muted tabular">
+                          <span className="text-[11px] text-ink-muted tabular whitespace-nowrap">
                             <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} />
                           </span>
                         </span>

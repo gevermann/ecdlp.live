@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AlertCircle, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, ShieldCheck } from "lucide-react";
+import { Sub, Sup } from "@/components/MathText";
 import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
@@ -79,7 +80,7 @@ export function DailyPubKeyCard({
 
         <button
           type="button"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-oxblood transition-colors cursor-pointer py-1"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-oxblood transition-colors cursor-pointer py-1.5 -my-0.5 px-1"
           onClick={() => copy("pk", pk.compressedHex)}
         >
           {copiedKey === "pk" ? (
@@ -138,7 +139,7 @@ export function DailyPubKeyCard({
           type="button"
           onClick={() => setDerivationOpen((v) => !v)}
           aria-expanded={derivationOpen}
-          className="inline-flex items-center gap-1 py-0.5 text-ink-secondary hover:text-oxblood transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 py-1.5 -my-1 text-ink-secondary hover:text-oxblood transition-colors cursor-pointer whitespace-nowrap"
         >
           <span className="editorial-link">Derivation &amp; encoding</span>
           {derivationOpen ? (
@@ -248,21 +249,25 @@ export function DailyPubKeyCard({
           {fourQX && fourQY && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-l-2 border-ink/18 pl-3.5 text-xs">
               <div className="space-y-0.5">
-                <div className="text-ink-muted">x = x₀ + x₁·i in GF((2¹²⁷ − 1)²)</div>
-                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
-                  x₀ = 0x{fourQX.c0}
+                <div className="text-ink-muted">
+                  x = x<Sub>0</Sub> + x<Sub>1</Sub>·i in GF((2<Sup>127</Sup> − 1)<Sup>2</Sup>)
                 </div>
                 <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
-                  x₁ = 0x{fourQX.c1}
+                  x<Sub>0</Sub> = 0x{fourQX.c0}
+                </div>
+                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                  x<Sub>1</Sub> = 0x{fourQX.c1}
                 </div>
               </div>
               <div className="space-y-0.5">
-                <div className="text-ink-muted">y = y₀ + y₁·i in GF((2¹²⁷ − 1)²)</div>
-                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
-                  y₀ = 0x{fourQY.c0}
+                <div className="text-ink-muted">
+                  y = y<Sub>0</Sub> + y<Sub>1</Sub>·i in GF((2<Sup>127</Sup> − 1)<Sup>2</Sup>)
                 </div>
                 <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
-                  y₁ = 0x{fourQY.c1}
+                  y<Sub>0</Sub> = 0x{fourQY.c0}
+                </div>
+                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                  y<Sub>1</Sub> = 0x{fourQY.c1}
                 </div>
               </div>
             </div>

@@ -288,13 +288,13 @@ export function RhoCanvas({
 
       ctx.font = 'italic 12px "Newsreader", Georgia, serif';
       const label = "Collision found";
-      const labelW = 86;
+      const labelW = Math.ceil(ctx.measureText(label).width) + 14;
       const labelH = 18;
       const textX =
         cx + 14 + labelW < w - 8 ? cx + 14 : Math.max(8, cx - labelW - 14);
       const textY = cy - 12 > 22 ? cy - 12 : Math.min(h - 10, cy + 22);
       ctx.fillStyle = pal.labelBg;
-      ctx.fillRect(textX - 4, textY - 13, labelW + 6, labelH);
+      ctx.fillRect(textX - 6, textY - 13, labelW, labelH);
       ctx.fillStyle = pal.oxblood;
       ctx.fillText(label, textX, textY);
     }
@@ -447,6 +447,7 @@ export function RhoCanvas({
         workerRef.current = null;
 
         const shouldReplay =
+          activeMode !== "mov" &&
           data.elapsedMs < FAST_SOLVE_REPLAY_THRESHOLD_MS &&
           trailRef.current.length > 10 &&
           !prefersReducedMotion();
@@ -555,7 +556,7 @@ export function RhoCanvas({
 
       {/* Calm archival instrument control bar: fixed button width & height across every state */}
       <div className="flex flex-wrap items-center gap-3">
-        <div>{leadingControl}</div>
+        {leadingControl && <div>{leadingControl}</div>}
 
         <button
           type="button"
@@ -567,7 +568,7 @@ export function RhoCanvas({
             compact ? "h-8 min-w-[158px] px-3.5" : "h-9 min-w-[172px] px-4",
             isBusy
               ? "border border-oxblood/45 bg-paper-lift text-oxblood hover:border-crimson hover:text-crimson disabled:cursor-default"
-              : "border border-ink bg-ink text-paper hover:border-oxblood-btn hover:bg-oxblood-btn hover:text-oxblood-btn-text"
+              : "border border-oxblood-btn bg-oxblood-btn text-oxblood-btn-text hover:opacity-92"
           )}
         >
           {isBusy ? (

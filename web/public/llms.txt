@@ -72,9 +72,9 @@
 
 - Open-source repository & Rust CLI (`ecdlp-solver`): https://github.com/grittygrease/ecdlp.live
 - Prebuilt executables (macOS arm64/x64, static Linux x64/arm64, Windows x64 + SHA-256 & SLSA provenance): https://github.com/grittygrease/ecdlp.live/releases/latest
-- Live challenge & first-blood tracker on X: https://x.com/ecdlplive
+- Live challenge & record tracker on X: https://x.com/ecdlplive
 - Build from source via Cargo: `cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver`
-- Atom feed (records, First Bloods, >=64-bit breaks & canary alerts): `GET https://ecdlp.live/feed.xml`
+- Atom feed (records, first solves, >=64-bit breaks & canary alerts): `GET https://ecdlp.live/feed.xml`
 - Daily overview JSON: `GET https://ecdlp.live/api/overview?date=YYYY-MM-DD`
 - Tiered proof ledger JSON: `GET https://ecdlp.live/api/leaderboard?scope=daily&curve=all&track=prime|pairing&date=YYYY-MM-DD`
 - Curve detail JSON: `GET https://ecdlp.live/api/curve/<curve_id>?date=YYYY-MM-DD`

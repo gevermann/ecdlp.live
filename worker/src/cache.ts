@@ -119,11 +119,14 @@ export function applySolverOgImageCache<E extends object>(
   c: Context<{ Bindings: E }>,
   handle: string,
   fingerprint: string,
-  templateVersion: string
+  templateVersion: string,
+  nowMs = Date.now()
 ): string {
   const cleanHandle = handle.toLowerCase();
   const etag = `"solver-og-v${templateVersion}-${cleanHandle}-${fingerprint}"`;
-  c.header("Cache-Control", "public, max-age=300, s-maxage=3600, must-revalidate");
+  const sMaxAge = Math.min(3600, secUntilNextUtcMidnight(nowMs));
+  const browserMaxAge = Math.min(300, sMaxAge);
+  c.header("Cache-Control", `public, max-age=${browserMaxAge}, s-maxage=${sMaxAge}, must-revalidate`);
   c.header("ETag", etag);
   c.header("Cache-Tag", `solver:${cleanHandle}, canary`);
   return etag;

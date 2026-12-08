@@ -22,6 +22,7 @@ import {
 
 interface HallOfFameScalingChartProps {
   track: CurveTrack;
+  utcDate?: string;
   recordsById: Map<CurveId, HallOfFameCurveRecord>;
   onOpenCurve?: (curveId: CurveId) => void;
 }
@@ -456,6 +457,7 @@ function spreadLightBubbles(
  */
 export function HallOfFameScalingChart({
   track,
+  utcDate,
   recordsById,
   onOpenCurve,
 }: HallOfFameScalingChartProps) {
@@ -468,7 +470,7 @@ export function HallOfFameScalingChart({
   }, [track]);
 
   const isPairing = track === "pairing";
-  const today = todayUtcDate();
+  const today = utcDate ?? todayUtcDate();
   const trackCurves = useMemo(
     () => (isPairing ? getActivePairingCurves(today) : getActivePrimeCurves(today)),
     [isPairing, today]
@@ -557,14 +559,13 @@ export function HallOfFameScalingChart({
             ? "B"
             : "C";
 
-      const plotLabel =
+      const plotLabel = names.join(" · ");
+      const mobilePlotLabel =
         ordered.length === 1
           ? names[0]
-          : ordered.length === 2
-            ? `${names[0]} · ${names[1]}`
-            : `${names[0]} · ${names[1]} · ${names[2]}`;
-      const mobilePlotLabel =
-        ordered.length === 1 ? names[0] : "P-256 · 256k1";
+          : ordered
+              .map((c) => (c.id === "secp256k1" ? "256k1" : compactPlotLabel(c.id)))
+              .join(" · ");
 
       clusters.push({
         id: ordered.length === 1 ? primary.id : `cluster-${bits}`,
@@ -728,7 +729,7 @@ export function HallOfFameScalingChart({
       dProdLineX + 6,
       padT + 11,
       "start",
-      estimateLabelWidth("Production line", 9.5),
+      estimateLabelWidth("Production use line", 9.5),
       9.5
     ),
     // Keep labels clear of the perpendicular corridor squiggles
@@ -871,7 +872,7 @@ export function HallOfFameScalingChart({
       mProdLineX - 4,
       mPadT + 9,
       "end",
-      estimateLabelWidth("Prod line", 8.5),
+      estimateLabelWidth("Production use line", 8.5),
       8.5
     ),
     {
@@ -1041,7 +1042,7 @@ export function HallOfFameScalingChart({
 
           <div
             aria-hidden="true"
-            className="hidden sm:inline-flex items-center gap-3.5 text-[11px] text-ink-muted"
+            className="inline-flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-ink-muted"
           >
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-2 w-2 rounded-full bg-oxblood" />
@@ -1236,7 +1237,7 @@ export function HallOfFameScalingChart({
               fontStyle="italic"
               fontFamily="Newsreader, Georgia, serif"
             >
-              Prod line
+              Production use line
             </text>
           </g>
 
@@ -1596,7 +1597,7 @@ export function HallOfFameScalingChart({
               fontStyle="italic"
               fontFamily="Newsreader, Georgia, serif"
             >
-              Production line
+              Production use line
             </text>
           </g>
 

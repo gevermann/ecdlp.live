@@ -33,13 +33,13 @@
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://ecdlp.live/" />
-    <meta property="og:title" content="ecdlp.live | How fast can you break an elliptic curve?" />
+    <meta property="og:title" content="ecdlp.live | Daily Elliptic Curve Speedrun Leaderboard &amp; Canary" />
     <meta
       property="og:description"
       content="A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381."
     />
-    <meta property="og:image" content="https://ecdlp.live/og-image.png?v=4.8.5" />
-    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png?v=4.8.5" />
+    <meta property="og:image" content="https://ecdlp.live/og-image.png?v=4.8.6" />
+    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png?v=4.8.6" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -52,12 +52,12 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@ecdlplive" />
     <meta name="twitter:creator" content="@ecdlplive" />
-    <meta name="twitter:title" content="ecdlp.live | How fast can you break an elliptic curve?" />
+    <meta name="twitter:title" content="ecdlp.live | Daily Elliptic Curve Speedrun Leaderboard &amp; Canary" />
     <meta
       name="twitter:description"
       content="A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381."
     />
-    <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=4.8.5" />
+    <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=4.8.6" />
     <meta
       name="twitter:image:alt"
       content="ecdlp.live daily elliptic-curve challenge ladder across prime-field and pairing-friendly curves, from 36-bit browser warm-ups down to the Production Use Line."
@@ -101,7 +101,7 @@
             "publisher": { "@id": "https://cryptography.consulting/#organization" },
             "image": {
               "@type": "ImageObject",
-              "url": "https://ecdlp.live/og-image.png?v=4.8.5",
+              "url": "https://ecdlp.live/og-image.png?v=4.8.6",
               "width": 1200,
               "height": 630
             }
@@ -121,7 +121,7 @@
             },
             "creator": { "@id": "https://cryptography.consulting/#organization" },
             "description": "A daily elliptic-curve speedrun and live canary tracking how fast prime and pairing-friendly curves can be broken, with live in-browser 36-bit Pollard's rho and Tate pairing MOV solvers.",
-            "screenshot": "https://ecdlp.live/og-image.png?v=4.8.5",
+            "screenshot": "https://ecdlp.live/og-image.png?v=4.8.6",
             "softwareHelp": "https://ecdlp.live/how-it-works"
           },
           {
@@ -231,7 +231,7 @@
           <p style="font-size:13px;margin:0 0 18px">
             <a href="/" style="color:var(--ink-primary,#1B1414);font-weight:600;margin-right:16px">Prime curves (<span data-seo-prime-count>12</span>)</a>
             <a href="/pairings" style="color:var(--accent-oxblood,#6D2222);margin-right:16px">Pairing-friendly curves (<span data-seo-pairing-count>9</span>)</a>
-            <a href="/vault" style="color:var(--ink-secondary,#524541);margin-right:16px">The Vault (11)</a>
+            <a href="/vault" style="color:var(--ink-secondary,#524541);margin-right:16px">The Vault (<span data-seo-vault-count>12</span>)</a>
             <span style="color:var(--ink-muted,#574A45)">Auxiliary challenges (<span data-seo-aux-count>1</span>)</span>
           </p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums">
@@ -239,7 +239,7 @@
               <tr style="border-bottom:1px solid var(--rule-hairline,rgba(27,20,20,0.16));text-align:left;color:var(--ink-muted,#574A45)">
                 <th style="padding:8px 8px 8px 0">Curve</th>
                 <th style="padding:8px">Category</th>
-                <th style="padding:8px">Work (Pollard's rho)</th>
+                <th style="padding:8px">Expected work</th>
                 <th style="padding:8px 0 8px 8px">RFC 9380 Suite</th>
               </tr>
             </thead>
@@ -275,8 +275,8 @@
               <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/mnt6-159" style="color:var(--ink-primary,#1B1414)">MNT6-159</a></td><td style="padding:6px 8px">Ordinary pairing (k=6)</td><td style="padding:6px 8px">~2^58 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [3]P</td></tr>
               <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/ss-384" style="color:var(--ink-primary,#1B1414)">SS-384</a></td><td style="padding:6px 8px">384-bit MOV (k=2)</td><td style="padding:6px 8px">~2^60 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn-128" style="color:var(--ink-primary,#1B1414)">BN-128</a></td><td style="padding:6px 8px">Pairing stepping (k=12)</td><td style="padding:6px 8px">2^64 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn254" style="color:var(--accent-oxblood,#6D2222)">BN254</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^100 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bls12-381" style="color:var(--accent-oxblood,#6D2222)">BLS12-381</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^124 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.8.1 SSWU + 11-isogeny</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn254" style="color:var(--accent-oxblood,#6D2222)">BN254</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^100 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bls12-381" style="color:var(--accent-oxblood,#6D2222)">BLS12-381</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^124 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.8.1 SSWU + 11-isogeny</td></tr>
             </tbody>
           </table>
           <p style="margin-top:20px;font-size:13px;color:var(--ink-muted,#574A45)">

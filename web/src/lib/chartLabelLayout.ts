@@ -507,8 +507,14 @@ export function selectNonOverlappingTicks<T>(
   minSolvedGap: number,
   minUnsolvedGap: number
 ): T[] {
+  let lastSolvedIdx = -1;
+  for (let i = 0; i < candidates.length; i++) {
+    if (candidates[i].isSolved) lastSolvedIdx = i;
+  }
+
   const picked: Array<AxisTickCandidate<T>> = [];
-  for (const cand of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
     const prev = picked[picked.length - 1];
     if (!prev) {
       picked.push(cand);
@@ -529,10 +535,13 @@ export function selectNonOverlappingTicks<T>(
         }
       } else if (gap >= minSolvedGap) {
         picked.push(cand);
-      } else {
-        // Both solved and physically too close for 2-digit labels: keep the higher frontier tick
-        picked.pop();
-        picked.push(cand);
+      } else if (i === lastSolvedIdx && picked.length > 1) {
+        // Always prefer the highest frontier solved tick over the penultimate one without cascade-evicting earlier ticks
+        const prev2 = picked[picked.length - 2];
+        if (!prev2 || cand.x - prev2.x >= minSolvedGap) {
+          picked.pop();
+          picked.push(cand);
+        }
       }
     } else if (cand.isAnchor && gap >= minSolvedGap) {
       if (!prev.isSolved && !prev.isAnchor) {

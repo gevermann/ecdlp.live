@@ -122,14 +122,16 @@ export function HallOfFamePage({
   }, [load]);
 
   function selectTab(next: HallOfFameTab) {
+    const nextParams = new URLSearchParams(searchParams);
     if (next === "prime") {
-      setSearchParams({}, { replace: true });
+      nextParams.delete("track");
     } else {
-      setSearchParams({ track: next }, { replace: true });
+      nextParams.set("track", next);
     }
+    setSearchParams(nextParams, { replace: true });
   }
 
-  const today = todayUtcDate();
+  const today = data?.utcDate ?? todayUtcDate();
   const activePrimeLadder = getActivePrimeLadderCurves(today);
   const activePairingLadder = getActivePairingLadderCurves(today);
   const activeAuxiliary = getActiveAuxiliaryCurves(today);
@@ -280,7 +282,10 @@ export function HallOfFamePage({
               <Pow2 exp={col.pres.log2Work} approx={col.pres.rhoApprox} />
             </span>
             <span
-              className="text-[9.5px] text-ink-muted leading-none"
+              className={cn(
+                "text-[9.5px] leading-none",
+                isSolvedCurve ? "text-ink-secondary" : "text-ink-muted"
+              )}
               title={`~10^${decExp} expected operations`}
             >
               ~10<Sup>{decExp}</Sup>
@@ -402,7 +407,7 @@ export function HallOfFamePage({
             Pending validation
           </div>
         ) : (
-          <div className="px-2 pt-2.5 text-[11px] font-editorial italic text-ink-faint/80">
+          <div className="px-2 pt-2.5 text-[11px] font-editorial italic text-ink-faint">
             Unbroken
           </div>
         )}
@@ -422,10 +427,16 @@ export function HallOfFamePage({
                 ? "/vault"
                 : "/"
           }
-          className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
+          className="inline-flex items-center gap-1.5 py-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>{activeTab === "vault" ? "Back to The Vault" : "Back to leaderboard"}</span>
+          <span>
+            {activeTab === "vault"
+              ? "Back to The Vault"
+              : activeTab === "pairing"
+                ? "Back to pairing-friendly ladder"
+                : "Back to leaderboard"}
+          </span>
         </Link>
 
         <h1 className="font-editorial text-[clamp(1.85rem,3.4vw,2.4rem)] font-medium tracking-[-0.02em] leading-[1.08] text-ink">
@@ -456,7 +467,7 @@ export function HallOfFamePage({
                     </>
                   ) : vaultPendingCount > 0 ? (
                     <span className="font-medium text-ochre">
-                      {vaultPendingCount} pending offline validation across {specialRecords.length} famous keys
+                      {vaultPendingCount} pending offline validation across {specialRecords.length} famous public keys
                     </span>
                   ) : (
                     <>
@@ -489,12 +500,12 @@ export function HallOfFamePage({
       </section>
 
       {/* Track & Challenge Switcher: full parity across Prime, Pairing, Auxiliary, and The Vault */}
-      <div
-        role="tablist"
-        aria-label="Hall of Fame category"
-        className="flex flex-wrap items-baseline justify-between gap-3"
-      >
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Hall of Fame category"
+          className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-5 gap-y-1"
+        >
           <button
             type="button"
             role="tab"
@@ -651,7 +662,7 @@ export function HallOfFamePage({
                             {item.year}
                           </span>
                         </div>
-                        <p className="mt-0.5 pl-[21px] text-xs text-ink-secondary truncate">
+                        <p className="mt-0.5 pl-[21px] text-xs text-ink-secondary sm:truncate">
                           {item.shortContext}
                         </p>
                       </div>
@@ -903,13 +914,24 @@ export function HallOfFamePage({
                 <div key={group.key} className="space-y-[2px]">
                   {group.key === "prod" && (
                     <div
+                      role="separator"
                       aria-label="Production use line"
                       className="flex items-center gap-3 py-2.5 px-0.5"
                     >
-                      <span className="font-editorial italic text-[12.5px] font-medium text-prod-line shrink-0">
+                      <span
+                        className={cn(
+                          "font-editorial italic text-[12.5px] font-medium shrink-0",
+                          anyProdBreached ? "text-crimson" : "text-prod-line"
+                        )}
+                      >
                         Production use line
                       </span>
-                      <div className="flex-1 border-t-[1.5px] border-dashed border-prod-line/70" />
+                      <div
+                        className={cn(
+                          "flex-1 border-t-[1.5px] border-dashed",
+                          anyProdBreached ? "border-crimson/70" : "border-prod-line/70"
+                        )}
+                      />
                     </div>
                   )}
 
@@ -947,6 +969,11 @@ export function HallOfFamePage({
                             <span className="text-[10px] text-ink-faint tabular whitespace-nowrap">
                               ~10<Sup>{decExp}</Sup>
                             </span>
+                            {hasMixedAuxTracks && (
+                              <span className="text-[10px] text-ink-muted shrink-0">
+                                · {col.meta.track === "pairing" ? "Pairing" : "Prime"}
+                              </span>
+                            )}
                           </div>
                           <span
                             className={cn(
@@ -995,6 +1022,11 @@ export function HallOfFamePage({
                               <span className="text-[10.5px] text-ink-muted tabular whitespace-nowrap">
                                 ~10<Sup>{decExp}</Sup>
                               </span>
+                              {hasMixedAuxTracks && (
+                                <span className="text-[10px] text-ink-muted shrink-0">
+                                  · {col.meta.track === "pairing" ? "Pairing" : "Prime"}
+                                </span>
+                              )}
                             </div>
 
                             <div className="inline-flex items-center gap-1.5 shrink-0">
@@ -1099,7 +1131,7 @@ export function HallOfFamePage({
                             >
                               <span>
                                 {col.remaining > 0
-                                  ? `+${col.remaining.toLocaleString("en-US")} more verified breaks`
+                                  ? `+${col.remaining.toLocaleString("en-US")} more verified ${col.remaining === 1 ? "break" : "breaks"}`
                                   : `Inspect ${shortColumnName(col.curveId)} ledger`}
                               </span>
                               <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -1117,6 +1149,7 @@ export function HallOfFamePage({
           {(activeTab === "prime" || activeTab === "pairing") && (
             <HallOfFameScalingChart
               track={activeTab}
+              utcDate={today}
               recordsById={byId}
               onOpenCurve={(curveId) => navigate(`/curve/${curveId}`)}
             />

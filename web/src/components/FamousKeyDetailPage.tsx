@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import {
   AlertCircle,
@@ -16,7 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
-import { Pow2 } from "@/components/MathText";
+import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
   ApiError,
@@ -46,6 +46,17 @@ import {
   type SpecialKeySlug,
 } from "@worker/specialKeys";
 
+function renderVaultKeyName(name: string) {
+  if (!name.includes("G₁")) return name;
+  const parts = name.split("G₁");
+  return (
+    <>
+      {parts[0]}G<Sub>1</Sub>
+      {parts.slice(1).join("G₁")}
+    </>
+  );
+}
+
 interface FamousKeyDetailPageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
   onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
@@ -73,6 +84,7 @@ export function FamousKeyDetailPage({
   const [handle, setHandle] = useState<string>(
     () => getSavedCustomHandle() ?? getCachedAnonHandle() ?? ""
   );
+  const userEditedHandleRef = useRef<boolean>(Boolean(getSavedCustomHandle()));
   const [signatureHex, setSignatureHex] = useState<string>("");
   const [useCustomTestKey, setUseCustomTestKey] = useState<boolean>(false);
   const [customPubKeyHex, setCustomPubKeyHex] = useState<string>("");
@@ -90,15 +102,17 @@ export function FamousKeyDetailPage({
   >({});
 
   useEffect(() => {
-    if (handle.trim().length > 0) return;
+    if (!submitDrawerOpen || userEditedHandleRef.current || handle.trim().length > 0) return;
     let active = true;
     void fetchAnonHandle().then((anon) => {
-      if (active) setHandle((cur) => (cur.trim().length > 0 ? cur : anon));
+      if (active && !userEditedHandleRef.current) {
+        setHandle((cur) => (cur.trim().length > 0 ? cur : anon));
+      }
     });
     return () => {
       active = false;
     };
-  }, [handle]);
+  }, [submitDrawerOpen, handle]);
 
   const loadDetail = useCallback(
     async (signal?: AbortSignal) => {
@@ -122,6 +136,8 @@ export function FamousKeyDetailPage({
   );
 
   useEffect(() => {
+    setProvenanceOpen(false);
+    setSubmitDrawerOpen(false);
     setSignatureHex("");
     setUseCustomTestKey(false);
     setCustomPubKeyHex("");
@@ -174,15 +190,28 @@ export function FamousKeyDetailPage({
           ? -1
           : cleanedSig.length / 2;
 
+  const cleanedCustomPk = customPubKeyHex
+    .trim()
+    .replace(/^0x/i, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+  const customPkInvalid =
+    useCustomTestKey &&
+    cleanedCustomPk.length > 0 &&
+    (!/^[0-9a-f]+$/.test(cleanedCustomPk) || cleanedCustomPk.length % 2 !== 0);
+
   const messagePreview = specialCanonicalMessage(
     validSlug,
     handleValid ? safeHandle : "<handle>"
   );
 
   function updateUserHandle(next: string) {
+    userEditedHandleRef.current = true;
     const cleaned = next.slice(0, 15);
     setHandle(cleaned);
-    saveCustomHandle(cleaned);
+    if (validateHandle(cleaned.trim())) {
+      saveCustomHandle(cleaned.trim());
+    }
     setCheckResult(null);
     setSubmitError(null);
   }
@@ -302,7 +331,7 @@ export function FamousKeyDetailPage({
           className="inline-flex items-center gap-1.5 py-1.5 text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to the vault</span>
+          <span>Back to The Vault</span>
         </Link>
 
         {special && (
@@ -336,7 +365,7 @@ export function FamousKeyDetailPage({
             <div className="flex items-center gap-2.5">
               <CurveGlyph curveId={special.curveId} color={pres.accent} size={20} />
               <h1 className="font-editorial text-[26px] sm:text-[34px] font-medium tracking-[-0.02em] leading-[1.12] text-ink">
-                {special.name}
+                {renderVaultKeyName(special.name)}
               </h1>
             </div>
 
@@ -354,7 +383,9 @@ export function FamousKeyDetailPage({
               <span className="tabular">
                 <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} suffix={workUnit} />
               </span>
-              <span className="text-ink-faint">·</span>
+              <span aria-hidden="true" className="hidden sm:inline text-ink-faint">
+                ·
+              </span>
               <a
                 href={special.sourceUrl}
                 target="_blank"
@@ -568,7 +599,7 @@ export function FamousKeyDetailPage({
                 </div>
                 <p className="text-ink-body leading-relaxed">
                   Passed initial server verification with timestamp locked. Held for independent
-                  offline audit before publishing or raising a site-wide canary alert.
+                  offline verification before publishing or raising a site-wide canary alert.
                 </p>
               </div>
             )}
@@ -650,7 +681,7 @@ export function FamousKeyDetailPage({
                           <a
                             href={specialProofBundleUrl(entry.id)}
                             download
-                            className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-ink/18 px-2.5 text-xs text-ink-secondary hover:text-oxblood hover:border-oxblood/40 transition-colors"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-ink/18 px-2.5 text-xs text-ink-secondary hover:text-oxblood hover:border-oxblood/40 transition-colors"
                           >
                             <Download className="h-3.5 w-3.5" />
                             <span>Bundle</span>
@@ -710,7 +741,7 @@ export function FamousKeyDetailPage({
                       placeholder="satoshi"
                       autoComplete="off"
                       spellCheck={false}
-                      className="w-full h-9 rounded-[3px] border border-ink/22 bg-paper px-3 text-sm text-ink placeholder:text-ink-muted focus:border-oxblood"
+                      className="w-full h-9 rounded-[2px] border border-ink/22 bg-paper px-3 text-sm text-ink placeholder:text-ink-muted focus:border-oxblood"
                     />
                     {!handleValid && handle.length > 0 && (
                       <p className="text-xs text-crimson">
@@ -719,7 +750,7 @@ export function FamousKeyDetailPage({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-paper rounded-[2px] border border-ink/10 px-3 py-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-oxblood/45 bg-paper-lift/65 pl-3 pr-2.5 py-2 text-xs">
                     <div className="min-w-0 flex-1">
                       <span className="text-ink-faint mr-2">Sign UTF-8 message:</span>
                       <span className="font-mono text-oxblood [overflow-wrap:anywhere] select-all">
@@ -729,7 +760,7 @@ export function FamousKeyDetailPage({
                     <button
                       type="button"
                       onClick={() => copy("msg", messagePreview)}
-                      className="editorial-link text-xs text-ink-subtle shrink-0 cursor-pointer"
+                      className="editorial-link py-1 -my-1 text-xs text-ink-subtle shrink-0 cursor-pointer"
                     >
                       {copiedKey === "msg" ? "Copied" : "Copy"}
                     </button>
@@ -772,7 +803,7 @@ export function FamousKeyDetailPage({
                       placeholder={`Paste ${special.curve.sigBytes * 2}-char hex signature…`}
                       autoComplete="off"
                       spellCheck={false}
-                      className="w-full rounded-[3px] border border-ink/22 bg-paper p-2.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood resize-y [overflow-wrap:anywhere]"
+                      className="w-full rounded-[2px] border border-ink/22 bg-paper p-2.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood resize-y [overflow-wrap:anywhere]"
                     />
                   </div>
 
@@ -792,16 +823,31 @@ export function FamousKeyDetailPage({
                     </label>
 
                     {useCustomTestKey && (
-                      <input
-                        type="text"
-                        maxLength={512}
-                        value={customPubKeyHex}
-                        onChange={(e) => setCustomPubKeyHex(e.target.value.slice(0, 512))}
-                        placeholder="Paste test public key hex…"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="w-full h-9 rounded-[3px] border border-ink/22 bg-paper px-3 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood"
-                      />
+                      <div className="space-y-1">
+                        <label htmlFor="vault-test-pk" className="sr-only">
+                          Custom test public key hex
+                        </label>
+                        <input
+                          id="vault-test-pk"
+                          type="text"
+                          maxLength={512}
+                          value={customPubKeyHex}
+                          onChange={(e) => {
+                            setCustomPubKeyHex(e.target.value.slice(0, 512));
+                            setCheckResult(null);
+                            setSubmitError(null);
+                          }}
+                          placeholder="Paste test public key hex…"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="w-full h-9 rounded-[2px] border border-ink/22 bg-paper px-3 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood"
+                        />
+                        {customPkInvalid && (
+                          <p className="text-xs text-crimson">
+                            Public key must be even-length hexadecimal.
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
 
@@ -814,7 +860,7 @@ export function FamousKeyDetailPage({
                         checking ||
                         !handleValid ||
                         cleanedSigLenBytes <= 0 ||
-                        (useCustomTestKey && customPubKeyHex.trim().length === 0)
+                        (useCustomTestKey && (cleanedCustomPk.length === 0 || customPkInvalid))
                       }
                       onClick={() => void handleLocalCheck()}
                     >
@@ -839,10 +885,10 @@ export function FamousKeyDetailPage({
                   {checkResult && (
                     <div
                       className={cn(
-                        "rounded-[2px] border px-3 py-2 text-xs",
+                        "border-l-2 pl-3 pr-2.5 py-2 text-xs",
                         checkResult.valid
-                          ? "border-moss/35 bg-moss/8 text-moss"
-                          : "border-crimson/35 bg-crimson/6 text-crimson"
+                          ? "border-moss/75 bg-moss/[0.06] text-moss"
+                          : "border-crimson/75 bg-crimson/[0.06] text-crimson"
                       )}
                     >
                       {checkResult.valid ? (

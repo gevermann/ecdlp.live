@@ -19,7 +19,7 @@ export function middleTruncate(value: string, head = 10, tail = 8): string {
 }
 
 export function formatDurationMs(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return "—";
+  if (!Number.isFinite(ms) || ms < 0) return "-";
   if (ms < 1000) {
     return `${Math.round(ms)}ms`;
   }

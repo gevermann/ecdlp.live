@@ -80,37 +80,40 @@ export function ProofDetailPage() {
 
   const { copiedKey, copy } = useCopyFeedback(1600);
 
-  const runIndependentAudit = useCallback(async (data: ProofBundleResponse) => {
-    setCheckingSig(true);
-    setCheckingBeacon(true);
-    try {
-      const sigRes = await checkSignatureInBrowser(
-        data.curve.id,
-        data.drand.round,
-        data.drand.randomnessHex,
-        data.proof.handle,
-        data.proof.signatureHex
-      );
-      setSigAudit(sigRes);
-    } catch {
-      setSigAudit(null);
-    } finally {
-      setCheckingSig(false);
-    }
+  const runIndependentAudit = useCallback(
+    async (data: ProofBundleResponse, signal?: AbortSignal) => {
+      setCheckingSig(true);
+      setCheckingBeacon(true);
+      try {
+        const sigRes = await checkSignatureInBrowser(
+          data.curve.id,
+          data.drand.round,
+          data.drand.randomnessHex,
+          data.proof.handle,
+          data.proof.signatureHex
+        );
+        if (!signal?.aborted) setSigAudit(sigRes);
+      } catch {
+        if (!signal?.aborted) setSigAudit(null);
+      } finally {
+        if (!signal?.aborted) setCheckingSig(false);
+      }
 
-    try {
-      const bRes = await verifyBeaconInBrowser(data.drand.utcDate, {
-        round: data.drand.round,
-        randomnessHex: data.drand.randomnessHex,
-        signatureHex: data.drand.signatureHex,
-      });
-      setBeaconAudit(bRes);
-    } catch {
-      setBeaconAudit(null);
-    } finally {
-      setCheckingBeacon(false);
-    }
-  }, []);
+      try {
+        const bRes = await verifyBeaconInBrowser(data.drand.utcDate, {
+          round: data.drand.round,
+          randomnessHex: data.drand.randomnessHex,
+          signatureHex: data.drand.signatureHex,
+        });
+        if (!signal?.aborted) setBeaconAudit(bRes);
+      } catch {
+        if (!signal?.aborted) setBeaconAudit(null);
+      } finally {
+        if (!signal?.aborted) setCheckingBeacon(false);
+      }
+    },
+    []
+  );
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -124,7 +127,7 @@ export function ProofDetailPage() {
         const res = await fetchProofBundle(proofId, signal);
         if (signal?.aborted) return;
         setBundle(res);
-        void runIndependentAudit(res);
+        void runIndependentAudit(res, signal);
       } catch (err) {
         if (signal?.aborted) return;
         setError(err instanceof Error ? err.message : "Could not load proof");
@@ -141,6 +144,13 @@ export function ProofDetailPage() {
     return () => ac.abort();
   }, [load]);
 
+  useEffect(() => {
+    if (!bundle) return;
+    const meta = getCurveMeta(bundle.curve.id);
+    const verb = meta.belowProductionLine ? "breached" : "solved";
+    document.title = `${bundle.proof.handle} ${verb} ${bundle.curve.displayName} (${bundle.drand.utcDate} UTC) | ecdlp.live`;
+  }, [bundle]);
+
   function handleDownloadPng() {
     if (!bundle) return;
     const downloadUrl = proofOgImageUrl(bundle.proof.id, { download: true });
@@ -153,11 +163,13 @@ export function ProofDetailPage() {
   function handleCopyShareText() {
     if (!bundle) return;
     const pres = CURVE_PRESENTATION[bundle.curve.id];
+    const meta = getCurveMeta(bundle.curve.id);
+    const verb = meta.belowProductionLine ? "breached" : "solved";
     const siteOrigin =
       typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
     const canonical = `${siteOrigin}/proof/${bundle.proof.id}`;
     const text = [
-      `${bundle.proof.handle} solved ${pres.curveName} (${pres.bandLabel} · ${bundle.drand.utcDate} UTC)`,
+      `${bundle.proof.handle} ${verb} ${pres.curveName} (${pres.bandLabel} · ${bundle.drand.utcDate} UTC)`,
       `Solve time: ${formatDurationMs(bundle.proof.solveMs)}`,
       `Verified proof #${bundle.proof.id} · ${canonical}`,
     ].join("\n");
@@ -180,11 +192,15 @@ export function ProofDetailPage() {
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-6 sm:px-8 space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <Link
-          to="/"
+          to={curveMeta?.track === "pairing" ? "/pairings" : "/"}
           className="inline-flex items-center gap-1.5 py-1.5 text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to leaderboard</span>
+          <span>
+            {curveMeta?.track === "pairing"
+              ? "Back to pairing-friendly ladder"
+              : "Back to leaderboard"}
+          </span>
         </Link>
 
         {bundle && pres && (
@@ -470,7 +486,7 @@ export function ProofDetailPage() {
                   <button
                     type="button"
                     onClick={() => copy("msg", bundle.proof.canonicalMessage)}
-                    className="md:hidden inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood cursor-pointer"
+                    className="md:hidden inline-flex items-center gap-1 py-1 px-1 -my-1 text-ink-secondary hover:text-oxblood cursor-pointer"
                   >
                     {copiedKey === "msg" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                     <span>{copiedKey === "msg" ? "Copied" : "Copy"}</span>
@@ -499,7 +515,7 @@ export function ProofDetailPage() {
                     <button
                       type="button"
                       onClick={() => copy("q", bundle.curve.derivedPublicKey.compressedHex)}
-                      className="md:hidden inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood cursor-pointer"
+                      className="md:hidden inline-flex items-center gap-1 py-1 px-1 -my-1 text-ink-secondary hover:text-oxblood cursor-pointer"
                     >
                       {copiedKey === "q" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                       <span>{copiedKey === "q" ? "Copied" : "Copy Q"}</span>
@@ -531,7 +547,7 @@ export function ProofDetailPage() {
                         <button
                           type="button"
                           onClick={() => copy("u", bundle.curve.derivedPublicKey.x25519UHex!)}
-                          className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1 py-1 px-1 -my-1 text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
                         >
                           {copiedKey === "u" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                           <span>{copiedKey === "u" ? "Copied" : "Copy u"}</span>
@@ -553,7 +569,7 @@ export function ProofDetailPage() {
                     <button
                       type="button"
                       onClick={() => copy("sig", bundle.proof.signatureHex)}
-                      className="md:hidden inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood cursor-pointer"
+                      className="md:hidden inline-flex items-center gap-1 py-1 px-1 -my-1 text-ink-secondary hover:text-oxblood cursor-pointer"
                     >
                       {copiedKey === "sig" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                       <span>{copiedKey === "sig" ? "Copied" : "Copy sig"}</span>
@@ -604,7 +620,7 @@ export function ProofDetailPage() {
                       <button
                         type="button"
                         onClick={() => copy("rand", bundle.drand.randomnessHex)}
-                        className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 py-1 px-1 -my-1 text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
                       >
                         {copiedKey === "rand" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                         <span>{copiedKey === "rand" ? "Copied" : "Copy"}</span>
@@ -620,7 +636,7 @@ export function ProofDetailPage() {
                       <button
                         type="button"
                         onClick={() => copy("bls", bundle.drand.signatureHex)}
-                        className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 py-1 px-1 -my-1 text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
                       >
                         {copiedKey === "bls" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                         <span>{copiedKey === "bls" ? "Copied" : "Copy"}</span>
@@ -650,7 +666,7 @@ export function ProofDetailPage() {
                     <button
                       type="button"
                       onClick={() => copy("dst", h2c.dst)}
-                      className="inline-flex items-center gap-1 font-sans text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 py-1 px-1 -my-1 font-sans text-ink-secondary hover:text-oxblood shrink-0 cursor-pointer"
                     >
                       {copiedKey === "dst" ? <Check className="h-3 w-3 text-moss" /> : <Copy className="h-3 w-3" />}
                       <span>{copiedKey === "dst" ? "Copied" : "Copy DST"}</span>
@@ -658,44 +674,45 @@ export function ProofDetailPage() {
                   </div>
                 </dd>
               </div>
-
-              {/* Offline Rust CLI verification command */}
-              <div className="py-3.5 space-y-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 font-sans text-ink-muted">
-                  <span>Verify completely offline with ecdlp-solver CLI</span>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <button
-                      type="button"
-                      onClick={() => copy("cli", bundle.offlineVerifyCommands.verifyWithRustCli)}
-                      className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood cursor-pointer"
-                    >
-                      {copiedKey === "cli" ? (
-                        <>
-                          <Check className="h-3 w-3 text-moss" />
-                          <span className="text-moss">Copied command</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Copy command</span>
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href="https://github.com/grittygrease/ecdlp.live/releases/latest"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="editorial-link text-oxblood"
-                    >
-                      Download prebuilt binary ↗
-                    </a>
-                  </div>
-                </div>
-                <pre className="border-l-2 border-ink/22 pl-3 py-1 font-mono text-[11px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere] select-all">
-                  {bundle.offlineVerifyCommands.verifyWithRustCli}
-                </pre>
-              </div>
             </dl>
+
+            {/* Offline Rust CLI verification command */}
+            <div className="py-3.5 border-b border-ink/12 space-y-2 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 font-sans text-ink-muted">
+                <span>Verify completely offline with ecdlp-solver CLI</span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <button
+                    type="button"
+                    onClick={() => copy("cli", bundle.offlineVerifyCommands.verifyWithRustCli)}
+                    className="inline-flex items-center gap-1 py-1 -my-1 text-ink-secondary hover:text-oxblood cursor-pointer"
+                  >
+                    {copiedKey === "cli" ? (
+                      <>
+                        <Check className="h-3 w-3 text-moss" />
+                        <span className="text-moss">Copied command</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Copy command</span>
+                      </>
+                    )}
+                  </button>
+                  <a
+                    href="https://github.com/grittygrease/ecdlp.live/releases/latest"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 py-1 -my-1 editorial-link text-oxblood"
+                  >
+                    <span>Download prebuilt binary</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+              <pre className="border-l-2 border-ink/22 pl-3 py-1 font-mono text-[11px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere] select-all">
+                {bundle.offlineVerifyCommands.verifyWithRustCli}
+              </pre>
+            </div>
           </section>
         </>
       ) : null}

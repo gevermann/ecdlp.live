@@ -15,6 +15,7 @@ import {
   todayUtcDate,
   type CurveMetadata,
 } from "@worker/curves";
+import { FOURQ_COFACTOR, FOURQ_D, FOURQ_N } from "@worker/fourq";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 
 const REPO_BLOB = "https://github.com/grittygrease/ecdlp.live/blob/main";
@@ -131,9 +132,10 @@ function buildAlgorithms(today: string): AlgoEntry[] {
           {hasFourQ && (
             <>
               {" "}
-              FourQ over 𝔽<Sub>p²</Sub> goes further with two commuting endomorphisms (ψ and φ, 4D
-              GLV-GLS) that collapse 4-point orbits, trimming roughly 1 bit from generic rho without
-              changing its O(√n) scaling.
+              FourQ over 𝔽<Sub>p²</Sub> adds two fast endomorphisms (ψ and φ, 4D GLV-GLS) that
+              accelerate scalar multiplication; because N ≡ 3 (mod 4) and Aut(E) = {"{"}±1{"}"},
+              generic Pollard’s rho still collapses only 2-point negation orbits (~2
+              <Sup>122.5</Sup> ops in its 246-bit prime subgroup).
             </>
           )}
         </>
@@ -210,13 +212,117 @@ export function AlgorithmsPage() {
   const activePrimeCurves = getActivePrimeCurves(today);
   const activePairingCurves = getActivePairingCurves(today);
   const algorithms = buildAlgorithms(today);
+  const hasFourQ = isCurveActiveOnDate("fourq", today);
   const hasCp3 = isCurveActiveOnDate("cp3-240", today);
   const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
   const hasSs384 = isCurveActiveOnDate("ss-384", today);
+
+  const renderCurveParamsDetail = (c: CurveMetadata) => {
+    const custom = getWeierstrassBigIntParams(c.id);
+    if (custom) {
+      return (
+        <div className="space-y-0.5">
+          <div className="font-mono text-[11px] text-ink break-words [overflow-wrap:anywhere]">
+            p=0x{custom.p.toString(16)}, a=
+            {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
+            {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
+            {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
+          </div>
+          {c.id === "curve125" && (
+            <div className="font-mono text-[10.5px] text-ink-secondary">
+              Montgomery: v² = u³ + 163634u² + u over 2¹²⁵ − 9 (X = u + A/3)
+            </div>
+          )}
+          <div className="font-mono text-[10.5px] text-ink-muted [overflow-wrap:anywhere]">
+            {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z=
+            {RFC9380_SPECS[c.id].zSigned}
+          </div>
+        </div>
+      );
+    }
+    if (c.id === "fourq") {
+      return (
+        <div className="space-y-0.5">
+          <div className="font-mono text-[11px] text-ink break-words [overflow-wrap:anywhere]">
+            −x² + y² = 1 + d·x²y² over GF((2¹²⁷ − 1)²), d = 0x{FOURQ_D[0].toString(16)} + 0x
+            {FOURQ_D[1].toString(16)}·i, N = 0x{FOURQ_N.toString(16)}, h ={" "}
+            {FOURQ_COFACTOR.toString()}
+          </div>
+          <div className="font-mono text-[10.5px] text-ink-muted [overflow-wrap:anywhere]">
+            {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} · L=
+            {RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-0.5">
+        <div>
+          <span className="text-ink">{c.alias}</span>
+          <span className="text-ink-muted"> · {c.usageNote}</span>
+        </div>
+        <div className="font-mono text-[10.5px] text-ink-muted [overflow-wrap:anywhere]">
+          {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} (Z=
+          {RFC9380_SPECS[c.id].zSigned})
+        </div>
+      </div>
+    );
+  };
+
+  const renderMobileParameterCards = (curves: readonly CurveMetadata[]) =>
+    curves.map((c, idx) => {
+      const pres = CURVE_PRESENTATION[c.id];
+      const isFirstProduction =
+        c.belowProductionLine && (idx === 0 || !curves[idx - 1].belowProductionLine);
+      const washStyle = {
+        "--row-wash": pres.rowWash,
+        "--row-wash-hover": pres.rowWashHover,
+      } as CSSProperties;
+
+      return (
+        <Fragment key={c.id}>
+          {isFirstProduction && (
+            <li role="separator" aria-label="Production use line" className="py-2.5 px-1">
+              <div className="flex items-center gap-3">
+                <span className="font-editorial italic text-[13px] font-medium text-prod-line shrink-0">
+                  Production use line
+                </span>
+                <div className="flex-1 border-t-[1.5px] border-dashed border-prod-line/70" />
+              </div>
+            </li>
+          )}
+          <li style={washStyle} className="ledger-specimen-row px-3 py-2.5 space-y-1.5 text-xs">
+            <div className="flex items-baseline justify-between gap-2">
+              <Link
+                to={`/curve/${c.id}`}
+                className="group inline-flex items-center gap-2 text-ink hover:text-oxblood transition-colors min-w-0"
+              >
+                <CurveGlyph curveId={c.id} color={pres.accent} size={14} />
+                <span className="font-semibold truncate">{pres.curveName}</span>
+                {c.auxiliary && (
+                  <span className="text-[10px] font-normal text-ink-muted shrink-0">aux</span>
+                )}
+              </Link>
+              <span className="font-medium text-oxblood tabular whitespace-nowrap shrink-0">
+                <Pow2
+                  exp={pres.log2Work}
+                  approx={pres.rhoApprox}
+                  suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
+                />
+              </span>
+            </div>
+            <div className="text-[11px] text-ink-muted tabular">
+              {c.bits}-bit · {c.sigScheme}
+            </div>
+            <div className="text-ink-body">{renderCurveParamsDetail(c)}</div>
+          </li>
+        </Fragment>
+      );
+    });
+
   const renderParameterRows = (curves: readonly CurveMetadata[]) =>
     curves.map((c, idx) => {
       const pres = CURVE_PRESENTATION[c.id];
-      const custom = getWeierstrassBigIntParams(c.id);
       const isFirstProduction =
         c.belowProductionLine && (idx === 0 || !curves[idx - 1].belowProductionLine);
       const washStyle = {
@@ -253,68 +359,27 @@ export function AlgorithmsPage() {
                 <CurveGlyph curveId={c.id} color={pres.accent} size={14} />
                 <span className="font-semibold">{pres.curveName}</span>
                 {c.auxiliary && (
-                  <span className="text-[10px] font-normal text-ink-faint">aux</span>
+                  <span className="text-[10px] font-normal text-ink-muted">aux</span>
                 )}
               </Link>
             </td>
-          <td className="py-3 px-3 text-ink-body tabular whitespace-nowrap align-top">
-            {c.bits}
-          </td>
-          <td className="py-3 px-3 font-medium text-oxblood tabular whitespace-nowrap align-top">
-            <Pow2
-              exp={pres.log2Work}
-              approx={pres.rhoApprox}
-              suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
-            />
-          </td>
-          <td className="py-3 px-3 text-ink-body whitespace-nowrap align-top">
-            {c.sigScheme}
-          </td>
-          <td className="py-3 pl-3 pr-3 text-xs text-ink-body align-top">
-            {custom ? (
-              <div className="space-y-0.5">
-                <div className="font-mono text-[11px] text-ink break-words [overflow-wrap:anywhere]">
-                  p=0x{custom.p.toString(16)}, a=
-                  {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
-                  {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
-                  {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
-                </div>
-                {c.id === "curve125" && (
-                  <div className="font-mono text-[10.5px] text-ink-secondary">
-                    Montgomery: v² = u³ + 163634u² + u over 2¹²⁵ − 9 (X = u + A/3)
-                  </div>
-                )}
-                <div className="font-mono text-[10.5px] text-ink-muted">
-                  {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z=
-                  {RFC9380_SPECS[c.id].zSigned}
-                </div>
-              </div>
-            ) : c.id === "fourq" ? (
-              <div className="space-y-0.5">
-                <div className="font-mono text-[11px] text-ink break-words [overflow-wrap:anywhere]">
-                  −x² + y² = 1 + d·x²y² over GF((2¹²⁷ − 1)²), d = 0xe400000000000142 +
-                  0x5e472f846657e0fcb3821488f1fc0c8d·i, N =
-                  0x29cbc14e5e0a72f05397829cbc14e5dfbd004dfe0f79992fb2540ec7768ce7, h = 392
-                </div>
-                <div className="font-mono text-[10.5px] text-ink-muted">
-                  {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} · L=
-                  {RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-0.5">
-                <div>
-                  <span className="text-ink">{c.alias}</span>
-                  <span className="text-ink-muted"> · {c.usageNote}</span>
-                </div>
-                <div className="font-mono text-[10.5px] text-ink-muted">
-                  {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} (Z=
-                  {RFC9380_SPECS[c.id].zSigned})
-                </div>
-              </div>
-            )}
-          </td>
-        </tr>
+            <td className="py-3 px-3 text-ink-body tabular whitespace-nowrap align-top">
+              {c.bits}
+            </td>
+            <td className="py-3 px-3 font-medium text-oxblood tabular whitespace-nowrap align-top">
+              <Pow2
+                exp={pres.log2Work}
+                approx={pres.rhoApprox}
+                suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
+              />
+            </td>
+            <td className="py-3 px-3 text-ink-body whitespace-nowrap align-top">
+              {c.sigScheme}
+            </td>
+            <td className="py-3 pl-3 pr-3 text-xs text-ink-body align-top">
+              {renderCurveParamsDetail(c)}
+            </td>
+          </tr>
         </Fragment>
       );
     });
@@ -398,7 +463,27 @@ export function AlgorithmsPage() {
           </p>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile (< md): stacked monograph algorithm entries */}
+        <ul className="md:hidden divide-y divide-ink/10 border-t-[1.5px] border-t-ink/28 border-b border-b-ink/20 text-xs">
+          {algorithms.map((a) => (
+            <li key={a.name} className="py-3.5 space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                <span className="font-semibold text-ink leading-snug">{a.name}</span>
+                <span className="font-mono text-[11.5px] font-medium text-oxblood whitespace-nowrap">
+                  {a.time}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-ink-muted">
+                <span className="font-mono text-ink-body">{a.memory}</span>
+                <span>·</span>
+                <span>{a.model}</span>
+              </div>
+              <p className="text-ink-body leading-[1.6]">{a.notes}</p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs border-b border-ink/20">
             <thead>
               <tr className="border-b-[1.5px] border-ink/28 text-[11px] text-ink-muted">
@@ -442,11 +527,11 @@ export function AlgorithmsPage() {
           small curves (up through ~80 bits) in milliseconds to minutes where an early
           fault-tolerant quantum computer would still be slower. The practical crossover sits around
           112–160 bits (
-          <Link to="/curve/secp112r1" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
+          <Link to="/curve/secp112r1" className="editorial-link text-ink">
             secp112r1
           </Link>{" "}
           and{" "}
-          <Link to="/curve/p160" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
+          <Link to="/curve/p160" className="editorial-link text-ink">
             P-160
           </Link>
           ), just above the Production Use Line.
@@ -508,10 +593,10 @@ export function AlgorithmsPage() {
               href="https://arxiv.org/abs/2508.14011"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
+              className="text-ink-secondary hover:text-oxblood hover:underline"
             >
               <span>Dallaire-Demers, Doyle &amp; Foo, Quantum ECDLP ladder (arXiv:2508.14011)</span>
-              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+              <ExternalLink className="inline-block align-baseline ml-1 h-2.5 w-2.5 shrink-0" />
             </a>
           </div>
         </div>
@@ -599,7 +684,7 @@ export function AlgorithmsPage() {
                 size={14}
               />
               <Link to="/curve/bn254" className="hover:text-oxblood transition-colors">
-                BN254 (<Pow2 exp={100} />)
+                BN254 (<Pow2 exp={100} approx />)
               </Link>
               <span className="text-ink-muted font-normal">vs.</span>
               <Link to="/curve/p192" className="hover:text-oxblood transition-colors">
@@ -632,7 +717,7 @@ export function AlgorithmsPage() {
                 size={14}
               />
               <Link to="/curve/bls12-381" className="hover:text-oxblood transition-colors">
-                BLS12-381 (<Pow2 exp={124} />)
+                BLS12-381 (<Pow2 exp={124} approx />)
               </Link>
             </div>
             <p className="text-ink-body leading-[1.6]">
@@ -664,9 +749,14 @@ export function AlgorithmsPage() {
         <div className="space-y-9">
           <div className="space-y-2">
             <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
-              Prime-field curves ({activePrimeCurves.length})
+              {hasFourQ
+                ? `Prime & extension curves (${activePrimeCurves.length})`
+                : `Prime curves (${activePrimeCurves.length})`}
             </h3>
-            <div className="overflow-x-auto">
+            <ul className="md:hidden space-y-[2px]">
+              {renderMobileParameterCards(activePrimeCurves)}
+            </ul>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full md:table-fixed text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b-[1.5px] border-ink/28 text-[11px] text-ink-muted">
@@ -686,13 +776,16 @@ export function AlgorithmsPage() {
             <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
               Pairing-friendly curves ({activePairingCurves.length})
             </h3>
-            <div className="overflow-x-auto">
+            <ul className="md:hidden space-y-[2px]">
+              {renderMobileParameterCards(activePairingCurves)}
+            </ul>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full md:table-fixed text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b-[1.5px] border-ink/28 text-[11px] text-ink-muted">
                     <th className="py-2 pl-3 pr-3 font-medium md:w-[178px]">Curve</th>
                     <th className="py-2 px-3 font-medium md:w-[56px]">Bits</th>
-                    <th className="py-2 px-3 font-medium md:w-[128px]">Effective work</th>
+                    <th className="py-2 px-3 font-medium md:w-[128px]">Expected work</th>
                     <th className="py-2 px-3 font-medium md:w-[124px]">Signature</th>
                     <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
                   </tr>

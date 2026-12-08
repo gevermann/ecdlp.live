@@ -183,7 +183,7 @@ export function MovWalkthroughPlate({
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(248, Math.floor(rect.height));
+    const h = Math.max(244, Math.floor(rect.height));
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
@@ -395,7 +395,7 @@ export function MovWalkthroughPlate({
         : stage === "miller"
           ? `bit ${millerCursor}/${totalMillerSteps}`
           : stage === "finalexp"
-            ? "f^4(p-1)"
+            ? "f^(4(p-1))"
             : solvedScalar
               ? "d found"
               : "g^d = h";
@@ -633,8 +633,12 @@ export function MovWalkthroughPlate({
         ctx.font = '10.5px "Archivo", sans-serif';
         ctx.fillText(
           running
-            ? "Running 64 parallel conjugation-map trails…"
-            : "Click Run Tate pairing MOV to launch live trails",
+            ? isNarrow
+              ? "Running 64 trails…"
+              : "Running 64 parallel conjugation-map trails…"
+            : isNarrow
+              ? "Run pairing MOV to start"
+              : "Click Run pairing MOV to launch live trails",
           rightX + 8,
           topY + 16
         );
@@ -801,23 +805,23 @@ export function MovWalkthroughPlate({
           className="block h-[244px] w-full"
           aria-label="Interactive dual-plane Tate pairing MOV visualization from supersingular curve E(F_p) into target subgroup mu_r in F_{p^2}*"
         />
-        {stage === "walk" && (ops > 0 || running) && (
-          <div className="pointer-events-none absolute right-[18px] top-[5px] flex items-center gap-2.5 text-[10px] text-ink-secondary">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-ink/55" />
-              walk
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-ochre" />
-              landmark
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-oxblood" />
-              collision
-            </span>
-          </div>
-        )}
       </div>
+      {stage === "walk" && (ops > 0 || running) && (
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[10.5px] text-ink-secondary">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-ink/55" />
+            walk
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-ochre" />
+            landmark
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-oxblood" />
+            collision
+          </span>
+        </div>
+      )}
 
       {/* Stage-specific minimal readout (flush on paper, no textbook filler prose) */}
       {stage === "miller" && liveTrace && activeMillerStep && (
@@ -904,7 +908,7 @@ export function MovWalkthroughPlate({
                 <>
                   <span className="text-ink font-medium">{formatCompactOps(ops)}</span> steps
                   <span className="mx-1.5 text-ink/25">·</span>
-                  <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
+                  <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "0/s"}</span>
                   <span className="mx-1.5 text-ink/25">·</span>
                   <span>{dpCount.toLocaleString("en-US")} landmarks</span>
                   {elapsedMs > 0 && (
@@ -915,7 +919,9 @@ export function MovWalkthroughPlate({
                   )}
                 </>
               ) : (
-                "64 conjugation-map trails in μᵣ (zero inversions per step)"
+                <>
+                  64 conjugation-map trails in μ<Sub>r</Sub> (zero inversions per step)
+                </>
               )}
             </span>
             {transferInfo && (

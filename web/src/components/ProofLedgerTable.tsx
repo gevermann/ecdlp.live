@@ -3,13 +3,14 @@ import { Link } from "react-router";
 import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
 import type { LeaderboardEntry } from "@/lib/api";
-import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
+import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useProofAudit } from "@/lib/useProofAudit";
 import type { CurveId } from "@worker/curves";
 
 interface ProofLedgerTableProps {
   entries: LeaderboardEntry[];
+  totalCount?: number;
   showCurveColumn?: boolean;
   showDateSubtitle?: boolean;
   curveAccent?: string;
@@ -35,6 +36,7 @@ function folioFoldDepthPx(remaining: number): number {
 
 export function ProofLedgerTable({
   entries,
+  totalCount,
   showCurveColumn = false,
   showDateSubtitle = false,
   curveAccent,
@@ -117,8 +119,17 @@ export function ProofLedgerTable({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-[11.5px]">
-                <span className="text-ink-muted tabular">{formatReadableUtcDate(entry.utcDate)} UTC</span>
+              <div
+                className={cn(
+                  "flex flex-wrap items-center gap-3 pt-0.5 text-[11.5px]",
+                  showDateSubtitle ? "justify-between" : "justify-end"
+                )}
+              >
+                {showDateSubtitle && (
+                  <span className="text-ink-muted tabular">
+                    {formatReadableUtcDate(entry.utcDate)} UTC
+                  </span>
+                )}
 
                 <div className="inline-flex items-center gap-3">
                   {audit?.status === "valid" ? (
@@ -139,7 +150,7 @@ export function ProofLedgerTable({
                       type="button"
                       disabled={audit?.status === "checking" || !entry.beaconRandomnessHex}
                       onClick={() => void verifyProof(entry)}
-                      className="editorial-link py-0.5 text-xs text-ink-secondary cursor-pointer disabled:opacity-40"
+                      className="editorial-link py-1.5 -my-1 text-xs text-ink-secondary cursor-pointer disabled:opacity-40"
                     >
                       {audit?.status === "checking" ? "Verifying…" : "Verify"}
                     </button>
@@ -147,7 +158,7 @@ export function ProofLedgerTable({
 
                   <Link
                     to={`/proof/${entry.id}`}
-                    className="inline-flex items-center gap-0.5 py-0.5 text-xs font-medium text-oxblood hover:underline"
+                    className="inline-flex items-center gap-0.5 py-1.5 -my-1 text-xs font-medium text-oxblood hover:underline"
                   >
                     <span>Proof</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />
@@ -289,13 +300,17 @@ export function ProofLedgerTable({
       </div>
 
       {/* Whimsical folded archival folio footer when ledger extends beyond visible window */}
-      {(remaining > 0 || isExpanded) && (
+      {(remaining > 0 || isExpanded || (totalCount !== undefined && totalCount > entries.length)) && (
         <div data-testid="ledger-folio-fold" className="pt-2.5 space-y-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 text-xs">
             <span className="font-editorial italic text-[13px] text-ink-muted tabular">
-              {remaining > 0
-                ? `Showing 1–${clampedVisible} of ${entries.length.toLocaleString("en-US")} verified proofs`
-                : `All ${entries.length.toLocaleString("en-US")} verified proofs unfolded`}
+              {totalCount !== undefined && totalCount > entries.length
+                ? remaining > 0
+                  ? `Showing 1–${clampedVisible} of ${totalCount.toLocaleString("en-US")} verified proofs (top ${entries.length} listed)`
+                  : `Top ${entries.length} of ${totalCount.toLocaleString("en-US")} verified proofs unfolded`
+                : remaining > 0
+                  ? `Showing 1–${clampedVisible} of ${entries.length.toLocaleString("en-US")} verified proofs`
+                  : `All ${entries.length.toLocaleString("en-US")} verified proofs unfolded`}
             </span>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

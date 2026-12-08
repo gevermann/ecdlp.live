@@ -152,6 +152,7 @@ export interface HallOfFameSpecialKeyRecord {
 }
 
 export interface HallOfFameResponse {
+  utcDate?: string;
   serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
   breachedSpecialKeys?: BreachedSpecialKeyAlert[];
@@ -436,7 +437,7 @@ export function proofOgImageUrl(
   opts?: { download?: boolean }
 ): string {
   const dl = opts?.download ? "&download=1" : "";
-  return `/api/proof/${proofId}/og.png?v=1${dl}`;
+  return `/api/proof/${proofId}/og.png?v=2${dl}`;
 }
 
 export async function fetchOverview(

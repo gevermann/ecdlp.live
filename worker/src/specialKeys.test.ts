@@ -694,6 +694,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     const html = renderToStaticMarkup(
       React.createElement(HallOfFameScalingChart, {
         track: "prime",
+        utcDate: "2026-12-08",
         recordsById: mockRecs,
       })
     );
@@ -706,7 +707,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(html).toContain("P-384");
     expect(html).toContain("1ms");
     expect(html).toContain("Generic scaling");
-    expect(html).toContain("Production line");
+    expect(html).toContain("Production use line");
     expect(html).not.toContain("universe age");
     expect(html).not.toContain("asymptotic outlier zone");
     expect(html).not.toContain("publish floor");

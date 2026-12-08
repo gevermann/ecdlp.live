@@ -13,7 +13,13 @@ import {
   type CurveDetailResponse,
   type CurveHistoryPoint,
 } from "@/lib/api";
-import { cn, formatDurationMs, formatReadableUtcDate, formatSolveCount } from "@/lib/format";
+import {
+  cn,
+  formatCompactDurationMs,
+  formatDurationMs,
+  formatReadableUtcDate,
+  formatSolveCount,
+} from "@/lib/format";
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import {
   getCurveMeta,
@@ -57,6 +63,15 @@ function HistoricalTrendChart({
   const barStep = plotW / Math.max(history.length, 1);
   const barW = Math.min(32, Math.max(8, barStep * 0.5));
   const activePoint = hoveredIdx !== null ? history[hoveredIdx] : history[history.length - 1];
+  const maxDateLabels = 6;
+  const dateLabelStep =
+    history.length <= maxDateLabels
+      ? 1
+      : Math.ceil((history.length - 1) / (maxDateLabels - 1));
+  const showDateLabel = (i: number) =>
+    i === 0 ||
+    i === history.length - 1 ||
+    (i % dateLabelStep === 0 && history.length - 1 - i >= Math.ceil(dateLabelStep * 0.6));
 
   return (
     <div className="space-y-2.5 pt-2">
@@ -104,7 +119,7 @@ function HistoricalTrendChart({
                   fontSize="10"
                   fontFamily="Archivo, sans-serif"
                 >
-                  {formatDurationMs(Math.round(maxSolveMs * frac))}
+                  {formatCompactDurationMs(Math.round(maxSolveMs * frac))}
                 </text>
               </g>
             );
@@ -116,13 +131,20 @@ function HistoricalTrendChart({
             const bh = Math.max(4, norm * plotH);
             const y = padT + plotH - bh;
             const isHovered = hoveredIdx === i;
+            const labelVisible = isHovered || showDateLabel(i);
 
             return (
               <g
                 key={pt.utcDate}
+                tabIndex={0}
+                role="button"
+                aria-label={`${formatReadableUtcDate(pt.utcDate)}: fastest ${formatDurationMs(pt.fastestSolveMs)}, ${formatSolveCount(pt.solveCount)}`}
                 onMouseEnter={() => setHoveredIdx(i)}
                 onMouseLeave={() => setHoveredIdx(null)}
-                className="cursor-pointer"
+                onClick={() => setHoveredIdx(i)}
+                onFocus={() => setHoveredIdx(i)}
+                onBlur={() => setHoveredIdx(null)}
+                className="cursor-pointer focus:outline-none"
               >
                 <rect
                   x={cx - barW / 2}
@@ -133,16 +155,18 @@ function HistoricalTrendChart({
                   fill={accent}
                   fillOpacity={isHovered ? 0.96 : 0.72}
                 />
-                <text
-                  x={cx}
-                  y={h - 8}
-                  textAnchor="middle"
-                  fill={isHovered ? "var(--ink-primary)" : "var(--ink-faint)"}
-                  fontSize="10"
-                  fontFamily="Archivo, sans-serif"
-                >
-                  {pt.utcDate.slice(5)}
-                </text>
+                {labelVisible && (
+                  <text
+                    x={cx}
+                    y={h - 8}
+                    textAnchor="middle"
+                    fill={isHovered ? "var(--ink-primary)" : "var(--ink-faint)"}
+                    fontSize="10"
+                    fontFamily="Archivo, sans-serif"
+                  >
+                    {pt.utcDate.slice(5)}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -303,7 +327,7 @@ export function CurveDetailPage({
               <div
                 role="tablist"
                 aria-label="Leaderboard scope"
-                className="flex items-center gap-4 text-xs"
+                className="flex items-center gap-5 border-b border-ink/12 text-xs"
               >
                 <button
                   role="tab"
@@ -311,13 +335,13 @@ export function CurveDetailPage({
                   aria-selected={tab === "daily"}
                   onClick={() => setTab("daily")}
                   className={cn(
-                    "py-1 cursor-pointer transition-colors",
+                    "py-1.5 -mb-px border-b-2 cursor-pointer transition-colors whitespace-nowrap",
                     tab === "daily"
-                      ? "text-ink font-semibold underline underline-offset-4 decoration-oxblood"
-                      : "text-ink-muted hover:text-ink"
+                      ? "border-oxblood text-ink font-semibold"
+                      : "border-transparent text-ink-secondary hover:text-ink"
                   )}
                 >
-                  Daily ({detail.dailyEntries.length})
+                  Daily ({Math.max(detail.curve.dailySolveCount ?? 0, detail.dailyEntries.length).toLocaleString("en-US")})
                 </button>
                 <button
                   role="tab"
@@ -325,13 +349,13 @@ export function CurveDetailPage({
                   aria-selected={tab === "alltime"}
                   onClick={() => setTab("alltime")}
                   className={cn(
-                    "py-1 cursor-pointer transition-colors",
+                    "py-1.5 -mb-px border-b-2 cursor-pointer transition-colors whitespace-nowrap",
                     tab === "alltime"
-                      ? "text-ink font-semibold underline underline-offset-4 decoration-oxblood"
-                      : "text-ink-muted hover:text-ink"
+                      ? "border-oxblood text-ink font-semibold"
+                      : "border-transparent text-ink-secondary hover:text-ink"
                   )}
                 >
-                  All-time ({detail.allTimeEntries.length})
+                  All-time ({Math.max(detail.curve.totalCurveSolves ?? 0, detail.allTimeEntries.length).toLocaleString("en-US")})
                 </button>
               </div>
             </div>
@@ -345,6 +369,11 @@ export function CurveDetailPage({
           ) : (
             <ProofLedgerTable
               entries={activeEntries}
+              totalCount={
+                tab === "daily"
+                  ? Math.max(detail.curve.dailySolveCount ?? 0, detail.dailyEntries.length)
+                  : Math.max(detail.curve.totalCurveSolves ?? 0, detail.allTimeEntries.length)
+              }
               showDateSubtitle={tab === "alltime"}
               curveAccent={pres.accent}
               initialCount={8}
@@ -476,8 +505,7 @@ export function CurveDetailPage({
               <span>
                 {curveId === "fourq"
                   ? "246-bit order (GF(p²))"
-                  : isPairingCurve &&
-                      detail.curve.fieldBits &&
+                  : detail.curve.fieldBits &&
                       detail.curve.fieldBits !== detail.curve.bits
                     ? `${detail.curve.bits}-bit order`
                     : `${detail.curve.bits}-bit`}

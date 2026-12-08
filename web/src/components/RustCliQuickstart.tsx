@@ -240,7 +240,7 @@ export function RustCliQuickstart({
               </div>
 
               <p className="text-xs text-ink-muted leading-relaxed">
-                Uses every CPU core, verifies today&apos;s drand beacon locally, and submits your
+                Uses every CPU core, verifies the drand beacon locally, and submits your
                 proof. Omit{" "}
                 <code className="font-mono text-[11px] text-ink-secondary">--submit {siteOrigin}</code>{" "}
                 for a local dry run.

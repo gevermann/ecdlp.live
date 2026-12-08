@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
-import { Pow2 } from "@/components/MathText";
+import { Pow2, Sup } from "@/components/MathText";
 import { WatchfulCanary } from "@/components/WatchfulCanary";
 import {
   cn,
@@ -265,7 +265,7 @@ export function CanaryMatrix({
           </span>
           <span
             aria-hidden="true"
-            className="hidden lg:inline text-[10px] font-mono text-ink-muted/65 tabular w-[52px] text-right shrink-0 whitespace-nowrap"
+            className="hidden lg:inline text-[10px] font-mono text-ink-muted tabular w-[52px] text-right shrink-0 whitespace-nowrap"
           >
             log₂
           </span>
@@ -281,7 +281,7 @@ export function CanaryMatrix({
         <h2 id="speedrun-ladder-heading-mobile" className="font-medium">
           Curve ladder
         </h2>
-        <span className="text-[11.5px]">All-time best</span>
+        <span className="text-[11.5px]">{isPairingTrack ? "Expected work" : "Expected ops"}</span>
       </div>
 
       {/* Above Production Use Line — open-paper mineral washes separated by crisp 2px cotton-rag seams */}
@@ -322,7 +322,7 @@ export function CanaryMatrix({
 
       {isPairingTrack && (
         <p className="pt-2.5 px-3 sm:px-3.5 text-[11.5px] leading-relaxed text-ink-muted">
-          Target-field NFS estimates (<span className="font-mono text-[11px]">~2ᵏ</span>) measure
+          Target-field NFS estimates (<span className="font-mono text-[11px]">~2<Sup>k</Sup></span>) measure
           one-time precomputation for a fixed prime <span className="font-mono text-[11px]">p</span>{" "}
           in curve-op-equivalent scale; once precomputed, daily keys require only the shorter
           online descent.

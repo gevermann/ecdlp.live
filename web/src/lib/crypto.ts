@@ -164,13 +164,15 @@ export async function checkSignatureInBrowser(
       ? "WebCrypto SubtleCrypto"
       : res.verifiedBy === "noble-secp256k1"
         ? "Noble secp256k1"
-        : res.verifiedBy === "noble-ed25519"
-          ? "Noble Ed25519"
-          : res.verifiedBy === "noble-ed448"
-            ? "Noble Ed448"
-            : res.verifiedBy === "bigint-fourq"
-              ? "TypeScript BigInt (FourQ)"
-              : "TypeScript BigInt";
+        : res.verifiedBy === "noble-nist"
+          ? "Noble NIST"
+          : res.verifiedBy === "noble-ed25519"
+            ? "Noble Ed25519"
+            : res.verifiedBy === "noble-ed448"
+              ? "Noble Ed448"
+              : res.verifiedBy === "bigint-fourq"
+                ? "TypeScript BigInt (FourQ)"
+                : "TypeScript BigInt";
   return {
     ...res,
     engineLabel,
@@ -205,13 +207,15 @@ export async function checkSpecialSignatureInBrowser(
       ? "WebCrypto SubtleCrypto"
       : res.verifiedBy === "noble-secp256k1"
         ? "Noble secp256k1"
-        : res.verifiedBy === "noble-ed25519"
-          ? "Noble Ed25519"
-          : res.verifiedBy === "noble-ed448"
-            ? "Noble Ed448"
-            : res.verifiedBy === "bigint-fourq"
-              ? "TypeScript BigInt (FourQ)"
-              : "TypeScript BigInt";
+        : res.verifiedBy === "noble-nist"
+          ? "Noble NIST"
+          : res.verifiedBy === "noble-ed25519"
+            ? "Noble Ed25519"
+            : res.verifiedBy === "noble-ed448"
+              ? "Noble Ed448"
+              : res.verifiedBy === "bigint-fourq"
+                ? "TypeScript BigInt (FourQ)"
+                : "TypeScript BigInt";
   return {
     ...res,
     engineLabel,

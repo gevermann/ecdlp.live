@@ -514,17 +514,17 @@ export function AdminPage() {
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <div className="font-mono text-ink">
-                            {row.submitter.ip ?? <span className="text-ink-faint">—</span>}
+                            {row.submitter.ip ?? <span className="text-ink-faint">-</span>}
                           </div>
-                          <div className="text-[11px] text-ink-subtle">{geo || "—"}</div>
+                          <div className="text-[11px] text-ink-subtle">{geo || "-"}</div>
                         </td>
                         <td className="py-3 px-3 max-w-[200px]">
                           <div className="font-mono text-ink truncate">
-                            {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
+                            {row.submitter.asn ? `AS${row.submitter.asn}` : "-"}
                             {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                           </div>
                           <div className="font-mono text-[11px] text-ink-faint truncate">
-                            {row.submitter.colo ? `colo ${row.submitter.colo}` : "—"}
+                            {row.submitter.colo ? `colo ${row.submitter.colo}` : "-"}
                           </div>
                         </td>
                         <td className="py-3 pl-3 text-right whitespace-nowrap">
@@ -598,7 +598,7 @@ export function AdminPage() {
                               <dl className="grid grid-cols-[115px_minmax(0,1fr)] gap-y-1.5 gap-x-3 font-mono text-[11px]">
                                 <dt className="text-ink-faint">Client IP</dt>
                                 <dd className="text-ink flex items-center gap-2">
-                                  <span>{row.submitter.ip ?? "—"}</span>
+                                  <span>{row.submitter.ip ?? "-"}</span>
                                   {row.submitter.ip && (
                                     <button
                                       type="button"
@@ -614,23 +614,23 @@ export function AdminPage() {
                                   )}
                                 </dd>
                                 <dt className="text-ink-faint">Location</dt>
-                                <dd className="text-ink">{geo || "—"}</dd>
+                                <dd className="text-ink">{geo || "-"}</dd>
                                 <dt className="text-ink-faint">ASN / Org</dt>
                                 <dd className="text-ink">
-                                  {row.submitter.asn ? `AS${row.submitter.asn}` : "—"}
+                                  {row.submitter.asn ? `AS${row.submitter.asn}` : "-"}
                                   {row.submitter.asOrg ? ` · ${row.submitter.asOrg}` : ""}
                                 </dd>
                                 <dt className="text-ink-faint">Edge / TLS</dt>
                                 <dd className="text-ink">
-                                  {row.submitter.colo ?? "—"} · {row.submitter.tls ?? "—"}
+                                  {row.submitter.colo ?? "-"} · {row.submitter.tls ?? "-"}
                                 </dd>
                                 <dt className="text-ink-faint">CF-Ray</dt>
                                 <dd className="text-ink [overflow-wrap:anywhere]">
-                                  {row.submitter.rayId ?? "—"}
+                                  {row.submitter.rayId ?? "-"}
                                 </dd>
                                 <dt className="text-ink-faint">User-Agent</dt>
                                 <dd className="text-ink-subtle [overflow-wrap:anywhere]">
-                                  {row.submitter.userAgent ?? "—"}
+                                  {row.submitter.userAgent ?? "-"}
                                 </dd>
                               </dl>
 
@@ -645,11 +645,11 @@ export function AdminPage() {
                                 <dd className="text-ink tabular">
                                   {row.computeMs !== null
                                     ? `${formatDurationMs(row.computeMs)} (${row.computeMs} ms)`
-                                    : "—"}
+                                    : "-"}
                                 </dd>
                                 <dt className="text-ink-faint">Client Meta</dt>
                                 <dd className="text-ink-subtle [overflow-wrap:anywhere]">
-                                  {row.clientMeta ?? "—"}
+                                  {row.clientMeta ?? "-"}
                                 </dd>
                                 <dt className="text-ink-faint">Public Key Q</dt>
                                 <dd className="text-ink-subtle [overflow-wrap:anywhere]">
@@ -705,7 +705,7 @@ export function AdminPage() {
                 </span>
               </div>
               <p className="text-xs text-ink-subtle">
-                Auto-posts daily 00:00 UTC drops (always ahead of solve alerts), first-ever breaks, daily first solves for curves with &ge;10m records, and all-time records below 80-bit effective security. In-browser curves are muted; &ge;80-bit curves (P-160+) and production canaries queue here for independent verification before posting.
+                Auto-posts daily 00:00 UTC drops (always ahead of solve alerts), first-ever breaks, daily first solves for curves with &ge;10m records, and all-time records below 60-bit effective security. In-browser curves are muted; &ge;60-bit curves (SS-384, Curve125, BN-128, P-160+) and production canaries queue here for independent verification before posting.
               </p>
             </div>
 

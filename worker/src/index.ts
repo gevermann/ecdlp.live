@@ -603,8 +603,14 @@ export function createApp(options: AppOptions = {}) {
     }
     const { anchor } = resolved;
     try {
-      const { beacon, totalVerifiedBreaks, breachedCanaries, breachedSpecialKeys, curves } =
-        await getOverviewData(c.env.DB, anchor, ignoreStartDate);
+      const {
+        beacon,
+        totalVerifiedBreaks,
+        breachedCanaries,
+        breachedSpecialKeys,
+        pendingSpecialValidationCount,
+        curves,
+      } = await getOverviewData(c.env.DB, anchor, ignoreStartDate);
 
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawDate || dateParam >= today,
@@ -618,6 +624,7 @@ export function createApp(options: AppOptions = {}) {
         totalVerifiedBreaks,
         breachedCanaries,
         breachedSpecialKeys,
+        pendingSpecialValidationCount,
         curves,
       });
     } catch (err) {
@@ -694,7 +701,11 @@ export function createApp(options: AppOptions = {}) {
         tags: ["hof", "canary"],
         nowMs,
       });
-      return c.json(hof);
+      return c.json({
+        ...hof,
+        utcDate: today,
+        serverNowMs: nowMs,
+      });
     } catch (err) {
       c.header("Cache-Control", "no-store");
       return c.json(
@@ -890,7 +901,8 @@ export function createApp(options: AppOptions = {}) {
       return c.text("Invalid solver handle", 400);
     }
 
-    const today = getToday();
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
     const data = await getSolverHistoryData(c.env.DB, rawHandle, {
       limit: 1,
       offset: 0,
@@ -921,7 +933,8 @@ export function createApp(options: AppOptions = {}) {
       c,
       data.handle,
       fingerprint,
-      `${SOLVER_OG_TEMPLATE_VERSION}-${SERVICE_VERSION}`
+      `${SOLVER_OG_TEMPLATE_VERSION}-${SERVICE_VERSION}`,
+      nowMs
     );
 
     const ifNoneMatch = c.req.header("if-none-match");
