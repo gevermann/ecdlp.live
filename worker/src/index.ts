@@ -91,6 +91,7 @@ export type Env = Pick<Cloudflare.Env, "DB"> &
       | "ENVIRONMENT"
       | "PUBLIC_ORIGIN"
       | "NOTIFY_EMAIL_ENABLED"
+      | "NOTIFY_EMAIL_TO"
       | "X_POSTING_ENABLED"
       | "X_ACCOUNT_HANDLE"
     >
@@ -98,6 +99,7 @@ export type Env = Pick<Cloudflare.Env, "DB"> &
     ENVIRONMENT?: string;
     PUBLIC_ORIGIN?: string;
     NOTIFY_EMAIL_ENABLED?: string;
+    NOTIFY_EMAIL_TO?: string;
     ANON_HANDLE_SECRET?: string;
     X_POSTING_ENABLED?: string;
     X_ACCOUNT_HANDLE?: string;
@@ -1369,6 +1371,7 @@ export function createApp(options: AppOptions = {}) {
               environment: c.env.ENVIRONMENT ?? "production",
               publicOrigin: notifyOrigin,
               enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
+              to: c.env.NOTIFY_EMAIL_TO,
             }
           )
         );

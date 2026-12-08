@@ -22,7 +22,7 @@ import {
   OG_PRIME_IMAGE_PATH,
   resolveRouteMetaTags,
 } from "./ogMeta";
-import { buildSolutionEmail } from "./notify";
+import { buildSolutionEmail, sendSolutionNotificationEmail } from "./notify";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically } from "./db/admin";
@@ -1506,11 +1506,34 @@ describe("Database preservation & non-destructive migration invariants", () => {
             signature_hex: kps[browserCurve].sign(anchor.round, "browser_runner"),
           }),
         }),
-        { DB: d1, NOTIFY_EMAIL: mockEmail }
+        { DB: d1, NOTIFY_EMAIL: mockEmail, NOTIFY_EMAIL_TO: "alerts-test@example.com" }
       );
       expect(resBrowser.status, `${browserCurve} submission`).toBe(201);
     }
     await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toHaveLength(0);
+
+    // 0b. Missing or blank NOTIFY_EMAIL_TO safely skips sending instead of throwing
+    await sendSolutionNotificationEmail(
+      mockEmail,
+      {
+        submissionId: 0,
+        curveId: "ecdlp-64",
+        round: anchor.round,
+        utcDate,
+        handle: "silent_setter",
+        solveMs: 1000,
+        computeMs: null,
+        clientMeta: null,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isAllTimeRecord: true,
+        isProductionBreach: false,
+        country: "US",
+        colo: "SJC",
+      },
+      { environment: "production", enabled: true, to: "   " }
+    );
     expect(sent).toHaveLength(0);
 
     // 1. First non-browser solve (ecdlp-64) => all-time record email sent
@@ -1527,12 +1550,12 @@ describe("Database preservation & non-destructive migration invariants", () => {
           client_meta: "<script>alert(1)</script>",
         }),
       }),
-      { DB: d1, NOTIFY_EMAIL: mockEmail }
+      { DB: d1, NOTIFY_EMAIL: mockEmail, NOTIFY_EMAIL_TO: "alerts-test@example.com" }
     );
     expect(res1.status).toBe(201);
     await new Promise((r) => setTimeout(r, 20));
     expect(sent).toHaveLength(1);
-    expect(sent[0].to).toBe("alerts@example.com");
+    expect(sent[0].to).toBe("alerts-test@example.com");
     expect(sent[0].subject).toContain("ECDLP-64");
     expect(sent[0].subject).toContain("NEW RECORD");
     expect(sent[0].subject).toContain("record_setter");
@@ -1572,7 +1595,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
           signature_hex: kps["ecdlp-64"].sign(anchor.round, "second_solver"),
         }),
       }),
-      { DB: d1, NOTIFY_EMAIL: mockEmail }
+      { DB: d1, NOTIFY_EMAIL: mockEmail, NOTIFY_EMAIL_TO: "alerts-test@example.com" }
     );
     expect(res2.status).toBe(201);
     await new Promise((r) => setTimeout(r, 20));
@@ -1619,7 +1642,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
           signature_hex: kps["ecdlp-64"].sign(anchor.round, "resilient_user"),
         }),
       }),
-      { DB: d1, NOTIFY_EMAIL: failingEmail }
+      { DB: d1, NOTIFY_EMAIL: failingEmail, NOTIFY_EMAIL_TO: "alerts-test@example.com" }
     );
     expect(res3.status).toBe(201);
   });
@@ -1879,7 +1902,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
           signature_hex: kp.sign(anchor.round, "staging_muted"),
         }),
       }),
-      { ...stagingEnv, NOTIFY_EMAIL: mockEmail }
+      { ...stagingEnv, NOTIFY_EMAIL: mockEmail, NOTIFY_EMAIL_TO: "alerts-test@example.com" }
     );
     expect(subMuted.status).toBe(201);
     await new Promise((r) => setTimeout(r, 20));
@@ -1897,7 +1920,12 @@ describe("Database preservation & non-destructive migration invariants", () => {
           signature_hex: kp.sign(anchor.round, "staging_loud"),
         }),
       }),
-      { ...stagingEnv, NOTIFY_EMAIL_ENABLED: "true", NOTIFY_EMAIL: mockEmail }
+      {
+        ...stagingEnv,
+        NOTIFY_EMAIL_ENABLED: "true",
+        NOTIFY_EMAIL: mockEmail,
+        NOTIFY_EMAIL_TO: "alerts-test@example.com",
+      }
     );
     expect(subEnabled.status).toBe(201);
     await new Promise((r) => setTimeout(r, 20));

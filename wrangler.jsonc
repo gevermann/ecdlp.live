@@ -49,7 +49,7 @@
     }
   ],
   "secrets": {
-    "required": ["ADMIN_TOKEN"]
+    "required": ["ADMIN_TOKEN", "NOTIFY_EMAIL_TO"]
   },
   "routes": [
     {
@@ -74,7 +74,6 @@
   "send_email": [
     {
       "name": "NOTIFY_EMAIL",
-      "destination_address": "alerts@example.com",
       "allowed_sender_addresses": ["alerts@ecdlp.live"]
     }
   ],
@@ -160,7 +159,6 @@
       "send_email": [
         {
           "name": "NOTIFY_EMAIL",
-          "destination_address": "alerts@example.com",
           "allowed_sender_addresses": ["alerts@ecdlp.live"]
         }
       ],

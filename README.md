@@ -8,7 +8,7 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · X tracker: **[@ecdlpl
 ## How It Works
 
 1. **Verifiable Daily `drand quicknet` Anchor:** Every UTC midnight (`00:00:00 UTC`), a deterministic League of Entropy `drand quicknet` round (`bls-unchained-g1-rfc9380`) seeds that day's challenge. The browser, Cloudflare Worker, and native Rust CLI (`ecdlp-solver`) all independently verify the BLS12-381 pairing signature.
-2. **Full IETF RFC 9380 Hash-to-Curve (All 18 Curves):** Challenge public keys $Q$ are derived directly from verified `drand` randomness via **IETF RFC 9380** `hash_to_curve` (random-oracle two-point sum, zero try-and-increment loops): official §8 suites on `P-256` (§8.2), `P-384` (§8.3), `secp256k1` (§8.7), `Ed25519` (§8.5 + birational RFC 7748 X25519 `u`), and `BLS12-381` G₁ (§8.8.1); §6.6.2 SSWU on the eight smaller prime curves; and §6.6.1 SVDW with cofactor clearing on `SS-36`, `SS-52`, `SS-128`, `BN-128`, and `BN254`, verified byte-for-byte between Rust and TypeScript. **No private key is ever generated or known.**
+2. **Full IETF RFC 9380 Hash-to-Curve (All 22 Curves):** Challenge public keys $Q$ are derived directly from verified `drand` randomness via **IETF RFC 9380** `hash_to_curve` (random-oracle two-point sum, zero try-and-increment loops): official §8 suites on `P-256` (§8.2), `P-384` (§8.3), `secp256k1` (§8.7), `Ed25519` (§8.5 + birational RFC 7748 X25519 `u`), and `BLS12-381` G₁ (§8.8.1); §6.6.2 SSWU on the nine smaller prime curves and `MNT4-126`; and §6.6.1 SVDW (with cofactor clearing where $h > 1$) on `SS-36`, `SS-52`, `SS-128`, `SS-192`, `SS-256`, `BN-128`, and `BN254`, verified byte-for-byte between Rust and TypeScript. **No private key is ever generated or known.**
 3. **Signature Proofs Without Revealing $d$:** Competitors prove knowledge of $d$ such that $Q = [d]G$ by submitting a valid signature over:
    ```
    ecdlp.live|v1|<curve_id>|<round>|<handle>
@@ -18,11 +18,11 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · X tracker: **[@ecdlpl
 
 ## Architecture
 
-- **`crates/ecdlp-core`**: Pure-Rust 18-curve crypto engine, full IETF RFC 9380 hash-to-curve keygen (`h2c.rs`), canonical non-malleable verifier + RFC 6979/8032 signers, Crandall-batched negation-map Pollard's rho (`rho.rs`), and supersingular $k=2$ Tate pairing + conjugation-map $G_T$ MOV solver (`mov.rs`).
+- **`crates/ecdlp-core`**: Pure-Rust 22-curve crypto engine, full IETF RFC 9380 hash-to-curve keygen (`h2c.rs`), canonical non-malleable verifier + RFC 6979/8032 signers, Crandall-batched negation-map Pollard's rho (`rho.rs`), and supersingular $k=2$ Tate pairing + conjugation-map $G_T$ MOV solver (`mov.rs`).
 - **`crates/ecdlp-wasm`**: Slim WebAssembly browser module (`default-features = false`, 36/52/64-bit prime & supersingular curves only) for verification, Pollard's rho, and live Tate pairing MOV telemetry.
-- **`crates/ecdlp-solver`**: Multi-threaded native CLI solver & offline 18-curve BLS12-381 proof verifier (`ecdlp-solver solve --curve ecdlp-52 --handle <you> --submit https://ecdlp.live` and `ecdlp-solver verify --bundle proof.json`).
-- **`worker/`**: Cloudflare Worker (Hono + Static Assets + D1 SQLite + Workers Cache + Rate Limiting + Daily Cron) with authoritative server-side BLS12-381, 18-curve anti-malleable verification, and `/api/history` daily `drand` + `h2c` archive.
-- **`web/`**: Vite + React 19 + TypeScript + Tailwind CSS v4 archival-minimalist interface (`/`, `/curve/:id`, `/history`, `/how-it-works`, `/algorithms`, `/pairings`, `/hall-of-fame`).
+- **`crates/ecdlp-solver`**: Multi-threaded native CLI solver & offline 22-curve BLS12-381 proof verifier (`ecdlp-solver solve --curve ecdlp-52 --handle <you> --submit https://ecdlp.live` and `ecdlp-solver verify --bundle proof.json`).
+- **`worker/`**: Cloudflare Worker (Hono + Static Assets + D1 SQLite + Workers Cache + Rate Limiting + Daily Cron) with authoritative server-side BLS12-381, 22-curve anti-malleable verification, and `/api/history` daily `drand` + `h2c` archive.
+- **`web/`**: Vite + React 19 + TypeScript + Tailwind CSS v4 archival-minimalist interface (`/`, `/curve/:id`, `/solver/:handle`, `/history`, `/how-it-works`, `/algorithms`, `/pairings`, `/hall-of-fame`).
 
 ## Quickstart
 

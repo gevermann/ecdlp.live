@@ -11,7 +11,7 @@
 | **D1 Database ID** | `f32a310e-f86a-4b51-9e45-f9bb5e9d9a0d` | `cd402b8d-a334-43f3-ad30-e2ecf450c75a` |
 | **Rate Limit Namespaces** | `1001` / `1002` | `2001` / `2002` |
 | **Search Indexing** | Indexed (`robots.txt` + `sitemap.xml`) | Blocked (`X-Robots-Tag: noindex, nofollow`, `Disallow: /`, `404` sitemap) |
-| **Solution Emails** | Enabled for non-browser curves (`NOTIFY_EMAIL_ENABLED="true"`; `ecdlp-36`, `ecdlp-52`, `ss-36`, `ss-52` muted) | Disabled by default (`NOTIFY_EMAIL_ENABLED="false"`; `[STAGING]` prefix if enabled) |
+| **Solution Emails** | Enabled for non-browser curves (`NOTIFY_EMAIL_ENABLED="true"`, recipient via Cloudflare Secret `NOTIFY_EMAIL_TO`; `ecdlp-36`, `ecdlp-52`, `ss-36`, `ss-52` muted) | Disabled by default (`NOTIFY_EMAIL_ENABLED="false"`, recipient via `NOTIFY_EMAIL_TO` secret; `[STAGING]` prefix if enabled) |
 | **X (Twitter) Auto-Posts** | Live (`X_POSTING_ENABLED="true"`, `@ecdlplive` via OAuth 2.0 auto-refresh in `x_oauth_tokens`) | Always disabled (`X_POSTING_ENABLED="false"`; `x_oauth_tokens` stripped on prod→staging clone) |
 | **Cloudflare Time Travel** | 30-day PITR | 30-day PITR |
 

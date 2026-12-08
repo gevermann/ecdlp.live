@@ -5,8 +5,6 @@ export const NOTIFY_FROM = {
   name: "ecdlp.live",
 } as const;
 
-export const NOTIFY_TO = "alerts@example.com" as const;
-
 export interface SolutionNotificationPayload {
   submissionId: number;
   curveId: CurveId;
@@ -52,6 +50,7 @@ export interface NotifyEmailOptions {
   environment?: string;
   publicOrigin?: string;
   enabled?: boolean;
+  to?: string;
 }
 
 export function buildSolutionEmail(
@@ -178,6 +177,20 @@ export async function sendSolutionNotificationEmail(
     console.log(
       JSON.stringify({
         event: "notify_email_skipped",
+        reason: "disabled",
+        environment: opts.environment ?? "production",
+        submissionId: payload.submissionId,
+        curveId: payload.curveId,
+      })
+    );
+    return;
+  }
+  const recipient = opts.to?.trim();
+  if (!recipient) {
+    console.log(
+      JSON.stringify({
+        event: "notify_email_skipped",
+        reason: "missing_recipient",
         environment: opts.environment ?? "production",
         submissionId: payload.submissionId,
         curveId: payload.curveId,
@@ -189,7 +202,7 @@ export async function sendSolutionNotificationEmail(
   try {
     const res = await emailBinding.send({
       from: NOTIFY_FROM,
-      to: NOTIFY_TO,
+      to: recipient,
       subject,
       text,
       html,
