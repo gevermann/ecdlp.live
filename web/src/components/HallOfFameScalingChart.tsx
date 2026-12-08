@@ -288,6 +288,58 @@ export function HallOfFameScalingChart({
       };
     });
 
+  // Mobile-native 1:1 SVG geometry (no horizontal clipping on 390px viewports)
+  const mw = 350;
+  const mh = 236;
+  const mPadL = 44;
+  const mPadR = 14;
+  const mPadT = 18;
+  const mPadB = 34;
+  const mPlotW = mw - mPadL - mPadR;
+  const mPlotH = mh - mPadT - mPadB;
+
+  const mxOf = (bits: number) => mPadL + ((bits - xMin) / (xMax - xMin)) * mPlotW;
+  const myOfLog = (logSec: number) =>
+    mPadT + ((yLogMax - logSec) / (yLogMax - yLogMin)) * mPlotH;
+  const myOfSec = (sec: number) => myOfLog(Math.log10(Math.max(sec, 1e-4)));
+
+  const mUpperPoints = sampleBits.map((b) => [
+    mxOf(b),
+    myOfSec(expectedSec(b, RATE_SLOW_OPS_PER_SEC, includeFloor)),
+  ]);
+  const mLowerPoints = [...sampleBits]
+    .reverse()
+    .map((b) => [mxOf(b), myOfSec(expectedSec(b, RATE_FAST_OPS_PER_SEC, includeFloor))]);
+  const mBandPath =
+    `M ${mUpperPoints.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ")} ` +
+    `L ${mLowerPoints.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ")} Z`;
+  const mRefPath =
+    "M " +
+    sampleBits
+      .map((b) => `${mxOf(b).toFixed(1)},${myOfSec(expectedSec(b, RATE_REF_OPS_PER_SEC, includeFloor)).toFixed(1)}`)
+      .join(" L ");
+  const mObservedPath =
+    plotted.length >= 2
+      ? "M " +
+        plotted.map((p) => `${mxOf(p.bits).toFixed(1)},${myOfSec(p.bestSec).toFixed(1)}`).join(" L ")
+      : null;
+
+  const mYTicks = yTicks.filter((t) => t.label !== "1d");
+  const mXTickCurves: typeof xTickCurves = [];
+  let lastMobileTickX = -Infinity;
+  for (const c of xTickCurves) {
+    const cx = mxOf(c.effectiveSecurityBits);
+    if (cx - lastMobileTickX >= 24) {
+      mXTickCurves.push(c);
+      lastMobileTickX = cx;
+    }
+  }
+  const mCorridorLabelBits = isPairing ? 76 : 74;
+  const mCorridorLabelX = mxOf(mCorridorLabelBits);
+  const mCorridorLabelY = myOfSec(
+    expectedSec(mCorridorLabelBits, RATE_REF_OPS_PER_SEC, includeFloor)
+  );
+
   // Label position for the diagonal corridor annotation
   const corridorLabelBits = isPairing ? 76 : 70;
   const corridorLabelX = xOf(corridorLabelBits);
@@ -346,13 +398,52 @@ export function HallOfFameScalingChart({
         )}
       </div>
 
+      {/* Mobile touch selector pills so readers can inspect any curve without mouse hover */}
+      {plotted.length > 1 && (
+        <div
+          role="group"
+          aria-label="Inspect curve on scaling chart"
+          className="sm:hidden flex flex-wrap items-center gap-1.5"
+        >
+          {plotted.map((p) => {
+            const isSelected = activePoint?.curveId === p.curveId;
+            return (
+              <button
+                key={p.curveId}
+                type="button"
+                onClick={() => setHoveredCurveId(p.curveId)}
+                style={{
+                  borderColor: isSelected ? p.accent : undefined,
+                  color: isSelected ? p.accent : undefined,
+                  backgroundColor: isSelected
+                    ? `color-mix(in srgb, ${p.accent} 14%, var(--bg-paper-lift))`
+                    : undefined,
+                }}
+                className={`px-2 py-1 rounded-[3px] border text-[11px] tabular transition-colors cursor-pointer ${
+                  isSelected
+                    ? "font-semibold"
+                    : "border-ink/14 text-ink-secondary bg-paper-lift/60"
+                }`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Live readout strip — calm single-line editorial telemetry */}
       {activePoint && (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-ink-secondary border-t border-ink/10 pt-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular">
-            <span className="font-semibold" style={{ color: activePoint.accent }}>
+            <button
+              type="button"
+              onClick={() => onOpenCurve?.(activePoint.curveId)}
+              className="font-semibold hover:underline underline-offset-2 cursor-pointer"
+              style={{ color: activePoint.accent }}
+            >
               {activePoint.label}
-            </span>
+            </button>
             <span className="text-ink-muted">
               ({isPairing && activePoint.bits >= 34 ? "~" : ""}2{formatSuperscriptInt(activePoint.bits)})
             </span>
@@ -378,8 +469,288 @@ export function HallOfFameScalingChart({
         </div>
       )}
 
-      {/* Open-paper monograph SVG plot */}
-      <div className="overflow-x-auto">
+      {/* Mobile (< sm): Native 1:1 non-clipping SVG plot */}
+      <div className="sm:hidden space-y-2">
+        <svg
+          viewBox={`0 0 ${mw} ${mh}`}
+          className="w-full h-auto block select-none"
+          role="img"
+          aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times versus expected generic algorithm times`}
+        >
+          <defs>
+            <clipPath id={`hof-plot-clip-mobile-${track}`}>
+              <rect x={mPadL} y={mPadT} width={mPlotW} height={mPlotH} />
+            </clipPath>
+          </defs>
+
+          {mYTicks.map((tick) => {
+            const y = myOfLog(tick.logSec);
+            return (
+              <g key={tick.label}>
+                <line
+                  x1={mPadL}
+                  y1={y}
+                  x2={mw - mPadR}
+                  y2={y}
+                  stroke="var(--ink-primary)"
+                  strokeOpacity={tick.label === "1s" || tick.label === "1 yr" ? 0.14 : 0.075}
+                  strokeWidth={1}
+                />
+                <text
+                  x={mPadL - 6}
+                  y={y + 3.2}
+                  textAnchor="end"
+                  fill="var(--ink-muted)"
+                  fontSize="9.5"
+                  fontFamily="Archivo, sans-serif"
+                >
+                  {tick.label}
+                </text>
+                {tick.subtle && (
+                  <text
+                    x={mPadL + 5}
+                    y={y - 4}
+                    textAnchor="start"
+                    fill="var(--ink-faint)"
+                    fontSize="9"
+                    fontStyle="italic"
+                    fontFamily="Newsreader, Georgia, serif"
+                  >
+                    {tick.subtle}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {mXTickCurves.map((c) => {
+            const x = mxOf(c.effectiveSecurityBits);
+            const isSolved = recordsById.get(c.id)?.totalSolves ? true : false;
+            return (
+              <g key={c.id}>
+                <line
+                  x1={x}
+                  y1={mPadT}
+                  x2={x}
+                  y2={mh - mPadB}
+                  stroke="var(--ink-primary)"
+                  strokeOpacity={isSolved ? 0.06 : 0.035}
+                  strokeWidth={1}
+                />
+                <line
+                  x1={x}
+                  y1={mh - mPadB}
+                  x2={x}
+                  y2={mh - mPadB + 3.5}
+                  stroke="var(--ink-primary)"
+                  strokeOpacity={0.25}
+                  strokeWidth={1}
+                />
+                <text
+                  x={x}
+                  y={mh - mPadB + 14}
+                  textAnchor="middle"
+                  fill={isSolved ? "var(--ink-body)" : "var(--ink-faint)"}
+                  fontSize="9"
+                  fontWeight={isSolved ? 600 : 400}
+                  fontFamily="Archivo, sans-serif"
+                >
+                  {c.effectiveSecurityBits}
+                </text>
+              </g>
+            );
+          })}
+
+          <text
+            x={mPadL + mPlotW / 2}
+            y={mh - 4}
+            textAnchor="middle"
+            fill="var(--ink-muted)"
+            fontSize="9.5"
+            fontFamily="Archivo, sans-serif"
+          >
+            {isPairing ? "Effective work (log₂ op-equiv)" : "Pollard's rho work (log₂ ops)"}
+          </text>
+
+          <g clipPath={`url(#hof-plot-clip-mobile-${track})`}>
+            <path d={mBandPath} fill="var(--accent-oxblood)" fillOpacity={0.08} />
+            <path
+              d={mRefPath}
+              fill="none"
+              stroke="var(--accent-oxblood)"
+              strokeOpacity={0.44}
+              strokeDasharray="3 3"
+              strokeWidth={1.2}
+            />
+          </g>
+
+          <text
+            x={mCorridorLabelX - 4}
+            y={Math.max(mPadT + 26, mCorridorLabelY - 16)}
+            textAnchor="end"
+            fill="var(--accent-oxblood)"
+            fillOpacity={0.82}
+            fontSize="9.5"
+            fontStyle="italic"
+            fontFamily="Newsreader, Georgia, serif"
+          >
+            Generic band (10¹⁰–10¹³ ops/s)
+          </text>
+
+          <text
+            x={mxOf(isPairing ? 84 : 76)}
+            y={myOfLog(2.1)}
+            textAnchor="middle"
+            fill="var(--ink-faint)"
+            fillOpacity={0.75}
+            fontSize="9"
+            fontStyle="italic"
+            fontFamily="Newsreader, Georgia, serif"
+          >
+            outlier zone
+          </text>
+
+          {prodBits <= xMax && (
+            <g>
+              <line
+                x1={mxOf(prodBits)}
+                y1={mPadT}
+                x2={mxOf(prodBits)}
+                y2={mh - mPadB}
+                stroke="var(--accent-prod-line)"
+                strokeOpacity={0.45}
+                strokeDasharray="3 3"
+                strokeWidth={1.15}
+              />
+              <text
+                x={mxOf(prodBits) - 4}
+                y={mPadT + 10}
+                textAnchor="end"
+                fill="var(--accent-prod-line)"
+                fontSize="8.5"
+                fontStyle="italic"
+                fontFamily="Newsreader, Georgia, serif"
+              >
+                Prod line
+              </text>
+            </g>
+          )}
+
+          {unbrokenMilestones.map((m) => {
+            const cx = mxOf(m.bits);
+            const cy = myOfSec(m.sec);
+            return (
+              <g key={m.id} opacity={0.7}>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={2.8}
+                  fill="var(--bg-paper)"
+                  stroke={m.accent}
+                  strokeWidth={1.2}
+                />
+                <text
+                  x={cx}
+                  y={cy + 12}
+                  textAnchor="middle"
+                  fill="var(--ink-muted)"
+                  fontSize="8.5"
+                  fontFamily="Archivo, sans-serif"
+                >
+                  {m.label}
+                </text>
+              </g>
+            );
+          })}
+
+          {mObservedPath && (
+            <path
+              d={mObservedPath}
+              fill="none"
+              stroke="var(--ink-primary)"
+              strokeOpacity={0.32}
+              strokeWidth={1.2}
+            />
+          )}
+
+          {plotted.map((p) =>
+            p.otherSecs.map((sec, idx) => (
+              <circle
+                key={`m-${p.curveId}-r-${idx}`}
+                cx={mxOf(p.bits)}
+                cy={myOfSec(sec)}
+                r={2}
+                fill={p.accent}
+                fillOpacity={0.34}
+              />
+            ))
+          )}
+
+          {plotted.map((p, idx) => {
+            const cx = mxOf(p.bits);
+            const cy = myOfSec(p.bestSec);
+            const isSelected = activePoint?.curveId === p.curveId;
+            const prev = idx > 0 ? plotted[idx - 1] : null;
+            const closeToPrev =
+              prev !== null &&
+              Math.abs(cx - mxOf(prev.bits)) < 34 &&
+              Math.abs(cy - myOfSec(prev.bestSec)) < 14;
+            const canPlaceBelow = cy + 16 < mh - mPadB;
+            const placeBelow = closeToPrev && idx % 2 === 1 && canPlaceBelow;
+
+            return (
+              <g
+                key={`m-${p.curveId}`}
+                className="cursor-pointer"
+                onClick={() => setHoveredCurveId(p.curveId)}
+              >
+                <circle cx={cx} cy={cy} r={14} fill="transparent" />
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isSelected ? 5 : 3.8}
+                  fill={p.accent}
+                  stroke="var(--bg-paper)"
+                  strokeWidth={1.4}
+                />
+                <text
+                  x={cx}
+                  y={placeBelow ? cy + 13 : cy - 8}
+                  textAnchor="middle"
+                  fill={isSelected ? p.accent : "var(--ink-primary)"}
+                  fontSize="9"
+                  fontWeight={isSelected ? 700 : 600}
+                  fontFamily="Archivo, sans-serif"
+                >
+                  {compactPlotLabel(p.curveId)}
+                </text>
+              </g>
+            );
+          })}
+
+          <line
+            x1={mPadL}
+            y1={mh - mPadB}
+            x2={mw - mPadR}
+            y2={mh - mPadB}
+            stroke="var(--ink-primary)"
+            strokeOpacity={0.22}
+            strokeWidth={1}
+          />
+        </svg>
+
+        {offAxisHorizon && (
+          <p className="text-[11px] text-ink-muted leading-snug tabular">
+            <span className="font-editorial italic text-prod-line">Off-chart horizon:</span>{" "}
+            {isPairing
+              ? "BLS12-381 (~2¹²⁴, ~10¹⁸ yr)"
+              : "Ed25519 (2¹²⁶), secp256k1 & P-256 (2¹²⁸, ~10¹⁹ yr), P-384 (2¹⁹², ~10³⁸ yr)"}
+          </p>
+        )}
+      </div>
+
+      {/* Desktop (>= sm): Open-paper monograph SVG plot */}
+      <div className="hidden sm:block overflow-x-auto">
         <svg
           viewBox={`0 0 ${w} ${h}`}
           className="w-full min-w-[640px] h-auto select-none"
