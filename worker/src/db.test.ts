@@ -2574,11 +2574,54 @@ describe("Database preservation & non-destructive migration invariants", () => {
     const bad = await app.fetch(new Request("https://ecdlp.live/api/solver/bad!handle"), env);
     expect(bad.status).toBe(400);
 
-    // OG metadata resolves canonical handle & verified count
+    // OG metadata resolves canonical handle, verified count, and custom per-solver OG image URL
     const meta = await resolveRouteMetaTags(new URL("https://ecdlp.live/solver/hatted_magi"), d1);
     expect(meta?.title).toBe("Hatted_Magi | ecdlp.live");
     expect(meta?.canonicalUrl).toBe("https://ecdlp.live/solver/Hatted_Magi");
     expect(meta?.description).toContain("3 verified elliptic-curve breaks across 2 curves");
+    expect(meta?.imageUrl).toBe("https://ecdlp.live/api/solver/Hatted_Magi/og.png?v=1-3");
+
+    // Per-solver OG PNG endpoint returns 1200x630 PNG, ETag/304, Cache-Tag, and 404 for unknown handles
+    const fontDir = path.resolve(process.cwd(), "web/public/og-fonts");
+    const fontFiles = [
+      "Archivo-400.ttf",
+      "Archivo-600.ttf",
+      "IBMPlexMono-500.ttf",
+      "Newsreader-400-italic.ttf",
+      "Newsreader-500.ttf",
+    ];
+    const ogApp = createApp({
+      loadProofOgFontsFn: async () =>
+        fontFiles.map((f) => new Uint8Array(fs.readFileSync(path.join(fontDir, f)))),
+    });
+
+    const ogRes = await ogApp.fetch(
+      new Request("https://ecdlp.live/api/solver/hatted_magi/og.png"),
+      env
+    );
+    expect(ogRes.status).toBe(200);
+    expect(ogRes.headers.get("Content-Type")).toBe("image/png");
+    expect(ogRes.headers.get("Cache-Tag")).toContain("solver:hatted_magi");
+    const etag = ogRes.headers.get("ETag");
+    expect(etag).toMatch(/^"solver-og-v1-hatted_magi-[0-9a-f]{8}"$/);
+    const pngBytes = new Uint8Array(await ogRes.arrayBuffer());
+    expect(pngBytes[0]).toBe(0x89);
+    expect(pngBytes[1]).toBe(0x50);
+    expect(pngBytes.byteLength).toBeGreaterThan(20_000);
+
+    const notModified = await ogApp.fetch(
+      new Request("https://ecdlp.live/api/solver/hatted_magi/og.png", {
+        headers: { "If-None-Match": etag! },
+      }),
+      env
+    );
+    expect(notModified.status).toBe(304);
+
+    const ogMissing = await ogApp.fetch(
+      new Request("https://ecdlp.live/api/solver/nobody_here/og.png"),
+      env
+    );
+    expect(ogMissing.status).toBe(404);
   });
 
   it("strictly sanitizes client_meta, rejects non-hex injection payloads, and avoids reflecting untrusted input in errors", async () => {

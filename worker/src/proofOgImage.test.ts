@@ -8,6 +8,14 @@ import {
   renderProofOgPng,
   type ProofOgCardInput,
 } from "./proofOgImage";
+import {
+  buildSolverOgSvg,
+  computeSolverOgFingerprint,
+  renderSolverOgPng,
+  SOLVER_OG_HEIGHT,
+  SOLVER_OG_WIDTH,
+  type SolverOgCardInput,
+} from "./solverOgImage";
 
 const FONT_DIR = path.resolve(process.cwd(), "web/public/og-fonts");
 const TEST_FONT_FILES = [
@@ -132,6 +140,200 @@ describe("Custom per-proof OG preview PNG renderer", () => {
       expect(png.byteLength).toBeGreaterThan(20_000);
       const dims = readPngDimensions(png);
       expect(dims).toEqual({ width: PROOF_OG_WIDTH, height: PROOF_OG_HEIGHT });
+      if (outDir) {
+        fs.writeFileSync(path.join(outDir, `${s.slug}.png`), png);
+      }
+    }
+  });
+});
+
+describe("Custom per-solver OG preview PNG renderer", () => {
+  it("escapes untrusted characters and produces deterministic fingerprints", () => {
+    const input: SolverOgCardInput = {
+      handle: "grittygrease",
+      totalSolves: 20,
+      dailyWins: 4,
+      curvesBrokenCount: 9,
+      firstSeenUtcDate: "2026-12-06",
+      lastSeenUtcDate: "2026-12-08",
+      curveBests: [
+        {
+          curveId: "ss-192",
+          solveCount: 2,
+          fastestProofId: 2451,
+          fastestSolveMs: 15144,
+          fastestComputeMs: null,
+          fastestUtcDate: "2026-12-08",
+          lastUtcDate: "2026-12-08",
+          holdsAllTimeRecord: true,
+          isFirstEver: false,
+        },
+      ],
+      publicOrigin: "https://ecdlp.live/?x=<script>",
+    };
+    const svg = buildSolverOgSvg(input);
+    expect(svg).toContain("grittygrease");
+    expect(svg).toContain("SS-192");
+    expect(svg).toContain("Record");
+    expect(svg).toContain("15.14s");
+    expect(svg).not.toContain("<script>");
+    expect(svg).not.toContain("PRODUCTION CANARY BREACHED");
+
+    const fp1 = computeSolverOgFingerprint(input);
+    const fp2 = computeSolverOgFingerprint({ ...input, totalSolves: 21 });
+    expect(fp1).toMatch(/^[0-9a-f]{8}$/);
+    expect(fp1).not.toBe(fp2);
+  });
+
+  it("renders valid 1200x630 PNGs for multi-curve and single-solve solver dossiers", async () => {
+    const fonts = loadLocalTestFonts();
+    const samples: Array<{ slug: string; input: SolverOgCardInput }> = [
+      {
+        slug: "og-solver-grittygrease",
+        input: {
+          handle: "grittygrease",
+          totalSolves: 20,
+          dailyWins: 4,
+          curvesBrokenCount: 9,
+          firstSeenUtcDate: "2026-12-06",
+          lastSeenUtcDate: "2026-12-08",
+          curveBests: [
+            {
+              curveId: "ss-192",
+              solveCount: 2,
+              fastestProofId: 2451,
+              fastestSolveMs: 15144,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: true,
+              isFirstEver: false,
+            },
+            {
+              curveId: "ecdlp-96",
+              solveCount: 1,
+              fastestProofId: 2352,
+              fastestSolveMs: 79945055,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-07",
+              lastUtcDate: "2026-12-07",
+              holdsAllTimeRecord: false,
+              isFirstEver: false,
+            },
+            {
+              curveId: "ss-128",
+              solveCount: 2,
+              fastestProofId: 2437,
+              fastestSolveMs: 2948,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: false,
+            },
+            {
+              curveId: "ecdlp-80",
+              solveCount: 2,
+              fastestProofId: 2477,
+              fastestSolveMs: 231917,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: false,
+            },
+            {
+              curveId: "ecdlp-64",
+              solveCount: 3,
+              fastestProofId: 2449,
+              fastestSolveMs: 10591,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: true,
+            },
+            {
+              curveId: "ecdlp-52",
+              solveCount: 3,
+              fastestProofId: 2435,
+              fastestSolveMs: 2714,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: true,
+            },
+            {
+              curveId: "ss-52",
+              solveCount: 2,
+              fastestProofId: 2431,
+              fastestSolveMs: 2180,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: false,
+            },
+            {
+              curveId: "ecdlp-36",
+              solveCount: 3,
+              fastestProofId: 2416,
+              fastestSolveMs: 1265,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: true,
+            },
+            {
+              curveId: "ss-36",
+              solveCount: 2,
+              fastestProofId: 2417,
+              fastestSolveMs: 1271,
+              fastestComputeMs: null,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: false,
+            },
+          ],
+        },
+      },
+      {
+        slug: "og-solver-newcomer",
+        input: {
+          handle: "curious_bob",
+          totalSolves: 1,
+          dailyWins: 0,
+          curvesBrokenCount: 1,
+          firstSeenUtcDate: "2026-12-08",
+          lastSeenUtcDate: "2026-12-08",
+          curveBests: [
+            {
+              curveId: "ecdlp-36",
+              solveCount: 1,
+              fastestProofId: 2500,
+              fastestSolveMs: 412,
+              fastestComputeMs: 85,
+              fastestUtcDate: "2026-12-08",
+              lastUtcDate: "2026-12-08",
+              holdsAllTimeRecord: false,
+              isFirstEver: false,
+            },
+          ],
+        },
+      },
+    ];
+
+    const outDir = process.env.PROOF_OG_SAMPLE_DIR;
+    if (outDir) fs.mkdirSync(outDir, { recursive: true });
+
+    for (const s of samples) {
+      const png = await renderSolverOgPng(s.input, fonts);
+      expect(png.byteLength).toBeGreaterThan(20_000);
+      const dims = readPngDimensions(png);
+      expect(dims).toEqual({ width: SOLVER_OG_WIDTH, height: SOLVER_OG_HEIGHT });
       if (outDir) {
         fs.writeFileSync(path.join(outDir, `${s.slug}.png`), png);
       }

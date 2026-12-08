@@ -78,6 +78,7 @@ import {
   applyMutableApiCache,
   applyProofBundleCache,
   applyProofOgImageCache,
+  applySolverOgImageCache,
   purgeSubmissionCaches,
   safeWaitUntil,
 } from "./cache";
@@ -86,6 +87,11 @@ import {
   PROOF_OG_TEMPLATE_VERSION,
   renderProofOgPng,
 } from "./proofOgImage";
+import {
+  computeSolverOgFingerprint,
+  renderSolverOgPng,
+  SOLVER_OG_TEMPLATE_VERSION,
+} from "./solverOgImage";
 
 export type { BreachedCanaryAlert } from "./db/types";
 export { queryBreachedCanaries } from "./db/reads";
@@ -778,6 +784,104 @@ export function createApp(options: AppOptions = {}) {
     });
 
     return c.json(data);
+  });
+
+  /** Custom 1200x630 archival-editorial Open Graph / share PNG for any solver's history page */
+  app.get("/api/solver/:handle/og.png", async (c) => {
+    const rawHandle = (c.req.param("handle") ?? "").trim();
+    if (!validateHandle(rawHandle)) {
+      c.header("Cache-Control", "no-store");
+      return c.text("Invalid solver handle", 400);
+    }
+
+    const data = await getSolverHistoryData(c.env.DB, rawHandle, {
+      limit: 1,
+      offset: 0,
+    });
+    if (!data) {
+      c.header("Cache-Control", "no-store");
+      return c.text("Solver not found", 404);
+    }
+
+    const reqUrl = new URL(c.req.url);
+    const publicOrigin = resolvePublicOrigin(c.env, reqUrl);
+    const cardInput = {
+      handle: data.handle,
+      totalSolves: data.totalSolves,
+      dailyWins: data.dailyWins,
+      curvesBrokenCount: data.curvesBrokenCount,
+      firstSeenUtcDate: data.firstSeenUtcDate,
+      lastSeenUtcDate: data.lastSeenUtcDate,
+      curveBests: data.curveBests,
+      publicOrigin,
+    };
+
+    const fingerprint = computeSolverOgFingerprint(cardInput);
+    const etag = applySolverOgImageCache(
+      c,
+      data.handle,
+      fingerprint,
+      SOLVER_OG_TEMPLATE_VERSION
+    );
+
+    const ifNoneMatch = c.req.header("if-none-match");
+    if (ifNoneMatch && (ifNoneMatch.trim() === etag || ifNoneMatch.includes(etag))) {
+      return c.body(null, 304);
+    }
+
+    let fontBuffers: Uint8Array[];
+    try {
+      if (options.loadProofOgFontsFn) {
+        fontBuffers = await options.loadProofOgFontsFn();
+      } else if (c.env.ASSETS) {
+        fontBuffers = await loadProofOgFontsFromAssets(c.env.ASSETS, reqUrl.origin);
+      } else {
+        c.header("Cache-Control", "no-store");
+        return c.text("OG font assets unavailable", 503);
+      }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "solver_og_font_load_error",
+          handle: data.handle,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+      c.header("Cache-Control", "no-store");
+      return c.text("Failed to load preview fonts", 500);
+    }
+
+    let png: Uint8Array;
+    try {
+      png = await renderSolverOgPng(cardInput, fontBuffers);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "solver_og_render_error",
+          handle: data.handle,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+      c.header("Cache-Control", "no-store");
+      return c.text("Failed to render solver preview", 500);
+    }
+
+    const download = reqUrl.searchParams.get("download") === "1";
+    const filename = `ecdlp-solver-${data.handle}.png`;
+    c.header("Content-Type", "image/png");
+    c.header(
+      "Content-Disposition",
+      `${download ? "attachment" : "inline"}; filename="${filename}"`
+    );
+    c.header("X-Content-Type-Options", "nosniff");
+    if (isStagingEnv(c.env, reqUrl)) {
+      c.header("X-Robots-Tag", "noindex, nofollow");
+    }
+    const bodyBuf = png.buffer.slice(
+      png.byteOffset,
+      png.byteOffset + png.byteLength
+    ) as ArrayBuffer;
+    return c.body(bodyBuf, 200);
   });
 
   /** Custom 1200x630 archival-editorial Open Graph / share PNG for any verified proof */
