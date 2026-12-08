@@ -6,8 +6,11 @@ import { createSqliteTestD1 } from "./testD1";
 import type { DbClient } from "./db/types";
 import {
   createApp,
+  CRON_REMINDER_10M,
+  CRON_REMINDER_1H,
   resolveScheduledTargetUtcDate,
   runDailyScheduledMaintenance,
+  runUpcomingReminderCron,
 } from "./index";
 import {
   ALL_CURVES,
@@ -26,6 +29,7 @@ import {
   composeDailyDropTweet,
   composeSubmissionTweet,
   composeUpcomingChallengeDraft,
+  composeUpcomingReminderTweet,
   extractXConfig,
   maybePostDailyDropToX,
   maybePostSubmissionToX,
@@ -58,6 +62,7 @@ import {
   RECORD_PHOTO_FINISH_TEMPLATES,
   RECORD_SOLID_TEMPLATES,
   RECORD_SPRINT_TEMPLATES,
+  UPCOMING_10M_TEMPLATES,
   UPCOMING_DROP_TEMPLATES,
 } from "./socialTemplates";
 
@@ -855,14 +860,15 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
 
     const upcomingVars = {
       label: "Challenge #51",
-      countdown: "2h 15m",
+      countdown: "1 hour",
       round: 36010612,
       curveCount: ALL_CURVES.length,
+      debutNote: ", including 11 new curves",
       u5: "Still unbroken: ECCp-109, secp112r1, P-160, P-192, MNT4-126 +1 more + 6 production canaries.",
       u3: "Still unbroken: ECCp-109, secp112r1, P-160 +3 more + 6 production canaries.",
       origin: "https://ecdlp.live",
     };
-    for (const b of UPCOMING_DROP_TEMPLATES) {
+    for (const b of [...UPCOMING_DROP_TEMPLATES, ...UPCOMING_10M_TEMPLATES]) {
       checkCandidates(b(upcomingVars));
     }
 
@@ -1246,5 +1252,83 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(fallbackRes.xDropOutcome).toBe("duplicate");
     expect(fallbackSleeps).toEqual([]);
     expect(postedTweets).toHaveLength(1);
+  });
+
+  it("posts distinct, idempotent 1h (23:00 UTC) and 10m (23:50 UTC) pre-announcement reminders before the 00:00 UTC daily drop", async () => {
+    const { d1 } = createSqliteTestD1();
+    const postedTweets: string[] = [];
+    const mockXFetch: typeof fetch = async (_input, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as { text?: string };
+      postedTweets.push(parsed.text ?? "");
+      return new Response(
+        JSON.stringify({ data: { id: `rem_${postedTweets.length}`, text: parsed.text } }),
+        { status: 201, headers: { "content-type": "application/json" } }
+      );
+    };
+
+    const env = {
+      DB: d1,
+      ENVIRONMENT: "production",
+      PUBLIC_ORIGIN: "https://ecdlp.live",
+      X_POSTING_ENABLED: "true",
+      X_ACCOUNT_HANDLE: "ecdlplive",
+      X_API_KEY: TEST_X_CREDS.apiKey,
+      X_API_SECRET: TEST_X_CREDS.apiSecret,
+      X_ACCESS_TOKEN: TEST_X_CREDS.accessToken,
+      X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
+    };
+
+    // 1. 1h reminder at 2026-12-08 23:00 UTC targeting 2026-12-09 (Challenge #4, 11 new curves debuting)
+    const r1h = await runUpcomingReminderCron(
+      env,
+      "1h",
+      { cron: CRON_REMINDER_1H, scheduledTime: Date.UTC(2026, 11, 8, 23, 0, 0) },
+      { xFetchFn: mockXFetch, nowFn: () => Date.UTC(2026, 11, 8, 23, 0, 2) }
+    );
+    expect(r1h.nextUtcDate).toBe("2026-12-09");
+    expect(r1h.xOutcome).toBe("posted");
+    expect(r1h.text).toContain("Challenge #4");
+    expect(r1h.text).toContain("1 hour");
+    expect(r1h.text).toContain("11 new curves");
+    expect(r1h.text).not.toContain("—");
+    expect(xWeightedLength(r1h.text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+    // Re-running 1h cron is strictly idempotent
+    const r1hDup = await runUpcomingReminderCron(
+      env,
+      "1h",
+      { cron: CRON_REMINDER_1H, scheduledTime: Date.UTC(2026, 11, 8, 23, 0, 0) },
+      { xFetchFn: mockXFetch, nowFn: () => Date.UTC(2026, 11, 8, 23, 0, 30) }
+    );
+    expect(r1hDup.xOutcome).toBe("duplicate");
+    expect(postedTweets).toHaveLength(1);
+
+    // 2. 10m reminder at 2026-12-08 23:50 UTC targeting 2026-12-09 (distinct wording from 1h)
+    const r10m = await runUpcomingReminderCron(
+      env,
+      "10m",
+      { cron: CRON_REMINDER_10M, scheduledTime: Date.UTC(2026, 11, 8, 23, 50, 0) },
+      { xFetchFn: mockXFetch, nowFn: () => Date.UTC(2026, 11, 8, 23, 50, 1) }
+    );
+    expect(r10m.nextUtcDate).toBe("2026-12-09");
+    expect(r10m.xOutcome).toBe("posted");
+    expect(r10m.text).toContain("Challenge #4");
+    expect(r10m.text).toMatch(/10|Ten/i);
+    expect(r10m.text).toContain("11 new curves");
+    expect(r10m.text).not.toBe(r1h.text);
+    expect(r10m.text).not.toContain("—");
+    expect(xWeightedLength(r10m.text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+    expect(postedTweets).toHaveLength(2);
+
+    // Normal non-debut day omits the debut clause cleanly
+    const dec10Reminder = composeUpcomingReminderTweet({
+      nextUtcDate: "2026-12-10",
+      lead: "10m",
+      unsolvedCurveIds: ["p160", "p192", "ed25519"],
+      publicOrigin: "https://ecdlp.live",
+    });
+    expect(dec10Reminder).toContain("Challenge #5");
+    expect(dec10Reminder).not.toContain("new curves");
+    expect(xWeightedLength(dec10Reminder)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
   });
 });

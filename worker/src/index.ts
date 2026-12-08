@@ -52,12 +52,15 @@ import {
   listRecentXPosts,
   maybePostDailyDropToX,
   maybePostSubmissionToX,
+  maybePostUpcomingReminderToX,
   queueSpecialKeyBreachXDraft,
+  resolveNextUtcDate,
   resolveXAuthStatus,
   retryXPostById,
   X_FREE_TIER_MONTHLY_LIMIT,
   X_MAX_WEIGHTED_CHARS,
   xWeightedLength,
+  type UpcomingReminderLead,
 } from "./social";
 import {
   getSpecialKeySpec,
@@ -3807,11 +3810,90 @@ export async function runDailyScheduledMaintenance(
   };
 }
 
+export const CRON_REMINDER_1H = "0 23 * * *";
+export const CRON_REMINDER_10M = "50 23 * * *";
+
+/**
+ * Dispatches scheduled pre-announcement reminder tweets (1h at 23:00 UTC and 10m at 23:50 UTC)
+ * before the 00:00 UTC daily challenge drop. Strictly idempotent per `(lead, nextUtcDate)`.
+ */
+export async function runUpcomingReminderCron(
+  env: Env,
+  lead: UpcomingReminderLead,
+  controller?: Pick<ScheduledController, "scheduledTime" | "cron">,
+  opts?: {
+    xFetchFn?: typeof fetch;
+    nowFn?: () => number;
+  }
+): Promise<{
+  lead: UpcomingReminderLead;
+  nextUtcDate: string;
+  round: number;
+  xOutcome: string;
+  text: string;
+}> {
+  const nowFn = opts?.nowFn ?? Date.now;
+  const nextUtcDate = resolveNextUtcDate(nowFn());
+  const nextAnchor = dailyAnchorForDate(nextUtcDate);
+  const publicOrigin = (env.PUBLIC_ORIGIN ?? "https://ecdlp.live").replace(/\/+$/, "");
+  const xConfig = extractXConfig(env, publicOrigin);
+
+  let xOutcome = "skipped";
+  let text = "";
+  try {
+    const res = await maybePostUpcomingReminderToX(
+      env.DB,
+      xConfig,
+      { nextUtcDate, lead },
+      opts?.xFetchFn ?? fetch
+    );
+    xOutcome = res.outcome;
+    text = res.text;
+  } catch (err) {
+    xOutcome = "failed";
+    console.error(
+      JSON.stringify({
+        event: "cron_upcoming_reminder_error",
+        lead,
+        nextUtcDate,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+
+  console.log(
+    JSON.stringify({
+      event: "cron_upcoming_reminder",
+      cron: controller?.cron ?? "manual",
+      lead,
+      nextUtcDate,
+      round: nextAnchor.round,
+      xOutcome,
+    })
+  );
+
+  return {
+    lead,
+    nextUtcDate,
+    round: nextAnchor.round,
+    xOutcome,
+    text,
+  };
+}
+
 const app = createApp();
 
 export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (controller.cron === CRON_REMINDER_1H) {
+      ctx.waitUntil(runUpcomingReminderCron(env, "1h", controller));
+      return;
+    }
+    if (controller.cron === CRON_REMINDER_10M) {
+      ctx.waitUntil(runUpcomingReminderCron(env, "10m", controller));
+      return;
+    }
     ctx.waitUntil(runDailyScheduledMaintenance(env, controller));
   },
 } satisfies ExportedHandler<Env>;

@@ -276,7 +276,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
               The Vault
             </Link>{" "}
             tracks {SPECIAL_KEYS.length} famous real-world public keys (including Satoshi&apos;s Genesis Block #0, the
-            31,000 BTC dormant whale, Dual_EC_DRBG point Q, the .com DNSSEC KSK, Cloudflare
+            31,000 BTC dormant whale, Robinhood&apos;s cold wallet, Dual_EC_DRBG point Q, the .com DNSSEC KSK, Cloudflare
             Nimbus2027, DigiCert Global Root G3, ISRG Root X2, GitHub&apos;s SSH host key, and the
             BN254 / Ethereum KZG / drand ceremony keys).
           </p>

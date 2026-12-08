@@ -102,7 +102,7 @@ COFACTORS: dict[str, int] = {
     "bls12-381": 0x396C8C005555E1568C00AAAB0000AAAB,
 }
 
-# Independent canonical compressed public keys for all 11 Vault (Famous Public Key) targets
+# Independent canonical compressed public keys for all 12 Vault (Famous Public Key) targets
 SPECIAL_KEY_EXPECTED_COMPRESSED_HEX: dict[str, str] = {
     "ppot-bn254-tau": "03163aecdcf5be147d51e37468e14ee9e017226cb5a4ad2a1e084e30dcbe31bb9b",
     "drand-loe-default": "02068f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
@@ -110,6 +110,7 @@ SPECIAL_KEY_EXPECTED_COMPRESSED_HEX: dict[str, str] = {
     "github-ssh-ed25519": "e32aaa7915ceb9b449d1ba50ea2a28bb1a6e01f90bda245a2d1d87697d18a265",
     "satoshi-genesis": "03678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6",
     "bitcoin-dormant-whale-31k": "03d6597d465408e6e11264c116dd98b539740e802dc756d7eb88741696e20dfe7d",
+    "robinhood-cold-wallet": "03ef77c7307b52970194bb6ae0189b87d2b4811b59ad6203a5f0724f5df2f6c4a7",
     "dual-ec-p256": "02c97445f45cdef9f0d3e05e1e585fc297235b82b5be8ff3efca67c59852018192",
     "com-dnssec-ksk": "03b71f0465101ddbe2bf0c9455d12fa16c1cda44f4bf1ba2553418ad1f3aa9b069",
     "cloudflare-nimbus2027": "0362377f8c4d04a0084d05b7dc361ad36fb174c75d0a64af2bd920e3c7519d8c9e",

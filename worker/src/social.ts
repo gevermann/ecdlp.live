@@ -18,6 +18,7 @@ import {
   DAILY_DROP_STANDARD_TEMPLATES,
   isMilestoneChallengeNumber,
   selectSubmissionTemplatePool,
+  UPCOMING_10M_TEMPLATES,
   UPCOMING_DROP_TEMPLATES,
 } from "./socialTemplates";
 import type { DbClient } from "./db/types";
@@ -507,6 +508,75 @@ export function composeDailyDropTweet(opts: {
   return fitTweetCandidates(pool[idx](vars));
 }
 
+export type UpcomingReminderLead = "1h" | "10m";
+
+/** Resolves the upcoming UTC calendar date (next 00:00 UTC after `nowMs`). */
+export function resolveNextUtcDate(nowMs: number = Date.now()): string {
+  const today = todayUtcDate(nowMs);
+  const [y, m, d] = today.split("-").map(Number);
+  return todayUtcDate(Date.UTC(y, m - 1, d + 1));
+}
+
+function buildUpcomingTemplateVars(opts: {
+  nextUtcDate: string;
+  countdown: string;
+  unsolvedCurveIds: CurveId[];
+  publicOrigin: string;
+}) {
+  const nextAnchor = dailyAnchorForDate(opts.nextUtcDate);
+  const challengeNum = challengeNumberForDate(opts.nextUtcDate);
+  const label = formatChallengeLabel(opts.nextUtcDate, false);
+  const origin = opts.publicOrigin.replace(/\/+$/, "");
+  const nextActiveCurves = getActiveCurves(opts.nextUtcDate);
+  const debutCurves = ALL_CURVES.filter((c) => c.startDate === opts.nextUtcDate);
+  const debutNote =
+    debutCurves.length > 0
+      ? `, including ${debutCurves.length} new ${debutCurves.length === 1 ? "curve" : "curves"}`
+      : "";
+  const nextUnsolved = opts.unsolvedCurveIds.filter((id) =>
+    isCurveActiveOnDate(id, opts.nextUtcDate)
+  );
+  return {
+    challengeNum,
+    round: nextAnchor.round,
+    vars: {
+      label,
+      countdown: opts.countdown,
+      round: nextAnchor.round,
+      curveCount: nextActiveCurves.length,
+      debutNote,
+      u5: formatUnsolvedLine(nextUnsolved, 5, nextActiveCurves.length),
+      u3: formatUnsolvedLine(nextUnsolved, 3, nextActiveCurves.length),
+      origin,
+    },
+  };
+}
+
+/**
+ * Composes an automated pre-announcement reminder tweet for `1h` (23:00 UTC)
+ * or `10m` (23:50 UTC) before the 00:00 UTC daily challenge drop.
+ */
+export function composeUpcomingReminderTweet(opts: {
+  nextUtcDate: string;
+  lead: UpcomingReminderLead;
+  unsolvedCurveIds: CurveId[];
+  publicOrigin: string;
+}): string {
+  const countdown = opts.lead === "1h" ? "1 hour" : "10 minutes";
+  const { challengeNum, vars } = buildUpcomingTemplateVars({
+    nextUtcDate: opts.nextUtcDate,
+    countdown,
+    unsolvedCurveIds: opts.unsolvedCurveIds,
+    publicOrigin: opts.publicOrigin,
+  });
+  const pool = opts.lead === "10m" ? UPCOMING_10M_TEMPLATES : UPCOMING_DROP_TEMPLATES;
+  const idx =
+    challengeNum !== null
+      ? (challengeNum - 1) % pool.length
+      : stableVariantIndex(`upcoming:${opts.lead}:${opts.nextUtcDate}`, pool.length);
+  return fitTweetCandidates(pool[idx](vars));
+}
+
 /**
  * Composes an editable draft teaser for the next upcoming 00:00 UTC challenge drop
  * (surfaced in `/admin` for one-click preview or posting).
@@ -517,33 +587,19 @@ export function composeUpcomingChallengeDraft(opts: {
   nowMs?: number;
 }): string {
   const nowMs = opts.nowMs ?? Date.now();
-  const today = todayUtcDate(nowMs);
-  const tomorrowDate = new Date(`${today}T00:00:00Z`);
-  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
-  const nextUtcDate = tomorrowDate.toISOString().slice(0, 10);
+  const nextUtcDate = resolveNextUtcDate(nowMs);
   const nextAnchor = dailyAnchorForDate(nextUtcDate);
-  const challengeNum = challengeNumberForDate(nextUtcDate);
-  const label = formatChallengeLabel(nextUtcDate, false);
   const msUntil = Math.max(60_000, nextAnchor.beaconTimeSec * 1000 - nowMs);
   const minsUntil = Math.round(msUntil / 60_000);
   const hours = Math.floor(minsUntil / 60);
   const mins = minsUntil % 60;
-  const countdown = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-  const origin = opts.publicOrigin.replace(/\/+$/, "");
-  const nextActiveCurves = getActiveCurves(nextUtcDate);
-  const nextUnsolved = opts.unsolvedCurveIds.filter((id) =>
-    isCurveActiveOnDate(id, nextUtcDate)
-  );
-
-  const vars = {
-    label,
+  const countdown = hours > 0 ? (mins > 0 ? `${hours}h ${mins}m` : `${hours}h`) : `${mins}m`;
+  const { challengeNum, vars } = buildUpcomingTemplateVars({
+    nextUtcDate,
     countdown,
-    round: nextAnchor.round,
-    curveCount: nextActiveCurves.length,
-    u5: formatUnsolvedLine(nextUnsolved, 5, nextActiveCurves.length),
-    u3: formatUnsolvedLine(nextUnsolved, 3, nextActiveCurves.length),
-    origin,
-  };
+    unsolvedCurveIds: opts.unsolvedCurveIds,
+    publicOrigin: opts.publicOrigin,
+  });
   const idx =
     challengeNum !== null
       ? (challengeNum - 1) % UPCOMING_DROP_TEMPLATES.length
@@ -1130,6 +1186,35 @@ export async function queueSpecialKeyBreachXDraft(
       submissionId: null,
       text,
       holdReason,
+    },
+    fetchImpl
+  );
+}
+
+export async function maybePostUpcomingReminderToX(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  opts: { nextUtcDate: string; lead: UpcomingReminderLead },
+  fetchImpl: typeof fetch = fetch
+): Promise<XDispatchResult> {
+  const nextAnchor = dailyAnchorForDate(opts.nextUtcDate);
+  const unsolvedCurveIds = await getUnsolvedNonBrowserCurves(db, opts.nextUtcDate);
+  const text = composeUpcomingReminderTweet({
+    nextUtcDate: opts.nextUtcDate,
+    lead: opts.lead,
+    unsolvedCurveIds,
+    publicOrigin: cfg.publicOrigin,
+  });
+  return dispatchXPost(
+    db,
+    cfg,
+    {
+      dedupeKey: `upcoming:${opts.lead}:${opts.nextUtcDate}`,
+      kind: "upcoming",
+      curveId: null,
+      round: nextAnchor.round,
+      submissionId: null,
+      text,
     },
     fetchImpl
   );

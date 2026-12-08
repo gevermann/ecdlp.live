@@ -7,6 +7,7 @@ export type SpecialKeySlug =
   | "github-ssh-ed25519"
   | "satoshi-genesis"
   | "bitcoin-dormant-whale-31k"
+  | "robinhood-cold-wallet"
   | "dual-ec-p256"
   | "com-dnssec-ksk"
   | "cloudflare-nimbus2027"
@@ -162,6 +163,26 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
       "04d6597d465408e6e11264c116dd98b539740e802dc756d7eb88741696e20dfe7d3588695d2e7ad23cbf0aa056d42afada63036d66a1d9b97070dd6bc0c87ceb0d",
     nativeEncodingLabel: "Bitcoin P2PKH address (HASH160 of uncompressed Q)",
     nativeEncodingValue: "12ib7dApVFvg82TXKycWBNpN8kFyiAN1dr",
+  },
+  {
+    slug: "robinhood-cold-wallet",
+    name: "Robinhood Cold Wallet",
+    curveId: "secp256k1",
+    year: "2023",
+    keyNature: "operational_key",
+    shortContext: "Single-key ~140,850 BTC wallet with exposed pubkey (bc1ql49…59v2)",
+    provenanceSummary:
+      "Bitcoin SegWit address bc1ql49ydapnjafl5t2cp9zqpjwe6pdgmxy98859v2, attributed to Robinhood's cold storage since May 2023, holds roughly 140,850 BTC under a single P2WPKH key rather than an on-chain multisig script. Because the address has reused the same key across hundreds of outbound spends, its 33-byte compressed secp256k1 public key sits permanently exposed on-chain in transaction witnesses.",
+    breachInterpretation:
+      "Proves either a secp256k1 discrete-log break or compromise of Robinhood's ~140,850 BTC cold wallet key.",
+    sourceLabel: "Bitcoin bc1ql49…59v2 · witness tx 7ba962a9…4e16fce",
+    sourceUrl: "https://blockstream.info/address/bc1ql49ydapnjafl5t2cp9zqpjwe6pdgmxy98859v2",
+    verifyCommand:
+      "curl -fsS https://blockstream.info/api/tx/7ba962a9cfd82f561f52be1234f2613ab9c276d6c9813c1e7ec474ba04e16fce | jq -r '.vin[0].witness[1]'",
+    rawPublicKeyHex:
+      "03ef77c7307b52970194bb6ae0189b87d2b4811b59ad6203a5f0724f5df2f6c4a7",
+    nativeEncodingLabel: "Bitcoin P2WPKH address (HASH160 of compressed Q)",
+    nativeEncodingValue: "bc1ql49ydapnjafl5t2cp9zqpjwe6pdgmxy98859v2",
   },
   {
     slug: "dual-ec-p256",

@@ -28,7 +28,7 @@
     "X_ACCOUNT_HANDLE": "ecdlplive"
   },
   "triggers": {
-    "crons": ["58 23 * * *", "2 0 * * *"]
+    "crons": ["0 23 * * *", "50 23 * * *", "58 23 * * *", "2 0 * * *"]
   },
   "ratelimits": [
     {
@@ -116,7 +116,7 @@
         "X_ACCOUNT_HANDLE": "ecdlplive"
       },
       "triggers": {
-        "crons": ["58 23 * * *", "5 0 * * *"]
+        "crons": ["0 23 * * *", "50 23 * * *", "58 23 * * *", "5 0 * * *"]
       },
       "ratelimits": [
         {

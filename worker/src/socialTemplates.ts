@@ -171,6 +171,7 @@ export interface UpcomingTemplateVars {
   countdown: string;
   round: number;
   curveCount: number;
+  debutNote: string;
   u5: string;
   u3: string;
   origin: string;
@@ -780,40 +781,86 @@ export const DAILY_FIRST_MARATHON_TEMPLATES: readonly TweetCandidateBuilder<Subm
 ];
 
 /**
- * 8 upcoming-drop teaser templates for `/admin`.
+ * 8 upcoming-drop reminder templates (1h reminder & `/admin` teaser).
  */
 export const UPCOMING_DROP_TEMPLATES: readonly TweetCandidateBuilder<UpcomingTemplateVars>[] = [
   (v) => [
-    `${v.label} drops in ${v.countdown} at 00:00 UTC (drand #${v.round}). ${v.curveCount} fresh curves, zero known keys.\n\n${v.u5}\n\n${v.origin}`,
-    `${v.label} drops in ${v.countdown} at 00:00 UTC (drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.label} drops in ${v.countdown} at 00:00 UTC (drand #${v.round}). ${v.curveCount} fresh curves${v.debutNote}, zero known keys.\n\n${v.u5}\n\n${v.origin}`,
+    `${v.label} drops in ${v.countdown} at 00:00 UTC (drand #${v.round})${v.debutNote}.\n\n${v.u3}\n\n${v.origin}`,
+    `${v.label} drops in ${v.countdown} at 00:00 UTC (drand #${v.round}).\n\n${v.origin}`,
   ],
   (v) => [
-    `${v.countdown} until ${v.label} hatches at 00:00 UTC (drand #${v.round}).\n\n${v.u5}\n\n${v.origin}`,
-    `${v.countdown} until ${v.label} (00:00 UTC, drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.countdown} until ${v.label} hatches at 00:00 UTC (drand #${v.round}, ${v.curveCount} curves${v.debutNote}).\n\n${v.u5}\n\n${v.origin}`,
+    `${v.countdown} until ${v.label} (00:00 UTC, drand #${v.round}${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.countdown} until ${v.label} (00:00 UTC, drand #${v.round}).\n\n${v.origin}`,
   ],
   (v) => [
-    `Fresh keys incoming in ${v.countdown} for ${v.label} (00:00 UTC, drand #${v.round}).\n\n${v.u5}\n\n${v.origin}`,
-    `${v.label} goes live in ${v.countdown} (00:00 UTC, drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `Fresh keys incoming in ${v.countdown} for ${v.label} (00:00 UTC, drand #${v.round}, ${v.curveCount} curves${v.debutNote}).\n\n${v.u5}\n\n${v.origin}`,
+    `${v.label} goes live in ${v.countdown} (00:00 UTC, drand #${v.round}${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.label} goes live in ${v.countdown} (00:00 UTC, drand #${v.round}).\n\n${v.origin}`,
   ],
   (v) => [
-    `Warm up your solvers: ${v.label} opens in ${v.countdown} at 00:00 UTC off drand #${v.round}.\n\n${v.u5}\n\n${v.origin}`,
-    `${v.label} opens in ${v.countdown} (00:00 UTC, drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `Warm up your solvers: ${v.label} opens in ${v.countdown} at 00:00 UTC off drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.u5}\n\n${v.origin}`,
+    `${v.label} opens in ${v.countdown} (00:00 UTC, drand #${v.round}${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.label} opens in ${v.countdown} (00:00 UTC, drand #${v.round}).\n\n${v.origin}`,
   ],
   (v) => [
-    `Next drand anchor (#${v.round}) lands in ${v.countdown}, minting ${v.curveCount} fresh targets for ${v.label}.\n\n${v.u5}\n\n${v.origin}`,
-    `drand #${v.round} mints ${v.label} in ${v.countdown}.\n\n${v.u3}\n\n${v.origin}`,
+    `Next drand anchor (#${v.round}) lands in ${v.countdown}, minting ${v.curveCount} fresh targets${v.debutNote} for ${v.label}.\n\n${v.u5}\n\n${v.origin}`,
+    `drand #${v.round} mints ${v.label} in ${v.countdown}${v.debutNote}.\n\n${v.u3}\n\n${v.origin}`,
+    `drand #${v.round} mints ${v.label} in ${v.countdown}.\n\n${v.origin}`,
   ],
   (v) => [
-    `Countdown to ${v.label}: ${v.countdown} until 00:00 UTC (drand #${v.round}).\n\n${v.u5}\n\n${v.origin}`,
-    `${v.countdown} to ${v.label} (00:00 UTC, drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `Countdown to ${v.label}: ${v.countdown} until 00:00 UTC (drand #${v.round}, ${v.curveCount} curves${v.debutNote}).\n\n${v.u5}\n\n${v.origin}`,
+    `${v.countdown} to ${v.label} (00:00 UTC, drand #${v.round}${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.countdown} to ${v.label} (00:00 UTC, drand #${v.round}).\n\n${v.origin}`,
   ],
   (v) => [
-    `In ${v.countdown}, ${v.curveCount} new discrete logs go live for ${v.label} (drand #${v.round}).\n\n${v.u5}\n\n${v.origin}`,
-    `${v.curveCount} new discrete logs in ${v.countdown} for ${v.label} (drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `In ${v.countdown}, ${v.curveCount} new discrete logs${v.debutNote} go live for ${v.label} (drand #${v.round}).\n\n${v.u5}\n\n${v.origin}`,
+    `${v.curveCount} new discrete logs in ${v.countdown} for ${v.label} (drand #${v.round}${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.curveCount} new discrete logs in ${v.countdown} for ${v.label} (drand #${v.round}).\n\n${v.origin}`,
   ],
   (v) => [
-    `Almost midnight UTC. ${v.label} arrives in ${v.countdown} via drand #${v.round}.\n\n${v.u5}\n\n${v.origin}`,
-    `${v.label} arrives in ${v.countdown} (00:00 UTC, drand #${v.round}).\n\n${v.u3}\n\n${v.origin}`,
+    `Almost midnight UTC. ${v.label} arrives in ${v.countdown} via drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.u5}\n\n${v.origin}`,
+    `${v.label} arrives in ${v.countdown} (00:00 UTC, drand #${v.round}${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `${v.label} arrives in ${v.countdown} (00:00 UTC, drand #${v.round}).\n\n${v.origin}`,
+  ],
+];
+
+/**
+ * 8 concise 10-minute final-call reminder templates (distinct from the 1h templates).
+ */
+export const UPCOMING_10M_TEMPLATES: readonly TweetCandidateBuilder<UpcomingTemplateVars>[] = [
+  (v) => [
+    `10-minute warning: ${v.label} opens at 00:00 UTC off drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `10-minute warning: ${v.label} opens at 00:00 UTC off drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `Ten minutes to midnight UTC. Solvers ready for ${v.label}? drand #${v.round} mints ${v.curveCount} fresh keys${v.debutNote}.\n\n${v.u3}\n\n${v.origin}`,
+    `Ten minutes to midnight UTC. ${v.label} drops off drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `Final call before 00:00 UTC: ${v.label} drops in ${v.countdown} via drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `Final call: ${v.label} drops in ${v.countdown} at 00:00 UTC (drand #${v.round}${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `T-minus ${v.countdown} to ${v.label} (00:00 UTC, drand #${v.round}, ${v.curveCount} curves${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `T-minus ${v.countdown} to ${v.label} at 00:00 UTC (drand #${v.round}${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `Spin up your rigs: ${v.label} starts in ${v.countdown} at 00:00 UTC off drand #${v.round} (${v.curveCount} curves${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `Spin up your rigs: ${v.label} starts in ${v.countdown} at 00:00 UTC (drand #${v.round}${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `Ten minutes out from ${v.label} at 00:00 UTC (drand #${v.round}, ${v.curveCount} fresh targets${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `Ten minutes out from ${v.label} at 00:00 UTC (drand #${v.round}${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `Last 10 minutes before ${v.label} unlocks at 00:00 UTC (drand #${v.round}, ${v.curveCount} curves${v.debutNote}).\n\n${v.u3}\n\n${v.origin}`,
+    `Last 10 minutes before ${v.label} unlocks at 00:00 UTC (drand #${v.round}${v.debutNote}).\n\n${v.origin}`,
+  ],
+  (v) => [
+    `Midnight UTC is ${v.countdown} away. ${v.label} drops off drand #${v.round} with ${v.curveCount} curves${v.debutNote}.\n\n${v.u3}\n\n${v.origin}`,
+    `Midnight UTC is ${v.countdown} away. ${v.label} drops off drand #${v.round}${v.debutNote}.\n\n${v.origin}`,
   ],
 ];
 
@@ -893,6 +940,7 @@ export function countSocialTemplates(): number {
     DAILY_FIRST_MODERATE_TEMPLATES.length +
     DAILY_FIRST_MARATHON_TEMPLATES.length +
     UPCOMING_DROP_TEMPLATES.length +
+    UPCOMING_10M_TEMPLATES.length +
     CANARY_BREACH_TEMPLATES.length
   );
 }

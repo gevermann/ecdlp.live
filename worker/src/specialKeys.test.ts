@@ -255,8 +255,8 @@ function signSpecialMessage(
 }
 
 describe("Famous Public Keys cryptographic catalog & provenance", () => {
-  it("parses, validates, and sorts all 11 real famous public keys in ascending difficulty order", () => {
-    expect(SPECIAL_KEYS).toHaveLength(11);
+  it("parses, validates, and sorts all 12 real famous public keys in ascending difficulty order", () => {
+    expect(SPECIAL_KEYS).toHaveLength(12);
 
     const difficultyRank: Record<string, number> = {
       bn254: 100,
@@ -285,6 +285,8 @@ describe("Famous Public Keys cryptographic catalog & provenance", () => {
         "03678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6",
       "bitcoin-dormant-whale-31k":
         "03d6597d465408e6e11264c116dd98b539740e802dc756d7eb88741696e20dfe7d",
+      "robinhood-cold-wallet":
+        "03ef77c7307b52970194bb6ae0189b87d2b4811b59ad6203a5f0724f5df2f6c4a7",
       "dual-ec-p256":
         "02c97445f45cdef9f0d3e05e1e585fc297235b82b5be8ff3efca67c59852018192",
       "com-dnssec-ksk":
@@ -395,10 +397,11 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       X_ACCESS_SECRET: "as",
     };
 
-    // Representative famous keys across all 6 production curves (including CT log & 31k BTC whale)
+    // Representative famous keys across all 6 production curves (including CT log, 31k BTC whale & Robinhood cold wallet)
     const sampleSlugs: SpecialKeySlug[] = [
       "satoshi-genesis",
       "bitcoin-dormant-whale-31k",
+      "robinhood-cold-wallet",
       "dual-ec-p256",
       "cloudflare-nimbus2027",
       "isrg-root-x2",
@@ -407,7 +410,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       "ethereum-kzg-tau",
     ];
 
-    // Before any break: /api/special shows all 11 unbroken
+    // Before any break: /api/special shows all 12 unbroken
     const beforeList = await app.fetch(new Request("https://ecdlp.live/api/special"), env);
     expect(beforeList.status).toBe(200);
     const beforeData = (await beforeList.json()) as {
@@ -415,7 +418,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       keys: Array<{ slug: string; solveCount: number }>;
     };
     expect(beforeData.breachedSpecialKeys).toEqual([]);
-    expect(beforeData.keys).toHaveLength(11);
+    expect(beforeData.keys).toHaveLength(12);
 
     for (const slug of sampleSlugs) {
       const spec = SPECIAL_KEYS.find((k) => k.slug === slug)!;
@@ -538,7 +541,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     const heldPosts = rawDb
       .prepare("SELECT kind, status, dedupe_key, error_message, text FROM x_posts WHERE dedupe_key LIKE 'special_breach:%'")
       .all() as Array<{ kind: string; status: string; dedupe_key: string; error_message: string; text: string }>;
-    expect(heldPosts).toHaveLength(8);
+    expect(heldPosts).toHaveLength(sampleSlugs.length);
     for (const p of heldPosts) {
       expect(p.kind).toBe("canary_breach");
       expect(p.status).toBe("skipped");
@@ -546,8 +549,8 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       expect(p.text).toContain("/vault/");
     }
 
-    // Pending validation alert emails fired immediately on receipt for all 8 submissions
-    expect(sentEmails).toHaveLength(8);
+    // Pending validation alert emails fired immediately on receipt for all sample submissions
+    expect(sentEmails).toHaveLength(sampleSlugs.length);
     expect(sentEmails[0].subject).toContain("PENDING VALIDATION");
     expect(sentEmails[0].subject).toContain("Satoshi Genesis Block #0");
 
@@ -570,7 +573,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       }>;
     };
     expect(ov.breachedCanaries).toEqual([]);
-    expect(ov.breachedSpecialKeys).toHaveLength(8);
+    expect(ov.breachedSpecialKeys).toHaveLength(sampleSlugs.length);
     expect(ov.breachedSpecialKeys[0].slug).toBe("satoshi-genesis");
 
     // WatchfulCanary in CanaryMatrix flips upside down when anySpecialBreached is true!
@@ -609,7 +612,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(bannerHtml).toContain("auditor_1");
     expect(bannerHtml).toContain(`/api/special/proof/${ov.breachedSpecialKeys[0].id}/bundle`);
 
-    // Hall of Fame API includes all 11 specialKeyRecords + auxiliary flags on curveRecords
+    // Hall of Fame API includes all 12 specialKeyRecords + auxiliary flags on curveRecords
     const hofResp = await app.fetch(new Request("https://ecdlp.live/api/hall-of-fame"), env);
     expect(hofResp.status).toBe(200);
     const hofJson = (await hofResp.json()) as {
