@@ -650,15 +650,19 @@ export function EcdlpTutorial() {
             The elliptic-curve group law &amp; discrete logarithm
           </h2>
           <p className="text-[13.5px] leading-relaxed text-ink-body">
-            Scalar multiplication <code className="font-mono text-[12.5px] text-ink">Q = [d]G</code> takes at most{" "}
+            In a prime-order elliptic-curve subgroup, scalar multiplication{" "}
+            <code className="font-mono text-[12.5px] text-ink">d ↦ [d]G</code> acts as a candidate
+            one-way function: computing{" "}
+            <code className="font-mono text-[12.5px] text-ink">Q = [d]G</code> takes at most{" "}
             <code className="font-mono text-[12.5px] text-ink">
               2⌊log<Sub>2</Sub> n⌋
             </code>{" "}
-            group operations by double-and-add. Recovering{" "}
+            group operations by double-and-add, while inverting it—recovering the discrete logarithm{" "}
             <code className="font-mono text-[12.5px] text-ink">d</code> from{" "}
-            <code className="font-mono text-[12.5px] text-ink">(G, Q)</code> in a generic prime-order subgroup of order{" "}
-            <code className="font-mono text-[12.5px] text-ink">n</code> has no known classical algorithm faster than{" "}
-            <code className="font-mono text-[12.5px] text-oxblood">O(√n)</code> collision search.
+            <code className="font-mono text-[12.5px] text-ink">(G, Q)</code>—has no known classical
+            algorithm faster than{" "}
+            <code className="font-mono text-[12.5px] text-oxblood">O(√n)</code> collision search in
+            generic groups.
           </p>
         </div>
 
