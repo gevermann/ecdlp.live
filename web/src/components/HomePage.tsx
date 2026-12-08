@@ -1,17 +1,20 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router";
-import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { CanaryMatrix } from "@/components/CanaryMatrix";
 import { CountdownWhisper } from "@/components/CountdownWhisper";
+import { Pow2 } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
   fetchLeaderboard,
   fetchOverview,
   type BreachedCanaryAlert,
+  type CurveOverviewItem,
   type LeaderboardEntry,
   type OverviewResponse,
 } from "@/lib/api";
-import { cn, formatReadableUtcDate } from "@/lib/format";
+import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
   PAIRING_CURVES,
@@ -116,6 +119,40 @@ export function HomePage({
   const isPairing = activeTrack === "pairing";
   const skeletonAboveCount = isPairing ? 7 : 9;
   const skeletonBelowCount = isPairing ? 2 : 4;
+
+  // Select the single biggest verified achievement across all 22 curves:
+  // production breaches take top priority; otherwise highest effective security work
+  // (shared /192 log2 scale), breaking ties by most recent verification timestamp, then bit width.
+  const latestBiggestAchievement = useMemo(() => {
+    if (!overview) return null;
+    const solved = overview.curves.filter(
+      (c): c is CurveOverviewItem & { allTimeRecord: NonNullable<CurveOverviewItem["allTimeRecord"]> } =>
+        c.allTimeRecord !== null
+    );
+    if (solved.length === 0) return null;
+    solved.sort((a, b) => {
+      if (a.belowProductionLine !== b.belowProductionLine) {
+        return a.belowProductionLine ? -1 : 1;
+      }
+      if (a.effectiveSecurityBits !== b.effectiveSecurityBits) {
+        return b.effectiveSecurityBits - a.effectiveSecurityBits;
+      }
+      const aTime = a.allTimeRecord.verifiedAtMs ?? 0;
+      const bTime = b.allTimeRecord.verifiedAtMs ?? 0;
+      if (aTime !== bTime) return bTime - aTime;
+      return b.bits - a.bits;
+    });
+    const top = solved[0];
+    const pres = CURVE_PRESENTATION[top.id];
+    const workSuffix = top.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
+    return {
+      curve: top,
+      record: top.allTimeRecord,
+      pres,
+      workSuffix,
+      isFirstOnly: (top.totalCurveSolves ?? 0) === 1,
+    };
+  }, [overview]);
 
   // Quietly highlight the hardest broken pairing curve when viewing the Prime track so visitors discover /pairings
   const hardestBrokenPairing = overview?.curves
@@ -271,7 +308,82 @@ export function HomePage({
         />
       ) : null}
 
-      <section className="mt-9">
+      {/* Latest frontier achievement dispatch — directly after the ladder, before the proof-ledger shelf */}
+      {latestBiggestAchievement && (
+        <aside
+          aria-label="Latest biggest verified achievement"
+          data-testid="latest-achievement-banner"
+          className="mt-7"
+        >
+          <Link
+            to={`/proof/${latestBiggestAchievement.record.id}`}
+            style={
+              {
+                "--row-wash": latestBiggestAchievement.pres.rowWash,
+                "--row-wash-hover": latestBiggestAchievement.pres.rowWashHover,
+              } as CSSProperties
+            }
+            className="ledger-specimen-row group flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-b border-ink/16 px-4 py-4 sm:px-5"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-[7px] w-[7px] rounded-full shrink-0"
+                  style={{ backgroundColor: latestBiggestAchievement.pres.accent }}
+                />
+                <span className="font-editorial italic text-[13.5px] font-medium text-oxblood">
+                  {latestBiggestAchievement.curve.belowProductionLine
+                    ? "Canary breach"
+                    : latestBiggestAchievement.isFirstOnly
+                      ? "Latest frontier break"
+                      : "Hardest verified break"}
+                </span>
+                <span className="text-ink-muted">
+                  · {formatReadableUtcDate(latestBiggestAchievement.record.utcDate)}
+                </span>
+                {latestBiggestAchievement.curve.track !== activeTrack && (
+                  <span className="text-ink-muted">
+                    · {latestBiggestAchievement.curve.track === "pairing" ? "Pairing-friendly" : "Prime-field"}
+                  </span>
+                )}
+              </div>
+
+              <h2 className="font-editorial text-[20px] sm:text-[23px] font-medium tracking-[-0.015em] leading-[1.2] text-ink">
+                <span className="font-semibold">
+                  {latestBiggestAchievement.record.handle}
+                </span>{" "}
+                broke{" "}
+                <span style={{ color: latestBiggestAchievement.pres.accent }}>
+                  {latestBiggestAchievement.pres.curveName}
+                </span>{" "}
+                in{" "}
+                <span className="tabular">
+                  {formatDurationMs(latestBiggestAchievement.record.solveMs)}
+                </span>
+              </h2>
+
+              <p className="text-xs leading-relaxed text-ink-body">
+                <Pow2
+                  exp={latestBiggestAchievement.pres.log2Work}
+                  approx={latestBiggestAchievement.pres.rhoApprox}
+                  suffix={latestBiggestAchievement.workSuffix}
+                  className="font-medium text-ink"
+                />
+                {" · "}
+                <span>{latestBiggestAchievement.pres.useCase}</span>
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-oxblood whitespace-nowrap shrink-0 self-start sm:self-center">
+              <span>Inspect proof #{latestBiggestAchievement.record.id}</span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+            </div>
+          </Link>
+        </aside>
+      )}
+
+      <section className="mt-7">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           {loadingOverview && !overview ? (
             <div className="text-xs text-ink-muted py-1">Loading verified proof ledger…</div>

@@ -37,6 +37,7 @@ export interface CurveOverviewItem extends CurveMetadata {
     computeMs: number | null;
     round: number;
     utcDate: string;
+    verifiedAtMs?: number;
   } | null;
   totalCurveSolves?: number;
 }

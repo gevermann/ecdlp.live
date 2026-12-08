@@ -335,7 +335,8 @@ function buildOgCaptureCss(track) {
       height: ${birdHeight} !important;
     }
 
-    /* Hide proof drawer link & page footer below the 630px card frame */
+    /* Hide achievement banner, proof drawer link & page footer below the 630px card frame */
+    [data-testid="latest-achievement-banner"],
     main > section:last-of-type,
     footer {
       display: none !important;

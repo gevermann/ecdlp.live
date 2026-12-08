@@ -106,7 +106,8 @@ export async function getOverviewData(
          cr.curve_id, cr.total_solves,
          fs.id AS fastest_id, fs.handle AS fastest_handle,
          fs.solve_ms AS fastest_solve_ms, fs.compute_ms AS fastest_compute_ms,
-         fs.round AS fastest_round, fs.utc_date AS fastest_utc_date
+         fs.round AS fastest_round, fs.utc_date AS fastest_utc_date,
+         fs.verified_at_ms AS fastest_verified_at_ms
        FROM curve_records cr
        LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id`
     ),
@@ -141,6 +142,7 @@ export async function getOverviewData(
     fastest_compute_ms: number | null;
     fastest_round: number | null;
     fastest_utc_date: string | null;
+    fastest_verified_at_ms: number | null;
   }>;
 
   const breachedCanaries = mapBreachRows((batchRes[3]?.results ?? []) as RawCanaryBreachRow[]);
@@ -192,8 +194,10 @@ export async function getOverviewData(
               computeMs: rec.fastest_compute_ms ?? null,
               round: rec.fastest_round!,
               utcDate: rec.fastest_utc_date!,
+              verifiedAtMs: rec.fastest_verified_at_ms ?? undefined,
             }
           : null,
+      totalCurveSolves: rec?.total_solves ?? 0,
     };
   });
 
