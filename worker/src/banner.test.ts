@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { createSqliteTestD1 } from "./testD1";
 import { ed25519 } from "@noble/curves/ed25519";
 import { ed448 } from "@noble/curves/ed448";
@@ -43,6 +44,9 @@ import {
   type DerivedPublicKey,
 } from "./crypto";
 import { createApp } from "./index";
+import { resolveRouteMetaTags } from "./ogMeta";
+import { HowItWorksPage } from "../../web/src/components/HowItWorksPage";
+import { buildPlainTextProtocolSpec } from "../../web/src/lib/protocolSpec";
 import { CanaryBreachedBanner } from "../../web/src/components/CanaryBreachedBanner";
 import { CanaryMatrix } from "../../web/src/components/CanaryMatrix";
 import { formatCompactDurationMs } from "../../web/src/lib/format";
@@ -1215,5 +1219,81 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     );
     expect(bannerHtml).toContain("secp256k1");
     expect(bannerHtml).toContain("+1 other production curve");
+  });
+});
+
+describe("HowItWorksPage 3-tab archival layout & formal ecdlp.live-v1 protocol spec", () => {
+  it("renders Explanation, Protocol (ecdlp.live-v1 formal spec), and API tabs cleanly with zero em-dashes", async () => {
+    const renderRoute = (entry: string, initialTab?: "explanation" | "protocol" | "api") =>
+      renderToStaticMarkup(
+        React.createElement(
+          MemoryRouter,
+          { initialEntries: [entry] },
+          React.createElement(HowItWorksPage, { initialTab })
+        )
+      );
+
+    // Tab 1: Explanation
+    const expHtml = renderRoute("/how-it-works");
+    expect(expHtml).not.toContain("—");
+    expect(expHtml).toContain("The daily challenge");
+    expect(expHtml).toContain("Fairness and independent verification");
+    expect(expHtml).toContain("Read the formal ecdlp.live-v1 Protocol Specification");
+    expect(expHtml).not.toContain("1. Scope, notation, and identifiers");
+
+    // Tab 2: Protocol (formal ecdlp.live-v1 specification) via /protocol and /spec
+    for (const specRoute of ["/protocol", "/spec", "/how-it-works?tab=protocol"]) {
+      const protoHtml = renderRoute(specRoute);
+      expect(protoHtml).not.toContain("—");
+      expect(protoHtml).toContain("ecdlp.live Protocol Specification");
+      expect(protoHtml).toContain("ecdlp.live-v1");
+      expect(protoHtml).toContain("1. Scope, notation, and identifiers");
+      expect(protoHtml).toContain("2. Daily drand beacon schedule and verification");
+      expect(protoHtml).toContain("3. Deterministic NUMS public key derivation");
+      expect(protoHtml).toContain("4. Canonical signing messages");
+      expect(protoHtml).toContain("5. Public key and signature wire encodings");
+      expect(protoHtml).toContain("6. Verification, anti-malleability, and nonce-reuse rules");
+      expect(protoHtml).toContain("7. Scoring, deduplication, quarantine, and breach alerting");
+      expect(protoHtml).toContain("8. Offline verification bundle");
+      expect(protoHtml).toContain("BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_");
+      expect(protoHtml).not.toContain("Quickstart with curl");
+    }
+
+    // Tab 3: API
+    const apiHtml = renderRoute("/how-it-works?tab=api");
+    expect(apiHtml).not.toContain("—");
+    expect(apiHtml).toContain("Public REST API");
+    expect(apiHtml).toContain("/api/submissions");
+    expect(apiHtml).toContain("/api/special/&lt;slug&gt;/submissions");
+    expect(apiHtml).toContain("HTTP status codes");
+    expect(apiHtml).toContain("4,096 bytes (413)");
+    expect(apiHtml).toContain("Quickstart with curl");
+    expect(apiHtml).not.toContain("1. Scope, notation, and identifiers");
+
+    // Plain-text Markdown spec helper matches active date curves and has zero em-dashes
+    const specDec8 = buildPlainTextProtocolSpec("2026-12-08");
+    expect(specDec8).not.toContain("—");
+    expect(specDec8).toContain("Active Curves (2026-12-08 UTC): 22");
+    expect(specDec8).not.toContain("| bn-96 |");
+    const specDec9 = buildPlainTextProtocolSpec("2026-12-09");
+    expect(specDec9).not.toContain("—");
+    expect(specDec9).toContain("Active Curves (2026-12-09 UTC): 34");
+    expect(specDec9).toContain("| bn-96 |");
+    expect(specDec9).toContain("| fourq |");
+
+    // SSR metadata routes for /protocol, /spec, and /how-it-works?tab=api
+    const protoMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/protocol"), undefined);
+    expect(protoMeta?.title).toBe("ecdlp.live-v1 Protocol Specification | ecdlp.live");
+    expect(protoMeta?.canonicalUrl).toBe("https://ecdlp.live/protocol");
+
+    const specMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/spec"), undefined);
+    expect(specMeta?.canonicalUrl).toBe("https://ecdlp.live/protocol");
+
+    const apiMeta = await resolveRouteMetaTags(
+      new URL("https://ecdlp.live/how-it-works?tab=api"),
+      undefined
+    );
+    expect(apiMeta?.title).toBe("REST API Reference | ecdlp.live");
+    expect(apiMeta?.canonicalUrl).toBe("https://ecdlp.live/how-it-works?tab=api");
   });
 });

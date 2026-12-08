@@ -110,6 +110,7 @@ export function TelemetryHeader({ width = "default" }: TelemetryHeaderProps) {
   const isHowItWorksSection =
     normalized === "/how-it-works" ||
     normalized === "/protocol" ||
+    normalized === "/spec" ||
     normalized === "/how" ||
     normalized === "/about";
 

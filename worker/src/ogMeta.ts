@@ -16,8 +16,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.9.0";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.9.0";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.10.0";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.10.0";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
@@ -253,27 +253,42 @@ export async function resolveRouteMetaTags(
     );
   }
 
-  if (pathname === "/protocol") {
+  if (pathname === "/protocol" || pathname === "/spec") {
     return applyEnvironmentMeta(
       {
-        title: "Protocol & REST API | ecdlp.live",
+        title: "ecdlp.live-v1 Protocol Specification | ecdlp.live",
         description:
-          "Cryptographic protocol specification, IETF RFC 9380 hash-to-curve suites, wire formats, and public REST API for ecdlp.live.",
-        canonicalUrl: `${origin}/how-it-works`,
-        heading: "Protocol & REST API Specification",
+          "Formal cryptographic protocol specification (ecdlp.live-v1): drand quicknet BLS12-381 schedule, IETF RFC 9380 NUMS derivation, wire formats, strict anti-malleability rules, and offline proof bundles.",
+        canonicalUrl: `${origin}/protocol`,
+        heading: "ecdlp.live-v1 Protocol Specification",
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
-        imageAlt: "ecdlp.live cryptographic protocol specification, RFC 9380 suites, and REST API.",
+        imageAlt: "Formal ecdlp.live-v1 cryptographic protocol specification, RFC 9380 suites, and verification rules.",
       },
       opts
     );
   }
 
   if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
+    const tab = url.searchParams.get("tab")?.trim().toLowerCase();
+    if (tab === "api") {
+      return applyEnvironmentMeta(
+        {
+          title: "REST API Reference | ecdlp.live",
+          description:
+            "Public REST API endpoints, stateless signature verifier, proof submission rules, rate limits, and offline verification bundles for ecdlp.live.",
+          canonicalUrl: `${origin}/how-it-works?tab=api`,
+          heading: "Public REST API Reference",
+          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+          imageAlt: "ecdlp.live public REST API endpoints and curl quickstart.",
+        },
+        opts
+      );
+    }
     return applyEnvironmentMeta(
       {
         title: "How ecdlp.live works | ecdlp.live",
         description:
-          "How daily elliptic-curve challenges are generated from drand via RFC 9380 without precomputation, wire formats, and the REST API.",
+          "How daily elliptic-curve challenges are generated from drand via RFC 9380 without precomputation, the formal ecdlp.live-v1 protocol spec, and the public REST API.",
         canonicalUrl: `${origin}/how-it-works`,
         heading: "How the daily elliptic-curve challenge works",
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,

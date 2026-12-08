@@ -102,22 +102,27 @@ export function App() {
     prevPathRef.current = pathname;
 
     const prefix = isStaging ? "[STAGING] " : "";
-    if (pathname === "/protocol") {
-      document.title = `${prefix}Protocol & REST API | ecdlp.live`;
-      window.setTimeout(() => {
-        document.getElementById("protocol")?.scrollIntoView({ behavior: "smooth" });
-      }, 120);
-      return;
-    }
-
+    const tabParam = new URLSearchParams(location.search).get("tab")?.trim().toLowerCase();
     const isTrackToggle =
       (prevPath === "/" && pathname === "/pairings") ||
       (prevPath === "/pairings" && pathname === "/");
-    if (!(isTrackToggle && window.scrollY < 160)) {
+    const isHowPath = (p: string) =>
+      p === "/how-it-works" || p === "/protocol" || p === "/spec";
+    const isHowTabToggle = isHowPath(prevPath) && isHowPath(pathname);
+
+    if (!((isTrackToggle || isHowTabToggle) && window.scrollY < 180)) {
       window.scrollTo({ top: 0 });
     }
 
-    if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
+    if (
+      pathname === "/protocol" ||
+      pathname === "/spec" ||
+      (pathname === "/how-it-works" && (tabParam === "protocol" || tabParam === "spec"))
+    ) {
+      document.title = `${prefix}ecdlp.live-v1 Protocol Specification | ecdlp.live`;
+    } else if (pathname === "/how-it-works" && tabParam === "api") {
+      document.title = `${prefix}REST API Reference | ecdlp.live`;
+    } else if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
       document.title = `${prefix}How ecdlp.live works | ecdlp.live`;
     } else if (pathname === "/algorithms" || pathname === "/algo") {
       document.title = `${prefix}ECDLP Algorithms & Visual Deep Dive | ecdlp.live`;
@@ -267,7 +272,8 @@ export function App() {
             <Route path="/special" element={<Navigate to="/vault" replace />} />
             <Route path="/special/:slug" element={<VaultSlugRedirect />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
-            <Route path="/protocol" element={<HowItWorksPage scrollProtocol />} />
+            <Route path="/protocol" element={<HowItWorksPage initialTab="protocol" />} />
+            <Route path="/spec" element={<HowItWorksPage initialTab="protocol" />} />
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
