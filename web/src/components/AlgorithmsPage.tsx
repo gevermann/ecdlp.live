@@ -459,7 +459,7 @@ export function AlgorithmsPage() {
               <code className="font-mono text-[11px]">
                 <FieldStar exp="2" />
               </code>{" "}
-              discrete log solved in minutes with CADO-NFS (<Pow2 exp={56} approx />).
+              discrete log solved in minutes with CADO-NFS (<Pow2 exp={56} />).
             </p>
           </div>
 
@@ -476,7 +476,7 @@ export function AlgorithmsPage() {
                 size={14}
               />
               <Link to="/curve/bn254" className="hover:text-oxblood transition-colors">
-                BN254 (<Pow2 exp={100} approx />)
+                BN254 (<Pow2 exp={100} />)
               </Link>
               <span className="text-ink-muted font-normal">vs.</span>
               <Link to="/curve/p192" className="hover:text-oxblood transition-colors">
@@ -509,7 +509,7 @@ export function AlgorithmsPage() {
                 size={14}
               />
               <Link to="/curve/bls12-381" className="hover:text-oxblood transition-colors">
-                BLS12-381 (<Pow2 exp={124} approx />)
+                BLS12-381 (<Pow2 exp={124} />)
               </Link>
             </div>
             <p className="text-ink-body leading-[1.6]">

@@ -1151,7 +1151,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
       { twitterHandle: "ecdlplive" }
     );
     expect(pairingCurveMeta?.title).toContain("MNT4-126");
-    expect(pairingCurveMeta?.description).toContain("~2^58 ops");
+    expect(pairingCurveMeta?.description).toContain("2^58 ops");
     expect(pairingCurveMeta?.description).not.toContain("~~");
     expect(pairingCurveMeta?.imageUrl).toBe(`https://ecdlp.live${OG_PAIRING_IMAGE_PATH}`);
     expect(pairingCurveMeta?.twitterSite).toBe("@ecdlplive");
