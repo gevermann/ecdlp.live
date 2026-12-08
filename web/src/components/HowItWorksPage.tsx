@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Sub } from "@/components/MathText";
+import { ArrowLeft, ArrowRight, Check, Copy } from "lucide-react";
+import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
+import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
   ALL_CURVES,
   DRAND_QUICKNET,
@@ -13,6 +14,7 @@ import {
   SMALL_AND_112_PARAMS,
   type BigIntWeierstrassCurveId,
 } from "@worker/curves";
+import { SPECIAL_KEYS } from "@worker/specialKeys";
 
 interface HowItWorksPageProps {
   scrollProtocol?: boolean;
@@ -96,12 +98,43 @@ const API_ENDPOINTS: ReadonlyArray<{
     method: "POST",
     path: "/api/submissions",
     body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }",
-    summary: "Submit a verified break to the public ledger.",
+    summary: "Submit a verified break (publishes immediately below 2^60 work; returns HTTP 202 pending validation at or above 2^60 work or below the production line).",
+  },
+  {
+    method: "GET",
+    path: "/api/special",
+    summary: `All ${SPECIAL_KEYS.length} tracked famous real-world public keys in The Vault, with breach and pending-validation status.`,
+  },
+  {
+    method: "GET",
+    path: "/api/special/<slug>",
+    summary: "Single Vault public key, source provenance, encodings, and verified breaks.",
+  },
+  {
+    method: "POST",
+    path: "/api/special/submissions",
+    body: "{ slug, handle, signature_hex, public_key_hex? }",
+    summary: "Submit a signature for a Vault key (always enters offline validation, HTTP 202, before publishing or flipping the global canary).",
+  },
+  {
+    method: "GET",
+    path: "/api/submissions/pending/<receipt_token>",
+    summary: "Poll private offline-validation status for a quarantined submission using its opaque receipt token.",
   },
 ];
 
+const DERIVATION_FORMULA = `round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
+drand    = quicknet (bls-unchained-g1-rfc9380)
+chain    = ${DRAND_QUICKNET.chainHash}
+map_ver  = ${H2C_DERIVATION_VERSION}
+h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B_hex
+Q        = RFC9380_hash_to_curve(h2c_msg, "ECDLP.LIVE-V1-with-<SUITE_ID>")
+pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q)
+payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
+
 export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) {
   const navigate = useNavigate();
+  const { copiedKey, copy } = useCopyFeedback(1500);
 
   useEffect(() => {
     if (scrollProtocol) {
@@ -154,12 +187,13 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             Every day at 00:00 UTC, <span className="font-medium text-ink">ecdlp.live</span>{" "}
             publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two parallel
             tracks: {PRIME_CURVES.length} plain prime-field curves (from ECDLP-36 through GPU
-            marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109 through P-192, and
-            production curves Ed25519, secp256k1, P-256, P-384, Ed448, and P-521) and {PAIRING_CURVES.length}{" "}
+            marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109, secp112r1, Curve125,
+            ECCp-131, secp144k1, P-160, and P-192, and production curves Ed25519, secp256k1, P-256,
+            P-384, Ed448, and P-521) and {PAIRING_CURVES.length}{" "}
             <Link to="/pairings" className="editorial-link text-oxblood">
               pairing-friendly curves
             </Link>{" "}
-            (from SS-36 through SS-256, MNT4-126, and BN-128 to production canaries BN254 and BLS12-381).
+            (from SS-36 through SS-384, MNT4-126, and BN-128 to production canaries BN254 and BLS12-381).
           </p>
 
           <p>
@@ -170,7 +204,8 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             </code>{" "}
             and submit the signature. Including your handle inside the message stops anyone from
             hijacking your submission in transit. If a valid signature ever lands on a curve below
-            the Production Use Line, the site switches into breach alert mode.
+            the Production Use Line, it is timestamp-locked and held for independent offline
+            validation before publishing and switching the site into breach alert mode.
           </p>
 
           <p>
@@ -185,7 +220,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             <Link to="/vault" className="editorial-link text-oxblood">
               The Vault
             </Link>{" "}
-            tracks 11 famous real-world public keys (including Satoshi&apos;s Genesis Block #0, the
+            tracks {SPECIAL_KEYS.length} famous real-world public keys (including Satoshi&apos;s Genesis Block #0, the
             31,000 BTC dormant whale, Dual_EC_DRBG point Q, the .com DNSSEC KSK, Cloudflare
             Nimbus2027, DigiCert Global Root G3, ISRG Root X2, GitHub&apos;s SSH host key, and the
             BN254 / Ethereum KZG / drand ceremony keys).
@@ -199,16 +234,22 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
               aria-hidden="true"
               className="absolute inset-0 w-full h-full overflow-visible pointer-events-none"
             >
+              <defs>
+                <linearGradient id="how-finch-wire" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="var(--accent-prod-line)" stopOpacity="0" />
+                  <stop offset="16%" stopColor="var(--accent-prod-line)" stopOpacity="0.9" />
+                  <stop offset="84%" stopColor="var(--accent-prod-line)" stopOpacity="0.9" />
+                  <stop offset="100%" stopColor="var(--accent-prod-line)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
               <line
-                x1="8"
+                x1="4"
                 y1="160.5"
-                x2="192"
+                x2="196"
                 y2="160.5"
-                stroke="var(--accent-prod-line)"
-                strokeWidth="2.1"
-                strokeDasharray="7.5 5.2"
+                stroke="url(#how-finch-wire)"
+                strokeWidth="1.65"
                 strokeLinecap="round"
-                opacity="0.9"
               />
             </svg>
             <span className="finch-perched block mx-auto w-[92%] h-[92%]">
@@ -260,8 +301,9 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           </p>
 
           <p>
-            Curves below 2^60 effective work publish immediately on server verification. Any
-            submission at or above 2^60 effective work, below the Production Use Line, or targeting{" "}
+            Curves below <Pow2 exp={60} /> effective work publish immediately on server
+            verification. Any submission at or above <Pow2 exp={60} /> effective work, below the
+            Production Use Line, or targeting{" "}
             <Link to="/vault" className="editorial-link text-oxblood">
               The Vault
             </Link>{" "}
@@ -283,19 +325,31 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
         {/* Daily key derivation formula */}
         <div className="space-y-2.5">
-          <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
-            Daily key derivation
-          </h3>
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
+              Daily key derivation
+            </h3>
+            <button
+              type="button"
+              onClick={() => copy("derivation", DERIVATION_FORMULA)}
+              className="inline-flex items-center gap-1 text-xs text-ink-secondary hover:text-oxblood transition-colors cursor-pointer"
+            >
+              {copiedKey === "derivation" ? (
+                <>
+                  <Check className="h-3 w-3 text-moss" />
+                  <span className="text-moss">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
           <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65">
             <pre className="px-3.5 py-3.5 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
-{`round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
-drand    = quicknet (bls-unchained-g1-rfc9380)
-chain    = ${DRAND_QUICKNET.chainHash}
-map_ver  = ${H2C_DERIVATION_VERSION}
-h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B_hex
-Q        = RFC9380_hash_to_curve(h2c_msg, "ECDLP.LIVE-V1-with-<SUITE_ID>")
-pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q)
-payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
+              {DERIVATION_FORMULA}
             </pre>
           </div>
         </div>
@@ -400,10 +454,12 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
                 <code className="font-mono text-ink">
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
-                . Non-standard prime curves use §6.6.2 SSWU ({" "}
-                <code className="font-mono">a = p − 3</code>); supersingular and BN curves use §6.6.1
-                SVDW with cofactor clearing <code className="font-mono">[h]P</code>; BLS12-381 G<Sub>1</Sub>
-                uses the official §8.8.1 suite.
+                . Standard production curves (Ed25519, secp256k1, P-256, P-384, Ed448, P-521, and
+                BLS12-381 G<Sub>1</Sub>) use official §8 suites; other prime curves and MNT4-126 use
+                §6.6.2 SSWU (with cofactor clearing <code className="font-mono">[4]P</code> on
+                Curve125), while <code className="font-mono">secp144k1</code> (
+                <code className="font-mono">a = 0</code>) and the supersingular and BN curves use
+                §6.6.1 SVDW with cofactor clearing <code className="font-mono">[h]P</code>.
               </p>
             </div>
           </details>

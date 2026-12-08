@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -40,8 +41,10 @@ import {
   DRAND_QUICKNET,
   getCurveMeta,
   isBelowProductionLine,
+  isCurveId,
   PAIRING_CURVES,
   PRIME_CURVES,
+  todayUtcDate,
   type CurveId,
   type CurveTrack,
 } from "@worker/curves";
@@ -54,18 +57,106 @@ interface DrandHistoryPageProps {
 const PRIME_IDS: readonly CurveId[] = PRIME_CURVES.map((c) => c.id);
 const PAIRING_IDS: readonly CurveId[] = PAIRING_CURVES.map((c) => c.id);
 
+function secondaryCoordMeta(curveId: CurveId): { label: string; title: string } {
+  if (curveId === "ed448") {
+    return {
+      label: "X448 u",
+      title: "X448 Montgomery u (RFC 7748 §4.2 · 56B LE)",
+    };
+  }
+  if (curveId === "curve125") {
+    return {
+      label: "Mont. u",
+      title: "Montgomery u = X - A/3 (Curve125 · 16B BE)",
+    };
+  }
+  return {
+    label: "X25519 u",
+    title: "X25519 Montgomery u (RFC 7748 §4.1 · 32B LE)",
+  };
+}
+
+function shortCurveLabel(curveId: CurveId): string {
+  if (curveId === "ed25519") return "Ed25519";
+  if (curveId === "ed448") return "Ed448";
+  return CURVE_PRESENTATION[curveId].curveName;
+}
+
+function summarizeDayBreaks(
+  challenges: HistoryChallengeItem[],
+  trackFilter: "all" | CurveTrack
+): {
+  totalBreaks: number;
+  hardest: HistoryChallengeItem | null;
+  others: HistoryChallengeItem[];
+} {
+  const scoped =
+    trackFilter === "all"
+      ? challenges
+      : challenges.filter((c) => getCurveMeta(c.curveId).track === trackFilter);
+
+  const totalBreaks = scoped.reduce((acc, c) => acc + c.solveCount, 0);
+  const solved = scoped.filter((c) => c.solveCount > 0 && c.fastestSolveMs !== null);
+  if (solved.length === 0) {
+    return { totalBreaks, hardest: null, others: [] };
+  }
+
+  solved.sort((a, b) => {
+    const aProd = isBelowProductionLine(a.curveId);
+    const bProd = isBelowProductionLine(b.curveId);
+    if (aProd !== bProd) return aProd ? -1 : 1;
+    const aMeta = getCurveMeta(a.curveId);
+    const bMeta = getCurveMeta(b.curveId);
+    if (aMeta.effectiveSecurityBits !== bMeta.effectiveSecurityBits) {
+      return bMeta.effectiveSecurityBits - aMeta.effectiveSecurityBits;
+    }
+    if (aMeta.bits !== bMeta.bits) return bMeta.bits - aMeta.bits;
+    return (a.fastestSolveMs ?? Infinity) - (b.fastestSolveMs ?? Infinity);
+  });
+
+  return {
+    totalBreaks,
+    hardest: solved[0],
+    others: solved.slice(1),
+  };
+}
+
+const TAPERED_PROD_WIRE_STYLE: CSSProperties = {
+  background:
+    "linear-gradient(90deg, var(--accent-prod-line) 0%, var(--accent-prod-line) 74%, transparent 100%)",
+};
+
 export function DrandHistoryPage({
   onBreachedCanaries,
   onBreachedSpecialKeys,
 }: DrandHistoryPageProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+  const todayDate = todayUtcDate();
+
+  const rawEnd = searchParams.get("end")?.trim();
+  const activeEndDate =
+    rawEnd &&
+    /^\d{4}-\d{2}-\d{2}$/.test(rawEnd) &&
+    rawEnd >= DRAND_QUICKNET.minContestDate &&
+    rawEnd <= todayDate
+      ? rawEnd
+      : null;
+
+  const rawCurveParam = searchParams.get("curve")?.trim().toLowerCase();
+  const initialCurveFilter: CurveId | "all" =
+    rawCurveParam && isCurveId(rawCurveParam) ? rawCurveParam : "all";
+
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
   const [days, setDays] = useState<HistoryDayItem[]>([]);
   const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [trackFilter, setTrackFilter] = useState<"all" | CurveTrack>("all");
-  const [curveFilter, setCurveFilter] = useState<CurveId | "all">("all");
+  const [trackFilter, setTrackFilter] = useState<"all" | CurveTrack>(() =>
+    initialCurveFilter !== "all" ? getCurveMeta(initialCurveFilter).track : "all"
+  );
+  const [curveFilter, setCurveFilter] = useState<CurveId | "all">(initialCurveFilter);
   const { copiedKey, copy } = useCopyFeedback(1500);
   const [blsChecks, setBlsChecks] = useState<
     Record<number, { status: "checking" | "valid" | "invalid"; ms?: number }>
@@ -85,14 +176,14 @@ export function DrandHistoryPage({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetchDrandHistory(undefined, signal);
+        const query = activeEndDate ? { end: activeEndDate, days: 7 } : undefined;
+        const res = await fetchDrandHistory(query, signal);
         if (signal?.aborted) return;
         const { days: initialDays, ...rest } = res;
         setMeta(rest);
         setDays(initialDays);
-        if (initialDays.length > 0) {
-          setExpandedDays({ [initialDays[0].utcDate]: true });
-        }
+        // Keep all days collapsed by default when browsing all curves so the multi-day archive sits above the fold
+        setExpandedDays(activeEndDate && initialDays.length > 0 ? { [initialDays[0].utcDate]: true } : {});
         onBreachedCanaries?.(res.breachedCanaries ?? []);
         onBreachedSpecialKeys?.(res.breachedSpecialKeys ?? []);
       } catch (err) {
@@ -102,7 +193,7 @@ export function DrandHistoryPage({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [onBreachedCanaries, onBreachedSpecialKeys]
+    [activeEndDate, onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {
@@ -118,10 +209,10 @@ export function DrandHistoryPage({
     try {
       let res: DrandHistoryResponse;
       try {
-        res = await fetchDrandHistory({ end: meta.nextEndDate, days: 3 });
+        res = await fetchDrandHistory({ end: meta.nextEndDate, days: 7 });
       } catch (firstErr) {
         if (firstErr instanceof ApiError && firstErr.status === 429) {
-          res = await fetchDrandHistory({ end: meta.nextEndDate, days: 2 });
+          res = await fetchDrandHistory({ end: meta.nextEndDate, days: 3 });
         } else {
           throw firstErr;
         }
@@ -144,6 +235,31 @@ export function DrandHistoryPage({
     } finally {
       if (!cancelledRef.current) setLoadingMore(false);
     }
+  }
+
+  function updateEndDate(nextEnd: string | null) {
+    const next = new URLSearchParams(searchParams);
+    if (!nextEnd || nextEnd === todayDate) {
+      next.delete("end");
+    } else {
+      next.set("end", nextEnd);
+    }
+    setSearchParams(next, { replace: true });
+  }
+
+  function openDatePicker() {
+    const el = dateInputRef.current;
+    if (!el) return;
+    if (typeof el.showPicker === "function") {
+      try {
+        el.showPicker();
+        return;
+      } catch {
+        // Fallback below if browser restricts showPicker
+      }
+    }
+    el.focus();
+    el.click();
   }
 
   function toggleDay(utcDate: string) {
@@ -250,16 +366,22 @@ export function DrandHistoryPage({
       getCurveMeta(curveFilter).track !== next
     ) {
       setCurveFilter("all");
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("curve");
+      setSearchParams(nextParams, { replace: true });
     }
   }
 
   function handleCurveSelect(value: string) {
+    const nextParams = new URLSearchParams(searchParams);
     if (value === "all") {
       setCurveFilter("all");
-      return;
+      nextParams.delete("curve");
+    } else if (isCurveId(value)) {
+      setCurveFilter(value);
+      nextParams.set("curve", value);
     }
-    const nextId = value as CurveId;
-    setCurveFilter(nextId);
+    setSearchParams(nextParams, { replace: true });
   }
 
   function buildTrackGroups(items: HistoryChallengeItem[]): Array<{
@@ -325,6 +447,9 @@ export function DrandHistoryPage({
             const pres = CURVE_PRESENTATION[ch.curveId];
             const pkKey = `pk-${day.utcDate}-${ch.curveId}`;
             const uKey = `u-${day.utcDate}-${ch.curveId}`;
+            const secondaryCoord = ch.publicKey.x25519UHex
+              ? secondaryCoordMeta(ch.curveId)
+              : null;
             const isFirstProd =
               showProdLine &&
               isBelowProductionLine(ch.curveId) &&
@@ -338,12 +463,15 @@ export function DrandHistoryPage({
             return (
               <Fragment key={ch.curveId}>
                 {isFirstProd && (
-                  <li aria-hidden="true" className="py-2 px-1">
+                  <li aria-hidden="true" className="py-2.5 px-1">
                     <div className="flex items-center gap-3">
                       <span className="font-editorial italic text-[12.5px] font-medium text-prod-line shrink-0">
                         Production use line
                       </span>
-                      <div className="flex-1 border-t-[1.5px] border-dashed border-prod-line/70" />
+                      <div
+                        className="flex-1 h-[1.25px]"
+                        style={TAPERED_PROD_WIRE_STYLE}
+                      />
                     </div>
                   </li>
                 )}
@@ -392,14 +520,15 @@ export function DrandHistoryPage({
                         <Copy className="h-3 w-3" />
                       )}
                     </button>
-                    {ch.publicKey.x25519UHex && (
+                    {ch.publicKey.x25519UHex && secondaryCoord && (
                       <button
                         type="button"
                         onClick={() => copy(uKey, ch.publicKey.x25519UHex!)}
-                        title={`X25519 Montgomery u (RFC 7748 §4.1): ${ch.publicKey.x25519UHex}`}
+                        aria-label={`Copy ${ch.displayName} ${secondaryCoord.label} for ${day.utcDate}`}
+                        title={`${secondaryCoord.title}: ${ch.publicKey.x25519UHex}`}
                         className="font-sans text-[10.5px] text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
                       >
-                        {copiedKey === uKey ? "u copied" : "X25519 u"}
+                        {copiedKey === uKey ? "u copied" : secondaryCoord.label}
                       </button>
                     )}
                   </div>
@@ -460,11 +589,38 @@ export function DrandHistoryPage({
           </h1>
           <p className="text-sm leading-relaxed text-ink-secondary">
             Daily 00:00 UTC drand quicknet beacons and derived public keys across all{" "}
-            {ALL_CURVES.length} curves.
+            {ALL_CURVES.length} curves. Select any day to inspect derived keys and seeds.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="relative inline-flex items-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openDatePicker}
+              title="Jump archive window to any UTC date"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span>
+                {activeEndDate ? formatReadableUtcDate(activeEndDate) : "Jump to date"}
+              </span>
+            </Button>
+            <input
+              ref={dateInputRef}
+              type="date"
+              aria-label="Jump history to UTC date"
+              value={activeEndDate ?? todayDate}
+              min={meta?.minContestDate ?? DRAND_QUICKNET.minContestDate}
+              max={todayDate}
+              onChange={(e) => {
+                if (e.target.value) updateEndDate(e.target.value);
+              }}
+              className="sr-only"
+              tabIndex={-1}
+            />
+          </div>
+
           <Button
             variant="outline"
             size="sm"
@@ -497,6 +653,22 @@ export function DrandHistoryPage({
           </Button>
         </div>
       </section>
+
+      {activeEndDate && activeEndDate !== todayDate && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-oxblood/45 pl-3 py-1 text-xs">
+          <span className="text-ink-secondary">
+            Viewing archive ending{" "}
+            <span className="font-medium text-ink">{formatReadableUtcDate(activeEndDate)} UTC</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => updateEndDate(null)}
+            className="editorial-link text-oxblood cursor-pointer"
+          >
+            Back to latest
+          </button>
+        </div>
+      )}
 
       {/* Single-Row Track Tabs + Compact Grouped Curve Picker */}
       <section
@@ -599,7 +771,7 @@ export function DrandHistoryPage({
           {curveFilter !== "all" && (
             <button
               type="button"
-              onClick={() => setCurveFilter("all")}
+              onClick={() => handleCurveSelect("all")}
               aria-label="Clear curve filter"
               className="inline-flex items-center gap-0.5 text-xs text-ink-muted hover:text-oxblood transition-colors cursor-pointer"
             >
@@ -622,8 +794,8 @@ export function DrandHistoryPage({
 
       {loading && days.length === 0 ? (
         <div className="space-y-3 py-2" aria-label="Loading drand history">
-          {[0, 1, 2].map((n) => (
-            <div key={n} className="h-14 border-b border-ink/10 bg-linen/30 animate-pulse" />
+          {[0, 1, 2, 3, 4].map((n) => (
+            <div key={n} className="h-16 border-b border-ink/10 bg-linen/30 animate-pulse" />
           ))}
         </div>
       ) : (
@@ -633,6 +805,8 @@ export function DrandHistoryPage({
             const trackGroups = buildTrackGroups(day.challenges);
             const isToday = day.utcDate === meta?.todayDate;
             const isOpen = curveFilter !== "all" || Boolean(expandedDays[day.utcDate]);
+            const digest = summarizeDayBreaks(day.challenges, trackFilter);
+            const hardestPres = digest.hardest ? CURVE_PRESENTATION[digest.hardest.curveId] : null;
 
             return (
               <article key={day.utcDate} aria-labelledby={`day-${day.utcDate}`} className="py-4">
@@ -672,13 +846,13 @@ export function DrandHistoryPage({
                   </button>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular">
-                    {day.totalBreaks > 0 ? (
+                    {digest.totalBreaks > 0 ? (
                       <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                         <span className="h-1.5 w-1.5 rounded-full bg-moss" />
-                        {formatSolveCount(day.totalBreaks)}
+                        {formatSolveCount(digest.totalBreaks)}
                       </span>
                     ) : (
-                      <span className="text-ink-faint">No breaks</span>
+                      <span className="font-editorial italic text-ink-faint">Unbroken</span>
                     )}
 
                     {check?.status === "valid" ? (
@@ -714,6 +888,51 @@ export function DrandHistoryPage({
                     </a>
                   </div>
                 </div>
+
+                {/* Collapsed Day Break Digest: hardest curve broken + other cracked curves at a glance */}
+                {!isOpen && digest.hardest && hardestPres && digest.hardest.fastestSolveMs !== null && (
+                  <div className="mt-2 pl-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
+                    <span className="text-ink-faint">Hardest:</span>
+                    <Link
+                      to={`/curve/${digest.hardest.curveId}?date=${day.utcDate}`}
+                      className="inline-flex items-center gap-1.5 font-semibold text-ink hover:text-oxblood transition-colors"
+                    >
+                      <CurveGlyph
+                        curveId={digest.hardest.curveId}
+                        color={hardestPres.accent}
+                        size={12}
+                      />
+                      <span>{shortCurveLabel(digest.hardest.curveId)}</span>
+                    </Link>
+                    <span className="font-medium text-ink tabular">
+                      {formatDurationMs(digest.hardest.fastestSolveMs)}
+                    </span>
+                    {digest.hardest.firstBloodHandle && (
+                      <Link
+                        to={`/solver/${encodeURIComponent(digest.hardest.firstBloodHandle)}`}
+                        className="text-ink-muted hover:text-oxblood hover:underline underline-offset-2 transition-colors"
+                      >
+                        by {digest.hardest.firstBloodHandle}
+                      </Link>
+                    )}
+                    {digest.others.length > 0 && (
+                      <span className="text-ink-muted">
+                        · also{" "}
+                        {digest.others.map((c, idx) => (
+                          <Fragment key={c.curveId}>
+                            {idx > 0 && ", "}
+                            <Link
+                              to={`/curve/${c.curveId}?date=${day.utcDate}`}
+                              className="hover:text-oxblood hover:underline underline-offset-2 transition-colors"
+                            >
+                              {shortCurveLabel(c.curveId)}
+                            </Link>
+                          </Fragment>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Expanded Day Body */}
                 {isOpen && (
