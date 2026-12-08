@@ -84,7 +84,7 @@ export function buildSolutionEmail(
 
   const recordStatus = payload.isAllTimeRecord
     ? "Yes (broke all-time curve record)"
-    : `No (daily rank #${payload.dailyRank}${payload.isFirstBlood ? ", daily first blood" : ""})`;
+    : `No (daily rank #${payload.dailyRank}${payload.isFirstBlood ? ", first solve today" : ""})`;
 
   const location = [payload.country, payload.colo ? `colo ${payload.colo}` : null]
     .filter(Boolean)

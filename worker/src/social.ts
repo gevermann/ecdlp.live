@@ -97,6 +97,11 @@ export const X_OAUTH2_TOKEN_ENDPOINT = "https://api.x.com/2/oauth2/token";
 export const X_MAX_WEIGHTED_CHARS = 280;
 export const X_URL_WEIGHTED_LENGTH = 23;
 export const X_FREE_TIER_MONTHLY_LIMIT = 500;
+/**
+ * Curves whose current all-time fastest verified solve is under 10 minutes
+ * are muted for routine daily first-solve tweets to prevent noisy 00:00 UTC bursts.
+ */
+export const X_DAILY_FIRST_SOLVE_MIN_RECORD_MS = 10 * 60 * 1000;
 const OAUTH2_REFRESH_SKEW_MS = 5 * 60 * 1000;
 
 /**
@@ -287,8 +292,8 @@ export async function buildOAuth1AuthorizationHeader(opts: {
  * - Production canary breaches ALWAYS post.
  * - Historic first-ever breaks on any previously unsolved curve ALWAYS post.
  * - All-time speed records on any non-browser curve ALWAYS post.
- * - Daily first blood on any non-browser curve (`ECDLP-64+`, `SS-128+`, and all
- *   unsolved stepping/legacy/production curves) posts once per `(curve_id, round)`.
+ * - Daily first solves post once per `(curve_id, round)` ONLY for curves whose current
+ *   all-time fastest verified solve is at least 10 minutes (`X_DAILY_FIRST_SOLVE_MIN_RECORD_MS`).
  */
 export function classifySubmissionForX(
   input: XSubmissionNotificationInput
@@ -314,7 +319,11 @@ export function classifySubmissionForX(
       dedupeKey: `all_time_record:${input.curveId}:sub:${input.submissionId}`,
     };
   }
-  if (input.isFirstBlood) {
+  const currentFastestMs =
+    input.previousRecordSolveMs !== null
+      ? Math.min(input.previousRecordSolveMs, input.solveMs)
+      : input.solveMs;
+  if (input.isFirstBlood && currentFastestMs >= X_DAILY_FIRST_SOLVE_MIN_RECORD_MS) {
     return {
       kind: "daily_first_blood",
       dedupeKey: `daily_first_blood:${input.curveId}:${input.round}`,
@@ -378,17 +387,16 @@ export function composeSubmissionTweet(
       input.previousRecordSolveMs !== null
         ? `, beating ${formatNotifyDurationMs(input.previousRecordSolveMs)}`
         : "";
-    const fbTag = input.isFirstBlood ? " + Daily First Blood" : "";
     return fitTweetCandidates([
-      `⚡ NEW RECORD on ${meta.displayName}${fbTag}\n\n${input.handle} solved today's ${input.utcDate} UTC challenge in ${solveStr} elapsed${prevNote}${computeNote}.\n\nProof: ${proofUrl}`,
-      `⚡ NEW RECORD on ${meta.displayName}: ${input.handle} in ${solveStr} elapsed${prevNote} (${input.utcDate} UTC).\n\nProof: ${proofUrl}`,
+      `⚡ New record on ${meta.displayName}\n\n${input.handle} solved today's ${input.utcDate} UTC challenge in ${solveStr} elapsed${prevNote}${computeNote}.\n\nProof: ${proofUrl}`,
+      `⚡ New record on ${meta.displayName}: ${input.handle} in ${solveStr} elapsed${prevNote} (${input.utcDate} UTC).\n\nProof: ${proofUrl}`,
     ]);
   }
 
-  // daily_first_blood
+  // daily_first_blood (daily first verified solve on >=10m curves)
   return fitTweetCandidates([
-    `🩸 FIRST BLOOD on ${meta.displayName} (${input.utcDate} UTC)\n\n${input.handle} claimed today's first verified break in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
-    `🩸 FIRST BLOOD on ${meta.displayName} (${input.utcDate} UTC): ${input.handle} in ${solveStr} elapsed.\n\nProof: ${proofUrl}`,
+    `First solve today on ${meta.displayName} (${input.utcDate} UTC)\n\n${input.handle} posted today's first verified break in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+    `First solve today on ${meta.displayName} (${input.utcDate} UTC): ${input.handle} in ${solveStr} elapsed.\n\nProof: ${proofUrl}`,
   ]);
 }
 
@@ -967,10 +975,14 @@ export async function maybePostSubmissionToX(
 export async function maybePostDailyDropToX(
   db: DbClient,
   cfg: XPostEnvConfig,
-  opts: { utcDate: string; round: number },
+  opts: { utcDate: string; round: number; includeUnsolvedCurveId?: CurveId },
   fetchImpl: typeof fetch = fetch
 ): Promise<XDispatchResult> {
-  const unsolvedCurveIds = await getUnsolvedNonBrowserCurves(db);
+  const unsolvedSet = new Set(await getUnsolvedNonBrowserCurves(db));
+  if (opts.includeUnsolvedCurveId && !getCurveMeta(opts.includeUnsolvedCurveId).browserSolvable) {
+    unsolvedSet.add(opts.includeUnsolvedCurveId);
+  }
+  const unsolvedCurveIds = ALL_CURVES.filter((c) => unsolvedSet.has(c.id)).map((c) => c.id);
   const text = composeDailyDropTweet({
     utcDate: opts.utcDate,
     round: opts.round,
@@ -990,6 +1002,37 @@ export async function maybePostDailyDropToX(
     },
     fetchImpl
   );
+}
+
+/**
+ * Ensures the daily 00:00 UTC challenge-drop announcement has already been dispatched
+ * (and completed if a sibling isolate just started posting it) before any submission
+ * tweet for the same UTC day goes out.
+ */
+export async function ensureDailyDropPostedFirst(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  opts: { utcDate: string; round: number; includeUnsolvedCurveId?: CurveId },
+  fetchImpl: typeof fetch = fetch
+): Promise<XDispatchResult> {
+  const res = await maybePostDailyDropToX(db, cfg, opts, fetchImpl);
+  if (res.outcome !== "duplicate") {
+    return res;
+  }
+
+  const dedupeKey = `daily_drop:${opts.utcDate}`;
+  const deadline = Date.now() + 2500;
+  while (Date.now() < deadline) {
+    const row = await db
+      .prepare("SELECT status, created_at_ms FROM x_posts WHERE dedupe_key = ?")
+      .bind(dedupeKey)
+      .first<{ status: string; created_at_ms: number }>();
+    if (!row || row.status !== "pending" || Date.now() - row.created_at_ms > 10_000) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return res;
 }
 
 function mapXPostRow(r: {

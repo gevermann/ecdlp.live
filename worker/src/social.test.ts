@@ -10,6 +10,7 @@ import {
   dailyAnchorForDate,
   H2C_DERIVATION_VERSION,
   SMALL_AND_112_PARAMS,
+  todayUtcDate,
   type CurveId,
 } from "./curves";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
@@ -25,6 +26,7 @@ import {
   postTweetWithOAuth2,
   readXOAuth2Token,
   saveXOAuth2Token,
+  X_DAILY_FIRST_SOLVE_MIN_RECORD_MS,
   X_MAX_WEIGHTED_CHARS,
   X_OAUTH2_TOKEN_ENDPOINT,
   X_TWEET_ENDPOINT,
@@ -606,5 +608,124 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(persisted?.accessToken).toBe("fresh-access-token-2");
     expect(persisted?.refreshToken).toBe("rotated-refresh-token-2");
     expect(persisted!.expiresAtMs).toBeGreaterThan(Date.now() + 6000 * 1000);
+  });
+
+  it("mutes daily first-solve tweets for curves solved under 10m, never uses 'blood', and posts daily_drop strictly before solve tweets", async () => {
+    // 1. Curves whose all-time fastest solve is < 10m are muted for routine daily first-solve tweets
+    const sub10mCases = [
+      { curveId: "ecdlp-64" as const, previousRecordSolveMs: 1_074, solveMs: 2_500 },
+      { curveId: "ss-256" as const, previousRecordSolveMs: 428_872, solveMs: 900_000 },
+      { curveId: "ecdlp-96" as const, previousRecordSolveMs: X_DAILY_FIRST_SOLVE_MIN_RECORD_MS - 1, solveMs: 700_000 },
+    ];
+    for (const tc of sub10mCases) {
+      expect(
+        classifySubmissionForX({
+          submissionId: 50,
+          curveId: tc.curveId,
+          round: 34628212,
+          utcDate: "2026-12-08",
+          handle: "solver_x",
+          solveMs: tc.solveMs,
+          computeMs: null,
+          dailyRank: 1,
+          isFirstBlood: true,
+          isFirstEver: false,
+          isAllTimeRecord: false,
+          previousRecordSolveMs: tc.previousRecordSolveMs,
+          isProductionBreach: false,
+        })
+      ).toBeNull();
+    }
+
+    // 2. Curves with >= 10m all-time record DO post a clean daily first-solve tweet (no "blood" / blood emoji)
+    const eligibleInput = {
+      submissionId: 51,
+      curveId: "mnt4-126" as const,
+      round: 34628212,
+      utcDate: "2026-12-08",
+      handle: "pairing_runner",
+      solveMs: 720_000,
+      computeMs: 600_000,
+      dailyRank: 1,
+      isFirstBlood: true,
+      isFirstEver: false,
+      isAllTimeRecord: false,
+      previousRecordSolveMs: X_DAILY_FIRST_SOLVE_MIN_RECORD_MS,
+      isProductionBreach: false,
+    };
+    expect(classifySubmissionForX(eligibleInput)).toEqual({
+      kind: "daily_first_blood",
+      dedupeKey: "daily_first_blood:mnt4-126:34628212",
+    });
+
+    for (const kind of ["canary_breach", "first_ever", "all_time_record", "daily_first_blood"] as const) {
+      const text = composeSubmissionTweet(kind, eligibleInput, "https://ecdlp.live");
+      expect(text).not.toMatch(/blood/i);
+      expect(text).not.toContain("🩸");
+      expect(xWeightedLength(text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+    }
+
+    // 3. End-to-end ordering: submitting today's solve BEFORE the daily cron runs posts daily_drop FIRST
+    const { d1, rawDb } = createSqliteTestD1();
+    const today = todayUtcDate();
+    const todayAnchor = seedBeacon(rawDb, today);
+    const kp64 = makeTestKeypair("ecdlp-64", 0x554433221100aabbcn, todayAnchor.round);
+
+    const postedTexts: string[] = [];
+    let tweetSeq = 5000;
+    const orderedMockFetch: typeof fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { text: string };
+      // Brief async delay ensures any un-awaited race would fail ordering
+      await new Promise((r) => setTimeout(r, 20));
+      postedTexts.push(body.text);
+      tweetSeq += 1;
+      return new Response(JSON.stringify({ data: { id: String(tweetSeq), text: body.text } }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const app = createApp({
+      derivePublicKeyFn: (cid, round, rand) =>
+        cid === "ecdlp-64" && round === todayAnchor.round ? kp64.pk : derivePublicKey(cid, round, rand),
+      xFetchFn: orderedMockFetch,
+    });
+
+    const liveEnv = {
+      DB: d1,
+      ENVIRONMENT: "production",
+      PUBLIC_ORIGIN: "https://ecdlp.live",
+      X_POSTING_ENABLED: "true",
+      X_ACCOUNT_HANDLE: "ecdlplive",
+      X_API_KEY: TEST_X_CREDS.apiKey,
+      X_API_SECRET: TEST_X_CREDS.apiSecret,
+      X_ACCESS_TOKEN: TEST_X_CREDS.accessToken,
+      X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
+    };
+
+    const res = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-64",
+          round: todayAnchor.round,
+          handle: "early_solver",
+          signature_hex: kp64.sign(todayAnchor.round, "early_solver"),
+        }),
+      }),
+      liveEnv
+    );
+    expect(res.status).toBe(201);
+
+    const deadline = Date.now() + 1500;
+    while (postedTexts.length < 2 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    expect(postedTexts).toHaveLength(2);
+    // Daily drop announcement MUST land strictly BEFORE the solve tweet, and list ECDLP-64 as unsolved at 00:00 UTC
+    expect(postedTexts[0]).toContain(`New daily challenges live — ${today} UTC`);
+    expect(postedTexts[0]).toContain("ECDLP-64");
+    expect(postedTexts[1]).toContain("FIRST EVER BREAK: ECDLP-64");
   });
 });

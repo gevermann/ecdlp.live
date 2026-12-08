@@ -527,7 +527,7 @@ export function ChallengeBench({
                 <div className="font-medium text-moss">
                   Proof #{submitSuccess.submission.id} recorded · Daily Rank #
                   {submitSuccess.dailyRank}
-                  {submitSuccess.isFirstBlood ? " · First Blood" : ""}
+                  {submitSuccess.isFirstBlood ? " · First solve today" : ""}
                   {submitSuccess.isAllTimeRecord ? " · All-time record" : ""}
                 </div>
                 <div className="text-ink tabular">
@@ -837,7 +837,7 @@ export function ChallengeBench({
                       <div className="font-medium text-moss">
                         Proof #{submitSuccess.submission.id} recorded · Daily Rank #
                         {submitSuccess.dailyRank}
-                        {submitSuccess.isFirstBlood ? " · First Blood" : ""}
+                        {submitSuccess.isFirstBlood ? " · First solve today" : ""}
                       </div>
                       <Link
                         to={`/proof/${submitSuccess.submission.id}`}

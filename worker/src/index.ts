@@ -26,6 +26,7 @@ import {
   composeUpcomingChallengeDraft,
   countPostedXPostsLast30Days,
   dispatchXPost,
+  ensureDailyDropPostedFirst,
   extractXConfig,
   getUnsolvedNonBrowserCurves,
   listRecentXPosts,
@@ -111,7 +112,7 @@ export interface AppOptions {
   xFetchFn?: typeof fetch;
 }
 
-const SERVICE_VERSION = "3.8.0";
+const SERVICE_VERSION = "3.8.1";
 const PUBLIC_CORS = cors();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1311,30 +1312,42 @@ export function createApp(options: AppOptions = {}) {
         );
       }
 
-      // 8. Fire-and-forget automated X post for first-ever breaks, daily first bloods, records & canary alerts
+      // 8. Fire-and-forget automated X post for first-ever breaks, eligible daily first solves (>=10m curves), records & canary alerts
       const xConfig = extractXConfig(c.env, notifyOrigin);
+      const submissionXInput = {
+        submissionId: writeResult.id,
+        curveId: curveRaw,
+        round,
+        utcDate: anchor.utcDate,
+        handle,
+        solveMs,
+        computeMs,
+        dailyRank: writeResult.dailyRank,
+        isFirstBlood: writeResult.isFirstBlood,
+        isFirstEver: writeResult.isFirstEver,
+        isAllTimeRecord: writeResult.isAllTimeRecord,
+        previousRecordSolveMs: writeResult.previousRecordSolveMs,
+        isProductionBreach: writeResult.isProductionBreach,
+      };
       safeWaitUntil(
         c,
-        maybePostSubmissionToX(
-          c.env.DB,
-          xConfig,
-          {
-            submissionId: writeResult.id,
-            curveId: curveRaw,
-            round,
-            utcDate: anchor.utcDate,
-            handle,
-            solveMs,
-            computeMs,
-            dailyRank: writeResult.dailyRank,
-            isFirstBlood: writeResult.isFirstBlood,
-            isFirstEver: writeResult.isFirstEver,
-            isAllTimeRecord: writeResult.isAllTimeRecord,
-            previousRecordSolveMs: writeResult.previousRecordSolveMs,
-            isProductionBreach: writeResult.isProductionBreach,
-          },
-          xFetchFn
-        )
+        (async () => {
+          // Ensure today's 00:00 UTC announcement always posts BEFORE any solve tweet
+          // even when automated solvers submit before Cloudflare's scheduled cron fires.
+          if (anchor.utcDate === todayUtcDate() && xConfig.enabled) {
+            await ensureDailyDropPostedFirst(
+              c.env.DB,
+              xConfig,
+              {
+                utcDate: anchor.utcDate,
+                round,
+                includeUnsolvedCurveId: writeResult.isFirstEver ? curveRaw : undefined,
+              },
+              xFetchFn
+            );
+          }
+          await maybePostSubmissionToX(c.env.DB, xConfig, submissionXInput, xFetchFn);
+        })()
       );
 
       return c.json(
@@ -1605,7 +1618,7 @@ export function createApp(options: AppOptions = {}) {
     });
   }
 
-  // Atom 1.0 feed for verified records, daily First Bloods, >=64-bit breaks, and canary alerts
+  // Atom 1.0 feed for verified records, daily first solves, >=64-bit breaks, and canary alerts
   const feedPaths = ["/feed.xml", "/atom.xml", "/rss.xml", "/feed", "/feed/", "/rss"];
   for (const feedPath of feedPaths) {
     app.get(feedPath, async (c) => {
@@ -1627,7 +1640,7 @@ export function createApp(options: AppOptions = {}) {
               : item.isFirstEver
                 ? "[First Ever] "
                 : item.isFirstBlood
-                  ? "[First Blood] "
+                  ? "[First Today] "
                   : "";
           const computePart =
             item.computeMs !== null
@@ -1669,7 +1682,7 @@ export function createApp(options: AppOptions = {}) {
         '<feed xmlns="http://www.w3.org/2005/Atom">',
         `  <id>${escapeXml(origin)}/feed.xml</id>`,
         `  <title>${staging ? "[STAGING] " : ""}ecdlp.live | Verified Breaks, Records &amp; Canary Alerts</title>`,
-        "  <subtitle>Daily First Bloods, all-time records, >=64-bit breaks, and cryptographic canary alerts from ecdlp.live.</subtitle>",
+        "  <subtitle>Daily first solves, all-time records, >=64-bit breaks, and cryptographic canary alerts from ecdlp.live.</subtitle>",
         `  <link href="${escapeXml(origin)}/feed.xml" rel="self" type="application/atom+xml" />`,
         `  <link href="${escapeXml(origin)}/" rel="alternate" type="text/html" />`,
         `  <updated>${updatedIso}</updated>`,

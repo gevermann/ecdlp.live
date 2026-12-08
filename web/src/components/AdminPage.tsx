@@ -677,7 +677,7 @@ export function AdminPage() {
                 </span>
               </div>
               <p className="text-xs text-ink-subtle">
-                Auto-posts daily 00:00 UTC drops, historic first-ever breaks on unsolved challenges, daily first bloods (ECDLP-64+ / SS-128+), all-time records, and canary alerts. In-browser curves are muted.
+                Auto-posts daily 00:00 UTC drops (always ahead of solve alerts), historic first-ever breaks on unsolved challenges, daily first solves for curves with &ge;10m records, all-time records, and canary alerts. In-browser curves are muted.
               </p>
             </div>
 
@@ -767,7 +767,7 @@ export function AdminPage() {
             </div>
             {xData.posts.length === 0 ? (
               <div className="py-6 text-center text-xs text-ink-faint border-y border-ink/12">
-                No X events recorded yet. Verified non-browser first bloods, records, and daily drops will appear here.
+                No X events recorded yet. Verified first solves, records, and daily drops will appear here.
               </div>
             ) : (
               <div className="overflow-x-auto border-y border-ink/14">
@@ -790,7 +790,9 @@ export function AdminPage() {
                       return (
                         <tr key={post.id} className="align-top">
                           <td className="py-2.5 pr-3 whitespace-nowrap font-mono text-[11px] text-ink">
-                            <div>{post.kind}</div>
+                            <div>
+                              {post.kind === "daily_first_blood" ? "daily_first_solve" : post.kind}
+                            </div>
                             <div className="text-ink-faint">
                               {post.curveId ?? "global"} · {new Date(post.createdAtMs).toISOString().slice(0, 16).replace("T", " ")}Z
                             </div>
