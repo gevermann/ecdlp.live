@@ -400,8 +400,10 @@ export function createApp(options: AppOptions = {}) {
   const getNowMs = () => (options.nowFn ? options.nowFn() : Date.now());
   const getToday = () => todayUtcDate(getNowMs());
   const ignoreStartDate = Boolean(options.ignoreCurveStartDate);
-  const isCurveActive = (id: CurveId, utcDate: string) =>
-    ignoreStartDate || isCurveActiveOnDate(id, utcDate);
+  const reqIncludesScheduled = (env: Env, reqUrl?: string) =>
+    ignoreStartDate || isStagingEnv(env, reqUrl ? new URL(reqUrl) : undefined);
+  const isCurveActive = (id: CurveId, utcDate: string, includeScheduled = ignoreStartDate) =>
+    includeScheduled || isCurveActiveOnDate(id, utcDate);
   const app = new Hono<{ Bindings: Env }>();
 
   // Global staging anti-indexing header across all routes
@@ -461,7 +463,8 @@ export function createApp(options: AppOptions = {}) {
     const nowMs = getNowMs();
     const today = todayUtcDate(nowMs);
     const anchor = dailyAnchorForDate(today);
-    const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(today);
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+    const activeCurves = getActiveCurves(today, includeScheduled);
     let dbOk = false;
     try {
       await c.env.DB.prepare("SELECT 1").first();
@@ -610,7 +613,11 @@ export function createApp(options: AppOptions = {}) {
         breachedSpecialKeys,
         pendingSpecialValidationCount,
         curves,
-      } = await getOverviewData(c.env.DB, anchor, ignoreStartDate);
+      } = await getOverviewData(
+        c.env.DB,
+        anchor,
+        reqIncludesScheduled(c.env, c.req.url)
+      );
 
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawDate || dateParam >= today,
@@ -641,7 +648,8 @@ export function createApp(options: AppOptions = {}) {
     const curveRaw = c.req.param("id");
     const nowMs = getNowMs();
     const today = todayUtcDate(nowMs);
-    if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today)) {
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+    if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today, includeScheduled)) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: `Unknown curve: '${curveRaw}'` }, 404);
     }
@@ -654,7 +662,7 @@ export function createApp(options: AppOptions = {}) {
       return c.json(resolved.body, resolved.status);
     }
     const { anchor } = resolved;
-    if (!isCurveActive(curveRaw, anchor.utcDate)) {
+    if (!isCurveActive(curveRaw, anchor.utcDate, includeScheduled)) {
       const meta = getCurveMeta(curveRaw);
       c.header("Cache-Control", "no-store");
       return c.json(
@@ -695,7 +703,11 @@ export function createApp(options: AppOptions = {}) {
     try {
       const nowMs = getNowMs();
       const today = todayUtcDate(nowMs);
-      const hof = await getHallOfFameData(c.env.DB, today, ignoreStartDate);
+      const hof = await getHallOfFameData(
+        c.env.DB,
+        today,
+        reqIncludesScheduled(c.env, c.req.url)
+      );
       applyMutableApiCache(c, {
         isTodayOrDateless: true,
         tags: ["hof", "canary"],
@@ -762,6 +774,7 @@ export function createApp(options: AppOptions = {}) {
       }
 
       const anchors = dates.map((dt) => dailyAnchorForDate(dt));
+      const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
       const { beacons, challengesByRound, statsMap, breachedCanaries, breachedSpecialKeys } =
         await getHistoryPageData(
           c.env.DB,
@@ -769,14 +782,14 @@ export function createApp(options: AppOptions = {}) {
           derivePkFn,
           usePersistedChallenges,
           3,
-          ignoreStartDate
+          includeScheduled
         );
 
       const rounds = beacons.map((b) => b.round);
       const days = beacons.map((beacon) => {
         let totalBreaks = 0;
         const roundChallenges = challengesByRound.get(beacon.round);
-        const dayCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(beacon.utcDate);
+        const dayCurves = getActiveCurves(beacon.utcDate, includeScheduled);
         const challenges = dayCurves.map((meta) => {
           const pk =
             roundChallenges?.get(meta.id) ??
@@ -858,8 +871,9 @@ export function createApp(options: AppOptions = {}) {
     const today = todayUtcDate(nowMs);
     const rawCurve = c.req.query("curve")?.trim();
     let curveFilter: CurveId | undefined;
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
     if (rawCurve && rawCurve !== "all") {
-      if (!isCurveId(rawCurve) || !isCurveActive(rawCurve, today)) {
+      if (!isCurveId(rawCurve) || !isCurveActive(rawCurve, today, includeScheduled)) {
         c.header("Cache-Control", "no-store");
         return c.json({ error: "Unsupported curve filter" }, 400);
       }
@@ -876,7 +890,7 @@ export function createApp(options: AppOptions = {}) {
       limit: Number.isFinite(limit) ? limit : 100,
       offset: Number.isFinite(offset) ? offset : 0,
       utcDate: today,
-      ignoreStartDate,
+      ignoreStartDate: includeScheduled,
     });
 
     if (!data) {
@@ -903,11 +917,12 @@ export function createApp(options: AppOptions = {}) {
 
     const nowMs = getNowMs();
     const today = todayUtcDate(nowMs);
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
     const data = await getSolverHistoryData(c.env.DB, rawHandle, {
       limit: 1,
       offset: 0,
       utcDate: today,
-      ignoreStartDate,
+      ignoreStartDate: includeScheduled,
     });
     if (!data) {
       c.header("Cache-Control", "no-store");
@@ -925,7 +940,7 @@ export function createApp(options: AppOptions = {}) {
       lastSeenUtcDate: data.lastSeenUtcDate,
       curveBests: data.curveBests,
       publicOrigin,
-      totalCurves: (ignoreStartDate ? ALL_CURVES : getActiveCurves(today)).length,
+      totalCurves: getActiveCurves(today, includeScheduled).length,
     };
 
     const fingerprint = computeSolverOgFingerprint(cardInput);
@@ -1006,7 +1021,8 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const record = await getProofBundleRecord(c.env.DB, id, usePersistedChallenges);
-    if (!record || !isCurveId(record.submission.curve_id) || !isCurveActive(record.submission.curve_id, getToday())) {
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+    if (!record || !isCurveId(record.submission.curve_id) || !isCurveActive(record.submission.curve_id, getToday(), includeScheduled)) {
       c.header("Cache-Control", "no-store");
       return c.text("Proof not found", 404);
     }
@@ -1312,7 +1328,8 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const record = await getProofBundleRecord(c.env.DB, id, usePersistedChallenges);
-    if (!record || !isCurveId(record.submission.curve_id) || !isCurveActive(record.submission.curve_id, getToday())) {
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+    if (!record || !isCurveId(record.submission.curve_id) || !isCurveActive(record.submission.curve_id, getToday(), includeScheduled)) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: `Proof #${id} not found` }, 404);
     }
@@ -1366,7 +1383,8 @@ export function createApp(options: AppOptions = {}) {
     const today = todayUtcDate(nowMs);
     const dateParam = rawDate || today;
 
-    if (curve !== "all" && (!isCurveId(curve) || !isCurveActive(curve, today))) {
+    const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+    if (curve !== "all" && (!isCurveId(curve) || !isCurveActive(curve, today, includeScheduled))) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: `Unknown curve: ${curve}` }, 400);
     }
@@ -1382,7 +1400,7 @@ export function createApp(options: AppOptions = {}) {
         curve,
         anchor?.round ?? null,
         activeCheckDate,
-        ignoreStartDate
+        includeScheduled
       );
       const entries =
         trackFilter && curve === "all"
@@ -1470,7 +1488,8 @@ export function createApp(options: AppOptions = {}) {
 
       const nowMs = getNowMs();
       const today = todayUtcDate(nowMs);
-      if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today)) {
+      const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+      if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today, includeScheduled)) {
         return c.json({ error: "Unsupported curve_id" }, 400);
       }
       if (!validateHandle(handle)) {
@@ -1498,7 +1517,7 @@ export function createApp(options: AppOptions = {}) {
       // Resolve authoritative daily challenge public key when round is an emitted daily anchor
       let dailyPublicKey: DerivedPublicKey | null = null;
       const anchor = roundToUtcDateAnchor(round);
-      if (anchor && !isCurveActive(curveRaw, anchor.utcDate)) {
+      if (anchor && !isCurveActive(curveRaw, anchor.utcDate, includeScheduled)) {
         if (!pubKeyRaw) {
           const meta = getCurveMeta(curveRaw);
           return c.json(
@@ -1651,7 +1670,8 @@ export function createApp(options: AppOptions = {}) {
 
       const nowMs = getNowMs();
       const today = todayUtcDate(nowMs);
-      if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today)) {
+      const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
+      if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today, includeScheduled)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "invalid_curve"));
         return c.json({ error: "Unsupported curve_id" }, 400);
       }
@@ -1688,7 +1708,7 @@ export function createApp(options: AppOptions = {}) {
           400
         );
       }
-      if (!isCurveActive(curveRaw, anchor.utcDate)) {
+      if (!isCurveActive(curveRaw, anchor.utcDate, includeScheduled)) {
         const meta = getCurveMeta(curveRaw);
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "pre_start_date"));
         return c.json(
@@ -3489,7 +3509,12 @@ export function createApp(options: AppOptions = {}) {
       const reqUrl = new URL(c.req.url);
       const origin = resolvePublicOrigin(c.env, reqUrl);
       const staging = isStagingEnv(c.env, reqUrl);
-      const items = await getRecentFeedItems(c.env.DB, 30, getToday(), ignoreStartDate);
+      const items = await getRecentFeedItems(
+        c.env.DB,
+        30,
+        getToday(),
+        ignoreStartDate || staging
+      );
       const latestMs =
         items.length > 0 ? items[0].verifiedAtMs : Date.now();
       const updatedIso = new Date(latestMs).toISOString();
@@ -3636,7 +3661,13 @@ export function createApp(options: AppOptions = {}) {
         } catch {
           // Fall back gracefully to default HTML metadata if D1 lookup fails
         }
-        const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta, solar, today);
+        const rewritten = rewriteHtmlWithMeta(
+          assetRes,
+          routeMeta,
+          solar,
+          today,
+          ignoreStartDate || staging
+        );
         const headers = new Headers(rewritten.headers);
         // Rewritten HTML varies per visitor's IP solar phase, so drop static ETag and prevent shared caching
         headers.delete("etag");
@@ -3772,7 +3803,13 @@ export async function runDailyScheduledMaintenance(
       : new Error(`Failed to fetch drand beacon round ${anchor.round}`);
   }
 
-  const challenges = await ensureDailyChallenges(env.DB, beacon, derivePkFn, true);
+  const challenges = await ensureDailyChallenges(
+    env.DB,
+    beacon,
+    derivePkFn,
+    true,
+    isStagingEnv(env)
+  );
 
   const publicOrigin = (env.PUBLIC_ORIGIN ?? "https://ecdlp.live").replace(/\/+$/, "");
   const xConfig = extractXConfig(env, publicOrigin);

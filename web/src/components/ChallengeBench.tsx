@@ -20,6 +20,7 @@ import {
   type RhoSolvedPayload,
 } from "@/components/RhoCanvas";
 import { RustCliQuickstart } from "@/components/RustCliQuickstart";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { cn, formatDurationMs } from "@/lib/format";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
@@ -75,8 +76,9 @@ function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink 
   if (curveId === "ss-36") {
     return { to: "/curve/ss-52", label: "Next: SS-52 (~10s in browser)" };
   }
+  const includeScheduled = isStagingEnvironment();
   if (curveId === "ss-192") {
-    const nextMain = isCurveActiveOnDate("bn-96", todayDate)
+    const nextMain = isCurveActiveOnDate("bn-96", todayDate, includeScheduled)
       ? { to: "/curve/bn-96", label: "Next: BN-96" }
       : { to: "/curve/mnt4-126", label: "Next: MNT4-126" };
     return {
@@ -85,12 +87,12 @@ function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink 
     };
   }
   if (curveId === "ss-256") {
-    return isCurveActiveOnDate("ss-320", todayDate)
+    return isCurveActiveOnDate("ss-320", todayDate, includeScheduled)
       ? { to: "/curve/ss-320", label: "Next: SS-320" }
       : { to: "/curve/mnt4-126", label: "Next: MNT4-126" };
   }
   if (curveId === "ss-320") {
-    return isCurveActiveOnDate("ss-384", todayDate)
+    return isCurveActiveOnDate("ss-384", todayDate, includeScheduled)
       ? { to: "/curve/ss-384", label: "Next: SS-384" }
       : { to: "/curve/bn-128", label: "Next: BN-128" };
   }
@@ -101,8 +103,8 @@ function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink 
   if (meta.belowProductionLine || meta.auxiliary) return undefined;
   const ladder =
     meta.track === "pairing"
-      ? getActivePairingLadderCurves(todayDate)
-      : getActivePrimeLadderCurves(todayDate);
+      ? getActivePairingLadderCurves(todayDate, includeScheduled)
+      : getActivePrimeLadderCurves(todayDate, includeScheduled);
   const idx = ladder.findIndex((c) => c.id === curveId);
   if (idx < 0 || idx + 1 >= ladder.length) return undefined;
   const next = ladder[idx + 1];

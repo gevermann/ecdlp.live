@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { formatCompactDurationMs, formatDurationMs } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import {
@@ -471,9 +472,13 @@ export function HallOfFameScalingChart({
 
   const isPairing = track === "pairing";
   const today = utcDate ?? todayUtcDate();
+  const includeScheduled = isStagingEnvironment();
   const trackCurves = useMemo(
-    () => (isPairing ? getActivePairingCurves(today) : getActivePrimeCurves(today)),
-    [isPairing, today]
+    () =>
+      isPairing
+        ? getActivePairingCurves(today, includeScheduled)
+        : getActivePrimeCurves(today, includeScheduled),
+    [isPairing, today, includeScheduled]
   );
 
   const hasComputeData = useMemo(() => {

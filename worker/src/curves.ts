@@ -769,51 +769,75 @@ export function isAuxiliaryCurve(id: CurveId): boolean {
   return Boolean(getCurveMeta(id).auxiliary);
 }
 
-/** Returns true if a curve is active on the given UTC date (YYYY-MM-DD), respecting optional `startDate`. */
+/** Returns true if a curve is active on the given UTC date (YYYY-MM-DD), respecting optional `startDate` unless `includeScheduled` is true (staging preview). */
 export function isCurveActiveOnDate(
   curveOrId: CurveMetadata | CurveId,
-  utcDate: string = todayUtcDate()
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
 ): boolean {
+  if (includeScheduled) return true;
   const meta = typeof curveOrId === "string" ? getCurveMeta(curveOrId) : curveOrId;
   return !meta.startDate || utcDate >= meta.startDate;
 }
 
-/** Earliest valid UTC challenge date for a curve (respecting both drand quicknet genesis and curve `startDate`). */
-export function getCurveMinDate(curveOrId: CurveMetadata | CurveId): string {
+/** Earliest valid UTC challenge date for a curve (respecting both drand quicknet genesis and curve `startDate` unless `includeScheduled` is true). */
+export function getCurveMinDate(
+  curveOrId: CurveMetadata | CurveId,
+  includeScheduled = false
+): string {
+  if (includeScheduled) return DRAND_QUICKNET.minContestDate;
   const meta = typeof curveOrId === "string" ? getCurveMeta(curveOrId) : curveOrId;
   return meta.startDate && meta.startDate > DRAND_QUICKNET.minContestDate
     ? meta.startDate
     : DRAND_QUICKNET.minContestDate;
 }
 
-export function getActiveCurves(utcDate: string = todayUtcDate()): readonly CurveMetadata[] {
-  return ALL_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+export function getActiveCurves(
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
+): readonly CurveMetadata[] {
+  return includeScheduled ? ALL_CURVES : ALL_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
-export function getActivePrimeCurves(utcDate: string = todayUtcDate()): readonly CurveMetadata[] {
-  return PRIME_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+export function getActivePrimeCurves(
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
+): readonly CurveMetadata[] {
+  return includeScheduled ? PRIME_CURVES : PRIME_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
-export function getActivePairingCurves(utcDate: string = todayUtcDate()): readonly CurveMetadata[] {
-  return PAIRING_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+export function getActivePairingCurves(
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
+): readonly CurveMetadata[] {
+  return includeScheduled ? PAIRING_CURVES : PAIRING_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
 export function getActivePrimeLadderCurves(
-  utcDate: string = todayUtcDate()
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
 ): readonly CurveMetadata[] {
-  return PRIME_LADDER_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+  return includeScheduled
+    ? PRIME_LADDER_CURVES
+    : PRIME_LADDER_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
 export function getActivePairingLadderCurves(
-  utcDate: string = todayUtcDate()
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
 ): readonly CurveMetadata[] {
-  return PAIRING_LADDER_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+  return includeScheduled
+    ? PAIRING_LADDER_CURVES
+    : PAIRING_LADDER_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
 export function getActiveAuxiliaryCurves(
-  utcDate: string = todayUtcDate()
+  utcDate: string = todayUtcDate(),
+  includeScheduled = false
 ): readonly CurveMetadata[] {
-  return AUXILIARY_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+  return includeScheduled
+    ? AUXILIARY_CURVES
+    : AUXILIARY_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
 export const DIFFICULTY_ORDER: readonly CurveId[] = [...ALL_CURVES]

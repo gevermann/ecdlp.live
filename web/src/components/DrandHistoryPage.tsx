@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import {
   ApiError,
   fetchDrandHistory,
@@ -145,19 +146,20 @@ export function DrandHistoryPage({
       ? rawEnd
       : null;
 
+  const includeScheduled = isStagingEnvironment();
   const rawCurveParam = searchParams.get("curve")?.trim().toLowerCase();
   const initialCurveFilter: CurveId | "all" =
     rawCurveParam &&
     isCurveId(rawCurveParam) &&
-    isCurveActiveOnDate(rawCurveParam, todayDate)
+    isCurveActiveOnDate(rawCurveParam, todayDate, includeScheduled)
       ? rawCurveParam
       : "all";
 
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
   const effectiveTodayDate = meta?.todayDate ?? todayDate;
-  const activeCurves = getActiveCurves(effectiveTodayDate);
-  const activePrimeCurves = getActivePrimeCurves(effectiveTodayDate);
-  const activePairingCurves = getActivePairingCurves(effectiveTodayDate);
+  const activeCurves = getActiveCurves(effectiveTodayDate, includeScheduled);
+  const activePrimeCurves = getActivePrimeCurves(effectiveTodayDate, includeScheduled);
+  const activePairingCurves = getActivePairingCurves(effectiveTodayDate, includeScheduled);
   const activePrimeIds: readonly CurveId[] = activePrimeCurves.map((c) => c.id);
   const activePairingIds: readonly CurveId[] = activePairingCurves.map((c) => c.id);
   const [days, setDays] = useState<HistoryDayItem[]>([]);
@@ -1028,7 +1030,7 @@ export function DrandHistoryPage({
                     ) : curveFilter !== "all" ? (
                       <p className="text-xs font-editorial italic text-ink-muted">
                         {CURVE_PRESENTATION[curveFilter].curveName} was not active prior to{" "}
-                        {formatReadableUtcDate(getCurveMinDate(curveFilter))} UTC.
+                        {formatReadableUtcDate(getCurveMinDate(curveFilter, includeScheduled))} UTC.
                       </p>
                     ) : null}
                   </div>

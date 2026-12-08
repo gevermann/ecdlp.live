@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { EcdlpTutorial } from "@/components/EcdlpTutorial";
 import { Pow2, Sub, Sup } from "@/components/MathText";
 import { cn } from "@/lib/format";
@@ -43,12 +44,12 @@ interface AlgoEntry {
   notes: ReactNode;
 }
 
-function buildAlgorithms(today: string): AlgoEntry[] {
-  const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today);
-  const hasBn96 = isCurveActiveOnDate("bn-96", today);
-  const hasFourQ = isCurveActiveOnDate("fourq", today);
-  const hasSs384 = isCurveActiveOnDate("ss-384", today);
-  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
+function buildAlgorithms(today: string, includeScheduled: boolean): AlgoEntry[] {
+  const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today, includeScheduled);
+  const hasBn96 = isCurveActiveOnDate("bn-96", today, includeScheduled);
+  const hasFourQ = isCurveActiveOnDate("fourq", today, includeScheduled);
+  const hasSs384 = isCurveActiveOnDate("ss-384", today, includeScheduled);
+  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today, includeScheduled);
 
   return [
     {
@@ -209,14 +210,15 @@ function buildAlgorithms(today: string): AlgoEntry[] {
 
 export function AlgorithmsPage() {
   const today = todayUtcDate();
-  const activeCurves = getActiveCurves(today);
-  const activePrimeCurves = getActivePrimeCurves(today);
-  const activePairingCurves = getActivePairingCurves(today);
-  const algorithms = buildAlgorithms(today);
-  const hasFourQ = isCurveActiveOnDate("fourq", today);
-  const hasCp3 = isCurveActiveOnDate("cp3-240", today);
-  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
-  const hasSs384 = isCurveActiveOnDate("ss-384", today);
+  const includeScheduled = isStagingEnvironment();
+  const activeCurves = getActiveCurves(today, includeScheduled);
+  const activePrimeCurves = getActivePrimeCurves(today, includeScheduled);
+  const activePairingCurves = getActivePairingCurves(today, includeScheduled);
+  const algorithms = buildAlgorithms(today, includeScheduled);
+  const hasFourQ = isCurveActiveOnDate("fourq", today, includeScheduled);
+  const hasCp3 = isCurveActiveOnDate("cp3-240", today, includeScheduled);
+  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today, includeScheduled);
+  const hasSs384 = isCurveActiveOnDate("ss-384", today, includeScheduled);
 
   const renderCurveParamsDetail = (c: CurveMetadata) => {
     const custom = getWeierstrassBigIntParams(c.id);

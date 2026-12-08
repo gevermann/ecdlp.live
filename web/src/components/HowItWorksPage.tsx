@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/format";
@@ -156,21 +157,22 @@ export function HowItWorksPage({ initialTab }: HowItWorksPageProps) {
   }, [location.hash, activeTab]);
 
   const today = todayUtcDate();
-  const activeCurves = getActiveCurves(today);
-  const activePrimeCurves = getActivePrimeCurves(today);
-  const activePairingCurves = getActivePairingCurves(today);
-  const activePrimeLadder = getActivePrimeLadderCurves(today);
-  const activePairingLadder = getActivePairingLadderCurves(today);
-  const activeAuxiliary = getActiveAuxiliaryCurves(today);
+  const includeScheduled = isStagingEnvironment();
+  const activeCurves = getActiveCurves(today, includeScheduled);
+  const activePrimeCurves = getActivePrimeCurves(today, includeScheduled);
+  const activePairingCurves = getActivePairingCurves(today, includeScheduled);
+  const activePrimeLadder = getActivePrimeLadderCurves(today, includeScheduled);
+  const activePairingLadder = getActivePairingLadderCurves(today, includeScheduled);
+  const activeAuxiliary = getActiveAuxiliaryCurves(today, includeScheduled);
 
-  const hasFourQ = isCurveActiveOnDate("fourq", today);
-  const hasCurve125 = isCurveActiveOnDate("curve125", today);
-  const hasEd448 = isCurveActiveOnDate("ed448", today);
-  const hasP521 = isCurveActiveOnDate("p521", today);
-  const hasBp256 = isCurveActiveOnDate("brainpoolp256r1", today);
-  const hasCp3 = isCurveActiveOnDate("cp3-240", today);
-  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
-  const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today);
+  const hasFourQ = isCurveActiveOnDate("fourq", today, includeScheduled);
+  const hasCurve125 = isCurveActiveOnDate("curve125", today, includeScheduled);
+  const hasEd448 = isCurveActiveOnDate("ed448", today, includeScheduled);
+  const hasP521 = isCurveActiveOnDate("p521", today, includeScheduled);
+  const hasBp256 = isCurveActiveOnDate("brainpoolp256r1", today, includeScheduled);
+  const hasCp3 = isCurveActiveOnDate("cp3-240", today, includeScheduled);
+  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today, includeScheduled);
+  const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today, includeScheduled);
 
   const hardestPrimeName =
     activePrimeLadder[activePrimeLadder.length - 1]?.displayName ?? "P-384";
@@ -179,7 +181,7 @@ export function HowItWorksPage({ initialTab }: HowItWorksPageProps) {
   ).length;
   const activeCustomParamIds = (
     Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]
-  ).filter((id) => isCurveActiveOnDate(id, today));
+  ).filter((id) => isCurveActiveOnDate(id, today, includeScheduled));
   const activeCustomPrimeIds = activeCustomParamIds.filter(
     (id) => getCurveMeta(id).track === "prime"
   );
@@ -505,7 +507,7 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
                 <CopyTextButton
                   copyKey="full-spec"
                   copiedKey={copiedKey}
-                  onCopy={() => copy("full-spec", buildPlainTextProtocolSpec(today))}
+                  onCopy={() => copy("full-spec", buildPlainTextProtocolSpec(today, includeScheduled))}
                   label="Copy spec (Markdown)"
                   className="px-0"
                 />
@@ -743,7 +745,7 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
                 <CopyTextButton
                   copyKey="full-spec-mobile"
                   copiedKey={copiedKey}
-                  onCopy={() => copy("full-spec-mobile", buildPlainTextProtocolSpec(today))}
+                  onCopy={() => copy("full-spec-mobile", buildPlainTextProtocolSpec(today, includeScheduled))}
                   label="Copy Markdown"
                   className="px-0"
                 />

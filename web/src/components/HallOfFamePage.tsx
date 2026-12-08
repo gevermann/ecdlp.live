@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { HallOfFameScalingChart } from "@/components/HallOfFameScalingChart";
 import { Pow2, Sup } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
@@ -132,9 +133,10 @@ export function HallOfFamePage({
   }
 
   const today = data?.utcDate ?? todayUtcDate();
-  const activePrimeLadder = getActivePrimeLadderCurves(today);
-  const activePairingLadder = getActivePairingLadderCurves(today);
-  const activeAuxiliary = getActiveAuxiliaryCurves(today);
+  const includeScheduled = isStagingEnvironment();
+  const activePrimeLadder = getActivePrimeLadderCurves(today, includeScheduled);
+  const activePairingLadder = getActivePairingLadderCurves(today, includeScheduled);
+  const activeAuxiliary = getActiveAuxiliaryCurves(today, includeScheduled);
 
   const byId = new Map<CurveId, HallOfFameCurveRecord>(
     (data?.curveRecords ?? []).map((r) => [r.curveId, r])

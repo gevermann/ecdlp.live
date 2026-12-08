@@ -18,17 +18,20 @@ import { SPECIAL_KEYS } from "@worker/specialKeys";
  * Generates a self-contained, RFC-style Markdown copy of the formal `ecdlp.live-v1`
  * cryptographic protocol specification for the curves active on `utcDate`.
  */
-export function buildPlainTextProtocolSpec(utcDate: string): string {
-  const activeCurves = getActiveCurves(utcDate);
-  const activePrime = getActivePrimeCurves(utcDate);
-  const activePairing = getActivePairingCurves(utcDate);
-  const hasFourQ = isCurveActiveOnDate("fourq", utcDate);
-  const hasEd448 = isCurveActiveOnDate("ed448", utcDate);
-  const hasP521 = isCurveActiveOnDate("p521", utcDate);
+export function buildPlainTextProtocolSpec(
+  utcDate: string,
+  includeScheduled = false
+): string {
+  const activeCurves = getActiveCurves(utcDate, includeScheduled);
+  const activePrime = getActivePrimeCurves(utcDate, includeScheduled);
+  const activePairing = getActivePairingCurves(utcDate, includeScheduled);
+  const hasFourQ = isCurveActiveOnDate("fourq", utcDate, includeScheduled);
+  const hasEd448 = isCurveActiveOnDate("ed448", utcDate, includeScheduled);
+  const hasP521 = isCurveActiveOnDate("p521", utcDate, includeScheduled);
 
   const activeCustomIds = (
     Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]
-  ).filter((id) => isCurveActiveOnDate(id, utcDate));
+  ).filter((id) => isCurveActiveOnDate(id, utcDate, includeScheduled));
 
   const suiteLines = activeCurves.map((c) => {
     const s = RFC9380_SPECS[c.id];

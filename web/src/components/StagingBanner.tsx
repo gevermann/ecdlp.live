@@ -1,4 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
+import { ALL_CURVES, todayUtcDate } from "@worker/curves";
 
 /**
  * Synchronous frame-1 staging detection (prevents layout shift after hydration).
@@ -18,6 +19,17 @@ export function isStagingEnvironment(): boolean {
  * Non-sticky so scrolling naturally dismisses it while keeping the header pinned at top-0.
  */
 export function StagingBanner() {
+  const today = todayUtcDate();
+  const scheduledCount = ALL_CURVES.filter(
+    (c) => c.startDate !== undefined && c.startDate > today
+  ).length;
+  const previewSuffix =
+    scheduledCount > 0
+      ? ` · Previewing ${scheduledCount} scheduled ${scheduledCount === 1 ? "curve" : "curves"}`
+      : "";
+  const previewMobileSuffix =
+    scheduledCount > 0 ? ` · +${scheduledCount} scheduled` : "";
+
   return (
     <div
       role="region"
@@ -35,10 +47,10 @@ export function StagingBanner() {
             STAGING
           </span>
           <span className="hidden sm:inline text-[11.5px] text-ink-body">
-            · Separate database · Not production
+            · Separate database · Not production{previewSuffix}
           </span>
           <span className="sm:hidden text-[11.5px] text-ink-body">
-            · Separate DB · Not production
+            · Separate DB{previewMobileSuffix}
           </span>
         </div>
 

@@ -4,6 +4,7 @@ import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, Clock, RefreshCw } from
 import { Button } from "@/components/ui/button";
 import { ChallengeBench } from "@/components/ChallengeBench";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { Pow2 } from "@/components/MathText";
 import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import {
@@ -185,15 +186,16 @@ export function CurveDetailPage({
   const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   const todayDate = todayUtcDate();
+  const includeScheduled = isStagingEnvironment();
   const validCurveId =
     rawCurveId &&
     isCurveId(rawCurveId.toLowerCase()) &&
-    isCurveActiveOnDate(rawCurveId.toLowerCase() as CurveId, todayDate)
+    isCurveActiveOnDate(rawCurveId.toLowerCase() as CurveId, todayDate, includeScheduled)
       ? (rawCurveId.toLowerCase() as CurveId)
       : null;
 
   const curveId: CurveId = validCurveId ?? "ecdlp-36";
-  const minCurveDate = getCurveMinDate(curveId);
+  const minCurveDate = getCurveMinDate(curveId, includeScheduled);
 
   const rawDate = searchParams.get("date")?.trim();
   const utcDate =

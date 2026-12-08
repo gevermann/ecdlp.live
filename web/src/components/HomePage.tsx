@@ -4,6 +4,7 @@ import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { CanaryMatrix } from "@/components/CanaryMatrix";
 import { CountdownWhisper } from "@/components/CountdownWhisper";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { isStagingEnvironment } from "@/components/StagingBanner";
 import { Pow2 } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
@@ -132,9 +133,10 @@ export function HomePage({
     [navigate]
   );
 
-  const activePrimeLadder = getActivePrimeLadderCurves(effectiveDate);
-  const activePairingLadder = getActivePairingLadderCurves(effectiveDate);
-  const activeAuxiliary = getActiveAuxiliaryCurves(effectiveDate);
+  const includeScheduled = isStagingEnvironment();
+  const activePrimeLadder = getActivePrimeLadderCurves(effectiveDate, includeScheduled);
+  const activePairingLadder = getActivePairingLadderCurves(effectiveDate, includeScheduled);
+  const activeAuxiliary = getActiveAuxiliaryCurves(effectiveDate, includeScheduled);
   const trackMetaList = isPairing ? activePairingLadder : activePrimeLadder;
   const skeletonAboveCount = trackMetaList.filter((c) => !c.belowProductionLine).length;
   const skeletonBelowCount = trackMetaList.filter((c) => c.belowProductionLine).length;

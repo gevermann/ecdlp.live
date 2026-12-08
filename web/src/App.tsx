@@ -171,7 +171,7 @@ export function App() {
       document.title = `${prefix}${decoded} | ecdlp.live`;
     } else if (pathname.startsWith("/curve/")) {
       const seg = pathname.slice("/curve/".length);
-      if (isCurveId(seg) && isCurveActiveOnDate(seg, todayUtcDate())) {
+      if (isCurveId(seg) && isCurveActiveOnDate(seg, todayUtcDate(), isStaging)) {
         const label = ALL_CURVES.find((c) => c.id === seg)?.displayName ?? seg;
         const dateParam = new URLSearchParams(location.search).get("date")?.trim();
         const dateSuffix = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? ` (${dateParam} UTC)` : "";

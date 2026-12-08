@@ -16,8 +16,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.10.0";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.10.0";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.10.1";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.10.1";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
@@ -94,7 +94,8 @@ export async function resolveRouteMetaTags(
   const pathname = url.pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const origin = (opts?.publicOrigin || "https://ecdlp.live").replace(/\/+$/, "");
   const today = opts?.todayDate ?? todayUtcDate();
-  const activeCurves = getActiveCurves(today);
+  const includeScheduled = Boolean(opts?.isStaging);
+  const activeCurves = getActiveCurves(today, includeScheduled);
 
   // 1. Canonical verified proof certificate: /proof/:id
   const proofMatch = pathname.match(/^\/proof\/(\d+)$/);
@@ -102,7 +103,11 @@ export async function resolveRouteMetaTags(
     const id = Number(proofMatch[1]);
     if (Number.isInteger(id) && id >= 1) {
       const record = await getProofBundleRecord(db, id);
-      if (record && isCurveId(record.submission.curve_id) && isCurveActiveOnDate(record.submission.curve_id, today)) {
+      if (
+        record &&
+        isCurveId(record.submission.curve_id) &&
+        isCurveActiveOnDate(record.submission.curve_id, today, includeScheduled)
+      ) {
         const sub = record.submission;
         const meta = getCurveMeta(sub.curve_id as Parameters<typeof getCurveMeta>[0]);
         const verb = meta.belowProductionLine ? "breached" : "solved";
@@ -171,10 +176,14 @@ export async function resolveRouteMetaTags(
 
   // 3. Per-curve challenge page: /curve/:curveId(?date=YYYY-MM-DD)
   const curveMatch = pathname.match(/^\/curve\/([a-z0-9-]+)$/);
-  if (curveMatch && isCurveId(curveMatch[1]) && isCurveActiveOnDate(curveMatch[1], today)) {
+  if (
+    curveMatch &&
+    isCurveId(curveMatch[1]) &&
+    isCurveActiveOnDate(curveMatch[1], today, includeScheduled)
+  ) {
     const curveId = curveMatch[1];
     const meta = getCurveMeta(curveId);
-    const minCurveDate = getCurveMinDate(meta);
+    const minCurveDate = getCurveMinDate(meta, includeScheduled);
     const rawDate = url.searchParams.get("date")?.trim();
     const validDate =
       rawDate &&
@@ -318,7 +327,7 @@ export async function resolveRouteMetaTags(
     pathname === "/pairing-friendly" ||
     pathname === "/bls12-381"
   ) {
-    const pairingLadder = getActivePairingLadderCurves(today);
+    const pairingLadder = getActivePairingLadderCurves(today, includeScheduled);
     const nonProdNames = pairingLadder
       .filter((c) => !c.belowProductionLine)
       .map((c) => c.displayName);
@@ -385,13 +394,13 @@ export async function resolveRouteMetaTags(
 
   const rawHandle = (opts?.twitterHandle ?? "").trim().replace(/^@+/, "");
   if (pathname === "/") {
-    const primeLadder = getActivePrimeLadderCurves(today);
-    const pairingLadder = getActivePairingLadderCurves(today);
-    const auxCurves = getActiveAuxiliaryCurves(today);
+    const primeLadder = getActivePrimeLadderCurves(today, includeScheduled);
+    const pairingLadder = getActivePairingLadderCurves(today, includeScheduled);
+    const auxCurves = getActiveAuxiliaryCurves(today, includeScheduled);
     const hardestPrime = primeLadder[primeLadder.length - 1]?.displayName ?? "P-384";
     const auxPart =
       auxCurves.length > 0
-        ? `, and ${auxCurves.length} auxiliary ${auxCurves.length === 1 ? "challenge" : "challenges"}${isCurveActiveOnDate("fourq", today) ? " including FourQ" : ""}`
+        ? `, and ${auxCurves.length} auxiliary ${auxCurves.length === 1 ? "challenge" : "challenges"}${isCurveActiveOnDate("fourq", today, includeScheduled) ? " including FourQ" : ""}`
         : "";
     return applyEnvironmentMeta(
       {
@@ -420,22 +429,23 @@ export function rewriteHtmlWithMeta(
   response: Response,
   meta: RouteMetaTags | null,
   solar?: SolarThemeResolution,
-  todayDate: string = todayUtcDate()
+  todayDate: string = todayUtcDate(),
+  includeScheduled = false
 ): Response {
   if (typeof HTMLRewriter === "undefined") {
     return response;
   }
 
-  const activeTotalCount = getActiveCurves(todayDate).length;
-  const activePrimeLadderCount = getActivePrimeLadderCurves(todayDate).length;
-  const activePairingLadderCount = getActivePairingLadderCurves(todayDate).length;
-  const activeAuxCount = getActiveAuxiliaryCurves(todayDate).length;
+  const activeTotalCount = getActiveCurves(todayDate, includeScheduled).length;
+  const activePrimeLadderCount = getActivePrimeLadderCurves(todayDate, includeScheduled).length;
+  const activePairingLadderCount = getActivePairingLadderCurves(todayDate, includeScheduled).length;
+  const activeAuxCount = getActiveAuxiliaryCurves(todayDate, includeScheduled).length;
 
   let rewriter = new HTMLRewriter()
     .on("[data-curve-start]", {
       element(el) {
         const startDate = el.getAttribute("data-curve-start");
-        if (startDate && startDate > todayDate) {
+        if (!includeScheduled && startDate && startDate > todayDate) {
           el.remove();
         }
       },

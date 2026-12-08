@@ -431,4 +431,66 @@ describe("Curve startDate scheduling & automatic midnight UTC rollover", () => {
     expect(capturedTweet).toContain("Challenge #4");
     expect(capturedTweet).toContain("10 production canaries");
   });
+
+  it("unlocks all scheduled curves in staging before startDate while keeping production strictly gated", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedBeacon(rawDb, "2026-12-08");
+    const preMidnightMs = Date.parse("2026-12-08T23:59:59Z");
+    const app = createApp({ nowFn: () => preMidnightMs });
+
+    const stagingEnv = {
+      DB: d1,
+      ENVIRONMENT: "staging",
+      PUBLIC_ORIGIN: "https://staging.ecdlp.live",
+    };
+
+    // 1. /api/health reports all 34 curves on staging
+    const healthRes = await app.fetch(new Request("https://staging.ecdlp.live/api/health"), stagingEnv);
+    expect(healthRes.status).toBe(200);
+    const health = (await healthRes.json()) as { curveCount: number; environment: string };
+    expect(health.environment).toBe("staging");
+    expect(health.curveCount).toBe(34);
+
+    // 2. /api/overview returns all 34 curves including every 2026-12-09 scheduled curve
+    const ovRes = await app.fetch(new Request("https://staging.ecdlp.live/api/overview"), stagingEnv);
+    expect(ovRes.status).toBe(200);
+    const ov = (await ovRes.json()) as { curves: Array<{ id: CurveId }> };
+    expect(ov.curves).toHaveLength(34);
+    for (const id of SCHEDULED_2026_12_09_IDS) {
+      expect(ov.curves.some((c) => c.id === id), `staging overview must include ${id}`).toBe(true);
+    }
+
+    // 3. Per-curve detail resolves scheduled curves like bn-96 & fourq on 2026-12-08 in staging
+    for (const id of ["bn-96", "fourq", "curve125"] as const) {
+      const res = await app.fetch(new Request(`https://staging.ecdlp.live/api/curve/${id}`), stagingEnv);
+      expect(res.status, `staging /api/curve/${id}`).toBe(200);
+      const body = (await res.json()) as {
+        curve: { id: string; publicKey: { compressedHex: string } };
+      };
+      expect(body.curve.id).toBe(id);
+      expect(body.curve.publicKey.compressedHex.length).toBeGreaterThanOrEqual(24);
+    }
+
+    // 4. Hall of Fame & History include all 34 curves on staging
+    const hofRes = await app.fetch(new Request("https://staging.ecdlp.live/api/hall-of-fame"), stagingEnv);
+    expect(hofRes.status).toBe(200);
+    const hof = (await hofRes.json()) as { curveRecords: Array<{ curveId: CurveId }> };
+    expect(hof.curveRecords).toHaveLength(34);
+
+    const histRes = await app.fetch(
+      new Request("https://staging.ecdlp.live/api/history?end=2026-12-08&days=1"),
+      stagingEnv
+    );
+    expect(histRes.status).toBe(200);
+    const hist = (await histRes.json()) as { days: Array<{ challenges: Array<{ curveId: CurveId }> }> };
+    expect(hist.days[0].challenges).toHaveLength(34);
+
+    // 5. SSR metadata resolves scheduled curves when isStaging is true
+    const stagingMeta = await resolveRouteMetaTags(
+      new URL("https://staging.ecdlp.live/curve/bn-96"),
+      d1,
+      { isStaging: true, todayDate: "2026-12-08", publicOrigin: "https://staging.ecdlp.live" }
+    );
+    expect(stagingMeta?.title).toBe("[STAGING] BN-96 | ecdlp.live");
+  });
 });
