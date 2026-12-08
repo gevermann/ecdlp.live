@@ -91,6 +91,7 @@ export async function purgeSubmissionCaches<E extends object>(
   opts: {
     curveId: CurveId;
     round: number;
+    handle?: string;
     submissionId?: number;
     isProductionBreach?: boolean;
   }
@@ -102,6 +103,9 @@ export async function purgeSubmissionCaches<E extends object>(
     `curve:${opts.curveId}`,
     `round:${opts.round}`,
   ];
+  if (opts.handle) {
+    tags.push(`solver:${opts.handle.toLowerCase()}`);
+  }
   if (opts.isProductionBreach) {
     tags.push("canary");
   }

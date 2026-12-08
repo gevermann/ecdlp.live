@@ -18,6 +18,7 @@ import {
   SMALL_AND_112_PARAMS,
   todayUtcDate,
   validateHandle,
+  type CurveId,
 } from "./curves";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
 import { resolveSolarThemeFromRequest } from "./solar";
@@ -59,6 +60,7 @@ import {
   getOverviewData,
   getProofBundleRecord,
   getRecentFeedItems,
+  getSolverHistoryData,
 } from "./db/reads";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically, listAdminSubmissions } from "./db/admin";
@@ -721,6 +723,48 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
+  /** Minimal per-handle verified break history */
+  app.get("/api/solver/:handle", async (c) => {
+    const rawHandle = (c.req.param("handle") ?? "").trim();
+    if (!validateHandle(rawHandle)) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: "Invalid handle" }, 400);
+    }
+
+    const rawCurve = c.req.query("curve")?.trim();
+    let curveFilter: CurveId | undefined;
+    if (rawCurve && rawCurve !== "all") {
+      if (!isCurveId(rawCurve)) {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: `Unknown curve '${rawCurve}'` }, 400);
+      }
+      curveFilter = rawCurve;
+    }
+
+    const rawLimit = c.req.query("limit");
+    const rawOffset = c.req.query("offset");
+    const limit = rawLimit !== undefined ? Number(rawLimit) : 100;
+    const offset = rawOffset !== undefined ? Number(rawOffset) : 0;
+
+    const data = await getSolverHistoryData(c.env.DB, rawHandle, {
+      curveId: curveFilter,
+      limit: Number.isFinite(limit) ? limit : 100,
+      offset: Number.isFinite(offset) ? offset : 0,
+    });
+
+    if (!data) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: `No verified breaks found for ${rawHandle}` }, 404);
+    }
+
+    applyMutableApiCache(c, {
+      isTodayOrDateless: true,
+      tags: [`solver:${data.handle.toLowerCase()}`, "canary"],
+    });
+
+    return c.json(data);
+  });
+
   /** Downloadable self-contained Offline Verification Bundle for any confirmed proof */
   app.get("/api/proof/:id/bundle", async (c) => {
     const id = Number(c.req.param("id"));
@@ -1277,6 +1321,7 @@ export function createApp(options: AppOptions = {}) {
       await purgeSubmissionCaches(c, {
         curveId: curveRaw,
         round,
+        handle,
         isProductionBreach: writeResult.isProductionBreach,
       });
 
@@ -1419,6 +1464,7 @@ export function createApp(options: AppOptions = {}) {
     await purgeSubmissionCaches(c, {
       curveId: deleted.curveId,
       round: deleted.round,
+      handle: deleted.handle,
       submissionId: deleted.id,
       isProductionBreach: deleted.isProductionCurve,
     });

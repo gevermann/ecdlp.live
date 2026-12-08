@@ -29,6 +29,9 @@ const CurveDetailPage = lazyWithRetry(() =>
 const ProofDetailPage = lazyWithRetry(() =>
   import("@/components/ProofDetailPage").then((m) => ({ default: m.ProofDetailPage }))
 );
+const SolverProfilePage = lazyWithRetry(() =>
+  import("@/components/SolverProfilePage").then((m) => ({ default: m.SolverProfilePage }))
+);
 const AdminPage = lazyWithRetry(() =>
   import("@/components/AdminPage").then((m) => ({ default: m.AdminPage }))
 );
@@ -108,6 +111,13 @@ export function App() {
     } else if (pathname.startsWith("/proof/")) {
       const seg = pathname.slice("/proof/".length);
       document.title = `${prefix}Verified Proof #${seg} | ecdlp.live`;
+    } else if (pathname.startsWith("/solver/")) {
+      const rawSeg = location.pathname.replace(/\/+$/, "").slice("/solver/".length);
+      let decoded = rawSeg;
+      try {
+        decoded = decodeURIComponent(rawSeg);
+      } catch {}
+      document.title = `${prefix}${decoded} | ecdlp.live`;
     } else if (pathname.startsWith("/curve/")) {
       const seg = pathname.slice("/curve/".length);
       const label = isCurveId(seg)
@@ -151,6 +161,14 @@ export function App() {
               element={<CurveDetailPage onBreachedCanaries={setBreachedCanaries} />}
             />
             <Route path="/proof/:proofId" element={<ProofDetailPage />} />
+            <Route
+              path="/solver/:handle"
+              element={<SolverProfilePage onBreachedCanaries={setBreachedCanaries} />}
+            />
+            <Route
+              path="/u/:handle"
+              element={<SolverProfilePage onBreachedCanaries={setBreachedCanaries} />}
+            />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/protocol" element={<HowItWorksPage scrollProtocol />} />
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />

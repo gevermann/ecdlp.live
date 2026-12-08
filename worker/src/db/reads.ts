@@ -1085,3 +1085,231 @@ export async function getRecentFeedItems(
   }
   return items;
 }
+
+export interface SolverCurveBest {
+  curveId: CurveId;
+  solveCount: number;
+  fastestProofId: number;
+  fastestSolveMs: number;
+  fastestComputeMs: number | null;
+  fastestUtcDate: string;
+  lastUtcDate: string;
+  holdsAllTimeRecord: boolean;
+  isFirstEver: boolean;
+}
+
+export interface SolverHistoryData {
+  handle: string;
+  totalSolves: number;
+  dailyWins: number;
+  curvesBrokenCount: number;
+  firstSeenUtcDate: string;
+  lastSeenUtcDate: string;
+  curveBests: SolverCurveBest[];
+  entries: PublicLeaderboardEntry[];
+  hasMore: boolean;
+  breachedCanaries: BreachedCanaryAlert[];
+}
+
+export interface SolverMetaSummary {
+  handle: string;
+  totalSolves: number;
+  dailyWins: number;
+  curvesBrokenCount: number;
+  firstSeenUtcDate: string;
+}
+
+async function resolveSolverStatsRow(db: DbClient, rawHandle: string) {
+  const exact = await db
+    .prepare(
+      `SELECT handle, daily_wins, total_solves, curves_broken_count, fastest_solve_ms, first_seen_utc_date
+       FROM solver_stats
+       WHERE handle = ?`
+    )
+    .bind(rawHandle)
+    .first<{
+      handle: string;
+      daily_wins: number;
+      total_solves: number;
+      curves_broken_count: number;
+      fastest_solve_ms: number;
+      first_seen_utc_date: string;
+    }>();
+  if (exact) return exact;
+
+  return db
+    .prepare(
+      `SELECT handle, daily_wins, total_solves, curves_broken_count, fastest_solve_ms, first_seen_utc_date
+       FROM solver_stats
+       WHERE LOWER(handle) = LOWER(?)
+       LIMIT 1`
+    )
+    .bind(rawHandle)
+    .first<{
+      handle: string;
+      daily_wins: number;
+      total_solves: number;
+      curves_broken_count: number;
+      fastest_solve_ms: number;
+      first_seen_utc_date: string;
+    }>();
+}
+
+export async function getSolverMetaSummary(
+  db: DbClient,
+  rawHandle: string
+): Promise<SolverMetaSummary | null> {
+  const row = await resolveSolverStatsRow(db, rawHandle);
+  if (!row || row.total_solves <= 0) return null;
+  return {
+    handle: row.handle,
+    totalSolves: row.total_solves,
+    dailyWins: row.daily_wins,
+    curvesBrokenCount: row.curves_broken_count,
+    firstSeenUtcDate: row.first_seen_utc_date,
+  };
+}
+
+/**
+ * Loads `/api/solver/:handle` using `solver_stats` + `idx_submissions_handle` (zero table scans).
+ * Returns `null` when the handle has no verified breaks.
+ */
+export async function getSolverHistoryData(
+  db: DbClient,
+  rawHandle: string,
+  opts?: { curveId?: CurveId; limit?: number; offset?: number }
+): Promise<SolverHistoryData | null> {
+  const statsRow = await resolveSolverStatsRow(db, rawHandle);
+  if (!statsRow || statsRow.total_solves <= 0) {
+    return null;
+  }
+
+  const handle = statsRow.handle;
+  const safeLimit = Math.min(200, Math.max(1, Math.floor(opts?.limit ?? 100)));
+  const safeOffset = Math.min(10_000, Math.max(0, Math.floor(opts?.offset ?? 0)));
+  const curveFilter = opts?.curveId;
+
+  const historyStmt = curveFilter
+    ? db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM submissions s
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE s.handle = ? AND s.curve_id = ?
+           ORDER BY s.verified_at_ms DESC, s.id DESC
+           LIMIT ? OFFSET ?`
+        )
+        .bind(handle, curveFilter, safeLimit + 1, safeOffset)
+    : db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM submissions s
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE s.handle = ?
+           ORDER BY s.verified_at_ms DESC, s.id DESC
+           LIMIT ? OFFSET ?`
+        )
+        .bind(handle, safeLimit + 1, safeOffset);
+
+  const batchRes = await db.batch([
+    db
+      .prepare(
+        `SELECT curve_id, id AS fastest_proof_id, solve_ms AS fastest_solve_ms,
+                compute_ms AS fastest_compute_ms, utc_date AS fastest_utc_date,
+                solve_count, last_utc_date
+         FROM (
+           SELECT
+             curve_id, id, solve_ms, compute_ms, utc_date,
+             COUNT(*) OVER (PARTITION BY curve_id) AS solve_count,
+             MAX(utc_date) OVER (PARTITION BY curve_id) AS last_utc_date,
+             ROW_NUMBER() OVER (PARTITION BY curve_id ORDER BY solve_ms ASC, verified_at_ms ASC, id ASC) AS rn
+           FROM submissions
+           WHERE handle = ?
+         )
+         WHERE rn = 1`
+      )
+      .bind(handle),
+    db.prepare(
+      `SELECT cr.curve_id, fs.handle AS fastest_handle, fe.handle AS first_ever_handle
+       FROM curve_records cr
+       LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id
+       LEFT JOIN submissions fe ON fe.id = cr.first_ever_submission_id`
+    ),
+    historyStmt,
+    db.prepare(CANARY_BREACHES_SQL),
+  ]);
+
+  const bestRows = (batchRes[0]?.results ?? []) as Array<{
+    curve_id: string;
+    fastest_proof_id: number;
+    fastest_solve_ms: number;
+    fastest_compute_ms: number | null;
+    fastest_utc_date: string;
+    solve_count: number;
+    last_utc_date: string;
+  }>;
+
+  const recordRows = (batchRes[1]?.results ?? []) as Array<{
+    curve_id: string;
+    fastest_handle: string | null;
+    first_ever_handle: string | null;
+  }>;
+
+  const historyRows = (batchRes[2]?.results ?? []) as PublicSubmissionRow[];
+  const breachedCanaries = mapBreachRows((batchRes[3]?.results ?? []) as RawCanaryBreachRow[]);
+
+  const recordMap = new Map(recordRows.map((r) => [r.curve_id, r]));
+
+  const curveBests: SolverCurveBest[] = [];
+  let lastSeenUtcDate = statsRow.first_seen_utc_date;
+  for (const r of bestRows) {
+    if (!isCurveId(r.curve_id)) continue;
+    const rec = recordMap.get(r.curve_id);
+    if (r.last_utc_date > lastSeenUtcDate) {
+      lastSeenUtcDate = r.last_utc_date;
+    }
+    curveBests.push({
+      curveId: r.curve_id,
+      solveCount: r.solve_count,
+      fastestProofId: r.fastest_proof_id,
+      fastestSolveMs: r.fastest_solve_ms,
+      fastestComputeMs: r.fastest_compute_ms ?? null,
+      fastestUtcDate: r.fastest_utc_date,
+      lastUtcDate: r.last_utc_date,
+      holdsAllTimeRecord: rec?.fastest_handle === handle,
+      isFirstEver: rec?.first_ever_handle === handle,
+    });
+  }
+
+  // Order hardest -> easiest so the solver's peak achievements sit at the top
+  curveBests.sort((a, b) => {
+    const ma = getCurveMeta(a.curveId);
+    const mb = getCurveMeta(b.curveId);
+    if (ma.belowProductionLine !== mb.belowProductionLine) {
+      return ma.belowProductionLine ? -1 : 1;
+    }
+    if (ma.effectiveSecurityBits !== mb.effectiveSecurityBits) {
+      return mb.effectiveSecurityBits - ma.effectiveSecurityBits;
+    }
+    return mb.bits - ma.bits;
+  });
+
+  const hasMore = historyRows.length > safeLimit;
+  const pageRows = hasMore ? historyRows.slice(0, safeLimit) : historyRows;
+  const entries = pageRows
+    .filter((r) => isCurveId(r.curve_id))
+    .map((r, i) => mapPublicSubmissionRow(r, safeOffset + i + 1));
+
+  return {
+    handle,
+    totalSolves: statsRow.total_solves,
+    dailyWins: statsRow.daily_wins,
+    curvesBrokenCount: curveBests.length || statsRow.curves_broken_count,
+    firstSeenUtcDate: statsRow.first_seen_utc_date,
+    lastSeenUtcDate,
+    curveBests,
+    entries,
+    hasMore,
+    breachedCanaries,
+  };
+}

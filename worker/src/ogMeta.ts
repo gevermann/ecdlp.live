@@ -4,8 +4,9 @@ import {
   getCurveMeta,
   isCurveId,
   todayUtcDate,
+  validateHandle,
 } from "./curves";
-import { getProofBundleRecord } from "./db/reads";
+import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
@@ -103,7 +104,38 @@ export async function resolveRouteMetaTags(
     }
   }
 
-  // 2. Per-curve challenge page: /curve/:curveId(?date=YYYY-MM-DD)
+  // 2. Per-solver minimal history page: /solver/:handle
+  const rawPathname = url.pathname.replace(/\/+$/, "") || "/";
+  const solverMatch = rawPathname.match(/^\/(?:solver|u)\/([^/]+)$/i);
+  if (solverMatch) {
+    let rawHandle = solverMatch[1];
+    try {
+      rawHandle = decodeURIComponent(rawHandle);
+    } catch {
+      // Keep raw segment if malformed percent-encoding
+    }
+    if (validateHandle(rawHandle)) {
+      const summary = db ? await getSolverMetaSummary(db, rawHandle) : null;
+      const displayHandle = summary?.handle ?? rawHandle;
+      const description = summary
+        ? `${displayHandle}: ${summary.totalSolves} verified elliptic-curve ${summary.totalSolves === 1 ? "break" : "breaks"} across ${summary.curvesBrokenCount} ${summary.curvesBrokenCount === 1 ? "curve" : "curves"} on ecdlp.live (since ${summary.firstSeenUtcDate} UTC).`
+        : `Verified elliptic-curve break history for ${displayHandle} on ecdlp.live.`;
+      return applyEnvironmentMeta(
+        {
+          title: `${displayHandle} | ecdlp.live`,
+          description,
+          canonicalUrl: `${origin}/solver/${encodeURIComponent(displayHandle)}`,
+          ogType: "profile",
+          heading: `${displayHandle} — Verified Breaks`,
+          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+          imageAlt: `Verified elliptic-curve break history for ${displayHandle} on ecdlp.live.`,
+        },
+        opts
+      );
+    }
+  }
+
+  // 3. Per-curve challenge page: /curve/:curveId(?date=YYYY-MM-DD)
   const curveMatch = pathname.match(/^\/curve\/([a-z0-9-]+)$/);
   if (curveMatch && isCurveId(curveMatch[1])) {
     const curveId = curveMatch[1];

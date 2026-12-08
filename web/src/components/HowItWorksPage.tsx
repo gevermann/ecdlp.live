@@ -78,6 +78,11 @@ const API_ENDPOINTS: ReadonlyArray<{
   },
   {
     method: "GET",
+    path: "/api/solver/<handle>?curve=all|<curve_id>&limit=100&offset=0",
+    summary: "Per-handle personal bests across curves and chronological verified proof history.",
+  },
+  {
+    method: "GET",
     path: "/api/proof/<id>/bundle",
     summary: "Standalone offline verification JSON bundle for any recorded proof.",
   },

@@ -220,7 +220,13 @@ export function ProofDetailPage() {
                   id="proof-cert-heading"
                   className="font-editorial text-2xl sm:text-[34px] font-medium tracking-[-0.02em] text-ink leading-tight"
                 >
-                  {bundle.proof.handle} solved {pres.curveName}
+                  <Link
+                    to={`/solver/${encodeURIComponent(bundle.proof.handle)}`}
+                    className="hover:text-oxblood underline decoration-ink/25 hover:decoration-oxblood underline-offset-[5px] decoration-[1px] transition-colors"
+                  >
+                    {bundle.proof.handle}
+                  </Link>{" "}
+                  solved {pres.curveName}
                 </h1>
               </div>
 

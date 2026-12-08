@@ -262,21 +262,28 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                           )}
                         >
                           {entry ? (
-                            <Link
-                              to={`/proof/${entry.id}`}
-                              title={`Inspect & verify proof #${entry.id} (${entry.handle}, ${entry.utcDate} UTC)`}
-                              className="block space-y-0.5 group"
-                            >
-                              <div className="text-xs font-semibold text-ink group-hover:text-oxblood transition-colors tabular whitespace-nowrap">
+                            <div className="space-y-0.5">
+                              <Link
+                                to={`/proof/${entry.id}`}
+                                title={`Inspect & verify proof #${entry.id} (${entry.handle}, ${entry.utcDate} UTC)`}
+                                className="block text-xs font-semibold text-ink hover:text-oxblood transition-colors tabular whitespace-nowrap"
+                              >
                                 {formatDurationMs(entry.solveMs)}
-                              </div>
-                              <div className="text-[11.5px] font-medium text-ink-body truncate max-w-[96px]">
+                              </Link>
+                              <Link
+                                to={`/solver/${encodeURIComponent(entry.handle)}`}
+                                title={`View ${entry.handle}'s verified proof history`}
+                                className="block text-[11.5px] font-medium text-ink-body hover:text-oxblood hover:underline underline-offset-2 decoration-ink/30 truncate max-w-[96px] transition-colors"
+                              >
                                 {entry.handle}
-                              </div>
-                              <div className="text-[11px] text-ink-muted whitespace-nowrap">
+                              </Link>
+                              <Link
+                                to={`/proof/${entry.id}`}
+                                className="block text-[11px] text-ink-muted hover:text-ink tabular whitespace-nowrap transition-colors"
+                              >
                                 {formatReadableUtcDate(entry.utcDate)}
-                              </div>
-                            </Link>
+                              </Link>
+                            </div>
                           ) : (
                             <span className="text-xs text-ink-muted/70">—</span>
                           )}

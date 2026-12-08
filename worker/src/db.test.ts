@@ -2306,4 +2306,160 @@ describe("Database preservation & non-destructive migration invariants", () => {
       curves_broken_count: 4,
     });
   });
+
+  it("serves minimal per-handle history on GET /api/solver/:handle with case-insensitive fallback, curve filtering, pagination, and OG metadata", async () => {
+    const { d1 } = createSqliteTestD1();
+    const day1 = dailyAnchorForDate("2026-12-06");
+    const day2 = dailyAnchorForDate("2026-12-07");
+
+    for (const [anchor, rand] of [
+      [day1, "11".repeat(32)],
+      [day2, "22".repeat(32)],
+    ] as const) {
+      await d1
+        .prepare(
+          `INSERT INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .bind(anchor.round, anchor.utcDate, anchor.beaconTimeSec, rand, "aa".repeat(48), anchor.beaconTimeSec * 1000)
+        .run();
+    }
+
+    const emptyTelemetry = {
+      ip: null, country: null, region: null, city: null, asn: null,
+      asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+    };
+
+    // Record 3 solves across 2 curves for MixedCase handle + 1 faster rival solve on ecdlp-36
+    await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: day1.round,
+      utcDate: day1.utcDate,
+      handle: "Hatted_Magi",
+      signatureHex: "01".repeat(10),
+      publicKeyHex: "02" + "10".repeat(5),
+      verifiedAtMs: day1.beaconTimeSec * 1000 + 2000,
+      solveMs: 2000,
+      computeMs: 500,
+      clientMeta: "browser-wasm-rho",
+      verifiedBy: "ts-ecdsa",
+      telemetry: emptyTelemetry,
+    });
+    await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: day2.round,
+      utcDate: day2.utcDate,
+      handle: "Hatted_Magi",
+      signatureHex: "02".repeat(10),
+      publicKeyHex: "02" + "11".repeat(5),
+      verifiedAtMs: day2.beaconTimeSec * 1000 + 1200,
+      solveMs: 1200,
+      computeMs: 300,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: emptyTelemetry,
+    });
+    await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: day2.round,
+      utcDate: day2.utcDate,
+      handle: "Speedy_Rival",
+      signatureHex: "03".repeat(10),
+      publicKeyHex: "02" + "11".repeat(5),
+      verifiedAtMs: day2.beaconTimeSec * 1000 + 400,
+      solveMs: 400,
+      computeMs: null,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: emptyTelemetry,
+    });
+    await recordVerifiedSubmission(d1, {
+      curveId: "ss-256",
+      round: day2.round,
+      utcDate: day2.utcDate,
+      handle: "Hatted_Magi",
+      signatureHex: "04".repeat(64),
+      publicKeyHex: "02" + "22".repeat(32),
+      verifiedAtMs: day2.beaconTimeSec * 1000 + 428_872,
+      solveMs: 428_872,
+      computeMs: 400_000,
+      clientMeta: "cado-nfs",
+      verifiedBy: "ts-ecdsa",
+      telemetry: emptyTelemetry,
+    });
+
+    const app = createApp();
+    const env = { DB: d1, ENVIRONMENT: "production" };
+
+    // Case-insensitive lookup resolves canonical MixedCase handle
+    const res = await app.fetch(new Request("https://ecdlp.live/api/solver/hatted_magi"), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-tag")).toContain("solver:hatted_magi");
+    const body = (await res.json()) as {
+      handle: string;
+      totalSolves: number;
+      curvesBrokenCount: number;
+      firstSeenUtcDate: string;
+      lastSeenUtcDate: string;
+      curveBests: Array<{
+        curveId: string;
+        solveCount: number;
+        fastestSolveMs: number;
+        holdsAllTimeRecord: boolean;
+      }>;
+      entries: Array<{ curveId: string; utcDate: string; solveMs: number }>;
+      hasMore: boolean;
+    };
+
+    expect(body.handle).toBe("Hatted_Magi");
+    expect(body.totalSolves).toBe(3);
+    expect(body.curvesBrokenCount).toBe(2);
+    expect(body.firstSeenUtcDate).toBe("2026-12-06");
+    expect(body.lastSeenUtcDate).toBe("2026-12-07");
+    expect(body.hasMore).toBe(false);
+
+    // Hardest curve first: SS-256 (record held) -> ECDLP-36 (rival holds record)
+    expect(body.curveBests.map((b) => b.curveId)).toEqual(["ss-256", "ecdlp-36"]);
+    expect(body.curveBests[0]).toMatchObject({
+      curveId: "ss-256",
+      solveCount: 1,
+      fastestSolveMs: 428_872,
+      holdsAllTimeRecord: true,
+    });
+    expect(body.curveBests[1]).toMatchObject({
+      curveId: "ecdlp-36",
+      solveCount: 2,
+      fastestSolveMs: 1200,
+      holdsAllTimeRecord: false,
+    });
+
+    // Chronological newest-first
+    expect(body.entries.map((e) => `${e.curveId}:${e.solveMs}`)).toEqual([
+      "ss-256:428872",
+      "ecdlp-36:1200",
+      "ecdlp-36:2000",
+    ]);
+
+    // Filter by curve + pagination
+    const filtered = await app.fetch(
+      new Request("https://ecdlp.live/api/solver/Hatted_Magi?curve=ecdlp-36&limit=1&offset=0"),
+      env
+    );
+    expect(filtered.status).toBe(200);
+    const filteredBody = (await filtered.json()) as { entries: Array<{ solveMs: number }>; hasMore: boolean };
+    expect(filteredBody.entries.map((e) => e.solveMs)).toEqual([1200]);
+    expect(filteredBody.hasMore).toBe(true);
+
+    // 404 unknown handle & 400 invalid handle
+    const missing = await app.fetch(new Request("https://ecdlp.live/api/solver/nobody_here"), env);
+    expect(missing.status).toBe(404);
+    const bad = await app.fetch(new Request("https://ecdlp.live/api/solver/bad!handle"), env);
+    expect(bad.status).toBe(400);
+
+    // OG metadata resolves canonical handle & verified count
+    const meta = await resolveRouteMetaTags(new URL("https://ecdlp.live/solver/hatted_magi"), d1);
+    expect(meta?.title).toBe("Hatted_Magi | ecdlp.live");
+    expect(meta?.canonicalUrl).toBe("https://ecdlp.live/solver/Hatted_Magi");
+    expect(meta?.description).toContain("3 verified elliptic-curve breaks across 2 curves");
+  });
 });

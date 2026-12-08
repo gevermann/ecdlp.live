@@ -316,8 +316,7 @@ export function HomePage({
           data-testid="latest-achievement-banner"
           className="mt-7"
         >
-          <Link
-            to={`/proof/${latestBiggestAchievement.record.id}`}
+          <div
             style={
               {
                 "--row-wash": latestBiggestAchievement.pres.rowWash,
@@ -325,7 +324,7 @@ export function HomePage({
                 borderLeftColor: latestBiggestAchievement.pres.accent,
               } as CSSProperties
             }
-            className="ledger-specimen-row group flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-[2.5px] px-4 py-4 sm:px-5"
+            className="ledger-specimen-row flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-[2.5px] px-4 py-4 sm:px-5"
           >
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -352,13 +351,20 @@ export function HomePage({
               </div>
 
               <h2 className="font-editorial text-[20px] sm:text-[23px] font-medium tracking-[-0.015em] leading-[1.2] text-ink">
-                <span className="font-semibold">
+                <Link
+                  to={`/solver/${encodeURIComponent(latestBiggestAchievement.record.handle)}`}
+                  className="font-semibold hover:text-oxblood hover:underline underline-offset-4 decoration-ink/30 transition-colors"
+                >
                   {latestBiggestAchievement.record.handle}
-                </span>{" "}
+                </Link>{" "}
                 broke{" "}
-                <span style={{ color: latestBiggestAchievement.pres.accent }}>
+                <Link
+                  to={`/curve/${latestBiggestAchievement.curve.id}`}
+                  style={{ color: latestBiggestAchievement.pres.accent }}
+                  className="hover:underline underline-offset-4"
+                >
                   {latestBiggestAchievement.pres.curveName}
-                </span>{" "}
+                </Link>{" "}
                 in{" "}
                 <span className="tabular">
                   {formatDurationMs(latestBiggestAchievement.record.solveMs)}
@@ -377,11 +383,14 @@ export function HomePage({
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-oxblood whitespace-nowrap shrink-0 self-start sm:self-center">
+            <Link
+              to={`/proof/${latestBiggestAchievement.record.id}`}
+              className="group inline-flex items-center gap-1.5 text-xs font-medium text-oxblood hover:underline underline-offset-4 whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
               <span>Inspect proof #{latestBiggestAchievement.record.id}</span>
               <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-            </div>
-          </Link>
+            </Link>
+          </div>
         </aside>
       )}
 

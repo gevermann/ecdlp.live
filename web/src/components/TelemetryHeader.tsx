@@ -103,7 +103,9 @@ export function TelemetryHeader({ width = "default" }: TelemetryHeaderProps) {
     normalized === "/pairing-friendly" ||
     normalized === "/bls12-381" ||
     normalized.startsWith("/curve/") ||
-    normalized.startsWith("/proof/");
+    normalized.startsWith("/proof/") ||
+    normalized.startsWith("/solver/") ||
+    normalized.startsWith("/u/");
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(

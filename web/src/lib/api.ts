@@ -341,6 +341,49 @@ export async function fetchCurveDetail(
   return data;
 }
 
+export interface SolverCurveBest {
+  curveId: CurveId;
+  solveCount: number;
+  fastestProofId: number;
+  fastestSolveMs: number;
+  fastestComputeMs: number | null;
+  fastestUtcDate: string;
+  lastUtcDate: string;
+  holdsAllTimeRecord: boolean;
+  isFirstEver: boolean;
+}
+
+export interface SolverHistoryResponse {
+  handle: string;
+  totalSolves: number;
+  dailyWins: number;
+  curvesBrokenCount: number;
+  firstSeenUtcDate: string;
+  lastSeenUtcDate: string;
+  curveBests: SolverCurveBest[];
+  entries: LeaderboardEntry[];
+  hasMore: boolean;
+  breachedCanaries: BreachedCanaryAlert[];
+}
+
+export async function fetchSolverHistory(
+  handle: string,
+  opts?: { curve?: CurveId | "all"; limit?: number; offset?: number },
+  signal?: AbortSignal
+): Promise<SolverHistoryResponse> {
+  const params = new URLSearchParams();
+  if (opts?.curve && opts.curve !== "all") params.set("curve", opts.curve);
+  if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+  if (opts?.offset !== undefined && opts.offset > 0) params.set("offset", String(opts.offset));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const resp = await fetch(`/api/solver/${encodeURIComponent(handle)}${qs}`, { signal });
+  const data = (await resp.json()) as SolverHistoryResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
 export async function fetchHallOfFame(signal?: AbortSignal): Promise<HallOfFameResponse> {
   const resp = await fetch("/api/hall-of-fame", { signal });
   const data = (await resp.json()) as HallOfFameResponse & { error?: string };

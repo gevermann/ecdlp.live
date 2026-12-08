@@ -1,0 +1,513 @@
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { Link, useParams } from "react-router";
+import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
+import { CurveGlyph } from "@/components/CurveGlyph";
+import { Button } from "@/components/ui/button";
+import {
+  ApiError,
+  fetchSolverHistory,
+  type BreachedCanaryAlert,
+  type LeaderboardEntry,
+  type SolverHistoryResponse,
+} from "@/lib/api";
+import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
+import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import { useProofAudit } from "@/lib/useProofAudit";
+import { validateHandle, type CurveId } from "@worker/curves";
+
+interface SolverProfilePageProps {
+  onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
+}
+
+function formatSolverMetaCaption(clientMeta: string | null): string | null {
+  if (!clientMeta) return null;
+  const trimmed = clientMeta.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("browser-wasm-mov")) return "browser MOV (WASM)";
+  if (trimmed.startsWith("browser-wasm-rho")) return "browser rho (WASM)";
+  return trimmed;
+}
+
+const PAGE_SIZE = 100;
+
+export function SolverProfilePage({ onBreachedCanaries }: SolverProfilePageProps) {
+  const { handle: rawParam = "" } = useParams<{ handle: string }>();
+  const rawHandle = rawParam.trim();
+  const isHandleValid = validateHandle(rawHandle);
+
+  const [data, setData] = useState<SolverHistoryResponse | null>(null);
+  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [curveFilter, setCurveFilter] = useState<CurveId | "all">("all");
+  const [loading, setLoading] = useState<boolean>(isHandleValid);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [notFound, setNotFound] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(
+    isHandleValid ? null : "Invalid solver handle."
+  );
+
+  const { auditState, verifyProof } = useProofAudit();
+
+  // Reset filter when navigating between handles
+  useEffect(() => {
+    setCurveFilter("all");
+  }, [rawHandle]);
+
+  const load = useCallback(
+    async (curve: CurveId | "all", signal?: AbortSignal) => {
+      if (!isHandleValid) {
+        setLoading(false);
+        setNotFound(false);
+        setError("Invalid solver handle.");
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      setNotFound(false);
+      try {
+        const res = await fetchSolverHistory(
+          rawHandle,
+          { curve, limit: PAGE_SIZE, offset: 0 },
+          signal
+        );
+        if (signal?.aborted) return;
+        setData(res);
+        setEntries(res.entries);
+        setHasMore(res.hasMore);
+        onBreachedCanaries?.(res.breachedCanaries ?? []);
+      } catch (err) {
+        if (signal?.aborted) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setNotFound(true);
+          setData(null);
+          setEntries([]);
+          setHasMore(false);
+        } else {
+          setError(err instanceof Error ? err.message : "Could not load solver history");
+        }
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [rawHandle, isHandleValid, onBreachedCanaries]
+  );
+
+  useEffect(() => {
+    const ac = new AbortController();
+    void load(curveFilter, ac.signal);
+    return () => ac.abort();
+  }, [load, curveFilter]);
+
+  async function loadMore() {
+    if (!data || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchSolverHistory(data.handle, {
+        curve: curveFilter,
+        limit: PAGE_SIZE,
+        offset: entries.length,
+      });
+      setEntries((prev) => {
+        const seen = new Set(prev.map((e) => e.id));
+        return [...prev, ...res.entries.filter((e) => !seen.has(e.id))];
+      });
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load earlier proofs");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const displayHandle = data?.handle ?? rawHandle;
+  const dateRange =
+    data && data.firstSeenUtcDate === data.lastSeenUtcDate
+      ? formatReadableUtcDate(data.firstSeenUtcDate)
+      : data
+        ? `${formatReadableUtcDate(data.firstSeenUtcDate)} – ${formatReadableUtcDate(data.lastSeenUtcDate)}`
+        : null;
+
+  return (
+    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-7 sm:px-8 space-y-10">
+      <div>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to leaderboard</span>
+        </Link>
+      </div>
+
+      {loading && !data ? (
+        <div className="space-y-4">
+          <div className="h-9 w-48 bg-linen/60 animate-pulse rounded-[2px]" />
+          <div className="h-4 w-72 bg-linen/45 animate-pulse rounded-[2px]" />
+          <div className="space-y-[2px] pt-3">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="h-10 bg-linen/30 animate-pulse" />
+            ))}
+          </div>
+        </div>
+      ) : notFound ? (
+        <section className="space-y-3 py-4">
+          <h1 className="font-editorial text-[30px] sm:text-[36px] font-medium tracking-[-0.02em] text-ink leading-tight">
+            {rawHandle}
+          </h1>
+          <p className="text-sm text-ink-muted">
+            No verified breaks recorded for this handle.
+          </p>
+        </section>
+      ) : error && !data ? (
+        <div className="border-y border-crimson/30 py-3.5 flex items-center justify-between gap-3 text-sm text-crimson">
+          <span>{error}</span>
+          {isHandleValid && (
+            <Button variant="outline" size="sm" onClick={() => void load(curveFilter)}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry</span>
+            </Button>
+          )}
+        </div>
+      ) : data ? (
+        <>
+          {/* Minimal Editorial Masthead */}
+          <section className="space-y-2">
+            <h1 className="font-editorial text-[30px] sm:text-[38px] font-medium tracking-[-0.02em] text-ink leading-[1.08]">
+              {displayHandle}
+            </h1>
+            <p className="text-xs text-ink-muted tabular">
+              <span>
+                {data.totalSolves} verified {data.totalSolves === 1 ? "proof" : "proofs"}
+              </span>
+              <span className="mx-1.5 text-ink/30">·</span>
+              <span>
+                {data.curvesBrokenCount} {data.curvesBrokenCount === 1 ? "curve" : "curves"}
+              </span>
+              {data.dailyWins > 0 && (
+                <>
+                  <span className="mx-1.5 text-ink/30">·</span>
+                  <span>
+                    {data.dailyWins} daily {data.dailyWins === 1 ? "win" : "wins"}
+                  </span>
+                </>
+              )}
+              {dateRange && (
+                <>
+                  <span className="mx-1.5 text-ink/30">·</span>
+                  <span>{dateRange}</span>
+                </>
+              )}
+            </p>
+          </section>
+
+          {/* Compact Personal Bests Strip (hardest -> easiest, open-paper mineral washes) */}
+          {data.curveBests.length > 0 && (
+            <section aria-label="Personal bests by curve" className="space-y-1.5">
+              <div className="flex items-baseline justify-between px-3 sm:px-3.5 text-xs text-ink-muted">
+                <span className="pl-[22px]">Curves broken</span>
+                <span className="pr-6">Fastest</span>
+              </div>
+              <ul className="space-y-[2px]">
+                {data.curveBests.map((item) => {
+                  const pres = CURVE_PRESENTATION[item.curveId];
+                  const washStyle = {
+                    "--row-wash": pres.rowWash,
+                    "--row-wash-hover": pres.rowWashHover,
+                  } as CSSProperties;
+
+                  return (
+                    <li key={item.curveId}>
+                      <div
+                        style={washStyle}
+                        className="ledger-specimen-row flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 px-3 sm:px-3.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                          <CurveGlyph
+                            curveId={item.curveId}
+                            color={pres.accent}
+                            size={14}
+                          />
+                          <Link
+                            to={`/curve/${item.curveId}`}
+                            className="text-[14px] font-semibold tracking-[-0.01em] text-ink hover:text-oxblood transition-colors"
+                          >
+                            {pres.curveName}
+                          </Link>
+                          {item.holdsAllTimeRecord && (
+                            <span className="font-editorial italic text-[12px] text-oxblood">
+                              Record
+                            </span>
+                          )}
+                          <span className="text-[11.5px] text-ink-muted tabular">
+                            {item.solveCount}×
+                          </span>
+                        </div>
+
+                        <Link
+                          to={`/proof/${item.fastestProofId}`}
+                          title={`Inspect fastest ${pres.curveName} proof #${item.fastestProofId}`}
+                          className="group inline-flex items-center gap-2 text-right whitespace-nowrap shrink-0"
+                        >
+                          <span className="text-[13px] font-semibold text-ink group-hover:text-oxblood transition-colors tabular">
+                            {formatDurationMs(item.fastestSolveMs)}
+                          </span>
+                          <span className="hidden sm:inline text-[11.5px] text-ink-muted tabular">
+                            {formatReadableUtcDate(item.fastestUtcDate)}
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 text-ink-muted/75 group-hover:text-oxblood transition-transform duration-150 group-hover:translate-x-0.5" />
+                        </Link>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {/* Chronological Proof History */}
+          <section aria-labelledby="solver-history-heading" className="space-y-4">
+            <div className="space-y-3">
+              <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32" />
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                <h2
+                  id="solver-history-heading"
+                  className="font-editorial text-[22px] sm:text-[24px] font-medium tracking-[-0.015em] text-ink leading-tight"
+                >
+                  Proof history
+                </h2>
+
+                {data.curveBests.length > 1 && (
+                  <div
+                    role="tablist"
+                    aria-label="Filter proofs by curve"
+                    className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={curveFilter === "all"}
+                      onClick={() => setCurveFilter("all")}
+                      className={cn(
+                        "cursor-pointer transition-colors",
+                        curveFilter === "all"
+                          ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
+                          : "text-ink-faint hover:text-ink"
+                      )}
+                    >
+                      all ({data.totalSolves})
+                    </button>
+                    {data.curveBests.map((item) => (
+                      <button
+                        key={item.curveId}
+                        type="button"
+                        role="tab"
+                        aria-selected={curveFilter === item.curveId}
+                        onClick={() => setCurveFilter(item.curveId)}
+                        className={cn(
+                          "cursor-pointer whitespace-nowrap transition-colors",
+                          curveFilter === item.curveId
+                            ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
+                            : "text-ink-faint hover:text-ink"
+                        )}
+                      >
+                        {CURVE_PRESENTATION[item.curveId].curveName.split(" ")[0]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {loading ? (
+              <p className="py-4 text-xs text-ink-muted">Loading proofs…</p>
+            ) : entries.length === 0 ? (
+              <p className="py-4 text-xs text-ink-muted">No proofs for this curve.</p>
+            ) : (
+              <>
+                {/* Mobile list (< sm) */}
+                <ul className="sm:hidden divide-y divide-ink/8 border-t-[1.5px] border-t-ink/24 border-b border-b-ink/18">
+                  {entries.map((entry) => {
+                    const pres = CURVE_PRESENTATION[entry.curveId];
+                    const audit = auditState[entry.id];
+                    const metaCaption = formatSolverMetaCaption(entry.clientMeta);
+                    return (
+                      <li key={entry.id} className="py-3 space-y-1.5 text-xs">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <Link
+                            to={`/curve/${entry.curveId}`}
+                            className="inline-flex items-center gap-1.5 font-semibold text-ink hover:text-oxblood"
+                          >
+                            <CurveGlyph curveId={entry.curveId} color={pres.accent} size={13} />
+                            <span>{pres.curveName}</span>
+                          </Link>
+                          <div className="text-right tabular">
+                            <span className="font-semibold text-ink">
+                              {formatDurationMs(entry.solveMs)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {metaCaption && (
+                          <div className="text-[11.5px] text-ink-muted truncate">{metaCaption}</div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-3 text-[11.5px]">
+                          <span className="text-ink-muted tabular">
+                            {formatReadableUtcDate(entry.utcDate)} UTC
+                          </span>
+                          <div className="inline-flex items-center gap-3">
+                            {audit?.status === "valid" ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-moss">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Verified
+                              </span>
+                            ) : audit?.status === "invalid" ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-crimson">
+                                <AlertCircle className="h-3.5 w-3.5" />
+                                Mismatch
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={audit?.status === "checking" || !entry.beaconRandomnessHex}
+                                onClick={() => void verifyProof(entry)}
+                                className="editorial-link text-xs text-ink-secondary cursor-pointer disabled:opacity-40"
+                              >
+                                {audit?.status === "checking" ? "Verifying…" : "Verify"}
+                              </button>
+                            )}
+                            <Link
+                              to={`/proof/${entry.id}`}
+                              className="inline-flex items-center gap-0.5 text-xs font-medium text-oxblood hover:underline"
+                            >
+                              <span>Proof</span>
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Link>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {/* Desktop booktabs table (>= sm) */}
+                <div className="hidden sm:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs border-b border-ink/18">
+                    <thead>
+                      <tr className="border-b-[1.5px] border-ink/26 text-[11.5px] text-ink-muted">
+                        <th className="py-2 pr-3 font-normal w-[132px]">Date</th>
+                        <th className="py-2 px-3 font-normal w-[190px]">Curve</th>
+                        <th className="py-2 px-3 font-normal">Solve time</th>
+                        <th className="py-2 pl-3 text-right font-normal w-[195px]">Proof</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink/8">
+                      {entries.map((entry) => {
+                        const pres = CURVE_PRESENTATION[entry.curveId];
+                        const audit = auditState[entry.id];
+                        const metaCaption = formatSolverMetaCaption(entry.clientMeta);
+                        return (
+                          <tr key={entry.id} className="hover:bg-linen/35 transition-colors">
+                            <td className="py-3 pr-3 text-ink-muted tabular whitespace-nowrap align-top">
+                              {formatReadableUtcDate(entry.utcDate)}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap align-top">
+                              <Link
+                                to={`/curve/${entry.curveId}`}
+                                className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-oxblood transition-colors"
+                              >
+                                <CurveGlyph
+                                  curveId={entry.curveId}
+                                  color={pres.accent}
+                                  size={13}
+                                />
+                                <span>{pres.curveName}</span>
+                              </Link>
+                            </td>
+                            <td className="py-3 px-3 align-top">
+                              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                                <span className="font-medium text-ink tabular whitespace-nowrap">
+                                  {formatDurationMs(entry.solveMs)}
+                                </span>
+                                {entry.computeMs !== null && (
+                                  <span
+                                    title="Self-reported local compute time (unverified)"
+                                    className="text-[11.5px] text-ink-muted tabular whitespace-nowrap"
+                                  >
+                                    compute {formatDurationMs(entry.computeMs)}
+                                  </span>
+                                )}
+                              </div>
+                              {metaCaption && (
+                                <div
+                                  title={entry.clientMeta ?? undefined}
+                                  className="mt-0.5 text-[11.5px] text-ink-muted truncate max-w-[340px]"
+                                >
+                                  {metaCaption}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 pl-3 text-right whitespace-nowrap align-top">
+                              <div className="inline-flex items-center gap-3.5">
+                                {audit?.status === "valid" ? (
+                                  <span
+                                    title={audit.label}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-moss"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Verified
+                                  </span>
+                                ) : audit?.status === "invalid" ? (
+                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-crimson">
+                                    <AlertCircle className="h-3.5 w-3.5" />
+                                    Mismatch
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      audit?.status === "checking" || !entry.beaconRandomnessHex
+                                    }
+                                    onClick={() => void verifyProof(entry)}
+                                    className="editorial-link text-xs text-ink-secondary cursor-pointer disabled:opacity-40"
+                                  >
+                                    {audit?.status === "checking" ? "Verifying…" : "Verify signature"}
+                                  </button>
+                                )}
+                                <Link
+                                  to={`/proof/${entry.id}`}
+                                  title={`Inspect proof #${entry.id}`}
+                                  className="inline-flex items-center gap-0.5 text-xs font-medium text-oxblood hover:underline"
+                                >
+                                  <span>#{entry.id}</span>
+                                  <ArrowUpRight className="h-3 w-3" />
+                                </Link>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {hasMore && (
+                  <div className="pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={loadingMore}
+                      onClick={() => void loadMore()}
+                    >
+                      {loadingMore ? "Loading earlier proofs…" : "Load earlier proofs"}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </>
+      ) : null}
+    </main>
+  );
+}

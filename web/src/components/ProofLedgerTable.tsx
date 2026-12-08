@@ -45,9 +45,12 @@ export function ProofLedgerTable({
                   <span className="text-oxblood font-semibold tabular">
                     #{entry.rank}
                   </span>
-                  <span className="font-semibold text-ink truncate">
+                  <Link
+                    to={`/solver/${encodeURIComponent(entry.handle)}`}
+                    className="font-semibold text-ink hover:text-oxblood hover:underline underline-offset-4 decoration-ink/30 truncate transition-colors"
+                  >
                     {entry.handle}
-                  </span>
+                  </Link>
                   {showCurveColumn && (
                     <span className="text-[11.5px] text-ink-muted shrink-0">
                       · {CURVE_PRESENTATION[entry.curveId].curveName}
@@ -148,9 +151,12 @@ export function ProofLedgerTable({
                   </td>
                   <td className="py-3 px-3 max-w-[290px] align-top">
                     <div className="flex items-baseline gap-2 min-w-0">
-                      <span className="font-medium text-ink truncate">
+                      <Link
+                        to={`/solver/${encodeURIComponent(entry.handle)}`}
+                        className="font-medium text-ink hover:text-oxblood hover:underline underline-offset-4 decoration-ink/30 truncate transition-colors"
+                      >
                         {entry.handle}
-                      </span>
+                      </Link>
                       {showDateSubtitle && (
                         <span className="text-[11.5px] text-ink-muted tabular shrink-0">
                           {formatReadableUtcDate(entry.utcDate)}
