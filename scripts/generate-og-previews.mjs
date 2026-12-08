@@ -218,13 +218,13 @@ async function buildMockOverviewPayload() {
 
 function buildOgCaptureCss(track) {
   const isPairing = track === "pairing";
-  const headerHeight = isPairing ? "46px" : "38px";
-  const rowPadY = isPairing ? "6.8px" : "2.5px";
-  const birdHeight = isPairing ? "58px" : "42px";
-  const heroPadTop = isPairing ? "13px" : "6px";
-  const heroPadBottom = isPairing ? "7px" : "3px";
-  const nameFontSize = isPairing ? "14px" : "12.5px";
-  const useCaseFontSize = isPairing ? "12px" : "11px";
+  const headerHeight = isPairing ? "42px" : "36px";
+  const rowPadY = isPairing ? "4.4px" : "1.75px";
+  const birdHeight = isPairing ? "52px" : "40px";
+  const heroPadTop = isPairing ? "10px" : "5px";
+  const heroPadBottom = isPairing ? "4px" : "2px";
+  const nameFontSize = isPairing ? "13.5px" : "12px";
+  const useCaseFontSize = isPairing ? "11.5px" : "10.5px";
 
   return `
     html, body {

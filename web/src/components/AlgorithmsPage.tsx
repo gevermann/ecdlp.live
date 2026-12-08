@@ -152,17 +152,17 @@ const ALGORITHMS: AlgoEntry[] = [
     ),
   },
   {
-    name: "exTNFS / SexTNFS",
+    name: "exTNFS / Special exTNFS",
     time: "L[1/3, c]",
     memory: "Sub-exponential",
-    model: "Composite k (MNT4, BN, BLS12)",
+    model: "Composite k (MNT6, BN, BLS12)",
     notes: (
       <>
         Stronger variants of the Number Field Sieve (Kim &amp; Barbulescu, 2016) that exploit
-        pairing-friendly curves whose extension degree k factors (such as k = 4 or k = 12) and
-        whose primes come from structured polynomials. These attacks cut BN254 from its original
-        ~128-bit target down to ~100 bits and prompted newer curves like BLS12-381 to widen their
-        base prime to 381 bits.
+        pairing-friendly curves whose extension degree k factors into coprime parts (such as k = 6
+        or k = 12) and whose primes come from structured polynomials. These attacks cut BN254 from
+        its original ~128-bit target down to ~100 bits and prompted newer curves like BLS12-381 to
+        widen their base prime to 381 bits.
       </>
     ),
   },
@@ -490,7 +490,8 @@ export function AlgorithmsPage() {
             infeasible to evaluate. Pairing-friendly families deliberately select a small embedding
             degree <code className="font-mono text-[12px] text-ink">k</code> (
             <code className="font-mono text-[12px] text-ink">k = 2</code> on supersingular curves,{" "}
-            <code className="font-mono text-[12px] text-ink">k = 4</code> on MNT4,{" "}
+            <code className="font-mono text-[12px] text-ink">k = 3</code> on Cocks-Pinch,{" "}
+            <code className="font-mono text-[12px] text-ink">k = 4, 6</code> on MNT4/MNT6,{" "}
             <code className="font-mono text-[12px] text-ink">k = 12</code> on BN and BLS12) so an
             efficient bilinear pairing{" "}
             <code className="font-mono text-[12px] text-ink">
@@ -592,7 +593,7 @@ export function AlgorithmsPage() {
               <code className="font-mono text-[11px]">
                 <FieldStar exp="12" />
               </code>{" "}
-              to 4,569 bits against SexTNFS while keeping the subgroup order{" "}
+              to 4,569 bits against Special exTNFS while keeping the subgroup order{" "}
               <code className="font-mono text-[11px]">r</code> at 255 bits; secures drand quicknet,
               Ethereum consensus, and Zcash.
             </p>
@@ -600,7 +601,7 @@ export function AlgorithmsPage() {
         </div>
       </section>
 
-      {/* Complete 29-Curve Domain Parameter Ledger */}
+      {/* Complete 32-Curve Domain Parameter Ledger */}
       <section id="parameters" className="space-y-6 scroll-mt-20">
         <div className="max-w-[70ch] space-y-2">
           <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />

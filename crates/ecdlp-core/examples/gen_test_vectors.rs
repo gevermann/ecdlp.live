@@ -98,6 +98,10 @@ fn main() {
         (CurveId::P160, "00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4"),
         (CurveId::P192, "5566778899aabbccddeeff00112233445566778899aabbcc"),
         (
+            CurveId::BrainpoolP256r1,
+            "66778899aabbccddeeff00112233445566778899aabbccddeeff001122334455",
+        ),
+        (
             CurveId::P521,
             "00aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aa",
         ),
@@ -108,6 +112,11 @@ fn main() {
         (
             CurveId::Ss320,
             "112233445566778899aabbccddeeff00112233445566778899aabbccddeeff001122334455667781",
+        ),
+        (CurveId::Cp3240, "112233445566778899aabbccddeef1"),
+        (
+            CurveId::Mnt6159,
+            "112233445566778899aabbccddeeff0011223341",
         ),
         (
             CurveId::Ss384,

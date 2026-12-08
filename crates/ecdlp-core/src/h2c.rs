@@ -1,9 +1,9 @@
-//! Full IETF RFC 9380 hash-to-curve across all 24 ecdlp.live curves (13 Prime + 11 Pairing-friendly):
-//! - Production Prime curves: official RFC 9380 §8 suites (P-256, P-384, secp256k1, Ed25519)
-//! - Daily & stepping Prime curves (h = 1) + MNT4-126 (a = p - 3, h = 1): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
+//! Full IETF RFC 9380 hash-to-curve across all 32 ecdlp.live curves (19 Prime + 13 Pairing-friendly):
+//! - Production Prime curves: official RFC 9380 §8 suites (P-256, P-384, P-521, secp256k1, Ed25519, Ed448) + §6.6.2 SSWU (BrainpoolP256r1)
+//! - Daily & stepping Prime curves: RFC 9380 §6.6.2 SSWU (XMD:SHA-256) + §6.6.1 SVDW on secp144k1
 //! - Pairing-friendly curves (G1 prime-order r subgroup):
-//!   - SS-36, SS-52, SS-128, SS-192, SS-256 (y^2 = x^3 + x, h = 4): RFC 9380 §6.6.1 SVDW (XMD:SHA-256) + [4]P cofactor clear
-//!   - MNT4-126 (ordinary k = 4, a = p - 3, h = 1): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
+//!   - SS-36, SS-52, SS-128, SS-192, SS-256, SS-320, SS-384 (y^2 = x^3 + x, h = 4): RFC 9380 §6.6.1 SVDW (XMD:SHA-256) + [4]P cofactor clear
+//!   - MNT4-126 (ordinary k = 4, h = 1), CP3-240 (ordinary k = 3, h = 122b), MNT6-159 (ordinary k = 6, h = 3): RFC 9380 §6.6.2 SSWU (XMD:SHA-256)
 //!   - BN-128, BN254 (y^2 = x^3 + 3, h = 1): RFC 9380 §6.6.1 SVDW (XMD:SHA-256)
 //!   - BLS12-381 G1 (y^2 = x^3 + 4, h = 126b): official RFC 9380 §8.8.1 BLS12381G1_XMD:SHA-256_SSWU_RO_
 
@@ -40,6 +40,7 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ed25519 => b"ECDLP.LIVE-V1-with-edwards25519_XMD:SHA-512_ELL2_RO_",
         CurveId::Secp256k1 => b"ECDLP.LIVE-V1-with-secp256k1_XMD:SHA-256_SSWU_RO_",
         CurveId::P256 => b"ECDLP.LIVE-V1-with-P256_XMD:SHA-256_SSWU_RO_",
+        CurveId::BrainpoolP256r1 => b"ECDLP.LIVE-V1-with-BRAINPOOLP256R1_XMD:SHA-256_SSWU_RO_",
         CurveId::P384 => b"ECDLP.LIVE-V1-with-P384_XMD:SHA-384_SSWU_RO_",
         CurveId::Ed448 => b"ECDLP.LIVE-V1-with-edwards448_XOF:SHAKE256_ELL2_RO_",
         CurveId::P521 => b"ECDLP.LIVE-V1-with-P521_XMD:SHA-512_SSWU_RO_",
@@ -50,6 +51,8 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ss256 => b"ECDLP.LIVE-V1-with-SS256_XMD:SHA-256_SVDW_RO_",
         CurveId::Mnt4126 => b"ECDLP.LIVE-V1-with-MNT4126G1_XMD:SHA-256_SSWU_RO_",
         CurveId::Ss320 => b"ECDLP.LIVE-V1-with-SS320_XMD:SHA-256_SVDW_RO_",
+        CurveId::Cp3240 => b"ECDLP.LIVE-V1-with-CP3240G1_XMD:SHA-256_SSWU_RO_",
+        CurveId::Mnt6159 => b"ECDLP.LIVE-V1-with-MNT6159G1_XMD:SHA-256_SSWU_RO_",
         CurveId::Ss384 => b"ECDLP.LIVE-V1-with-SS384_XMD:SHA-256_SVDW_RO_",
         CurveId::Bn128 => b"ECDLP.LIVE-V1-with-BN128G1_XMD:SHA-256_SVDW_RO_",
         CurveId::Bn254 => b"ECDLP.LIVE-V1-with-BN254G1_XMD:SHA-256_SVDW_RO_",

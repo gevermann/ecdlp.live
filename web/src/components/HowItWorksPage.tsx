@@ -112,13 +112,13 @@ const API_ENDPOINTS: ReadonlyArray<{
   },
   {
     method: "POST",
-    path: "/api/special/submissions",
-    body: "{ slug, handle, signature_hex, public_key_hex? }",
+    path: "/api/special/<slug>/submissions",
+    body: "{ handle, signature_hex, public_key_hex? }",
     summary: "Submit a signature for a Vault key (always enters offline validation, HTTP 202, before publishing or flipping the global canary).",
   },
   {
     method: "GET",
-    path: "/api/submissions/pending/<receipt_token>",
+    path: "/api/pending-status/<receipt_token>",
     summary: "Poll private offline-validation status for a quarantined submission using its opaque receipt token.",
   },
 ];
@@ -189,11 +189,12 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             tracks: {PRIME_CURVES.length} plain prime-field curves (from ECDLP-36 through GPU
             marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109, secp112r1, Curve125,
             ECCp-131, secp144k1, P-160, and P-192, and production curves Ed25519, secp256k1, P-256,
-            P-384, Ed448, and P-521) and {PAIRING_CURVES.length}{" "}
+            BrainpoolP256r1, P-384, Ed448, and P-521) and {PAIRING_CURVES.length}{" "}
             <Link to="/pairings" className="editorial-link text-oxblood">
               pairing-friendly curves
             </Link>{" "}
-            (from SS-36 through SS-384, MNT4-126, and BN-128 to production canaries BN254 and BLS12-381).
+            (from SS-36 through SS-384, MNT4-126, CP3-240, MNT6-159, and BN-128 to production
+            canaries BN254 and BLS12-381).
           </p>
 
           <p>
@@ -455,9 +456,10 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
                 . Standard production curves (Ed25519, secp256k1, P-256, P-384, Ed448, P-521, and
-                BLS12-381 G<Sub>1</Sub>) use official §8 suites; other prime curves and MNT4-126 use
-                §6.6.2 SSWU (with cofactor clearing <code className="font-mono">[4]P</code> on
-                Curve125), while <code className="font-mono">secp144k1</code> (
+                BLS12-381 G<Sub>1</Sub>) use official §8 suites; other prime curves, BrainpoolP256r1,
+                MNT4-126, CP3-240, and MNT6-159 use §6.6.2 SSWU (with cofactor clearing{" "}
+                <code className="font-mono">[h]P</code> where <code className="font-mono">h &gt; 1</code>
+                ), while <code className="font-mono">secp144k1</code> (
                 <code className="font-mono">a = 0</code>) and the supersingular and BN curves use
                 §6.6.1 SVDW with cofactor clearing <code className="font-mono">[h]P</code>.
               </p>

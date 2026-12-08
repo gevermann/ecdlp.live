@@ -170,6 +170,13 @@
   --tone-plum-wash-hover: rgba(100, 18, 60, 0.225);
   --tone-plum-border: rgba(100, 18, 60, 0.40);
 
+  --tone-mulberry-accent: #541348;
+  --tone-mulberry-tint: rgba(84, 19, 72, 0.19);
+  --tone-mulberry-bg: rgba(84, 19, 72, 0.15);
+  --tone-mulberry-wash: linear-gradient(90deg, rgba(84, 19, 72, 0.20) 0%, rgba(84, 19, 72, 0.122) 60%, rgba(84, 19, 72, 0.062) 100%);
+  --tone-mulberry-wash-hover: rgba(84, 19, 72, 0.23);
+  --tone-mulberry-border: rgba(84, 19, 72, 0.41);
+
   --tone-amethyst-accent: #441452;
   --tone-amethyst-tint: rgba(68, 20, 82, 0.19);
   --tone-amethyst-bg: rgba(68, 20, 82, 0.155);
@@ -363,6 +370,13 @@
   --tone-plum-wash: linear-gradient(90deg, rgba(200, 111, 158, 0.228) 0%, rgba(200, 111, 158, 0.14) 60%, rgba(200, 111, 158, 0.074) 100%);
   --tone-plum-wash-hover: rgba(200, 111, 158, 0.27);
   --tone-plum-border: rgba(200, 111, 158, 0.39);
+
+  --tone-mulberry-accent: #be76b4;
+  --tone-mulberry-tint: rgba(190, 118, 180, 0.22);
+  --tone-mulberry-bg: rgba(190, 118, 180, 0.152);
+  --tone-mulberry-wash: linear-gradient(90deg, rgba(190, 118, 180, 0.232) 0%, rgba(190, 118, 180, 0.142) 60%, rgba(190, 118, 180, 0.076) 100%);
+  --tone-mulberry-wash-hover: rgba(190, 118, 180, 0.275);
+  --tone-mulberry-border: rgba(190, 118, 180, 0.40);
 
   --tone-amethyst-accent: #b47ec9;
   --tone-amethyst-tint: rgba(180, 126, 201, 0.22);

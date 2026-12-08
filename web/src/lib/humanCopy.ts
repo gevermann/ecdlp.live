@@ -16,6 +16,7 @@ export type CurveTone =
   | "rose"
   | "burgundy"
   | "plum"
+  | "mulberry"
   | "amethyst"
   | "indigo"
   | "prussian";
@@ -231,6 +232,16 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2¹²⁸",
     log2Work: 128,
   },
+  brainpoolp256r1: {
+    curveName: "BrainpoolP256r1",
+    specAlias: "RFC 5639",
+    useCase: "European eID, German BSI, verifiable random prime",
+    mobileSummary: "European eID · BSI · random prime",
+    bandLabel: "Production",
+    ...toneTokens("mulberry", "#541348"),
+    rhoShort: "2¹²⁸",
+    log2Work: 128,
+  },
   p384: {
     curveName: "P-384",
     specAlias: "NIST secp384r1",
@@ -261,7 +272,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2²⁶¹",
     log2Work: 261,
   },
-  // Pairing-friendly parallel track (11 curves: 9 above Production Use Line + 2 canaries)
+  // Pairing-friendly parallel track (13 curves: 11 above Production Use Line + 2 canaries)
   "ss-36": {
     curveName: "SS-36",
     specAlias: null,
@@ -374,13 +385,49 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
       targetLabel: "target field (640-bit NFS)",
     },
   },
+  "cp3-240": {
+    curveName: "CP3-240",
+    specAlias: "D=7",
+    useCase: "Cocks-Pinch k=3 · 720-bit target field (random prime)",
+    mobileSummary: "Cocks-Pinch k=3 · 720-bit field",
+    bandLabel: "Legacy",
+    ...toneTokens("copper", "#A2350D"),
+    rhoShort: "~2⁵⁷",
+    rhoApprox: true,
+    log2Work: 57,
+    embeddingDegree: 3,
+    secondaryFrontLabel: "59-bit curve subgroup vs. ~57-bit general NFS precomp (720-bit target field)",
+    pairingComparison: {
+      groupBits: 59,
+      targetBits: 57,
+      targetLabel: "target field (720-bit NFS)",
+    },
+  },
+  "mnt6-159": {
+    curveName: "MNT6-159",
+    specAlias: null,
+    useCase: "Ordinary k=6 · 954-bit target field (composite exTNFS)",
+    mobileSummary: "Ordinary k=6 · 954-bit field",
+    bandLabel: "Legacy",
+    ...toneTokens("vermilion", "#A32C12"),
+    rhoShort: "~2⁵⁸",
+    rhoApprox: true,
+    log2Work: 58,
+    embeddingDegree: 6,
+    secondaryFrontLabel: "79-bit curve subgroup vs. ~58-bit Special exTNFS (954-bit target field)",
+    pairingComparison: {
+      groupBits: 79,
+      targetBits: 58,
+      targetLabel: "target field (954-bit Special exTNFS)",
+    },
+  },
   "ss-384": {
     curveName: "SS-384",
     specAlias: null,
     useCase: "Supersingular k=2 · 768-bit target field",
     mobileSummary: "Supersingular k=2 · 768-bit field",
     bandLabel: "Legacy",
-    ...toneTokens("vermilion", "#A32C12"),
+    ...toneTokens("cinnabar", "#A12517"),
     rhoShort: "~2⁶⁰",
     rhoApprox: true,
     log2Work: 60,
@@ -432,11 +479,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoApprox: true,
     log2Work: 124,
     embeddingDegree: 12,
-    secondaryFrontLabel: "127-bit curve subgroup vs. ~124-bit SexTNFS (4,569-bit target field)",
+    secondaryFrontLabel: "127-bit curve subgroup vs. ~124-bit Special exTNFS (4,569-bit target field)",
     pairingComparison: {
       groupBits: 127,
       targetBits: 124,
-      targetLabel: "target field (4,569-bit SexTNFS)",
+      targetLabel: "target field (4,569-bit Special exTNFS)",
     },
   },
 };

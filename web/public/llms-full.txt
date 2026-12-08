@@ -3,16 +3,16 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render images:** https://ecdlp.live/og-image.png?v=4.5.0 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.5.0 (Pairing-friendly curves)
+**Social render images:** https://ecdlp.live/og-image.png?v=4.6.0 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.6.0 (Pairing-friendly curves)
 **Official X tracker:** https://x.com/ecdlplive
 
 ## Summary
 
 `ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels. It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
 
-At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives twenty-nine fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two parallel tracks: 18 plain prime-field curves and 11 pairing-friendly curves. No private key is ever generated, known, or stored by anyone.
+At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives thirty-two fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two parallel tracks: 19 plain prime-field curves and 13 pairing-friendly curves. No private key is ever generated, known, or stored by anyone.
 
-Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Curves below `2^60` effective work publish immediately (`201 Created`). Any valid signature at or above `2^60` effective work, below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`, `Ed448`, `P-521`, `BN254`, `BLS12-381`), or targeting **The Vault** (`/vault`) is verified on arrival, timestamp-locked (`202 Accepted`, `status: "pending_validation"`), and held privately for independent offline verification before publishing or triggering the site-wide canary breach banner.
+Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Curves below `2^60` effective work publish immediately (`201 Created`). Any valid signature at or above `2^60` effective work, below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `BrainpoolP256r1`, `P-384`, `Ed448`, `P-521`, `BN254`, `BLS12-381`), or targeting **The Vault** (`/vault`) is verified on arrival, timestamp-locked (`202 Accepted`, `status: "pending_validation"`), and held privately for independent offline verification before publishing or triggering the site-wide canary breach banner.
 
 ## Daily drand Quicknet Anchor
 
@@ -45,6 +45,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ed25519` | Production canary | 255 | `2^126` ops | `edwards25519_XMD:SHA-512_ELL2_RO_` | RFC 9380 §8.5 | Elligator 2 + `[8]P` | 48B | 2 |
 | `secp256k1` | Production canary | 256 | `2^128` ops | `secp256k1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.7 | SSWU + 3-isogeny | 48B | -11 |
 | `p256` | Production canary | 256 | `2^128` ops | `P256_XMD:SHA-256_SSWU_RO_` | RFC 9380 §8.2 | SSWU | 48B | -10 |
+| `brainpoolp256r1` | Production canary (RFC 5639) | 256 | `2^128` ops | `BRAINPOOLP256R1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 48B | -2 |
 | `p384` | Production canary | 384 | `2^192` ops | `P384_XMD:SHA-384_SSWU_RO_` | RFC 9380 §8.3 | SSWU | 72B | -12 |
 | `ed448` | Production canary | 448 | `2^223` ops | `edwards448_XOF:SHAKE256_ELL2_RO_` | RFC 9380 §8.6 | Elligator 2 + `[4]P` | 84B | -1 |
 | `p521` | Production canary | 521 | `2^261` ops | `P521_XMD:SHA-512_SSWU_RO_` | RFC 9380 §8.4 | SSWU | 98B | -4 |
@@ -55,6 +56,8 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ss-256` | 256-bit MOV legacy (k=2) | 254 | `~2^49` NFS | `SS256_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 48B | -1 |
 | `mnt4-126` | Ordinary MNT4 legacy (k=4) | 126 | `~2^52` NFS | `MNT4126G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 32B | -7 |
 | `ss-320` | 320-bit MOV legacy (k=2) | 318 | `~2^55` NFS | `SS320_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 56B | -1 |
+| `cp3-240` | Ordinary Cocks-Pinch legacy (k=3) | 118 | `~2^57` NFS | `CP3240G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU + `[h]P` | 48B | 2 |
+| `mnt6-159` | Ordinary MNT6 legacy (k=6) | 158 | `~2^58` exTNFS | `MNT6159G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU + `[3]P` | 32B | 2 |
 | `ss-384` | 384-bit MOV legacy (k=2) | 382 | `~2^60` NFS | `SS384_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW + `[4]P` | 64B | 1 |
 | `bn-128` | Pairing stepping (k=12) | 128 | `2^64` ops | `BN128G1_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 32B | 1 |
 | `bn254` | Production pairing canary | 254 | `~2^100` NFS | `BN254G1_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 48B | 1 |
@@ -62,7 +65,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 
 ## Public Key Wire Formats
 
-- **Short-Weierstrass curves (27 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian; 67 bytes on `P-521`). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`. `curve125` also publishes its birational 16-byte big-endian Montgomery `u = X - A/3 mod p` coordinate, and `bls12-381` also accepts 48-byte IETF Zcash/BLS compressed points.
+- **Short-Weierstrass curves (30 curves):** Compressed **SEC 1 v2.0 §2.3.3** (`02 || X` for even `y`, `03 || X` for odd `y`, big-endian; 67 bytes on `P-521`). Uncompressed `04 || X || Y` and separate `(X, Y)` coordinates are also exposed on every curve page and accepted by `/api/verify` and `/api/submissions`. `curve125` also publishes its birational 16-byte big-endian Montgomery `u = X - A/3 mod p` coordinate, and `bls12-381` also accepts 48-byte IETF Zcash/BLS compressed points.
 - **Ed25519 & Ed448:** Compressed **IETF RFC 8032** (`§5.1.2` 32-byte little-endian `y` with `sign(x)` in bit 255 for Ed25519; `§5.2.2` 57-byte little-endian `y` with `sign(x)` in bit 455 for Ed448), plus the birational **IETF RFC 7748** Montgomery `u`-coordinate (32-byte LE X25519 for Ed25519; 56-byte LE 4-isogenous X448 `u = y^2 / x^2 mod p` for Ed448).
 
 ## Proof Payload, Verifier Rules & Nonce-Reuse Protection
@@ -102,13 +105,13 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 ## Public REST API
 
 - `GET /api/health`: Service version, current UTC date, and daily drand round.
-- `GET /api/overview?date=YYYY-MM-DD`: Daily overview of all 29 curves, verified drand beacon, and canary breach status.
+- `GET /api/overview?date=YYYY-MM-DD`: Daily overview of all 32 curves, verified drand beacon, and canary breach status.
 - `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&track=prime|pairing&date=YYYY-MM-DD`: Tiered verified proof ledger.
 - `GET /api/curve/:curveId?date=YYYY-MM-DD`: Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
 - `GET /api/history?end=YYYY-MM-DD&days=N`: Verifiable drand quicknet beacon + derived key archive.
 - `GET /api/hall-of-fame`: Fastest verified breaks per curve and top solvers.
 - `GET /api/proof/:id/bundle`: Self-contained offline verification bundle JSON (drand BLS12-381 beacon, RFC 9380 metadata, public key `Q`, canonical proof).
-- `POST /api/verify`: Stateless 29-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
+- `POST /api/verify`: Stateless 32-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
 - `POST /api/submissions`: Submit a verified break (`{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }`). Returns `201` for `<2^60` curves or `202 pending_validation` with locked timestamp + private `receiptToken` for `>=2^60` / production canaries.
 - `GET /api/special`, `GET /api/special/:slug`, `POST /api/special/:slug/verify`, `POST /api/special/:slug/submissions`, `GET /api/special/proof/:id/bundle`: The Vault (Famous Public Keys) API.
 - `GET /api/pending-status/:token`: Private submitter status lookup for a quarantined submission receipt (`Cache-Control: no-store`).

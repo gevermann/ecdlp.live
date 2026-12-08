@@ -7,7 +7,9 @@ export type CurveFamilyId =
   | "edwards"
   | "koblitz_j0"
   | "supersingular_k2"
+  | "cp3_k3"
   | "mnt4_k4"
+  | "mnt6_k6"
   | "bn_bls12";
 
 export interface CurveFamilyMeta {
@@ -48,11 +50,23 @@ const CURVE_FAMILIES: Record<CurveFamilyId, CurveFamilyMeta> = {
     equation: "y² = x³ + x",
     tooltip: "Supersingular pairing curve (j = 1728, k = 2): y² = x³ + x",
   },
+  cp3_k3: {
+    id: "cp3_k3",
+    label: "Cocks-Pinch pairing curve (D = 7, k = 3)",
+    equation: "y² = x³ − 35x + 98 (k = 3)",
+    tooltip: "Ordinary Cocks-Pinch pairing curve (D = 7, k = 3): y² = x³ − 35x + 98",
+  },
   mnt4_k4: {
     id: "mnt4_k4",
     label: "MNT4 pairing curve (k = 4)",
     equation: "y² = x³ − 3x + b (k = 4)",
     tooltip: "Ordinary MNT4 pairing curve (a = −3, k = 4): y² = x³ − 3x + b",
+  },
+  mnt6_k6: {
+    id: "mnt6_k6",
+    label: "MNT6 pairing curve (k = 6)",
+    equation: "y² = x³ + ax + b (k = 6)",
+    tooltip: "Ordinary MNT6 pairing curve (composite k = 6): y² = x³ + ax + b",
   },
   bn_bls12: {
     id: "bn_bls12",
@@ -78,6 +92,7 @@ const CURVE_TO_FAMILY: Record<CurveId, CurveFamilyId> = {
   ed25519: "edwards",
   secp256k1: "koblitz_j0",
   p256: "weierstrass_a3",
+  brainpoolp256r1: "weierstrass_general",
   p384: "weierstrass_a3",
   ed448: "edwards",
   p521: "weierstrass_a3",
@@ -88,6 +103,8 @@ const CURVE_TO_FAMILY: Record<CurveId, CurveFamilyId> = {
   "ss-256": "supersingular_k2",
   "mnt4-126": "mnt4_k4",
   "ss-320": "supersingular_k2",
+  "cp3-240": "cp3_k3",
+  "mnt6-159": "mnt6_k6",
   "ss-384": "supersingular_k2",
   "bn-128": "bn_bls12",
   bn254: "bn_bls12",
@@ -308,6 +325,20 @@ export function CurveGlyph({
           </>
         )}
 
+        {family.id === "cp3_k3" && (
+          <>
+            <path
+              d={PATH_WEIERSTRASS_WAIST}
+              fill="none"
+              stroke={color}
+              strokeWidth="1.45"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <polygon points="10.2,6.0 12.1,9.5 8.3,9.5" fill={color} />
+          </>
+        )}
+
         {family.id === "mnt4_k4" && (
           <>
             <path
@@ -326,6 +357,20 @@ export function CurveGlyph({
               transform="rotate(45 10.2 8)"
               fill={color}
             />
+          </>
+        )}
+
+        {family.id === "mnt6_k6" && (
+          <>
+            <path
+              d={PATH_WEIERSTRASS_WAIST}
+              fill="none"
+              stroke={color}
+              strokeWidth="1.45"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <polygon points="10.2,5.9 12.0,7.0 12.0,9.0 10.2,10.1 8.4,9.0 8.4,7.0" fill={color} />
           </>
         )}
 

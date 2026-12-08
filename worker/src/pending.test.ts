@@ -468,33 +468,64 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
       );
 
     const rustVecs: Record<
-      "curve125" | "eccp-131" | "secp144k1" | "ed448" | "p521",
-      { pubHex: string; sigHex: string; drandDerivedHex: string }
+      "curve125" | "eccp-131" | "secp144k1" | "ed448" | "p521" | "brainpoolp256r1" | "cp3-240" | "mnt6-159",
+      { pubHex: string; sigHex: string; drandDerivedHex: string; expectedStatus: 201 | 202; cofactor: bigint }
     > = {
       curve125: {
         pubHex: "031c788bbdf9b3a4a3a7d4f19fa1551ddb",
         sigHex: "0484792158f40bbfe80b366a4d21377f0085d5eec80343b708b59c568b57c3a8",
         drandDerivedHex: "0210dc394ee9cb304a90fe192e93c14ea8",
+        expectedStatus: 202,
+        cofactor: 4n,
       },
       "eccp-131": {
         pubHex: "02002a03e14c6b98f2f57d68f2a9f0c4fa11",
         sigHex: "042d5832f61fb86918f65bc1f8f1afc45d01afe8bdfe8f16ee05c8ca7b79cebfe5e1",
         drandDerivedHex: "020099470a3b490566e5d6b6345ce702fe80",
+        expectedStatus: 202,
+        cofactor: 1n,
       },
       secp144k1: {
         pubHex: "02bbeed949b4189f87789aa5ac2357386abb84",
         sigHex: "149a736a943bb54ea5817b99fc69b2f2961b3196cdf5548f377564fce48a042754b5d61f",
         drandDerivedHex: "03d78f44a09afa674fb205064c758366542078",
+        expectedStatus: 202,
+        cofactor: 1n,
       },
       ed448: {
         pubHex: "b557c0fe88a3b5f8c78bc7885fd4cb231be7a730c2635331969e72b0d35c531542a3096b890bc0f05deb682a77370d3127bfae3c4fa6f65080",
         sigHex: "71490399c36aea8fd30ca21383a97106ac868716ad80d5af32550704c016cd350043167ed9f000bafa671767167b8f4804a2e4b41f491c130025cf8c4eaab134ac0c3fa9200e2693a8e594580e35357772a43871a8315926d622a0927dfcfe2ace3f87f3f82c432db23a5ec9646587db3f00",
         drandDerivedHex: "a057ccbdf1d942b9e4645bb8be2060d0589db87f8a7bece05786b8299372b269bda4dab3a2df8ea5f653dbb61d0cea920f359195cad3840400",
+        expectedStatus: 202,
+        cofactor: 4n,
       },
       p521: {
         pubHex: "0301fdba706d95b56da8b0c6bcb255cd491860bfccdbb2f4db2e8922f35a962d33b18e5a342f248f5c336f7c30f06abe9a2056ce6b12061281aa80d7ef6512205c4293",
         sigHex: "010c75333080273298a9540fa6bd6d52d0586506c057f689b8bf84bf5e4eea92cee50c7917331a929b4f6fe058116668d87f2bc7ca53e6e2c89eb117c27eb3ef212000d86c3e6440cc1bd67305853707255dae41f572acf1b7f2741d084fbf3ce770a676d794c10d6ce5b1295b8095b89d8424fa192d9003db12d40401bfe36f4ecc286e",
         drandDerivedHex: "0201ae362fbbe08d7eaebb5ed94adfbc89ef64ae1dc4042904a4fd798e16627555018add216a4a50c54a5865e010534357d3142932ac1cdd7fa72d6e24602264d8e4b5",
+        expectedStatus: 202,
+        cofactor: 1n,
+      },
+      brainpoolp256r1: {
+        pubHex: "028e97e0b34d5a3753dd366614a9c18bed892d854f182411d7b2f70d1f662bd7ea",
+        sigHex: "5c34e558776058b5f9bdb5ca576fb16f8c264a9a61ff503b207021ea463bb22e3c0332e4063dec2b379f33fe95388d46450e5815bd6fb8357c67a0978ccb1e13",
+        drandDerivedHex: "023b17b2874185c16bc0a409eea1a6b6d4407ae76a9b27a0e3a1a72c641b56c51f",
+        expectedStatus: 202,
+        cofactor: 1n,
+      },
+      "cp3-240": {
+        pubHex: "0312ff30aaeb5b0a78faceff5b4da4b819465f94bdd39331dc005e126c6b55",
+        sigHex: "124e9a5dca4fd66e07dcf87434fcb60f5963e660744ee3ad9db3aeac3bb2",
+        drandDerivedHex: "037fbe61bbf50c89bef078f025e77daced6af671b6ac63db4ad769efa300d0",
+        expectedStatus: 201,
+        cofactor: 0x3ef543e4f5d9f4197dd10d3e3d2c218n,
+      },
+      "mnt6-159": {
+        pubHex: "035d473a36af92a5fe4abadcad7a83ddbe827d574a",
+        sigHex: "19a0c7087d778945588f1235e5147c65e73fd7150fc1f6820ecb5d3fafffa593b1a80740cb83dade",
+        drandDerivedHex: "0204dabda754c7f4f36dc3f91faf935f37ee6aeef4",
+        expectedStatus: 201,
+        cofactor: 3n,
       },
     };
 
@@ -510,7 +541,17 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
     const env = { DB: d1, ADMIN_TOKEN };
     const pyScript = path.resolve(process.cwd(), "scripts/independent-verify-bundle.py");
 
-    for (const curveId of ["curve125", "eccp-131", "secp144k1", "ed448", "p521"] as const) {
+    for (const curveId of [
+      "curve125",
+      "eccp-131",
+      "secp144k1",
+      "ed448",
+      "p521",
+      "brainpoolp256r1",
+      "cp3-240",
+      "mnt6-159",
+    ] as const) {
+      const vec = rustVecs[curveId];
       const submitResp = await app.fetch(
         new Request("https://ecdlp.live/api/submissions", {
           method: "POST",
@@ -519,21 +560,30 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
             curve_id: curveId,
             round,
             handle: "sig_test",
-            signature_hex: rustVecs[curveId].sigHex,
+            signature_hex: vec.sigHex,
           }),
         }),
         env
       );
-      expect(submitResp.status, `${curveId} must quarantine as 202`).toBe(202);
-      const queued = (await submitResp.json()) as { receipt: { id: number } };
+      expect(submitResp.status, `${curveId} submit status`).toBe(vec.expectedStatus);
 
-      const bundleResp = await app.fetch(
-        new Request(`https://ecdlp.live/api/admin/pending/curve/${queued.receipt.id}/bundle`, {
-          headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
-        }),
-        env
-      );
-      expect(bundleResp.status, `${curveId} admin bundle`).toBe(200);
+      let bundleResp: Response;
+      if (vec.expectedStatus === 202) {
+        const queued = (await submitResp.json()) as { receipt: { id: number } };
+        bundleResp = await app.fetch(
+          new Request(`https://ecdlp.live/api/admin/pending/curve/${queued.receipt.id}/bundle`, {
+            headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+          }),
+          env
+        );
+      } else {
+        const created = (await submitResp.json()) as { submission: { id: number } };
+        bundleResp = await app.fetch(
+          new Request(`https://ecdlp.live/api/proof/${created.submission.id}/bundle`),
+          env
+        );
+      }
+      expect(bundleResp.status, `${curveId} bundle status`).toBe(200);
       const bundleText = await bundleResp.text();
 
       if (curveId === "ed448") {
@@ -552,7 +602,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
             encoding: "utf8",
             stdio: ["pipe", "pipe", "pipe"],
           })
-        ).toThrow(new RegExp(`RFC 9380 H2C mismatch! derived=${rustVecs[curveId].drandDerivedHex}`));
+        ).toThrow(new RegExp(`RFC 9380 H2C mismatch! derived=${vec.drandDerivedHex}`));
 
         // 2. Verify domain params, cofactor/subgroup check, and P1363 low-s ECDSA directly in Python
         const pyVerifyOut = execFileSync(
@@ -570,12 +620,12 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
               "Q = mod.parse_sec1_point(c['derivedPublicKey']['compressedHex'], p, a, b_, cb)",
               "assert mod.ec_mul(p, a, n, Q) is None",
               "mod.verify_ecdsa_p1363(p, a, n, gx, gy, Q, sb, c['sigScheme'], p_obj['canonicalMessage'], p_obj['signatureHex'])",
-              "print('PY_SIG_OK', c['id'], h)",
+              "print('PY_SIG_OK', c['id'], hex(h))",
             ].join("; "),
           ],
           { input: bundleText, encoding: "utf8" }
         );
-        expect(pyVerifyOut.trim()).toBe(`PY_SIG_OK ${curveId} ${curveId === "curve125" ? 4 : 1}`);
+        expect(pyVerifyOut.trim()).toBe(`PY_SIG_OK ${curveId} 0x${vec.cofactor.toString(16)}`);
       }
     }
   });

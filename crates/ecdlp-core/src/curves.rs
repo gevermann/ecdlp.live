@@ -30,6 +30,8 @@ pub enum CurveId {
     Secp256k1,
     #[serde(rename = "p256")]
     P256,
+    #[serde(rename = "brainpoolp256r1")]
+    BrainpoolP256r1,
     #[serde(rename = "ed25519")]
     Ed25519,
     #[serde(rename = "p384")]
@@ -52,6 +54,10 @@ pub enum CurveId {
     Mnt4126,
     #[serde(rename = "ss-320")]
     Ss320,
+    #[serde(rename = "cp3-240")]
+    Cp3240,
+    #[serde(rename = "mnt6-159")]
+    Mnt6159,
     #[serde(rename = "ss-384")]
     Ss384,
     #[serde(rename = "bn-128")]
@@ -79,6 +85,7 @@ impl CurveId {
             CurveId::P192 => "p192",
             CurveId::Secp256k1 => "secp256k1",
             CurveId::P256 => "p256",
+            CurveId::BrainpoolP256r1 => "brainpoolp256r1",
             CurveId::Ed25519 => "ed25519",
             CurveId::P384 => "p384",
             CurveId::Ed448 => "ed448",
@@ -90,6 +97,8 @@ impl CurveId {
             CurveId::Ss256 => "ss-256",
             CurveId::Mnt4126 => "mnt4-126",
             CurveId::Ss320 => "ss-320",
+            CurveId::Cp3240 => "cp3-240",
+            CurveId::Mnt6159 => "mnt6-159",
             CurveId::Ss384 => "ss-384",
             CurveId::Bn128 => "bn-128",
             CurveId::Bn254 => "bn254",
@@ -113,6 +122,7 @@ impl CurveId {
             "p192" => Some(CurveId::P192),
             "secp256k1" => Some(CurveId::Secp256k1),
             "p256" => Some(CurveId::P256),
+            "brainpoolp256r1" => Some(CurveId::BrainpoolP256r1),
             "ed25519" => Some(CurveId::Ed25519),
             "p384" => Some(CurveId::P384),
             "ed448" => Some(CurveId::Ed448),
@@ -124,6 +134,8 @@ impl CurveId {
             "ss-256" => Some(CurveId::Ss256),
             "mnt4-126" => Some(CurveId::Mnt4126),
             "ss-320" => Some(CurveId::Ss320),
+            "cp3-240" => Some(CurveId::Cp3240),
+            "mnt6-159" => Some(CurveId::Mnt6159),
             "ss-384" => Some(CurveId::Ss384),
             "bn-128" => Some(CurveId::Bn128),
             "bn254" => Some(CurveId::Bn254),
@@ -368,6 +380,20 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         usage_note: "TLS certificates, WebAuthn, Passkeys",
     },
     CurveSpec {
+        id: CurveId::BrainpoolP256r1,
+        display_name: "BrainpoolP256r1",
+        alias: "RFC 5639 / BSI TR-03111 (verifiable random prime)",
+        tier: "canary",
+        bits: 256,
+        coord_bytes: 32,
+        sig_bytes: 64,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^128 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "European eID, German BSI, TLS 1.3 (RFC 8734) verifiable random prime",
+    },
+    CurveSpec {
         id: CurveId::P384,
         display_name: "P-384",
         alias: "NIST SP 800-186 / SEC 2 (secp384r1)",
@@ -409,7 +435,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         webcrypto_native: true,
         usage_note: "Maximum-margin NIST Mersenne prime (p = 2^521 - 1), high-assurance PKI",
     },
-    // Pairing-friendly parallel track (9 curves: 7 above Production Use Line + 2 canaries)
+    // Pairing-friendly parallel track (13 curves: 11 above Production Use Line + 2 canaries)
     CurveSpec {
         id: CurveId::Ss36,
         display_name: "SS-36",
@@ -509,6 +535,34 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         usage_note: "320-bit supersingular curve: 159-bit curve rho collapses to ~2^55 NFS precomp in 640-bit GF(p^2)",
     },
     CurveSpec {
+        id: CurveId::Cp3240,
+        display_name: "CP3-240",
+        alias: "Cocks-Pinch k=3 (240b random p, 720b GF(p^3))",
+        tier: "stepping",
+        bits: 118,
+        coord_bytes: 30,
+        sig_bytes: 30,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^57 NFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Ordinary k=3 Cocks-Pinch curve (SHA-256 NUMS, D=7): 59-bit curve rho vs. ~2^57 general NFS in 720-bit GF(p^3)",
+    },
+    CurveSpec {
+        id: CurveId::Mnt6159,
+        display_name: "MNT6-159",
+        alias: "MNT6 k=6 (159b p, 954b GF(p^6))",
+        tier: "stepping",
+        bits: 158,
+        coord_bytes: 20,
+        sig_bytes: 40,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^58 exTNFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Ordinary k=6 MNT6 curve (D=62003, h=3): 79-bit curve rho vs. ~2^58 Special exTNFS in 954-bit GF(p^6)",
+    },
+    CurveSpec {
         id: CurveId::Ss384,
         display_name: "SS-384",
         alias: "Supersingular k=2 (384b p, 768b GF(p^2))",
@@ -559,7 +613,7 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         coord_bytes: 48,
         sig_bytes: 64,
         sig_scheme: "ECDSA-SHA256",
-        expected_rho_ops: "~2^124 SexTNFS",
+        expected_rho_ops: "~2^124 exTNFS",
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "drand quicknet (anchors ecdlp.live), Ethereum Consensus, Zcash, Filecoin",

@@ -169,6 +169,9 @@ export const CURVE_BITMASK: Readonly<Record<CurveId, number>> = {
   secp144k1: 67108864,
   ed448: 134217728,
   p521: 268435456,
+  brainpoolp256r1: 536870912,
+  "cp3-240": 1073741824,
+  "mnt6-159": 2147483648,
 };
 
 export function curveBit(curveId: CurveId): number {
@@ -176,9 +179,10 @@ export function curveBit(curveId: CurveId): number {
 }
 
 export function decodeCurveBitmask(mask: number): CurveId[] {
+  const bigMask = BigInt(mask);
   const result: CurveId[] = [];
   for (const meta of ALL_CURVES) {
-    if ((mask & CURVE_BITMASK[meta.id]) !== 0) {
+    if ((bigMask & BigInt(CURVE_BITMASK[meta.id])) !== 0n) {
       result.push(meta.id);
     }
   }

@@ -63,6 +63,14 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "318-bit subgroup bigger than secp256k1, yet k=2 collapses it into 640-bit F_{p^2}* NFS (~2^55 precomp), past 2015's 595-bit F_{p^2} record.",
     shortBenchmark: "640-bit F_{p^2}* (~2^55 NFS), past 2015's 595-bit record",
   },
+  "cp3-240": {
+    benchmarkNote: "First ordinary k=3 Cocks-Pinch curve on the ladder (SHA-256 NUMS, D=7, non-special 240-bit prime): 2^59 curve rho vs ~2^57 general NFS in 720-bit F_{p^3}*.",
+    shortBenchmark: "first k=3 Cocks-Pinch curve, 720-bit F_{p^3}* NFS",
+  },
+  "mnt6-159": {
+    benchmarkNote: "First composite-degree k=6 MNT6 curve on the ladder (CM D=62003, h=3): 2^79 curve rho collapses to ~2^58 Special exTNFS in 954-bit F_{p^6}*.",
+    shortBenchmark: "first composite k=6 MNT6 curve, 954-bit F_{p^6}* exTNFS",
+  },
   "ss-384": {
     benchmarkNote: "Same 384-bit curve size as NIST P-384, yet k=2 collapses it into 768-bit F_{p^2}* NFS (~2^60 precomp) instead of 2^191 rho.",
     shortBenchmark: "384-bit size, 768-bit F_{p^2}* NFS (~2^60 precomp)",
@@ -86,6 +94,11 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     shortBenchmark: "HTTPS/TLS, WebAuthn, and Passkeys",
     productionScope: "HTTPS/TLS, WebAuthn, and Passkeys",
   },
+  brainpoolp256r1: {
+    benchmarkNote: "BrainpoolP256r1 (~2^128 ops, RFC 5639 verifiable random prime) secures European eID, German BSI, and TLS 1.3.",
+    shortBenchmark: "European eID, German BSI, and RFC 8734 TLS",
+    productionScope: "European eID, German BSI, and RFC 8734 TLS",
+  },
   p384: {
     benchmarkNote: "NIST P-384 (~2^192 ops) secures CNSA 1.0 and high-assurance TLS.",
     shortBenchmark: "high-assurance TLS and CNSA 1.0",
@@ -107,7 +120,7 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     productionScope: "Ethereum EIP-196/197 and Groth16 (pairing-specific, not secp256k1/TLS)",
   },
   "bls12-381": {
-    benchmarkNote: "BLS12-381 (~2^124 SexTNFS in 4,569-bit F_{p^12}*) secures Ethereum consensus, Zcash, and the very drand beacons powering ecdlp.live.",
+    benchmarkNote: "BLS12-381 (~2^124 Special exTNFS in 4,569-bit F_{p^12}*) secures Ethereum consensus, Zcash, and the very drand beacons powering ecdlp.live.",
     shortBenchmark: "drand quicknet, Ethereum consensus, and Zcash",
     productionScope: "drand quicknet, Ethereum consensus, and Zcash",
   },

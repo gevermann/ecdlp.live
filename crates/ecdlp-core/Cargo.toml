@@ -2,7 +2,7 @@
 name = "ecdlp-core"
 version.workspace = true
 edition.workspace = true
-description = "Cryptographic core for ecdlp.live: 29-curve RFC 9380 keygen (18 prime + 11 pairing), verification, Crandall Pollard's rho, and MOV Tate pairing"
+description = "Cryptographic core for ecdlp.live: 32-curve RFC 9380 keygen (19 prime + 13 pairing), verification, Crandall Pollard's rho, and MOV Tate pairing"
 
 [features]
 default = ["full-curves"]

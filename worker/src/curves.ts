@@ -14,6 +14,7 @@ export type CurveId =
   | "ed25519"
   | "secp256k1"
   | "p256"
+  | "brainpoolp256r1"
   | "p384"
   | "ed448"
   | "p521"
@@ -24,6 +25,8 @@ export type CurveId =
   | "ss-256"
   | "mnt4-126"
   | "ss-320"
+  | "cp3-240"
+  | "mnt6-159"
   | "ss-384"
   | "bn-128"
   | "bn254"
@@ -75,7 +78,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 29 curves (18 Prime + 11 Pairing-friendly), ordered by ascending difficulty within each track. */
+/** All 32 curves (19 Prime + 13 Pairing-friendly), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -334,6 +337,23 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "TLS certificates, WebAuthn, Passkeys",
   },
   {
+    id: "brainpoolp256r1",
+    displayName: "BrainpoolP256r1",
+    alias: "RFC 5639 / BSI TR-03111 (verifiable random prime)",
+    track: "prime",
+    tier: "canary",
+    belowProductionLine: true,
+    bits: 256,
+    effectiveSecurityBits: 128,
+    coordBytes: 32,
+    sigBytes: 64,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2¹²⁸ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "European eID, German BSI, TLS 1.3 (RFC 8734) verifiable random prime",
+  },
+  {
     id: "p384",
     displayName: "P-384",
     alias: "NIST SP 800-186 / SEC 2 (secp384r1)",
@@ -384,7 +404,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     webcryptoNative: true,
     usageNote: "Maximum-margin NIST Mersenne prime (p = 2⁵²¹ - 1), high-assurance PKI",
   },
-  // Pairing-friendly parallel track (11 curves: 9 above Production Use Line + 2 canaries)
+  // Pairing-friendly parallel track (13 curves: 11 above Production Use Line + 2 canaries)
   {
     id: "ss-36",
     displayName: "SS-36",
@@ -533,6 +553,48 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "Supersingular k=2 · 640-bit target field",
   },
   {
+    id: "cp3-240",
+    displayName: "CP3-240",
+    alias: "Cocks-Pinch k=3 (SHA-256 NUMS, D=7)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 118,
+    effectiveSecurityBits: 57,
+    coordBytes: 30,
+    sigBytes: 30,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁵⁷ NFS",
+    embeddingDegree: 3,
+    fieldBits: 240,
+    targetFieldBits: 720,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Cocks-Pinch k=3 · 720-bit target field (random prime)",
+  },
+  {
+    id: "mnt6-159",
+    displayName: "MNT6-159",
+    alias: "Miyaji-Nakabayashi-Takano k=6 (CM D=62003)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 158,
+    effectiveSecurityBits: 58,
+    coordBytes: 20,
+    sigBytes: 40,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁵⁸ exTNFS",
+    embeddingDegree: 6,
+    fieldBits: 159,
+    targetFieldBits: 954,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Ordinary k=6 · 954-bit target field (composite exTNFS)",
+  },
+  {
     id: "ss-384",
     displayName: "SS-384",
     alias: "Supersingular k=2 (SHA-512 NUMS p)",
@@ -671,6 +733,7 @@ export type BigIntWeierstrassCurveId =
   | "secp144k1"
   | "p160"
   | "p192"
+  | "brainpoolp256r1"
   | "ss-36"
   | "ss-52"
   | "ss-128"
@@ -678,6 +741,8 @@ export type BigIntWeierstrassCurveId =
   | "ss-256"
   | "mnt4-126"
   | "ss-320"
+  | "cp3-240"
+  | "mnt6-159"
   | "ss-384"
   | "bn-128"
   | "bn254"
@@ -861,6 +926,20 @@ export const SMALL_AND_112_PARAMS: Record<
     gy: 0x07192b95ffc8da78631011ed6b24cdd573f977a11e794811n,
     h2cMap: "sswu",
   },
+  brainpoolp256r1: {
+    id: "brainpoolp256r1",
+    bits: 256,
+    coordBytes: 32,
+    scalarBytes: 32,
+    p: 0xa9fb57dba1eea9bc3e660a909d838d726e3bf623d52620282013481d1f6e5377n,
+    a: 0x7d5a0975fc2c3057eef67530417affe7fb8055c126dc5c6ce94a4b44f330b5d9n,
+    b: 0x26dc5c6ce94a4b44f330b5d9bbd77cbf958416295cf7e1ce6bccdc18ff8c07b6n,
+    n: 0xa9fb57dba1eea9bc3e660a909d838d718c397aa3b561a6f7901e0e82974856a7n,
+    h: 1n,
+    gx: 0x8bd2aeb9cb7e57cb2c4b482ffc81b7afb9de27e1e3bd23c23a4453bd9ace3262n,
+    gy: 0x547ef835c3dac4fd97f8461a14611dc9c27745132ded8e545c1d54c72f046997n,
+    h2cMap: "sswu",
+  },
   "ss-36": {
     id: "ss-36",
     bits: 36,
@@ -958,6 +1037,34 @@ export const SMALL_AND_112_PARAMS: Record<
     gx: 0x6n,
     gy: 0x5af0f2681583b15ffdb56ef4a3aff97c00702e698634cc9caa05c19026c34df4bdca77ae3fab4676n,
     h2cMap: "svdw",
+  },
+  "cp3-240": {
+    id: "cp3-240",
+    bits: 118,
+    coordBytes: 30,
+    scalarBytes: 15,
+    p: 0xbaca1639f4241c52b76306849f4c38f5fdc91c3ca837de60c77b984ce283n,
+    a: 0xbaca1639f4241c52b76306849f4c38f5fdc91c3ca837de60c77b984ce260n,
+    b: 0x62n,
+    n: 0x2f785d58139ba7a7da292704123d69n,
+    h: 0x3ef543e4f5d9f4197dd10d3e3d2c218n,
+    gx: 0xacc83d8fc322df37f2ed02576a3c04c0a00bc8e343a9f371d1ac982ec78en,
+    gy: 0x0b257e05e4f87387b8ac1f9f91605c4f4c1d89d87d2382263b1c64304793n,
+    h2cMap: "sswu",
+  },
+  "mnt6-159": {
+    id: "mnt6-159",
+    bits: 158,
+    coordBytes: 20,
+    scalarBytes: 20,
+    p: 0x6da035d6c365b49575d31c38205468fcfd6a65c5n,
+    a: 0x4d435d10b8eab42c337b0a012a9ad2d823d4c2e8n,
+    b: 0x4279bf796017095e72b303eed8b24b7685f83749n,
+    n: 0x248abc9cebcc918727469694bc7f6b835b34c6fdn,
+    h: 3n,
+    gx: 0x28c5dff9f2eae5a3128e58ef8bce65919c57ca03n,
+    gy: 0x4c9eceef2b7dda7dea5633be072f7c39673cb8acn,
+    h2cMap: "sswu",
   },
   "ss-384": {
     id: "ss-384",
@@ -1086,7 +1193,7 @@ export interface Rfc9380SuiteSpec {
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 29 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 32 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -1223,6 +1330,15 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     zSigned: -10,
     rfcSection: "RFC 9380 §8.2",
   },
+  brainpoolp256r1: {
+    suiteId: "BRAINPOOLP256R1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-BRAINPOOLP256R1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 48,
+    zSigned: -2,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
   p384: {
     suiteId: "P384_XMD:SHA-384_SSWU_RO_",
     dst: "ECDLP.LIVE-V1-with-P384_XMD:SHA-384_SSWU_RO_",
@@ -1312,6 +1428,24 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     L: 56,
     zSigned: -1,
     rfcSection: "RFC 9380 §6.6.1",
+  },
+  "cp3-240": {
+    suiteId: "CP3240G1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-CP3240G1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 48,
+    zSigned: 2,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "mnt6-159": {
+    suiteId: "MNT6159G1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-MNT6159G1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 32,
+    zSigned: 2,
+    rfcSection: "RFC 9380 §6.6.2",
   },
   "ss-384": {
     suiteId: "SS384_XMD:SHA-256_SVDW_RO_",

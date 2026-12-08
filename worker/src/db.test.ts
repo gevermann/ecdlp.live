@@ -27,6 +27,7 @@ import { SPECIAL_KEYS } from "./specialKeys";
 import { buildSolutionEmail, sendSolutionNotificationEmail } from "./notify";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import { recordVerifiedSubmission } from "./db/submissions";
+import { CURVE_BITMASK, decodeCurveBitmask } from "./db/types";
 import { deleteSubmissionAtomically } from "./db/admin";
 import { pruneAgedForensics } from "./db/telemetry";
 
@@ -595,7 +596,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     expect(body.history[29].solveCount).toBe(55);
   });
 
-  it("materializes all 19 daily_challenges keys on /api/history and serves slim /api/overview (<7.5 KB)", async () => {
+  it("materializes all 32 daily_challenges keys on /api/history and serves slim /api/overview (<10.5 KB)", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     seedBeacon(rawDb, "2026-12-05");
 
@@ -606,7 +607,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     );
     expect(ov.status).toBe(200);
     const ovText = await ov.text();
-    expect(ovText.length).toBeLessThan(9500);
+    expect(ovText.length).toBeLessThan(10500);
 
     const r1 = await app.fetch(
       new Request("https://ecdlp.live/api/history?end=2026-12-05&days=1"),
@@ -1770,7 +1771,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(cargoVer).toBe(pkgJson.version);
     expect(health.version).toBe(pkgJson.version);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(29);
+    expect(health.curveCount).toBe(32);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -2965,5 +2966,120 @@ describe("Database preservation & non-destructive migration invariants", () => {
       curves_broken_mask: 8 | 16777216 | 33554432 | 67108864 | 134217728 | 268435456,
       curves_broken_count: 6,
     });
+  });
+
+  it("applies migration 0021 in-place with zero data loss, unlocks brainpoolp256r1/cp3-240/mnt6-159, and decodes bit 31 safely", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0020");
+    expect(pre).toHaveLength(20);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const seedMnt4 = await recordVerifiedSubmission(d1, {
+      curveId: "mnt4-126",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "ladder_v46",
+      signatureHex: "cd".repeat(32),
+      publicKeyHex: "021ebd4666ffc34cfdbdf7ceb564dd786a",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 5000,
+      solveMs: 5000,
+      computeMs: 1200,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seedMnt4.status).toBe("created");
+
+    // Pre-0021 trigger must reject all 3 new curves
+    for (const cid of ["brainpoolp256r1", "cp3-240", "mnt6-159"]) {
+      expect(() =>
+        rawDb
+          .prepare(
+            `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+             VALUES (?, ?, '2026-12-06', 'ladder_v46', 'deadbeef', '0200', 1796515209000, 9000)`
+          )
+          .run(cid, anchor.round)
+      ).toThrow(/Invalid curve_id/);
+    }
+
+    // Apply 0021 in-place (trigger swap only, zero table rebuild)
+    const applied0021 = applyMigrations("0021");
+    expect(applied0021).toEqual(["0021_add_cp3_mnt6_brainpool.sql"]);
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    const newSubs: Array<{
+      curveId: "brainpoolp256r1" | "cp3-240" | "mnt6-159";
+      sig: string;
+      pk: string;
+      ms: number;
+    }> = [
+      {
+        curveId: "brainpoolp256r1",
+        sig: "5c34e558776058b5f9bdb5ca576fb16f8c264a9a61ff503b207021ea463bb22e3c0332e4063dec2b379f33fe95388d46450e5815bd6fb8357c67a0978ccb1e13",
+        pk: "028e97e0b34d5a3753dd366614a9c18bed892d854f182411d7b2f70d1f662bd7ea",
+        ms: 11000,
+      },
+      {
+        curveId: "cp3-240",
+        sig: "124e9a5dca4fd66e07dcf87434fcb60f5963e660744ee3ad9db3aeac3bb2",
+        pk: "0312ff30aaeb5b0a78faceff5b4da4b819465f94bdd39331dc005e126c6b55",
+        ms: 12000,
+      },
+      {
+        curveId: "mnt6-159",
+        sig: "19a0c7087d778945588f1235e5147c65e73fd7150fc1f6820ecb5d3fafffa593b1a80740cb83dade",
+        pk: "035d473a36af92a5fe4abadcad7a83ddbe827d574a",
+        ms: 13000,
+      },
+    ];
+
+    for (const item of newSubs) {
+      const rec = await recordVerifiedSubmission(d1, {
+        curveId: item.curveId,
+        round: anchor.round,
+        utcDate: "2026-12-06",
+        handle: "ladder_v46",
+        signatureHex: item.sig,
+        publicKeyHex: item.pk,
+        verifiedAtMs: anchor.beaconTimeSec * 1000 + item.ms,
+        solveMs: item.ms,
+        computeMs: Math.floor(item.ms / 2),
+        clientMeta: "rust-cli",
+        verifiedBy: "ts-ecdsa",
+        telemetry: {
+          ip: null, country: null, region: null, city: null, asn: null,
+          asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+        },
+      });
+      expect(rec.status, `${item.curveId} created`).toBe("created");
+    }
+
+    const stats = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'ladder_v46'")
+      .get() as { curves_broken_mask: number; curves_broken_count: number };
+    const expectedMask =
+      CURVE_BITMASK["mnt4-126"] +
+      CURVE_BITMASK.brainpoolp256r1 +
+      CURVE_BITMASK["cp3-240"] +
+      CURVE_BITMASK["mnt6-159"];
+    expect(stats).toEqual({
+      curves_broken_mask: expectedMask,
+      curves_broken_count: 4,
+    });
+    expect(decodeCurveBitmask(stats.curves_broken_mask)).toEqual([
+      "brainpoolp256r1",
+      "mnt4-126",
+      "cp3-240",
+      "mnt6-159",
+    ]);
+
+    // Verify all 32 curves decode cleanly from a full 32-bit mask (including bit 31 = 2^31)
+    const allMask = Object.values(CURVE_BITMASK).reduce((acc, bit) => acc + bit, 0);
+    expect(decodeCurveBitmask(allMask)).toHaveLength(ALL_CURVES.length);
   });
 });

@@ -39,7 +39,9 @@ type CurveFamilyId =
   | "edwards"
   | "koblitz_j0"
   | "supersingular_k2"
+  | "cp3_k3"
   | "mnt4_k4"
+  | "mnt6_k6"
   | "bn_bls12";
 
 interface CurveVisualSpec {
@@ -64,6 +66,7 @@ export const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
   ed25519: { accentHex: "#961524", bandLabel: "Production", family: "edwards" },
   secp256k1: { accentHex: "#7F1226", bandLabel: "Production", family: "koblitz_j0" },
   p256: { accentHex: "#64123C", bandLabel: "Production", family: "weierstrass_a3" },
+  brainpoolp256r1: { accentHex: "#541348", bandLabel: "Production", family: "weierstrass_general" },
   p384: { accentHex: "#441452", bandLabel: "Production", family: "weierstrass_a3" },
   ed448: { accentHex: "#2F1E5E", bandLabel: "Production", family: "edwards" },
   p521: { accentHex: "#1D2F5F", bandLabel: "Production", family: "weierstrass_a3" },
@@ -74,7 +77,9 @@ export const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
   "ss-256": { accentHex: "#944A00", bandLabel: "Legacy", family: "supersingular_k2" },
   "mnt4-126": { accentHex: "#9B4205", bandLabel: "Legacy", family: "mnt4_k4" },
   "ss-320": { accentHex: "#A03B0B", bandLabel: "Legacy", family: "supersingular_k2" },
-  "ss-384": { accentHex: "#A32C12", bandLabel: "Legacy", family: "supersingular_k2" },
+  "cp3-240": { accentHex: "#A2350D", bandLabel: "Legacy", family: "cp3_k3" },
+  "mnt6-159": { accentHex: "#A32C12", bandLabel: "Legacy", family: "mnt6_k6" },
+  "ss-384": { accentHex: "#A12517", bandLabel: "Legacy", family: "supersingular_k2" },
   "bn-128": { accentHex: "#9D1E1D", bandLabel: "Legacy", family: "bn_bls12" },
   bn254: { accentHex: "#961524", bandLabel: "Production", family: "bn_bls12" },
   "bls12-381": { accentHex: "#7F1226", bandLabel: "Production", family: "bn_bls12" },
@@ -244,10 +249,20 @@ export function renderCurveGlyphShapes(
         `<path d="${PATH_SS_ORIGIN}" fill="none" stroke="${color}" stroke-width="${sw(1.5)}" stroke-linecap="round" stroke-linejoin="round"/>` +
         `<path d="M 8.5 5.2 A 2.8 2.8 0 0 1 8.5 10.8" fill="none" stroke="${color}" stroke-width="${sw(1.2)}" stroke-dasharray="1.6 1.6" stroke-linecap="round"/>`
       );
+    case "cp3_k3":
+      return (
+        `<path d="${PATH_WEIERSTRASS_WAIST}" fill="none" stroke="${color}" stroke-width="${sw(1.45)}" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<polygon points="10.2,6.0 12.1,9.5 8.3,9.5" fill="${color}"/>`
+      );
     case "mnt4_k4":
       return (
         `<path d="${PATH_WEIERSTRASS_WAIST}" fill="none" stroke="${color}" stroke-width="${sw(1.45)}" stroke-linecap="round" stroke-linejoin="round"/>` +
         `<rect x="8.8" y="6.6" width="2.8" height="2.8" transform="rotate(45 10.2 8)" fill="${color}"/>`
+      );
+    case "mnt6_k6":
+      return (
+        `<path d="${PATH_WEIERSTRASS_WAIST}" fill="none" stroke="${color}" stroke-width="${sw(1.45)}" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<polygon points="10.2,5.9 12.0,7.0 12.0,9.0 10.2,10.1 8.4,9.0 8.4,7.0" fill="${color}"/>`
       );
     case "bn_bls12":
       return (

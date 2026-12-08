@@ -31,6 +31,7 @@ interface HallOfFamePageProps {
 function shortColumnName(curveId: CurveId): string {
   if (curveId === "ed25519") return "Ed25519";
   if (curveId === "ed448") return "Ed448";
+  if (curveId === "brainpoolp256r1") return "BP256r1";
   return CURVE_PRESENTATION[curveId].curveName;
 }
 
@@ -455,7 +456,7 @@ export function HallOfFamePage({
             data-testid="hof-desktop-gallery"
             className="hidden lg:block"
           >
-            {columns.length > 13 ? (
+            {columns.length > 12 ? (
               <div className="space-y-4">
                 {/* Pre-production curves (12 columns across full width, zero truncation) */}
                 <div
