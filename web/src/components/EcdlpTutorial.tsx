@@ -1001,9 +1001,10 @@ export function EcdlpTutorial() {
             <code className="font-mono text-[12.5px] text-ink">
               2⌊log<Sub>2</Sub> n⌋
             </code>{" "}
-            group operations by double-and-add, while inverting it—recovering the discrete logarithm{" "}
-            <code className="font-mono text-[12.5px] text-ink">d</code> from{" "}
-            <code className="font-mono text-[12.5px] text-ink">(G, Q)</code>—has no known classical
+            group operations by double-and-add, while going backward to recover the discrete
+            logarithm <code className="font-mono text-[12.5px] text-ink">d</code> from{" "}
+            <code className="font-mono text-[12.5px] text-ink">G</code> and{" "}
+            <code className="font-mono text-[12.5px] text-ink">Q</code> has no known classical
             algorithm faster than{" "}
             <code className="font-mono text-[12.5px] text-oxblood">O(√n)</code> collision search in
             generic groups.
@@ -1418,8 +1419,8 @@ export function EcdlpTutorial() {
                 <code className="font-mono text-ink">
                   ⌊log<Sub>2</Sub> d⌋
                 </code>{" "}
-                additions—at most 510 group operations (~383 on average) even for a 256-bit scalar{" "}
-                <code className="font-mono text-ink">d</code>.
+                additions, or at most 510 group operations (~383 on average) even for a 256-bit
+                scalar <code className="font-mono text-ink">d</code>.
               </p>
             </div>
           )}
@@ -1647,7 +1648,7 @@ export function EcdlpTutorial() {
                   𝔽<Sub>p²</Sub><Sup>*</Sup>
                 </code>
                 , sub-exponential finite-field index calculus (NFS) replaces{" "}
-                <code className="font-mono text-ink">O(√r)</code> curve search—collapsing{" "}
+                <code className="font-mono text-ink">O(√r)</code> curve search, collapsing{" "}
                 <code className="font-mono text-ink">SS-256</code> from <Pow2 exp={127} /> curve ops
                 down to <Pow2 exp={49} approx suffix="NFS" /> precomputation (and minutes of
                 per-key descent).

@@ -141,7 +141,7 @@ const ALGORITHMS: AlgoEntry[] = [
     name: "MOV / Frey–Rück pairing transfer",
     time: "L[1/3, c]",
     memory: "Sub-exponential",
-    model: "Small embedding degree k",
+    model: "Small embedding degree\u00A0k",
     notes: (
       <>
         Uses a bilinear pairing to translate the curve problem into a finite-field discrete log in{" "}
@@ -388,50 +388,59 @@ export function AlgorithmsPage() {
           </table>
         </div>
 
-        {/* Classical vs. quantum crossover + references */}
-        <div className="space-y-2.5 pt-1 text-xs">
-          <p className="max-w-[74ch] text-[13px] leading-relaxed text-ink-body">
-            <span className="font-editorial italic text-[14px] text-ink">
-              Classical–quantum crossover:
+        {/* Classical vs. quantum crossover */}
+        <p className="max-w-[74ch] pt-1 text-[13px] leading-relaxed text-ink-body">
+          <span className="font-editorial italic text-[14px] text-ink">
+            Classical vs. quantum crossover:
+          </span>{" "}
+          Because quantum error correction carries heavy clock-speed overhead, classical GPUs break
+          small curves (up through ~80 bits) in milliseconds to minutes where an early
+          fault-tolerant quantum computer would still be slower. The practical crossover sits around
+          112–160 bits (
+          <Link to="/curve/secp112r1" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
+            secp112r1
+          </Link>{" "}
+          and{" "}
+          <Link to="/curve/p160" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
+            P-160
+          </Link>
+          ), just above the Production Use Line.
+        </p>
+
+        {/* Practical next steps & references */}
+        <div className="space-y-2 border-t border-ink/10 pt-3.5 text-xs text-ink-muted">
+          <p className="leading-relaxed">
+            <span className="font-editorial italic text-[13px] text-ink">
+              Try it or read the code:
             </span>{" "}
-            Because quantum error correction carries heavy clock-speed overhead, classical GPUs
-            break small curves (up through ~80 bits) in milliseconds to minutes where an early
-            fault-tolerant quantum computer would still be slower. The practical crossover sits
-            around 112–160 bits (
-            <Link to="/curve/secp112r1" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
-              secp112r1
-            </Link>{" "}
-            and{" "}
-            <Link to="/curve/p160" className="text-ink hover:text-oxblood underline decoration-ink/20 underline-offset-2">
-              P-160
+            Run Pollard’s rho in your browser on{" "}
+            <Link to="/curve/ecdlp-36" className="editorial-link text-oxblood">
+              ECDLP-36
             </Link>
-            ), just above the Production Use Line.
+            , or inspect this site’s open-source Rust solver (
+            {[
+              { label: "rho core", path: "crates/ecdlp-core/src/rho.rs" },
+              { label: "native CLI", path: "crates/ecdlp-solver/src/main.rs" },
+              { label: "browser WASM", path: "crates/ecdlp-wasm/src/lib.rs" },
+            ].map((f, idx) => (
+              <Fragment key={f.path}>
+                {idx > 0 && ", "}
+                <a
+                  href={`${REPO_BLOB}/${f.path}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 text-ink-secondary hover:text-oxblood hover:underline"
+                >
+                  <span>{f.label}</span>
+                  <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                </a>
+              </Fragment>
+            ))}
+            ).
           </p>
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-muted">
-            <span className="font-editorial italic text-[13px]">
-              Reference implementation (batched Pollard’s ρ):
-            </span>
-            {[
-              { label: "crates/ecdlp-core/src/rho.rs", path: "crates/ecdlp-core/src/rho.rs" },
-              { label: "crates/ecdlp-solver/src/main.rs", path: "crates/ecdlp-solver/src/main.rs" },
-              { label: "crates/ecdlp-wasm/src/lib.rs", path: "crates/ecdlp-wasm/src/lib.rs" },
-            ].map((f) => (
-              <a
-                key={f.path}
-                href={`${REPO_BLOB}/${f.path}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-oxblood hover:underline"
-              >
-                <span>{f.label}</span>
-                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
-              </a>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-muted">
-            <span className="font-editorial italic text-[13px]">Related benchmarks:</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span className="font-editorial italic text-[13px] text-ink">Further reading:</span>
             <a
               href="https://www.certicom.com/content/certicom/en/challenges.html"
               target="_blank"
@@ -447,7 +456,7 @@ export function AlgorithmsPage() {
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
             >
-              <span>Bos et al. — 112-bit PS3 record (2009)</span>
+              <span>Bos et al., 112-bit PS3 record (2009)</span>
               <ExternalLink className="h-2.5 w-2.5 shrink-0" />
             </a>
             <a
@@ -456,7 +465,7 @@ export function AlgorithmsPage() {
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
             >
-              <span>Dallaire-Demers, Doyle &amp; Foo — Quantum ECDLP ladder (arXiv:2508.14011)</span>
+              <span>Dallaire-Demers, Doyle &amp; Foo, Quantum ECDLP ladder (arXiv:2508.14011)</span>
               <ExternalLink className="h-2.5 w-2.5 shrink-0" />
             </a>
           </div>
@@ -553,7 +562,7 @@ export function AlgorithmsPage() {
               <code className="font-mono text-[11px]">
                 G<Sub>1</Sub>
               </code>{" "}
-              rho front—putting Ethereum’s EIP-196/197 curve close to retired NIST P-192.
+              rho front, putting Ethereum’s EIP-196/197 curve close to retired NIST P-192.
             </p>
           </div>
 
