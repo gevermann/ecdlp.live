@@ -1273,7 +1273,7 @@ export function EcdlpTutorial() {
                 <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
                   <span className="font-editorial italic text-ink-muted">Plate IV</span>
                   <span className="font-mono text-[11.5px] text-ink-secondary">
-                    Q = [{movSecretD}]G<Sub>1</Sub> on E(𝔽<Sub>283</Sub>) · r = 71 (1000111<Sub>2</Sub>)
+                    Q = [{movSecretD}]G<Sub>1</Sub> on E(𝔽<Sub>283</Sub>) · r = 71
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1300,17 +1300,6 @@ export function EcdlpTutorial() {
                         <span>Replay MOV</span>
                       </>
                     )}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setPlayingMov(false);
-                      setMovCursor((c) => (c >= 9 ? 0 : c + 1));
-                    }}
-                  >
-                    <StepForward className="h-3.5 w-3.5" />
-                    <span>Step</span>
                   </Button>
                   <Button
                     variant="outline"

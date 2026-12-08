@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Play, RotateCcw, Square, StepForward } from "lucide-react";
+import { CheckCircle2, RotateCcw } from "lucide-react";
 import { Sub, Sup } from "@/components/MathText";
-import { Button } from "@/components/ui/button";
 import { cn, formatCompactOps, formatDurationMs } from "@/lib/format";
 import {
   decompressSupersingularPoint,
@@ -30,11 +29,11 @@ interface MovWalkthroughPlateProps {
   solvedScalar: string | null;
 }
 
-const STAGE_TABS: Array<{ id: MovStage; num: string; label: string }> = [
-  { id: "curve", num: "1", label: "Curve & ψ" },
-  { id: "miller", num: "2", label: "Miller loop" },
-  { id: "finalexp", num: "3", label: "Final exp → μᵣ" },
-  { id: "walk", num: "4", label: "Conjugate walk" },
+const STAGE_TABS: Array<{ id: MovStage; label: string }> = [
+  { id: "curve", label: "Curve & ψ" },
+  { id: "miller", label: "Miller" },
+  { id: "finalexp", label: "Final exp" },
+  { id: "walk", label: "Walk" },
 ];
 
 export function MovWalkthroughPlate({
@@ -74,136 +73,105 @@ export function MovWalkthroughPlate({
 
   const [stage, setStage] = useState<MovStage>("curve");
   const [millerCursor, setMillerCursor] = useState<number>(1);
-  const [finalSubStep, setFinalSubStep] = useState<0 | 1 | 2>(2);
-  const [playingTour, setPlayingTour] = useState<boolean>(false);
   const [replayRatio, setReplayRatio] = useState<number>(1);
   const [themeRev, setThemeRev] = useState<number>(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevSolvedRef = useRef<string | null>(null);
-  const replayRafRef = useRef<number>(0);
+  const animRafRef = useRef<number>(0);
 
-  useEffect(() => {
-    return () => {
-      if (replayRafRef.current) cancelAnimationFrame(replayRafRef.current);
+  function cancelSequence() {
+    if (animRafRef.current) {
+      cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = 0;
+    }
+  }
+
+  function startSequence(includeWalk: boolean) {
+    cancelSequence();
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      setMillerCursor(totalMillerSteps);
+      setReplayRatio(1);
+      setStage(includeWalk ? "walk" : "finalexp");
+      return;
+    }
+
+    const start = performance.now();
+    const tCurve = 320;
+    const tMiller = 560;
+    const tFinal = 380;
+    const tWalk = includeWalk ? 640 : 0;
+    const total = tCurve + tMiller + tFinal + tWalk;
+
+    setStage("curve");
+    setMillerCursor(1);
+    setReplayRatio(includeWalk ? 0.04 : 1);
+
+    const tick = (now: number) => {
+      const dt = now - start;
+      if (dt < tCurve) {
+        setStage("curve");
+      } else if (dt < tCurve + tMiller) {
+        const u = (dt - tCurve) / tMiller;
+        setStage("miller");
+        setMillerCursor(Math.max(1, Math.min(totalMillerSteps, Math.ceil(u * totalMillerSteps))));
+      } else if (dt < tCurve + tMiller + tFinal) {
+        setMillerCursor(totalMillerSteps);
+        setStage("finalexp");
+      } else if (includeWalk) {
+        const u = Math.min(1, (dt - (tCurve + tMiller + tFinal)) / tWalk);
+        setStage("walk");
+        setReplayRatio(1 - Math.pow(1 - u, 3));
+      }
+      if (dt < total) {
+        animRafRef.current = requestAnimationFrame(tick);
+      } else {
+        animRafRef.current = 0;
+        if (includeWalk) setReplayRatio(1);
+      }
     };
-  }, []);
+    animRafRef.current = requestAnimationFrame(tick);
+  }
+
+  useEffect(() => () => cancelSequence(), []);
 
   useEffect(() => subscribeThemeChange(() => setThemeRev((n) => n + 1)), []);
 
   // Reset inspection cursors when switching curve or daily key
   useEffect(() => {
+    cancelSequence();
     setStage("curve");
     setMillerCursor(1);
-    setFinalSubStep(2);
-    setPlayingTour(false);
     setReplayRatio(1);
     prevSolvedRef.current = null;
   }, [curveId, publicKeyHex]);
 
-  // Switch cleanly to Stage 4 whenever the live WASM solver starts
+  // Switch cleanly to Walk whenever a longer live WASM solve is running
   useEffect(() => {
     if (running) {
-      setPlayingTour(false);
+      cancelSequence();
       setStage("walk");
       setReplayRatio(1);
     }
   }, [running]);
 
-  // Smooth visual unfurl of the captured WASM walk when a fast solve (<350ms) finishes,
-  // without ever delaying proof availability or submission.
+  // After a fast WASM solve (<500ms), play the full MOV visual sequence
+  // (Curve & psi -> Miller loop -> Final exp -> Walk collision) without delaying proof submission.
   useEffect(() => {
     if (solvedScalar && prevSolvedRef.current !== solvedScalar) {
       prevSolvedRef.current = solvedScalar;
-      setStage("walk");
       if (samples.length > 8 && elapsedMs < 500) {
-        let raf = 0;
-        const start = performance.now();
-        const dur = 680;
-        setReplayRatio(0.06);
-        const frame = (now: number) => {
-          const t = Math.min(1, (now - start) / dur);
-          // Smooth cubic ease-out so collision locks crisply at the end
-          const eased = 1 - Math.pow(1 - t, 3);
-          setReplayRatio(eased);
-          if (t < 1) {
-            raf = requestAnimationFrame(frame);
-          }
-        };
-        raf = requestAnimationFrame(frame);
-        return () => cancelAnimationFrame(raf);
+        startSequence(true);
       } else {
+        setStage("walk");
         setReplayRatio(1);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [solvedScalar, samples.length, elapsedMs]);
-
-  // Guided multi-stage walkthrough player (Curve -> Miller bits -> Final exp -> Walk)
-  useEffect(() => {
-    if (!playingTour) return;
-    const tickMs = stage === "miller" ? (curveId === "ss-52" ? 130 : 170) : 1150;
-    const timer = window.setTimeout(() => {
-      if (stage === "curve") {
-        setStage("miller");
-        setMillerCursor(1);
-      } else if (stage === "miller") {
-        if (millerCursor < totalMillerSteps) {
-          setMillerCursor((c) => c + 1);
-        } else {
-          setStage("finalexp");
-          setFinalSubStep(0);
-        }
-      } else if (stage === "finalexp") {
-        if (finalSubStep < 2) {
-          setFinalSubStep((s) => (s + 1) as 0 | 1 | 2);
-        } else {
-          setStage("walk");
-          setPlayingTour(false);
-        }
-      } else {
-        setPlayingTour(false);
-      }
-    }, tickMs);
-    return () => window.clearTimeout(timer);
-  }, [playingTour, stage, millerCursor, totalMillerSteps, finalSubStep, curveId]);
-
-  function handleStepForward() {
-    setPlayingTour(false);
-    if (stage === "curve") {
-      setStage("miller");
-      setMillerCursor(1);
-    } else if (stage === "miller") {
-      if (millerCursor < totalMillerSteps) {
-        setMillerCursor((c) => c + 1);
-      } else {
-        setStage("finalexp");
-        setFinalSubStep(0);
-      }
-    } else if (stage === "finalexp") {
-      if (finalSubStep < 2) {
-        setFinalSubStep((s) => (s + 1) as 0 | 1 | 2);
-      } else {
-        setStage("walk");
-      }
-    } else {
-      setStage("curve");
-      setMillerCursor(1);
-      setFinalSubStep(0);
-    }
-  }
-
-  function handleToggleTour() {
-    if (playingTour) {
-      setPlayingTour(false);
-      return;
-    }
-    if (stage === "walk") {
-      setStage("curve");
-      setMillerCursor(1);
-      setFinalSubStep(0);
-    }
-    setPlayingTour(true);
-  }
 
   // Draw the dual-plane archival MOV plate (Left: E(F_p) | Bridge: e(·, G1) | Right: F_{p^2}* / mu_r)
   useEffect(() => {
@@ -278,13 +246,13 @@ export function MovWalkthroughPlate({
 
     drawSubGrid(
       leftX,
-      "Source curve E(Fp): y² = x³ + x",
+      "E(Fp): y² = x³ + x",
       "x / p",
       "y / p"
     );
     drawSubGrid(
       rightX,
-      "Target ring μr ⊂ Fp²* (k = 2)",
+      "μᵣ ⊂ Fp²* (k = 2)",
       "Re / p",
       "Im / p"
     );
@@ -629,27 +597,22 @@ export function MovWalkthroughPlate({
         radius: 4.2,
         paneRightEdge: rightX + paneW - 4,
       });
-
-      if (finalSubStep >= 1) {
-        drawHop(rawCoord, easyCoord, pal.ochre);
-        drawPoint(easyCoord, pal.ochre, "f^(p-1)", {
-          hollow: finalSubStep > 1,
-          radius: 4.4,
-          paneRightEdge: rightX + paneW - 4,
-        });
-      }
-      if (finalSubStep >= 2) {
-        drawHop(easyCoord, hGtCoord, pal.oxblood);
-        drawPoint(gGtCoord, pal.moss, "g", {
-          radius: 4.3,
-          paneRightEdge: rightX + paneW - 4,
-        });
-        drawPoint(hGtCoord, pal.oxblood, "h = g^d", {
-          radius: 4.8,
-          paneRightEdge: rightX + paneW - 4,
-          labelBelow: Math.abs(hGtCoord[1] - gGtCoord[1]) < 16,
-        });
-      }
+      drawHop(rawCoord, easyCoord, pal.ochre);
+      drawPoint(easyCoord, pal.ochre, "f^(p-1)", {
+        hollow: true,
+        radius: 4.4,
+        paneRightEdge: rightX + paneW - 4,
+      });
+      drawHop(easyCoord, hGtCoord, pal.oxblood);
+      drawPoint(gGtCoord, pal.moss, "g", {
+        radius: 4.3,
+        paneRightEdge: rightX + paneW - 4,
+      });
+      drawPoint(hGtCoord, pal.oxblood, "h = g^d", {
+        radius: 4.8,
+        paneRightEdge: rightX + paneW - 4,
+        labelBelow: Math.abs(hGtCoord[1] - gGtCoord[1]) < 16,
+      });
     } else if (stage === "walk") {
       // Live / replayed Rust/WASM 64-trail conjugation-map walk in mu_r
       const visibleCount = Math.max(
@@ -768,7 +731,6 @@ export function MovWalkthroughPlate({
   }, [
     stage,
     millerCursor,
-    finalSubStep,
     samples,
     collisionPoint,
     replayRatio,
@@ -789,11 +751,11 @@ export function MovWalkthroughPlate({
   return (
     <div
       data-testid="mov-transfer-readout"
-      className="animate-reveal space-y-2.5 pt-1"
+      className="animate-reveal space-y-2 pt-0.5"
     >
-      {/* 4-stage MOV pipeline tabs + Play/Step walkthrough controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 pb-1.5">
-        <div role="tablist" aria-label="Tate pairing MOV stages" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+      {/* Quiet inline stage selector (no second heavy tab rule or competing Play button) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div role="tablist" aria-label="Tate pairing MOV stages" className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {STAGE_TABS.map((tab) => {
             const active = stage === tab.id;
             return (
@@ -803,79 +765,32 @@ export function MovWalkthroughPlate({
                 role="tab"
                 aria-selected={active}
                 onClick={() => {
-                  setPlayingTour(false);
+                  cancelSequence();
+                  setReplayRatio(1);
                   setStage(tab.id);
                 }}
                 className={cn(
-                  "pb-1 -mb-[7px] border-b-2 transition-colors cursor-pointer whitespace-nowrap",
+                  "cursor-pointer whitespace-nowrap transition-colors",
                   active
-                    ? "border-oxblood text-ink font-semibold"
-                    : "border-transparent text-ink-muted hover:text-ink"
+                    ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
+                    : "text-ink-faint hover:text-ink"
                 )}
               >
-                <span className="font-mono text-[10.5px] opacity-65 mr-1">{tab.num}.</span>
                 {tab.label}
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant={playingTour ? "danger" : "outline"}
-            size="sm"
-            onClick={handleToggleTour}
-            className="h-7 px-2.5 text-[11.5px]"
-          >
-            {playingTour ? (
-              <>
-                <Square className="h-2.5 w-2.5" />
-                <span>Pause</span>
-              </>
-            ) : (
-              <>
-                <Play className="h-2.5 w-2.5 fill-current" />
-                <span>Walkthrough</span>
-              </>
-            )}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleStepForward}
-            className="h-7 px-2 text-[11.5px]"
-            title="Advance to next MOV step"
-          >
-            <StepForward className="h-3 w-3" />
-            <span>Step</span>
-          </Button>
-          {stage === "walk" && solvedScalar && samples.length > 8 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (replayRafRef.current) cancelAnimationFrame(replayRafRef.current);
-                const start = performance.now();
-                setReplayRatio(0.05);
-                const step = (now: number) => {
-                  const t = Math.min(1, (now - start) / 720);
-                  setReplayRatio(1 - Math.pow(1 - t, 3));
-                  if (t < 1) {
-                    replayRafRef.current = requestAnimationFrame(step);
-                  } else {
-                    replayRafRef.current = 0;
-                  }
-                };
-                replayRafRef.current = requestAnimationFrame(step);
-              }}
-              className="h-7 px-2 text-[11.5px]"
-              title="Replay captured WASM walk"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Replay</span>
-            </Button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => startSequence(Boolean(solvedScalar && samples.length > 0))}
+          className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-oxblood transition-colors cursor-pointer"
+          title="Replay pairing walkthrough"
+        >
+          <RotateCcw className="h-3 w-3" />
+          <span>Replay</span>
+        </button>
       </div>
 
       {/* Dual-plane archival MOV diagram canvas */}
@@ -883,7 +798,7 @@ export function MovWalkthroughPlate({
         <canvas
           ref={canvasRef}
           role="img"
-          className="block h-[258px] w-full"
+          className="block h-[244px] w-full"
           aria-label="Interactive dual-plane Tate pairing MOV visualization from supersingular curve E(F_p) into target subgroup mu_r in F_{p^2}*"
         />
         {stage === "walk" && (ops > 0 || running) && (
@@ -904,14 +819,14 @@ export function MovWalkthroughPlate({
         )}
       </div>
 
-      {/* Stage-specific scrubber & cryptographic equation readout */}
+      {/* Stage-specific minimal readout (flush on paper, no textbook filler prose) */}
       {stage === "miller" && liveTrace && activeMillerStep && (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <div className="flex items-center gap-3">
             <label htmlFor={`miller-slider-${curveId}`} className="font-mono text-[11px] text-ink-subtle tabular shrink-0">
-              Bit <span className="text-oxblood font-semibold">{millerCursor}</span> / {totalMillerSteps}
-              <span className="ml-2 text-ink-faint">
-                ({activeMillerStep.bit === 1 ? "double + add" : "double"})
+              Bit <span className="text-oxblood font-semibold">{millerCursor}</span>/{totalMillerSteps}
+              <span className="ml-1.5 text-ink-faint">
+                ({activeMillerStep.bit === 1 ? "dbl+add" : "dbl"})
               </span>
             </label>
             <input
@@ -921,153 +836,73 @@ export function MovWalkthroughPlate({
               max={totalMillerSteps}
               value={millerCursor}
               onChange={(e) => {
-                setPlayingTour(false);
+                cancelSequence();
                 setMillerCursor(Number(e.target.value));
               }}
               className="archival-range flex-1"
             />
           </div>
-          <div className="border-l-2 border-oxblood/45 pl-3 py-0.5 font-mono text-[11px] space-y-1 text-ink-body tabular">
-            <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-ink-muted">
-                Binary r ({liveTrace.hTrace.rBinary.length}b):{" "}
-                <span className="text-ink">
-                  {liveTrace.hTrace.rBinary.slice(0, millerCursor)}
-                  <span className="bg-oxblood/15 text-oxblood font-semibold px-0.5">
-                    {liveTrace.hTrace.rBinary[millerCursor] ?? ""}
-                  </span>
-                  <span className="text-ink-faint">{liveTrace.hTrace.rBinary.slice(millerCursor + 1)}</span>
-                </span>
-              </span>
-              {activeMillerStep.doubleSlope !== null && (
-                <span className="text-ochre">
-                  λ = {formatShortHex(activeMillerStep.doubleSlope)}
-                </span>
-              )}
-            </div>
-            <div className="truncate">
-              <span className="text-ink-muted">f[{millerCursor}] = </span>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular">
+            <span className="truncate">
+              f[{millerCursor}] ={" "}
               <span className="text-ink">
                 {formatShortHex(activeMillerStep.fAfter.re)} + {formatShortHex(activeMillerStep.fAfter.im)}·i
               </span>
-              {activeMillerStep.verticalAdd && (
-                <span className="ml-2 text-moss">(vertical chord cancels in final exp)</span>
-              )}
-            </div>
+            </span>
+            {activeMillerStep.doubleSlope !== null && (
+              <span className="text-ochre shrink-0">
+                λ = {formatShortHex(activeMillerStep.doubleSlope)}
+              </span>
+            )}
           </div>
         </div>
       )}
 
       {stage === "curve" && liveTrace && (
-        <div className="border-l-2 border-oxblood/45 pl-3 py-0.5 text-xs space-y-1 text-ink-body">
-          <p className="leading-relaxed">
-            Supersingular{" "}
-            <code className="font-mono text-[11px] text-ink">
-              y<Sup>2</Sup> = x<Sup>3</Sup> + x
-            </code>{" "}
-            over <code className="font-mono text-[11px] text-ink">p ≡ 3 (mod 4)</code> admits the
-            distortion map{" "}
-            <code className="font-mono text-[11px] text-ochre">ψ(x, y) = (−x, i·y)</code> into{" "}
-            <code className="font-mono text-[11px] text-ink">
-              E(𝔽<Sub>p²</Sub>)
-            </code>
-            , giving a non-degenerate Tate pairing into the order-
-            <code className="font-mono text-[11px] text-ink">r</code> ring{" "}
-            <code className="font-mono text-[11px] text-oxblood">
-              μ<Sub>r</Sub> ⊂ 𝔽<Sub>p²</Sub><Sup>*</Sup>
-            </code>
-            .
-          </p>
-          <div className="flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular">
-            <span>
-              G<Sub>1</Sub> = ({formatShortHex(gPt.x)}, {formatShortHex(gPt.y)})
-            </span>
-            <span>
-              Q = ({formatShortHex(liveTrace.qPt.x)}, {formatShortHex(liveTrace.qPt.y)})
-            </span>
-            <span className="text-ochre">
-              ψ(G<Sub>1</Sub>) = ({formatShortHex(liveTrace.hTrace.distortedQx)},{" "}
-              {formatShortHex(liveTrace.hTrace.distortedQy)}·i)
-            </span>
-          </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular">
+          <span>
+            G<Sub>1</Sub> = ({formatShortHex(gPt.x)}, {formatShortHex(gPt.y)})
+          </span>
+          <span>
+            Q = ({formatShortHex(liveTrace.qPt.x)}, {formatShortHex(liveTrace.qPt.y)})
+          </span>
+          <span className="text-ochre">
+            ψ(G<Sub>1</Sub>) = ({formatShortHex(liveTrace.hTrace.distortedQx)},{" "}
+            {formatShortHex(liveTrace.hTrace.distortedQy)}·i)
+          </span>
         </div>
       )}
 
       {stage === "finalexp" && liveTrace && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            {[
-              {
-                idx: 0 as const,
-                label: (
-                  <>
-                    Raw f<Sub>r,Q</Sub>
-                  </>
-                ),
-              },
-              {
-                idx: 1 as const,
-                label: (
-                  <>
-                    f<Sup>p−1</Sup> = f<Sup>p</Sup>·f<Sup>−1</Sup> (norm 1)
-                  </>
-                ),
-              },
-              {
-                idx: 2 as const,
-                label: (
-                  <>
-                    (f<Sup>p−1</Sup>)<Sup>4</Sup> ∈ μ<Sub>r</Sub>
-                  </>
-                ),
-              },
-            ].map((s) => (
-              <button
-                key={s.idx}
-                type="button"
-                onClick={() => {
-                  setPlayingTour(false);
-                  setFinalSubStep(s.idx);
-                }}
-                className={cn(
-                  "rounded-[2px] border px-2 py-0.5 font-mono transition-colors cursor-pointer",
-                  finalSubStep === s.idx
-                    ? "border-oxblood/45 bg-oxblood/8 text-oxblood font-medium"
-                    : "border-ink/12 text-ink-muted hover:text-ink"
-                )}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <div className="border-l-2 border-oxblood/45 pl-3 py-0.5 font-mono text-[11px] space-y-1 tabular">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-ink-body">
+        <div className="font-mono text-[11px] space-y-0.5 tabular">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-ink-muted">
+            <span>
+              g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) ={" "}
+              <span className="text-ink">
+                {formatShortHex(liveTrace.gTrace.value.re)} + {formatShortHex(liveTrace.gTrace.value.im)}·i
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 font-sans text-xs font-medium text-moss">
+              <CheckCircle2 className="h-3 w-3" />
               <span>
-                g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) = {formatShortHex(liveTrace.gTrace.value.re)} +{" "}
-                {formatShortHex(liveTrace.gTrace.value.im)}·i
+                norm ≡ 1 · g<Sup>r</Sup> = 1
               </span>
-              <span className="inline-flex items-center gap-1 font-sans text-xs font-medium text-moss">
-                <CheckCircle2 className="h-3 w-3" />
-                <span>
-                  norm ≡ 1 · g<Sup>r</Sup> = 1
-                </span>
-              </span>
-            </div>
-            <div className="text-oxblood">
-              h = e(Q, G<Sub>1</Sub>) = g<Sup>d</Sup> = {formatShortHex(liveTrace.hTrace.value.re)} +{" "}
-              {formatShortHex(liveTrace.hTrace.value.im)}·i
-            </div>
+            </span>
+          </div>
+          <div className="text-oxblood">
+            h = e(Q, G<Sub>1</Sub>) = g<Sup>d</Sup> = {formatShortHex(liveTrace.hTrace.value.re)} +{" "}
+            {formatShortHex(liveTrace.hTrace.value.im)}·i
           </div>
         </div>
       )}
 
       {stage === "walk" && (
-        <div className="border-l-2 border-oxblood/45 pl-3 py-0.5 space-y-1 text-[11px] font-mono tabular">
+        <div className="space-y-0.5 text-[11px] font-mono tabular">
           <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-xs">
-            <span className="text-ink-body">
+            <span className="text-ink-subtle">
               {ops > 0 ? (
                 <>
-                  <span className="text-ink font-medium">{formatCompactOps(ops)}</span> field steps
+                  <span className="text-ink font-medium">{formatCompactOps(ops)}</span> steps
                   <span className="mx-1.5 text-ink/25">·</span>
                   <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
                   <span className="mx-1.5 text-ink/25">·</span>
@@ -1080,7 +915,7 @@ export function MovWalkthroughPlate({
                   )}
                 </>
               ) : (
-                "64 parallel conjugation-map walks in μᵣ (zero modular inversions per step)"
+                "64 conjugation-map trails in μᵣ (zero inversions per step)"
               )}
             </span>
             {transferInfo && (

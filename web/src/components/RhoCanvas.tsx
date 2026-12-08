@@ -72,6 +72,7 @@ export function RhoCanvas({
   const [movSamples, setMovSamples] = useState<[number, number, number][]>([]);
   const [movCollision, setMovCollision] = useState<[number, number] | null>(null);
   const [solvedScalar, setSolvedScalar] = useState<string | null>(null);
+  const [inspectMov, setInspectMov] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const showCanvas = running || ops > 0 || solvedScalar !== null;
@@ -90,6 +91,7 @@ export function RhoCanvas({
     setMovSamples([]);
     setMovCollision(null);
     setSolvedScalar(null);
+    setInspectMov(false);
     setError(null);
     trailRef.current = [];
     collisionRef.current = null;
@@ -130,6 +132,7 @@ export function RhoCanvas({
     setMovSamples([]);
     setMovCollision(null);
     setSolvedScalar(null);
+    setInspectMov(false);
     setError(null);
     trailRef.current = [];
     collisionRef.current = null;
@@ -429,23 +432,35 @@ export function RhoCanvas({
             <span>{solvedScalar ? "Run again" : resolvedLabel}</span>
           </Button>
         )}
+
+        {supportsMov && mode === "mov" && !showCanvas && !inspectMov && (
+          <button
+            type="button"
+            onClick={() => setInspectMov(true)}
+            className="text-xs text-ink-muted hover:text-oxblood underline underline-offset-4 decoration-ink/25 hover:decoration-oxblood transition-colors cursor-pointer"
+          >
+            Inspect pairing
+          </button>
+        )}
       </div>
 
-      {/* Rich interactive dual-plane Tate pairing MOV plate on ss-36 / ss-52 */}
+      {/* Interactive dual-plane Tate pairing MOV plate — revealed on Run or Inspect, matching prime-curve flow */}
       {supportsMov && mode === "mov" ? (
-        <MovWalkthroughPlate
-          curveId={curveId as "ss-36" | "ss-52"}
-          publicKeyHex={publicKeyHex}
-          running={running}
-          ops={ops}
-          dpCount={dpCount}
-          elapsedMs={elapsedMs}
-          opsPerSec={opsPerSec}
-          samples={movSamples}
-          collisionPoint={movCollision}
-          transferInfo={transferInfo}
-          solvedScalar={solvedScalar}
-        />
+        (showCanvas || inspectMov) && (
+          <MovWalkthroughPlate
+            curveId={curveId as "ss-36" | "ss-52"}
+            publicKeyHex={publicKeyHex}
+            running={running}
+            ops={ops}
+            dpCount={dpCount}
+            elapsedMs={elapsedMs}
+            opsPerSec={opsPerSec}
+            samples={movSamples}
+            collisionPoint={movCollision}
+            transferInfo={transferInfo}
+            solvedScalar={solvedScalar}
+          />
+        )
       ) : (
         <>
           {ops > 0 && (
