@@ -1,84 +1,273 @@
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { EcdlpTutorial } from "@/components/EcdlpTutorial";
 import { Pow2, Sub, Sup } from "@/components/MathText";
-import { ALL_CURVES, getWeierstrassBigIntParams, RFC9380_SPECS } from "@worker/curves";
+import {
+  ALL_CURVES,
+  PAIRING_CURVES,
+  PRIME_CURVES,
+  getWeierstrassBigIntParams,
+  RFC9380_SPECS,
+  type CurveMetadata,
+} from "@worker/curves";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 
 const REPO_BLOB = "https://github.com/grittygrease/ecdlp.live/blob/main";
 
+function FieldStar({ exp }: { exp: string }) {
+  return (
+    <span className="whitespace-nowrap">
+      𝔽
+      <Sub>
+        p
+        <sup className="text-[0.82em] leading-none relative -top-[0.32em] align-baseline ml-[0.5px]">
+          {exp}
+        </sup>
+      </Sub>
+      <Sup>*</Sup>
+    </span>
+  );
+}
+
 interface AlgoEntry {
   name: string;
-  time: string;
-  memory: string;
-  model: string;
-  notes: string;
+  time: ReactNode;
+  memory: ReactNode;
+  model: ReactNode;
+  notes: ReactNode;
 }
 
 const ALGORITHMS: AlgoEntry[] = [
   {
-    name: "Brute force (linear scan)",
+    name: "Exhaustive scan",
     time: "O(n)",
     memory: "O(1)",
     model: "Generic (classical)",
-    notes: "Tests G, 2G, 3G, … sequentially; expected n/2 group operations.",
+    notes: (
+      <>
+        Evaluates G, [2]G, [3]G, … sequentially against Q; expected n/2 group additions with no
+        algebraic leverage.
+      </>
+    ),
+  },
+  {
+    name: "Pohlig–Hellman",
+    time: (
+      <>
+        O(∑ e<Sub>i</Sub>(log n + √p<Sub>i</Sub>))
+      </>
+    ),
+    memory: (
+      <>
+        O(1) to O(√p<Sub>max</Sub>)
+      </>
+    ),
+    model: (
+      <>
+        Composite n = ∏ p<Sub>i</Sub>
+        <Sup>e</Sup>
+      </>
+    ),
+    notes: (
+      <>
+        Projects ECDLP into each prime-power subgroup and recombines residues via CRT, reducing
+        hardness to the largest prime factor p<Sub>max</Sub> of n. Every curve on ecdlp.live clears
+        cofactors and operates strictly in a large prime-order subgroup r.
+      </>
+    ),
   },
   {
     name: "Baby-Step Giant-Step (BSGS)",
     time: "O(√n)",
     memory: "O(√n)",
     model: "Generic (classical)",
-    notes: "Deterministic meet-in-the-middle lookup storing ⌈√n⌉ points. Achieves square-root time, but O(√n) memory becomes the bottleneck long before time does.",
+    notes: (
+      <>
+        Deterministic meet-in-the-middle search storing m = ⌈√n⌉ precomputed baby steps [j]G and
+        stepping Q − [im]G. Achieves square-root time, but O(√n) memory becomes the hard ceiling
+        long before compute time does.
+      </>
+    ),
   },
   {
-    name: "Pollard's rho",
+    name: "Pollard’s rho",
     time: "O(√n)",
     memory: "O(1) serial · tunable (DP)",
     model: "Generic (classical)",
-    notes: "Randomized collision search with expected ~√(πn / 2) group operations. Storing distinguished points (k trailing zero bits) trades tunable memory O(√n / 2^k) for linear parallel speedup across workers; point negation (−P) halves the search space to ~√(πn / 4) ops.",
+    notes: (
+      <>
+        Randomized r-adding collision walk with expected √(πn / 2) group operations. Storing
+        distinguished points (k trailing zero bits, van Oorschot–Wiener) trades O(√n / 2
+        <Sup>k</Sup>) memory for linear parallel speedup; exploiting point negation (−P) halves the
+        search space to √(πn / 4) ops.
+      </>
+    ),
   },
   {
-    name: "Pollard's rho + GLV automorphism",
+    name: "Pollard’s rho + GLV endomorphism",
     time: "O(√n)",
     memory: "O(1) serial · tunable (DP)",
-    model: "secp256k1-specific",
-    notes: "secp256k1 (y² = x³ + 7, j = 0) admits an efficiently computable order-3 automorphism φ(x, y) = (βx, y) = [λ](x, y). Combining φ with negation partitions the group into 6-element equivalence classes, reducing expected Pollard's rho work to ~√(πn / 12) ops (√6 ≈ 2.45× over plain rho; √3 ≈ 1.73× over negation-only rho).",
+    model: "j = 0 curves (secp256k1, BN, BLS12)",
+    notes: (
+      <>
+        Curves with j-invariant 0 (y<Sup>2</Sup> = x<Sup>3</Sup> + b) over primes p ≡ 1 (mod 3)
+        admit an efficiently computable order-3 automorphism φ(x, y) = (βx, y) = [λ](x, y). Combined
+        with negation, orbits partition into 6-element equivalence classes, reducing expected work
+        to √(πn / 12) ops (√6 ≈ 2.45× over plain rho; √3 ≈ 1.73× over negation-only rho).
+      </>
+    ),
   },
   {
-    name: "Pollard's Kangaroo (Lambda)",
+    name: "Pollard’s Kangaroo (Lambda)",
     time: "O(√w)",
     memory: "O(1) serial · tunable (DP)",
-    model: "Generic (bounded interval)",
-    notes: "Collision search for when the secret scalar d is known to lie in a bounded interval [a, b] of width w ≪ n (expected ~2√w ops in the basic form; ~1.36√w with equivalence-class variants).",
+    model: "Bounded interval d ∈ [a, b]",
+    notes: (
+      <>
+        Tame-and-wild collision search when d is known to lie in a sub-interval of width w ≪ n
+        (~2√w expected ops in classic form; ~1.36√w with equivalence-class variants). Not applicable
+        to uniform RFC 9380 daily targets.
+      </>
+    ),
   },
   {
-    name: "MOV / Frey-Rück pairing reduction",
+    name: "MOV / Frey–Rück pairing transfer",
     time: "L[1/3, c]",
     memory: "Sub-exponential",
-    model: "Pairing-friendly (small k)",
-    notes: "Maps G₁ ECDLP into the multiplicative target field of degree k via Weil/Tate pairings e(Q, T) = e(G, T)^d. On supersingular k=2 curves (SS-36 through SS-256), finite-field index calculus / NFS solves the target field dramatically faster than O(√r) rho on G₁.",
+    model: "Small embedding degree k",
+    notes: (
+      <>
+        Maps ECDLP from G<Sub>1</Sub> into the order-r multiplicative subgroup μ<Sub>r</Sub> ⊂{" "}
+        <FieldStar exp="k" /> via Weil or Tate pairings e(Q, T) = e(G, T)<Sup>d</Sup>. On
+        supersingular k = 2 curves (SS-36 through SS-256), finite-field index calculus / NFS solves
+        the target field dramatically faster than O(√r) rho on G<Sub>1</Sub>.
+      </>
+    ),
   },
   {
     name: "exTNFS / SexTNFS",
     time: "L[1/3, c]",
     memory: "Sub-exponential",
     model: "Composite k (MNT4, BN, BLS12)",
-    notes: "Kim & Barbulescu (2016) extended Tower NFS exploits composite embedding degrees such as k=4 (MNT4-126, 503-bit target field) and k=12. It cut BN254 (3,044-bit target field) from ~128 bits to ~100 bits, motivating BLS12-381's 381-bit prime (4,569-bit target field, ~120–126 bits effective security).",
+    notes: (
+      <>
+        Kim &amp; Barbulescu (2016) extended Tower NFS exploits composite extension degrees such as
+        k = 4 (MNT4-126, 503-bit target field) and k = 12; Special exTNFS further leverages
+        polynomial-parameterized primes p(u). This reduced BN254 (3,044-bit target field) from ~128
+        bits to ~100 bits and motivated BLS12-381’s 381-bit prime (4,569-bit target field, ~120–126
+        bits effective security).
+      </>
+    ),
   },
   {
-    name: "Shor's algorithm",
-    time: "O((log n)³) gates",
-    memory: "O(log n) qubits",
-    model: "Generic (quantum)",
-    notes: "Solves ECDLP in polynomial quantum circuit size on a large fault-tolerant quantum computer (~2,100–2,330 logical qubits for a 256-bit curve in Roetteler et al. / Häner et al. resource estimates).",
+    name: "Shor’s algorithm",
+    time: (
+      <>
+        O((log n)<Sup>3</Sup>) gates
+      </>
+    ),
+    memory: "O(log n) logical qubits",
+    model: "Fault-tolerant quantum",
+    notes: (
+      <>
+        Recovers d in polynomial quantum circuit size via quantum Fourier sampling over ℤ/nℤ × ℤ/nℤ
+        (~2,100–2,330 logical qubits for 256-bit ECDLP in Roetteler et al. / Häner et al. resource
+        estimates, before surface-code error-correction overhead).
+      </>
+    ),
   },
 ];
 
 export function AlgorithmsPage() {
+  const renderParameterRows = (curves: readonly CurveMetadata[]) =>
+    curves.map((c, idx) => {
+      const pres = CURVE_PRESENTATION[c.id];
+      const custom = getWeierstrassBigIntParams(c.id);
+      const isFirstProduction =
+        c.belowProductionLine && (idx === 0 || !curves[idx - 1].belowProductionLine);
+      const washStyle = {
+        "--row-wash": pres.rowWash,
+        "--row-wash-hover": pres.rowWashHover,
+      } as CSSProperties;
+
+      return (
+        <Fragment key={c.id}>
+          {isFirstProduction && (
+            <tr className="bg-transparent">
+              <td colSpan={5} className="py-2 px-3">
+                <div className="flex items-center gap-3">
+                  <span className="font-editorial italic text-[13px] font-medium text-prod-line shrink-0">
+                    Production use line
+                  </span>
+                  <div className="flex-1 border-t-[1.5px] border-dashed border-prod-line/70" />
+                </div>
+              </td>
+            </tr>
+          )}
+          <tr style={washStyle} className="ledger-specimen-row">
+          <td className="py-3 pl-3 pr-3 whitespace-nowrap align-top">
+            <Link
+              to={`/curve/${c.id}`}
+              className="group inline-flex items-center gap-2 text-ink hover:text-oxblood transition-colors"
+            >
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: pres.accent }}
+                className="h-[7px] w-[7px] rounded-full shrink-0"
+              />
+              <span className="font-semibold">{pres.curveName}</span>
+            </Link>
+          </td>
+          <td className="py-3 px-3 text-ink-body tabular whitespace-nowrap align-top">
+            {c.bits}
+          </td>
+          <td className="py-3 px-3 font-medium text-oxblood tabular whitespace-nowrap align-top">
+            <Pow2
+              exp={pres.log2Work}
+              approx={pres.rhoApprox}
+              suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
+            />
+          </td>
+          <td className="py-3 px-3 text-ink-body whitespace-nowrap align-top">
+            {c.sigScheme}
+          </td>
+          <td className="py-3 pl-3 pr-3 text-xs text-ink-body align-top">
+            {custom ? (
+              <div className="space-y-0.5">
+                <div className="font-mono text-[11px] text-ink break-words [overflow-wrap:anywhere]">
+                  p=0x{custom.p.toString(16)}, a=
+                  {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
+                  {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
+                  {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
+                </div>
+                <div className="font-mono text-[10.5px] text-ink-muted">
+                  {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z=
+                  {RFC9380_SPECS[c.id].zSigned}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                <div>
+                  <span className="text-ink">{c.alias}</span>
+                  <span className="text-ink-muted"> · {c.usageNote}</span>
+                </div>
+                <div className="font-mono text-[10.5px] text-ink-muted">
+                  {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} (Z=
+                  {RFC9380_SPECS[c.id].zSigned})
+                </div>
+              </div>
+            )}
+          </td>
+        </tr>
+        </Fragment>
+      );
+    });
+
   return (
-    <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-8 sm:px-8 space-y-12">
+    <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-7 sm:px-8 space-y-14">
       {/* Header */}
-      <section className="space-y-3 border-b border-ink/15 pb-6">
+      <section className="space-y-3 border-b border-ink/14 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
@@ -88,77 +277,95 @@ export function AlgorithmsPage() {
             <span>Back to leaderboard</span>
           </Link>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-subtle">
-            <a href="#ecdlp-tutorial" className="editorial-link text-oxblood">
-              Visual walkthrough
+          <nav aria-label="Page sections" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-secondary">
+            <a href="#ecdlp-tutorial" className="hover:text-oxblood transition-colors">
+              Group law &amp; rho
             </a>
-            <a href="#algorithms" className="hover:text-ink">
+            <a href="#algorithms" className="hover:text-oxblood transition-colors">
               Algorithms
             </a>
-            <a href="#pairings" className="hover:text-ink">
+            <a href="#pairings" className="hover:text-oxblood transition-colors">
               Pairing attacks
             </a>
-            <a href="#parameters" className="hover:text-ink">
-              {ALL_CURVES.length}-curve parameters
+            <a href="#parameters" className="hover:text-oxblood transition-colors">
+              {ALL_CURVES.length}-curve ledger
             </a>
-            <Link to="/pairings" className="hover:text-oxblood">
-              Pairing-friendly curves →
+            <Link to="/pairings" className="text-oxblood hover:underline transition-colors">
+              Pairing ladder →
             </Link>
-          </div>
+          </nav>
         </div>
 
-        <h1 className="font-editorial text-[28px] sm:text-[36px] font-medium tracking-[-0.02em] text-ink leading-[1.12]">
-          ECDLP algorithms &amp; visual deep dive
-        </h1>
+        <div className="space-y-2 pt-1">
+          <h1 className="font-editorial text-[30px] sm:text-[38px] font-medium tracking-[-0.02em] text-ink leading-[1.08]">
+            ECDLP algorithms &amp; mathematical notes
+          </h1>
+          <p className="max-w-[70ch] text-[14px] leading-relaxed text-ink-body">
+            Interactive plates for the chord-and-tangent group law, prime-field reduction, and
+            Pollard’s rho, followed by a survey of classical, pairing-reduction, and quantum attacks
+            and the complete {ALL_CURVES.length}-curve domain parameter ledger.
+          </p>
+        </div>
       </section>
 
-      {/* Interactive 3-Stage Visual Tutorial */}
+      {/* Interactive 3-Plate Mathematical Tutorial */}
       <EcdlpTutorial />
 
       {/* Existing ECDLP Algorithms Survey */}
-      <section id="algorithms" className="space-y-5 border-t border-ink/15 pt-10">
-        <div className="max-w-[66ch] space-y-1.5">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
-            Existing algorithms for solving ECDLP
+      <section id="algorithms" className="space-y-5 border-t border-ink/14 pt-11">
+        <div className="max-w-[70ch] space-y-2">
+          <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
+            Classical, pairing &amp; quantum algorithms
           </h2>
-          <p className="text-sm text-ink-subtle">
-            In plain prime-order elliptic-curve subgroups (where embedding degree k ≈ r), no classical sub-exponential algorithm like the number field sieve for RSA is known. Classical solvers rely on generic square-root collision search, plus constant-factor speedups from curve automorphisms (point negation across all curves, and the GLV automorphism on j = 0 curves like secp256k1, BN254, and BLS12-381).
+          <p className="text-[13.5px] leading-relaxed text-ink-body">
+            In an ordinary prime-order elliptic-curve subgroup (where embedding degree{" "}
+            <code className="font-mono text-[12px] text-ink">k ≈ r</code>), no classical
+            sub-exponential index-calculus algorithm comparable to the number field sieve for RSA is
+            known. Classical solvers therefore rely on generic square-root collision search plus
+            constant-factor speedups from curve automorphisms—point negation across all curves and
+            the GLV endomorphism on{" "}
+            <code className="font-mono text-[12px] text-ink">j = 0</code> curves.
           </p>
           <p className="text-xs text-ink-muted">
-            On pairing-friendly curves (small embedding degree k), bilinear maps open a second sub-exponential attack front in GF(p<Sup>k</Sup>)*:{" "}
+            When the embedding degree <code className="font-mono text-ink">k</code> is small,
+            bilinear pairings open a second sub-exponential front in{" "}
+            <code className="font-mono text-ink">
+              <FieldStar exp="k" />
+            </code>
+            :{" "}
             <Link to="/pairings" className="editorial-link text-oxblood">
-              open the parallel pairing-friendly challenge ladder →
+              inspect the pairing-friendly challenge ladder →
             </Link>
           </p>
         </div>
 
-        <div className="overflow-x-auto border-t border-ink/15">
+        <div className="overflow-x-auto border-y border-ink/14">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-ink/15 text-[11px] text-ink-faint">
-                <th className="py-2.5 pr-4 font-normal">Algorithm</th>
-                <th className="py-2.5 px-3 font-normal">Time</th>
-                <th className="py-2.5 px-3 font-normal">Memory</th>
-                <th className="py-2.5 px-3 font-normal">Model</th>
-                <th className="py-2.5 pl-3 font-normal">Notes</th>
+              <tr className="border-b border-ink/14 text-[11px] text-ink-muted">
+                <th className="py-2.5 pr-4 font-medium w-[170px]">Algorithm</th>
+                <th className="py-2.5 px-3 font-medium w-[150px]">Time</th>
+                <th className="py-2.5 px-3 font-medium w-[135px]">Memory</th>
+                <th className="py-2.5 px-3 font-medium w-[160px]">Setting</th>
+                <th className="py-2.5 pl-3 font-medium">Notes</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink/10">
+            <tbody className="divide-y divide-ink/9">
               {ALGORITHMS.map((a) => (
-                <tr key={a.name} className="align-top hover:bg-linen/35">
-                  <td className="py-3.5 pr-4 font-medium text-ink whitespace-nowrap">
+                <tr key={a.name} className="align-top hover:bg-linen/30 transition-colors">
+                  <td className="py-3.5 pr-4 font-semibold text-ink leading-snug">
                     {a.name}
                   </td>
-                  <td className="py-3.5 px-3 font-medium text-oxblood whitespace-nowrap">
+                  <td className="py-3.5 px-3 font-mono text-[11.5px] font-medium text-oxblood whitespace-nowrap">
                     {a.time}
                   </td>
-                  <td className="py-3.5 px-3 text-ink-subtle whitespace-nowrap">
+                  <td className="py-3.5 px-3 font-mono text-[11px] text-ink-body leading-snug">
                     {a.memory}
                   </td>
-                  <td className="py-3.5 px-3 text-ink-faint whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-ink-muted leading-snug">
                     {a.model}
                   </td>
-                  <td className="py-3.5 pl-3 text-ink-subtle leading-relaxed min-w-[260px]">
+                  <td className="py-3.5 pl-3 text-ink-body leading-[1.6] min-w-[260px]">
                     {a.notes}
                   </td>
                 </tr>
@@ -168,8 +375,10 @@ export function AlgorithmsPage() {
         </div>
 
         {/* Open-source solver implementation references */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-ink-subtle">
-          <span>Inspect our Crandall-batched Pollard&apos;s rho solver:</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-ink-muted">
+          <span className="font-editorial italic text-[13px]">
+            Reference implementation (Crandall-batched ρ):
+          </span>
           {[
             { label: "crates/ecdlp-core/src/rho.rs", path: "crates/ecdlp-core/src/rho.rs" },
             { label: "crates/ecdlp-solver/src/main.rs", path: "crates/ecdlp-solver/src/main.rs" },
@@ -189,140 +398,168 @@ export function AlgorithmsPage() {
         </div>
       </section>
 
-      {/* Concise Two-Front Pairing Security Summary */}
-      <section id="pairings" className="space-y-4 border-t border-ink/15 pt-10">
-        <div className="max-w-[66ch] space-y-1.5">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
-            Why pairing-friendly curves have two attack fronts
+      {/* Two-Front Pairing Security Summary */}
+      <section id="pairings" className="space-y-5 border-t border-ink/14 pt-11">
+        <div className="max-w-[70ch] space-y-2">
+          <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
+            Why pairing-friendly curves face two attack fronts
           </h2>
-          <p className="text-sm text-ink-subtle">
-            Ordinary prime-order curves have embedding degree k ≈ r, making bilinear pairings infeasible. Pairing-friendly curves choose a small embedding degree k (such as k=2 on supersingular curves, k=4 on MNT4, or k=12 on BN/BLS12) so an efficiently computable map e: G<Sub>1</Sub> × G<Sub>2</Sub> → G<Sub>T</Sub> ⊂ GF(p<Sup>k</Sup>)* exists. Effective classical security is therefore min(G<Sub>1</Sub> Pollard&apos;s rho, target-field NFS/exTNFS).
+          <p className="text-[13.5px] leading-relaxed text-ink-body">
+            Ordinary prime-order curves have embedding degree{" "}
+            <code className="font-mono text-[12px] text-ink">k ≈ r</code>, making bilinear maps
+            infeasible to evaluate. Pairing-friendly families deliberately select a small embedding
+            degree <code className="font-mono text-[12px] text-ink">k</code> (
+            <code className="font-mono text-[12px] text-ink">k = 2</code> on supersingular curves,{" "}
+            <code className="font-mono text-[12px] text-ink">k = 4</code> on MNT4,{" "}
+            <code className="font-mono text-[12px] text-ink">k = 12</code> on BN and BLS12) so an
+            efficient bilinear pairing{" "}
+            <code className="font-mono text-[12px] text-ink">
+              e: G<Sub>1</Sub> × G<Sub>2</Sub> → G<Sub>T</Sub> ⊂ <FieldStar exp="k" />
+            </code>{" "}
+            exists. Effective classical security is therefore{" "}
+            <code className="font-mono text-[12px] text-oxblood">
+              min(G<Sub>1</Sub> Pollard’s ρ, target-field NFS / exTNFS)
+            </code>
+            .
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-ink/12 divide-y sm:divide-y-0 sm:divide-x divide-ink/12 text-xs">
-          <div className="py-3 sm:pr-4 space-y-0.5">
-            <div className="text-xs font-semibold text-ink">
-              <Link to="/curve/ss-128" className="hover:text-oxblood">
-                SS-128 (k=2)
+        <div className="grid grid-cols-1 md:grid-cols-3 border-y border-ink/14 divide-y md:divide-y-0 md:divide-x divide-ink/12 text-xs">
+          <div className="py-4 md:pr-5 space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-ink">
+              <span
+                aria-hidden="true"
+                className="h-[7px] w-[7px] rounded-full shrink-0"
+                style={{ backgroundColor: CURVE_PRESENTATION["ss-256"].accent }}
+              />
+              <Link to="/curve/ss-128" className="hover:text-oxblood transition-colors">
+                SS-128 → SS-256
               </Link>
+              <span className="font-mono text-[11px] font-normal text-ink-muted">(k = 2)</span>
             </div>
-            <p className="text-ink-secondary leading-snug">
-              63-bit G<Sub>1</Sub> rho front, yet Tate pairing drops it into a 256-bit GF(p<Sup>2</Sup>)* target field solvable in under a minute with CADO-NFS.
+            <p className="text-ink-body leading-[1.6]">
+              On <Link to="/curve/ss-256" className="editorial-link text-ink">SS-256</Link>,
+              direct Pollard’s rho on{" "}
+              <code className="font-mono text-[11px]">
+                G<Sub>1</Sub>
+              </code>{" "}
+              would cost <Pow2 exp={127} /> ops, yet the Tate pairing collapses ECDLP into a
+              512-bit{" "}
+              <code className="font-mono text-[11px]">
+                <FieldStar exp="2" />
+              </code>{" "}
+              discrete log solved in minutes with CADO-NFS (<Pow2 exp={56} approx />).
             </p>
           </div>
 
-          <div className="py-3 sm:px-4 space-y-0.5">
-            <div className="text-xs font-semibold text-ink tabular">
-              <Link to="/curve/bn254" className="hover:text-oxblood">
+          <div className="py-4 md:px-5 space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-ink tabular">
+              <span
+                aria-hidden="true"
+                className="h-[7px] w-[7px] rounded-full shrink-0"
+                style={{ backgroundColor: CURVE_PRESENTATION.bn254.accent }}
+              />
+              <Link to="/curve/bn254" className="hover:text-oxblood transition-colors">
                 BN254 (<Pow2 exp={100} approx />)
-              </Link>{" "}
-              <span className="text-ink-muted">↔</span>{" "}
-              <Link to="/curve/p192" className="hover:text-oxblood">
+              </Link>
+              <span className="text-ink-muted font-normal">vs.</span>
+              <Link to="/curve/p192" className="hover:text-oxblood transition-colors">
                 P-192 (<Pow2 exp={96} />)
               </Link>
             </div>
-            <p className="text-ink-secondary leading-snug">
-              3,044-bit GF(p<Sup>12</Sup>) exTNFS drops BN254 ~27 bits below its 127-bit G<Sub>1</Sub> rho front.
+            <p className="text-ink-body leading-[1.6]">
+              Kim–Barbulescu exTNFS in the 3,044-bit target field{" "}
+              <code className="font-mono text-[11px]">
+                <FieldStar exp="12" />
+              </code>{" "}
+              drops BN254 roughly 27 bits below its 127-bit{" "}
+              <code className="font-mono text-[11px]">
+                G<Sub>1</Sub>
+              </code>{" "}
+              rho front—putting Ethereum’s EIP-196/197 curve close to retired NIST P-192.
             </p>
           </div>
 
-          <div className="py-3 sm:pl-4 space-y-0.5">
-            <div className="text-xs font-semibold text-ink tabular">
-              <Link to="/curve/bls12-381" className="hover:text-oxblood">
+          <div className="py-4 md:pl-5 space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-ink tabular">
+              <span
+                aria-hidden="true"
+                className="h-[7px] w-[7px] rounded-full shrink-0"
+                style={{ backgroundColor: CURVE_PRESENTATION["bls12-381"].accent }}
+              />
+              <Link to="/curve/bls12-381" className="hover:text-oxblood transition-colors">
                 BLS12-381 (<Pow2 exp={124} approx />)
-              </Link>{" "}
-              <span className="text-ink-muted">↔</span>{" "}
-              <Link to="/curve/ed25519" className="hover:text-oxblood">
-                Ed25519 / P-256
               </Link>
             </div>
-            <p className="text-ink-secondary leading-snug">
-              381-bit prime widens GF(p<Sup>12</Sup>) to 4,569 bits against SexTNFS while subgroup order r remains 255-bit; anchors drand quicknet.
+            <p className="text-ink-body leading-[1.6]">
+              Widening the base prime to 381 bits pushes{" "}
+              <code className="font-mono text-[11px]">
+                <FieldStar exp="12" />
+              </code>{" "}
+              to 4,569 bits against SexTNFS while keeping the subgroup order{" "}
+              <code className="font-mono text-[11px]">r</code> at 255 bits; secures drand quicknet,
+              Ethereum consensus, and Zcash.
             </p>
           </div>
         </div>
       </section>
 
-      {/* Complete Curve Ladder & Parameters */}
-      <section id="parameters" className="space-y-4 border-t border-ink/15 pt-10">
-        <div className="border-b border-ink/20 pb-2.5">
-          <h2 className="text-sm font-semibold text-ink">
-            {ALL_CURVES.length}-curve parameters &amp; standards
+      {/* Complete 22-Curve Domain Parameter Ledger */}
+      <section id="parameters" className="space-y-6 border-t border-ink/14 pt-11">
+        <div className="max-w-[70ch] space-y-1.5">
+          <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
+            {ALL_CURVES.length}-curve domain parameters &amp; RFC 9380 suites
           </h2>
+          <p className="text-xs text-ink-muted">
+            Every daily challenge key is derived deterministically from the 00:00 UTC drand quicknet
+            beacon using the RFC 9380 hash-to-curve suite listed below. The crimson rule marks the{" "}
+            <em className="font-editorial italic text-prod-line">Production use line</em> on each
+            track.
+          </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-ink/15 text-[11px] text-ink-faint">
-                <th className="py-2 pr-3 font-normal">Curve</th>
-                <th className="py-2 px-3 font-normal">Bits</th>
-                <th className="py-2 px-3 font-normal">Expected ops</th>
-                <th className="py-2 px-3 font-normal">Signature</th>
-                <th className="py-2 pl-3 font-normal">Parameters / Standard</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink/10">
-              {ALL_CURVES.map((c) => {
-                const custom = getWeierstrassBigIntParams(c.id);
-                return (
-                  <tr
-                    key={c.id}
-                    className="hover:bg-linen/40 transition-colors"
-                  >
-                    <td className="py-3 pr-3 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          style={{ backgroundColor: CURVE_PRESENTATION[c.id].accent }}
-                          className="h-2 w-2 rounded-full shrink-0"
-                        />
-                        <span className="font-semibold text-ink">
-                          {CURVE_PRESENTATION[c.id].curveName}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-ink-subtle tabular whitespace-nowrap">
-                      {c.bits}
-                    </td>
-                    <td className="py-3 px-3 font-medium text-oxblood tabular whitespace-nowrap">
-                      <Pow2
-                        exp={CURVE_PRESENTATION[c.id].log2Work}
-                        approx={CURVE_PRESENTATION[c.id].rhoApprox}
-                        suffix={c.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
-                      />
-                    </td>
-                    <td className="py-3 px-3 text-ink-subtle whitespace-nowrap">
-                      {c.sigScheme}
-                    </td>
-                    <td className="py-3 pl-3 text-xs text-ink-subtle">
-                      {custom ? (
-                        <div>
-                          <div className="font-mono text-[11px]">
-                            p=0x{custom.p.toString(16)}, a=
-                            {custom.a === custom.p - 3n ? "p−3" : `0x${custom.a.toString(16)}`}, b=0x
-                            {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
-                            {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
-                          </div>
-                          <div className="font-mono text-[10.5px] text-ink-faint">
-                            {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}
-                          </div>
-                        </div>
-                      ) : (
-                        <div>
-                          <div>{c.alias} · {c.usageNote}</div>
-                          <div className="font-mono text-[10.5px] text-ink-faint">
-                            {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} (Z={RFC9380_SPECS[c.id].zSigned})
-                          </div>
-                        </div>
-                      )}
-                    </td>
+        <div className="space-y-8">
+          <div className="space-y-2">
+            <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
+              Prime-field curves ({PRIME_CURVES.length})
+            </h3>
+            <div className="overflow-x-auto border-y border-ink/14">
+              <table className="w-full md:table-fixed text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-ink/14 text-[11px] text-ink-muted">
+                    <th className="py-2 pl-3 pr-3 font-medium md:w-[172px]">Curve</th>
+                    <th className="py-2 px-3 font-medium md:w-[56px]">Bits</th>
+                    <th className="py-2 px-3 font-medium md:w-[128px]">Expected ops</th>
+                    <th className="py-2 px-3 font-medium md:w-[124px]">Signature</th>
+                    <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody className="divide-y divide-ink/9">{renderParameterRows(PRIME_CURVES)}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
+              Pairing-friendly curves ({PAIRING_CURVES.length})
+            </h3>
+            <div className="overflow-x-auto border-y border-ink/14">
+              <table className="w-full md:table-fixed text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-ink/14 text-[11px] text-ink-muted">
+                    <th className="py-2 pl-3 pr-3 font-medium md:w-[172px]">Curve</th>
+                    <th className="py-2 px-3 font-medium md:w-[56px]">Bits</th>
+                    <th className="py-2 px-3 font-medium md:w-[128px]">Effective work</th>
+                    <th className="py-2 px-3 font-medium md:w-[124px]">Signature</th>
+                    <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink/9">
+                  {renderParameterRows(PAIRING_CURVES)}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
     </main>

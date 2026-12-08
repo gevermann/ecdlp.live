@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, RotateCcw, Shuffle, Square, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Pow2, Sup } from "@/components/MathText";
+import { Pow2, Sub, Sup } from "@/components/MathText";
 import { cn } from "@/lib/format";
 import { getCanvasThemePalette, subscribeThemeChange } from "@/lib/solarTheme";
 
@@ -263,8 +263,8 @@ export function EcdlpTutorial() {
 
     const xMin = -2.6;
     const xMax = 4.6;
-    const yMin = -7.8;
-    const yMax = 7.8;
+    const yMin = -8.8;
+    const yMax = 8.8;
     const toX = (x: number) => ((x - xMin) / (xMax - xMin)) * w;
     const toY = (y: number) => h - ((y - yMin) / (yMax - yMin)) * h;
 
@@ -351,11 +351,19 @@ export function EcdlpTutorial() {
 
       ctx.fillStyle = pal.ochre;
       ctx.font = '500 11px "IBM Plex Mono", monospace';
-      ctx.fillText(
-        `-${active.k}G`,
-        toX(active.negPoint[0]) + 8,
-        toY(active.negPoint[1]) + (active.negPoint[1] > 0 ? -6 : 14)
+      const negLabel = `−${active.k}G`;
+      const negW = ctx.measureText(negLabel).width;
+      const negPx = toX(active.negPoint[0]);
+      const negPy = toY(active.negPoint[1]);
+      const negOnLeft = active.negPoint[0] > 2.0;
+      const negX = negOnLeft
+        ? Math.max(8, negPx - negW - 10)
+        : Math.min(w - negW - 8, Math.max(8, negPx + 9));
+      const negY = Math.min(
+        h - 12,
+        Math.max(16, negPy + (active.negPoint[1] > 0 ? -9 : 16))
       );
+      ctx.fillText(negLabel, negX, negY);
     }
 
     for (let i = 0; i < realK - 1; i++) {
@@ -371,11 +379,10 @@ export function EcdlpTutorial() {
 
       if (isG || isPrev) {
         ctx.font = '500 11px "IBM Plex Mono", monospace';
-        ctx.fillText(
-          isG ? "G" : `${s.k}G`,
-          cx + 8,
-          cy + (s.point[1] >= 0 ? -8 : 14)
-        );
+        const ptLabel = isG ? "G" : `${s.k}G`;
+        const ptX = Math.min(w - 30, Math.max(8, cx + 8));
+        const ptY = Math.min(h - 12, Math.max(16, cy + (s.point[1] >= 0 ? -9 : 15)));
+        ctx.fillText(ptLabel, ptX, ptY);
       }
     }
 
@@ -393,10 +400,14 @@ export function EcdlpTutorial() {
     ctx.arc(acx, acy, 4, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = '500 12px "IBM Plex Mono", monospace';
-    const label = active.k === 1 ? "G (k=1)" : `${active.k}G`;
-    const lx = acx + 12 + 48 < w ? acx + 12 : acx - 48;
-    const ly = acy + (ay >= 0 ? -10 : 18);
+    ctx.font = '500 11.5px "IBM Plex Mono", monospace';
+    const label = active.k === 1 ? "G (k = 1)" : `${active.k}G`;
+    const labelW = ctx.measureText(label).width;
+    const placeLeft = ax > 2.0 || acx + 13 + labelW >= w - 8;
+    const lx = placeLeft ? Math.max(8, acx - labelW - 14) : acx + 13;
+    const ly = placeLeft
+      ? Math.min(h - 12, Math.max(16, acy + (ay >= 0 ? -12 : 16)))
+      : Math.min(h - 12, Math.max(16, acy + (ay >= 0 ? -11 : 18)));
     ctx.fillText(label, lx, ly);
 
     ctx.restore();
@@ -484,18 +495,20 @@ export function EcdlpTutorial() {
     ctx.arc(qcx, qcy, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
-    const lbl = `[${fieldD}]G=(${qx},${qy})`;
-    const lx = qcx + 12 + 112 < w - 8 ? qcx + 12 : Math.max(8, qcx - 120);
-    const ly = qcy - 10 > 18 ? qcy - 10 : qcy + 20;
+    const lbl = `[${fieldD}]G = (${qx}, ${qy})`;
+    ctx.font = '500 11px "IBM Plex Mono", monospace';
+    const lblW = ctx.measureText(lbl).width;
+    const lx = qcx + 12 + lblW < w - 10 ? qcx + 12 : Math.max(10, qcx - lblW - 12);
+    const ly = qcy - 10 > 20 ? qcy - 10 : Math.min(h - 14, qcy + 20);
     ctx.fillStyle = pal.labelBg;
-    ctx.fillRect(lx - 3, ly - 11, 116, 16);
+    ctx.fillRect(lx - 4, ly - 11, lblW + 8, 16);
     ctx.fillStyle = pal.oxblood;
     ctx.fillText(lbl, lx, ly);
 
     ctx.fillStyle = pal.inkFaint;
     ctx.font = '10px "IBM Plex Mono", monospace';
     ctx.fillText("0", pad - 12, h - pad + 4);
-    ctx.fillText("x ∈ F_97 (96)", w - pad - 78, h - 7);
+    ctx.fillText("x = 96", w - pad - 38, h - 7);
     ctx.fillText("y = 96", pad + 4, pad - 7);
 
     ctx.restore();
@@ -588,21 +601,40 @@ export function EcdlpTutorial() {
       ctx.arc(px, py, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
-      const lbl = `COLLISION @ STEP ${rhoData.collisionB.step}`;
-      const lx = px + 12 + 142 < w - 8 ? px + 12 : Math.max(8, px - 148);
-      const ly = py - 10 > 26 ? py - 10 : py + 22;
-      ctx.fillStyle = pal.labelBg;
-      ctx.fillRect(lx - 4, ly - 12, 144, 17);
-      ctx.strokeStyle = pal.oxbloodStroke;
-      ctx.strokeRect(lx - 4, ly - 12, 144, 17);
-      ctx.fillStyle = pal.oxblood;
+      const lbl = `Collision · step ${rhoData.collisionB.step}`;
       ctx.font = '500 10.5px "IBM Plex Mono", monospace';
+      const lblW = ctx.measureText(lbl).width;
+      const lx = px + 12 + lblW < w - 10 ? px + 12 : Math.max(10, px - lblW - 14);
+      const ly = py - 10 > 26 ? py - 10 : Math.min(h - 22, py + 22);
+      ctx.fillStyle = pal.labelBg;
+      ctx.fillRect(lx - 5, ly - 12, lblW + 10, 17);
+      ctx.strokeStyle = pal.oxbloodStroke;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(lx - 5, ly + 5);
+      ctx.lineTo(lx + lblW + 5, ly + 5);
+      ctx.stroke();
+      ctx.fillStyle = pal.oxblood;
       ctx.fillText(lbl, lx, ly);
     }
 
-    ctx.fillStyle = pal.inkFaint;
     ctx.font = '10px "IBM Plex Mono", monospace';
-    ctx.fillText("moss = tail · ochre = loop · oxblood = collision", pad + 2, h - 7);
+    const legend: [string, string][] = [
+      [pal.moss, "tail"],
+      [pal.ochre, "cycle"],
+      [pal.oxblood, "collision"],
+    ];
+    let legX = pad + 4;
+    const legY = h - 7;
+    for (const [color, text] of legend) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(legX, legY - 3.5, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pal.inkFaint;
+      ctx.fillText(text, legX + 7, legY);
+      legX += 7 + ctx.measureText(text).width + 16;
+    }
     ctx.restore();
   }, [stage, rhoData, rhoStepCursor, allF97Points, themeRev]);
 
@@ -612,28 +644,43 @@ export function EcdlpTutorial() {
 
   return (
     <section id="ecdlp-tutorial" className="space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-ink/20 pb-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
-            How the one-way curve works
+      <div className="space-y-4">
+        <div className="max-w-[70ch] space-y-1.5">
+          <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
+            The elliptic-curve group law &amp; discrete logarithm
           </h2>
-          <p className="mt-1 text-xs text-ink-subtle">
-            Going forward (<code className="font-mono text-ink">Q = [d]G</code>) takes microseconds. The best known classical algorithms for going backward take <code className="font-mono text-oxblood">O(√n)</code> work.
+          <p className="text-[13.5px] leading-relaxed text-ink-body">
+            Scalar multiplication <code className="font-mono text-[12.5px] text-ink">Q = [d]G</code> takes at most{" "}
+            <code className="font-mono text-[12.5px] text-ink">
+              2⌊log<Sub>2</Sub> n⌋
+            </code>{" "}
+            group operations by double-and-add. Recovering{" "}
+            <code className="font-mono text-[12.5px] text-ink">d</code> from{" "}
+            <code className="font-mono text-[12.5px] text-ink">(G, Q)</code> in a generic prime-order subgroup of order{" "}
+            <code className="font-mono text-[12.5px] text-ink">n</code> has no known classical algorithm faster than{" "}
+            <code className="font-mono text-[12.5px] text-oxblood">O(√n)</code> collision search.
           </p>
         </div>
 
+        {/* Unified bottom-rule plate switcher matching the HomePage track switcher grammar */}
         <div
           role="tablist"
-          aria-label="ECDLP tutorial stages"
-          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs"
+          aria-label="ECDLP visual plates"
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/14 text-[13px]"
         >
           {(
             [
-              ["real", "Real curve (ℝ)"],
-              ["field", "Finite grid (𝔽₉₇)"],
-              ["rho", "Pollard's rho (ρ)"],
+              ["real", "I.", "Chord-and-tangent over ℝ"],
+              [
+                "field",
+                "II.",
+                <>
+                  Finite-field lattice over 𝔽<Sub>97</Sub>
+                </>,
+              ],
+              ["rho", "III.", "Pollard’s ρ collision walk"],
             ] as const
-          ).map(([id, label]) => (
+          ).map(([id, numeral, label]) => (
             <button
               key={id}
               role="tab"
@@ -645,52 +692,56 @@ export function EcdlpTutorial() {
                 setPlayingRho(false);
               }}
               className={cn(
-                "cursor-pointer transition-colors whitespace-nowrap",
+                "inline-flex items-baseline gap-1.5 pb-2 -mb-px border-b-2 transition-colors cursor-pointer whitespace-nowrap",
                 stage === id
-                  ? "text-oxblood font-medium underline underline-offset-4 decoration-oxblood"
-                  : "text-ink-faint hover:text-ink"
+                  ? "border-oxblood text-ink font-medium"
+                  : "border-transparent text-ink-secondary hover:text-ink"
               )}
             >
-              {label}
+              <span className="font-editorial italic text-oxblood/90">{numeral}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Canvas */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+        {/* Engraved interactive specimen plate — open top/bottom hairlines, zero SaaS card box */}
         <div className="lg:col-span-7 space-y-3">
           {stage === "real" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-ink-faint">
-                  y² = x³ − 3x + 4 · G = (−1.50, 2.26)
-                </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span className="font-editorial italic text-ink-muted">Plate I</span>
+                  <span className="font-mono text-[11.5px] text-ink-secondary">
+                    E(ℝ): y<Sup>2</Sup> = x<Sup>3</Sup> − 3x + 4 · G = (−1.50, 2.26)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
                     onClick={() => setRealK((k) => (k >= 6 ? 1 : k + 1))}
                   >
                     <StepForward className="h-3.5 w-3.5" />
-                    <span>{realK >= 6 ? "Reset to 1G" : `Step to ${realK + 1}G`}</span>
+                    <span>{realK >= 6 ? "Reset to G" : `Add G → ${realK + 1}G`}</span>
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setRealK(1)} aria-label="Reset">
+                  <Button variant="ghost" size="sm" onClick={() => setRealK(1)} aria-label="Reset">
                     <RotateCcw className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
+              <div className="overflow-hidden border-y border-ink/18 bg-paper-lift">
                 <canvas
                   ref={realCanvasRef}
-                  className="block h-[290px] w-full"
-                  aria-label="Continuous elliptic curve point addition diagram"
+                  className="block h-[296px] w-full"
+                  aria-label="Continuous elliptic curve chord-and-tangent point addition diagram"
                 />
               </div>
 
-              <div className="flex items-center gap-3 pt-1">
-                <label htmlFor="real-k-slider" className="font-mono text-xs text-ink-subtle tabular">
+              <div className="flex items-center gap-3.5 pt-0.5">
+                <label htmlFor="real-k-slider" className="font-mono text-xs text-ink-subtle tabular shrink-0">
                   Scalar k = <span className="text-oxblood font-medium">{realK}</span>
                 </label>
                 <input
@@ -700,7 +751,7 @@ export function EcdlpTutorial() {
                   max={6}
                   value={realK}
                   onChange={(e) => setRealK(Number(e.target.value))}
-                  className="flex-1 accent-oxblood cursor-pointer"
+                  className="archival-range flex-1"
                 />
               </div>
             </>
@@ -709,13 +760,17 @@ export function EcdlpTutorial() {
           {stage === "field" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-ink-faint">
-                  y² ≡ x³ − 3x + 6 (mod 97) · order n = 107
-                </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span className="font-editorial italic text-ink-muted">Plate II</span>
+                  <span className="font-mono text-[11.5px] text-ink-secondary">
+                    E(𝔽<Sub>97</Sub>): y<Sup>2</Sup> ≡ x<Sup>3</Sup> − 3x + 6 · n = 107
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
                   <Button
                     variant={playingField ? "danger" : "primary"}
                     size="sm"
+                    className="px-2.5"
                     onClick={() => setPlayingField((p) => !p)}
                   >
                     {playingField ? (
@@ -726,13 +781,14 @@ export function EcdlpTutorial() {
                     ) : (
                       <>
                         <Play className="h-3 w-3 fill-current" />
-                        <span>Animate +G</span>
+                        <span>Play</span>
                       </>
                     )}
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
+                    className="px-2.5"
                     onClick={() => {
                       setPlayingField(false);
                       setFieldD((d) => (d >= F_N - 1 ? 1 : d + 1));
@@ -742,8 +798,9 @@ export function EcdlpTutorial() {
                     <span>+G</span>
                   </Button>
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
+                    className="px-2"
                     onClick={() => {
                       setPlayingField(false);
                       setFieldD(Math.floor(Math.random() * (F_N - 2)) + 2);
@@ -755,16 +812,16 @@ export function EcdlpTutorial() {
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
+              <div className="overflow-hidden border-y border-ink/18 bg-paper-lift">
                 <canvas
                   ref={fieldCanvasRef}
-                  className="block h-[290px] w-full"
-                  aria-label="Finite field F_97 elliptic curve scalar multiplication scatter"
+                  className="block h-[296px] w-full"
+                  aria-label="Finite field F_97 elliptic curve scalar multiplication lattice"
                 />
               </div>
 
-              <div className="flex items-center gap-3 pt-1">
-                <label htmlFor="field-d-slider" className="font-mono text-xs text-ink-subtle tabular">
+              <div className="flex items-center gap-3.5 pt-0.5">
+                <label htmlFor="field-d-slider" className="font-mono text-xs text-ink-subtle tabular shrink-0">
                   Secret d = <span className="text-oxblood font-medium">{fieldD}</span> / 106
                 </label>
                 <input
@@ -777,7 +834,7 @@ export function EcdlpTutorial() {
                     setPlayingField(false);
                     setFieldD(Number(e.target.value));
                   }}
-                  className="flex-1 accent-oxblood cursor-pointer"
+                  className="archival-range flex-1"
                 />
               </div>
             </>
@@ -786,10 +843,13 @@ export function EcdlpTutorial() {
           {stage === "rho" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-ink-faint">
-                  Target Q = [{rhoTargetD}]G on 𝔽₉₇ · √(πn/2) ≈ 13 steps
-                </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span className="font-editorial italic text-ink-muted">Plate III</span>
+                  <span className="font-mono text-[11.5px] text-ink-secondary">
+                    Q = [{rhoTargetD}]G on E(𝔽<Sub>97</Sub>) · √(πn/2) ≈ 13 steps
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
                   <Button
                     variant={playingRho ? "danger" : "primary"}
                     size="sm"
@@ -815,7 +875,7 @@ export function EcdlpTutorial() {
                     )}
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
                     onClick={() => {
                       setRhoTargetD(Math.floor(Math.random() * (F_N - 3)) + 2);
@@ -828,16 +888,16 @@ export function EcdlpTutorial() {
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
+              <div className="overflow-hidden border-y border-ink/18 bg-paper-lift">
                 <canvas
                   ref={rhoCanvasRef}
-                  className="block h-[290px] w-full"
+                  className="block h-[296px] w-full"
                   aria-label="Pollard's rho birthday collision trajectory on F_97"
                 />
               </div>
 
-              <div className="flex items-center gap-3 pt-1">
-                <label htmlFor="rho-step-slider" className="font-mono text-xs text-ink-subtle tabular">
+              <div className="flex items-center gap-3.5 pt-0.5">
+                <label htmlFor="rho-step-slider" className="font-mono text-xs text-ink-subtle tabular shrink-0">
                   Step <span className="text-oxblood font-medium">{rhoStepCursor}</span> /{" "}
                   {rhoData.trail.length - 1}
                 </label>
@@ -851,70 +911,122 @@ export function EcdlpTutorial() {
                     setPlayingRho(false);
                     setRhoStepCursor(Number(e.target.value));
                   }}
-                  className="flex-1 accent-oxblood cursor-pointer"
+                  className="archival-range flex-1"
                 />
               </div>
             </>
           )}
         </div>
 
-        {/* Plain-English + Math Explanation */}
-        <div className="lg:col-span-5 flex flex-col justify-between gap-6">
+        {/* Cryptographically precise monograph commentary */}
+        <div className="lg:col-span-5 flex flex-col justify-between gap-6 lg:pt-7">
           {stage === "real" && (
-            <div className="space-y-3.5">
-              <h3 className="text-base font-medium text-ink">
-                Drawing lines to bounce a point
+            <div className="space-y-4">
+              <h3 className="font-editorial text-[20px] font-medium tracking-[-0.01em] text-ink leading-snug">
+                The chord-and-tangent group law
               </h3>
-              <p className="text-sm leading-relaxed text-ink-subtle">
-                Start at a known base point <code className="font-mono text-xs text-ink">G</code>. Draw a straight line through two points on the curve, find the third spot it hits, and flip vertically across the center line. Repeat <code className="font-mono text-xs text-ink">d</code> times to reach <code className="font-mono text-xs text-oxblood">Q = [d]G</code>.
+              <p className="text-[13.5px] leading-[1.68] text-ink-body">
+                Over the reals, the points of a smooth Weierstrass curve{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  E: y<Sup>2</Sup> = x<Sup>3</Sup> + ax + b
+                </code>{" "}
+                together with the point at infinity <code className="font-mono text-[12px] text-ink">𝒪</code> form an
+                abelian group. For non-inverse points, the secant through{" "}
+                <code className="font-mono text-[12px] text-ink">P</code> and{" "}
+                <code className="font-mono text-[12px] text-ink">Q</code> (or the tangent when{" "}
+                <code className="font-mono text-[12px] text-ink">P = Q</code>) meets{" "}
+                <code className="font-mono text-[12px] text-ink">E</code> at a unique third point{" "}
+                <code className="font-mono text-[12px] text-ink">R</code>; reflecting{" "}
+                <code className="font-mono text-[12px] text-ink">R</code> across the{" "}
+                <em className="font-editorial italic">x</em>-axis defines{" "}
+                <code className="font-mono text-[12px] text-oxblood">P + Q = −R</code> (while a
+                vertical line through <code className="font-mono text-[12px] text-ink">P</code> and{" "}
+                <code className="font-mono text-[12px] text-ink">−P</code> meets{" "}
+                <code className="font-mono text-[12px] text-ink">E</code> at{" "}
+                <code className="font-mono text-[12px] text-ink">𝒪</code>, giving{" "}
+                <code className="font-mono text-[12px] text-ink">P + (−P) = 𝒪</code>).
               </p>
 
-              <div className="border-t border-b border-ink/12 py-3 font-mono text-xs space-y-1 tabular">
-                <div className="text-ink-faint text-[11px]">
-                  {activeReal.k === 1
-                    ? "Base point"
-                    : activeReal.isDoubling
-                      ? "Tangent doubling (G + G)"
-                      : `Secant addition (${activeReal.k - 1}G + G)`}
+              <dl className="border-t border-b border-ink/14 py-3 font-mono text-xs space-y-1.5 tabular">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-faint">Operation</dt>
+                  <dd className="text-ink">
+                    {activeReal.k === 1
+                      ? "Generator G"
+                      : activeReal.isDoubling
+                        ? "Tangent doubling (G + G)"
+                        : `Secant addition (${activeReal.k - 1}G + G)`}
+                  </dd>
                 </div>
                 {activeReal.slope !== null && (
-                  <div className="text-ochre">λ = {activeReal.slope.toFixed(4)}</div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-ink-faint">Slope λ</dt>
+                    <dd className="text-ochre">{activeReal.slope.toFixed(4)}</dd>
+                  </div>
                 )}
-                <div className="text-oxblood font-medium">
-                  {activeReal.k}G = ({activeReal.point[0].toFixed(3)}, {activeReal.point[1].toFixed(3)})
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-faint">Result</dt>
+                  <dd className="text-oxblood font-medium">
+                    {activeReal.k}G = ({activeReal.point[0].toFixed(3)}, {activeReal.point[1].toFixed(3)})
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <p className="text-xs leading-relaxed text-ink-subtle">
-                Using binary doubling, even a 256-bit secret scalar <code className="font-mono text-ink">d</code> reaches <code className="font-mono text-ink">Q</code> in under 512 hops, taking microseconds.
+              <p className="text-xs leading-[1.65] text-ink-muted">
+                Binary double-and-add computes <code className="font-mono text-ink">[d]G</code> in{" "}
+                <code className="font-mono text-ink">
+                  ⌊log<Sub>2</Sub> d⌋
+                </code>{" "}
+                doublings and at most{" "}
+                <code className="font-mono text-ink">
+                  ⌊log<Sub>2</Sub> d⌋
+                </code>{" "}
+                additions—at most 510 group operations (~383 on average) even for a 256-bit scalar{" "}
+                <code className="font-mono text-ink">d</code>.
               </p>
             </div>
           )}
 
           {stage === "field" && (
-            <div className="space-y-3.5">
-              <h3 className="text-base font-medium text-ink">
-                Wrapping onto a finite grid erases the trail
+            <div className="space-y-4">
+              <h3 className="font-editorial text-[20px] font-medium tracking-[-0.01em] text-ink leading-snug">
+                Reduction modulo a prime <em className="italic">p</em>
               </h3>
-              <p className="text-sm leading-relaxed text-ink-subtle">
-                Real cryptography does the exact same arithmetic modulo a prime <code className="font-mono text-xs text-ink">p</code>. Every line wraps around the edges like an arcade screen, scattering consecutive points unpredictably across the grid.
+              <p className="text-[13.5px] leading-[1.68] text-ink-body">
+                Cryptographic curves evaluate the same rational chord-and-tangent formulas over a
+                finite prime field{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  𝔽<Sub>p</Sub>
+                </code>
+                , replacing real division with modular inversion modulo{" "}
+                <code className="font-mono text-[12px] text-ink">p</code>. The algebra remains an
+                abelian group of finite order <code className="font-mono text-[12px] text-ink">n</code>,
+                yet modular reduction destroys real-valued ordering and metric proximity: adjacent
+                multiples <code className="font-mono text-[12px] text-ink">[k]G</code> and{" "}
+                <code className="font-mono text-[12px] text-ink">[k + 1]G</code> appear
+                pseudorandomly scattered across the{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  𝔽<Sub>p</Sub> × 𝔽<Sub>p</Sub>
+                </code>{" "}
+                grid, offering no geometric gradient toward{" "}
+                <code className="font-mono text-[12px] text-ink">k</code>.
               </p>
 
-              <dl className="border-t border-b border-ink/12 py-3 font-mono text-xs space-y-1.5 tabular">
-                <div className="flex justify-between">
+              <dl className="border-t border-b border-ink/14 py-3 font-mono text-xs space-y-1.5 tabular">
+                <div className="flex justify-between gap-3">
                   <dt className="text-ink-faint">Target point Q</dt>
                   <dd className="text-oxblood font-medium">
                     ({activeFieldPt[0]}, {activeFieldPt[1]}) mod 97
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <dt className="text-ink-faint">Secret scalar d</dt>
                   <dd className="text-ink">
                     {fieldD} (binary {fieldD.toString(2)})
                   </dd>
                 </div>
-                <div className="flex justify-between">
-                  <dt className="text-ink-faint">Forward cost</dt>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-faint">Double-and-add cost</dt>
                   <dd className="text-moss">
                     {fieldD.toString(2).length - 1} dbl +{" "}
                     {fieldD.toString(2).replace(/0/g, "").length - 1} add
@@ -922,26 +1034,52 @@ export function EcdlpTutorial() {
                 </div>
               </dl>
 
-              <p className="text-xs leading-relaxed text-ink-subtle">
-                Given only <code className="font-mono text-ink">G</code> and <code className="font-mono text-ink">Q</code>, finding how many hops <code className="font-mono text-ink">d</code> it took is the <strong className="text-ink">Elliptic Curve Discrete Logarithm Problem (ECDLP)</strong>.
+              <p className="text-xs leading-[1.65] text-ink-muted">
+                Given a generator <code className="font-mono text-ink">G</code> of prime order{" "}
+                <code className="font-mono text-ink">n</code> and a non-identity point{" "}
+                <code className="font-mono text-ink">Q ∈ ⟨G⟩</code>, finding the unique scalar{" "}
+                <code className="font-mono text-ink">d ∈ [1, n − 1]</code> satisfying{" "}
+                <code className="font-mono text-ink">Q = [d]G</code> is the{" "}
+                <strong className="font-medium text-ink">
+                  Elliptic Curve Discrete Logarithm Problem (ECDLP)
+                </strong>.
               </p>
             </div>
           )}
 
           {stage === "rho" && (
-            <div className="space-y-3.5">
-              <h3 className="text-base font-medium text-ink">
-                Cracking it via birthday collisions
+            <div className="space-y-4">
+              <h3 className="font-editorial text-[20px] font-medium tracking-[-0.01em] text-ink leading-snug">
+                Pollard’s <em className="italic">ρ</em> collision search
               </h3>
-              <p className="text-sm leading-relaxed text-ink-subtle">
-                Pollard&apos;s rho takes a pseudorandom walk <code className="font-mono text-xs text-ink">Pᵢ = aᵢG + bᵢQ</code>. By the birthday paradox, the path crosses itself after roughly <code className="font-mono text-xs text-oxblood">√(πn / 2)</code> steps, letting simple modular division solve for <code className="font-mono text-xs text-ink">d</code>.
+              <p className="text-[13.5px] leading-[1.68] text-ink-body">
+                Pollard’s rho iterates a deterministic partition map{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  P<Sub>i+1</Sub> = f(P<Sub>i</Sub>)
+                </code>{" "}
+                while tracking each state as{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  P<Sub>i</Sub> = [a<Sub>i</Sub>]G + [b<Sub>i</Sub>]Q
+                </code>
+                . By the birthday bound in a group of order{" "}
+                <code className="font-mono text-[12px] text-ink">n</code>, the walk collides after an
+                expected <code className="font-mono text-[12px] text-oxblood">√(πn / 2)</code> steps,
+                giving{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  a<Sub>i</Sub> + b<Sub>i</Sub>d ≡ a<Sub>j</Sub> + b<Sub>j</Sub>d (mod n)
+                </code>{" "}
+                and recovering <code className="font-mono text-[12px] text-ink">d</code> whenever{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  b<Sub>i</Sub> ≢ b<Sub>j</Sub> (mod n)
+                </code>
+                .
               </p>
 
-              <div className="border-t border-b border-ink/12 py-3 font-mono text-[11px] space-y-1 tabular">
+              <div className="border-t border-b border-ink/14 py-3 font-mono text-[11px] space-y-1.5 tabular">
                 {rhoReachedCollision ? (
                   <>
                     <div className="text-moss font-medium">
-                      Collision solved in {rhoData.collisionB.step} steps (n = {F_N})
+                      Collision at step {rhoData.collisionB.step} (group order n = {F_N})
                     </div>
                     <div className="text-ink-subtle">
                       P[{rhoData.collisionA.step}] = {rhoData.collisionA.a}G + {rhoData.collisionA.b}Q
@@ -950,7 +1088,7 @@ export function EcdlpTutorial() {
                       P[{rhoData.collisionB.step}] = {rhoData.collisionB.a}G + {rhoData.collisionB.b}Q
                     </div>
                     <div className="pt-1 text-oxblood font-medium">
-                      d ≡ {rhoData.aDiff} · {rhoData.bDiff}<Sup>−1</Sup> ≡ {rhoData.recoveredD} (mod 107) ✓
+                      d ≡ ({rhoData.aDiff}) · ({rhoData.bDiff})<Sup>−1</Sup> ≡ {rhoData.recoveredD} (mod 107) ✓
                     </div>
                   </>
                 ) : (
@@ -962,8 +1100,12 @@ export function EcdlpTutorial() {
                 )}
               </div>
 
-              <p className="text-xs leading-relaxed text-ink-subtle">
-                On a 36-bit curve, √n is <Pow2 exp={18} approx /> steps, under a second in your browser. On Bitcoin&apos;s 256-bit curve, √n is <Pow2 exp={128} approx />, far beyond all computers on Earth.
+              <p className="text-xs leading-[1.65] text-ink-muted">
+                On a 36-bit subgroup, <code className="font-mono text-ink">√n ≈</code>{" "}
+                <Pow2 exp={18} /> steps finish in milliseconds in WASM; on a 256-bit production curve,{" "}
+                <Pow2 exp={128} approx /> operations remain classically infeasible. Parallel walks
+                reporting distinguished points (van Oorschot–Wiener) achieve linear speedup across
+                CPU cores and GPUs.
               </p>
             </div>
           )}

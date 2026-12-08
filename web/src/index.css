@@ -413,6 +413,52 @@ textarea {
   background-color: var(--row-wash-hover);
 }
 
+/* Archival vernier range slider — replaces plastic browser range chrome */
+.archival-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.archival-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--rule-strong);
+  border-radius: 1px;
+}
+
+.archival-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--accent-oxblood);
+  border: 1.5px solid var(--bg-paper);
+  margin-top: -4.5px;
+  transition: transform 140ms var(--ease-out);
+}
+
+.archival-range:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+.archival-range::-moz-range-track {
+  height: 2px;
+  background: var(--rule-strong);
+  border-radius: 1px;
+}
+
+.archival-range::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--accent-oxblood);
+  border: 1.5px solid var(--bg-paper);
+  transition: transform 140ms var(--ease-out);
+}
+
 .editorial-link {
   text-decoration: underline;
   text-decoration-color: var(--rule-strong);
