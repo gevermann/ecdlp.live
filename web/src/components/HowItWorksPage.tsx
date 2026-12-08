@@ -620,30 +620,15 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
 
             <figure className="order-1 md:order-2 md:sticky md:top-24 flex flex-col items-center md:pt-4">
               <div className="relative w-[184px] h-[184px] md:w-[216px] md:h-[216px] select-none">
-                <svg
-                  viewBox="0 0 200 200"
+                <span
                   aria-hidden="true"
-                  className="absolute inset-0 w-full h-full overflow-visible pointer-events-none"
-                >
-                  <defs>
-                    <linearGradient id="how-finch-wire" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="var(--accent-prod-line)" stopOpacity="0" />
-                      <stop offset="16%" stopColor="var(--accent-prod-line)" stopOpacity="0.9" />
-                      <stop offset="84%" stopColor="var(--accent-prod-line)" stopOpacity="0.9" />
-                      <stop offset="100%" stopColor="var(--accent-prod-line)" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <line
-                    x1="4"
-                    y1="160.5"
-                    x2="196"
-                    y2="160.5"
-                    stroke="url(#how-finch-wire)"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span className="finch-perched block mx-auto w-[92%] h-[92%]">
+                  className="pointer-events-none absolute inset-x-[4px] top-[80.2%] -translate-y-1/2 h-[1.65px] rounded-full"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, transparent 0%, var(--accent-prod-line) 16%, var(--accent-prod-line) 84%, transparent 100%)",
+                  }}
+                />
+                <span className="finch-perched relative block mx-auto w-[92%] h-[92%]">
                   <img
                     src="/canary-finch.png"
                     width={196}
