@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import {
   AlertCircle,
@@ -13,6 +13,7 @@ import {
   ExternalLink,
   RefreshCw,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CurveGlyph } from "@/components/CurveGlyph";
@@ -25,7 +26,13 @@ import {
   type HistoryChallengeItem,
   type HistoryDayItem,
 } from "@/lib/api";
-import { cn, formatDurationMs, formatReadableUtcDate, formatSolveCount, middleTruncate } from "@/lib/format";
+import {
+  cn,
+  formatDurationMs,
+  formatReadableUtcDate,
+  formatSolveCount,
+  middleTruncate,
+} from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
@@ -44,7 +51,8 @@ interface DrandHistoryPageProps {
   onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
-const DISPLAY_ORDER: readonly CurveId[] = ALL_CURVES.map((c) => c.id);
+const PRIME_IDS: readonly CurveId[] = PRIME_CURVES.map((c) => c.id);
+const PAIRING_IDS: readonly CurveId[] = PAIRING_CURVES.map((c) => c.id);
 
 export function DrandHistoryPage({
   onBreachedCanaries,
@@ -225,14 +233,14 @@ export function DrandHistoryPage({
   const verifiedCount = days.filter(
     (d) => blsChecks[d.beacon.round]?.status === "valid"
   ).length;
+  const allVerified = days.length > 0 && verifiedCount === days.length;
 
-  const visibleCurveIds: readonly CurveId[] = (
+  const visibleCurveCount =
     trackFilter === "prime"
-      ? PRIME_CURVES
+      ? PRIME_CURVES.length
       : trackFilter === "pairing"
-        ? PAIRING_CURVES
-        : ALL_CURVES
-  ).map((c) => c.id);
+        ? PAIRING_CURVES.length
+        : ALL_CURVES.length;
 
   function selectTrackFilter(next: "all" | CurveTrack) {
     setTrackFilter(next);
@@ -245,23 +253,204 @@ export function DrandHistoryPage({
     }
   }
 
-  function orderedChallenges(items: HistoryChallengeItem[]): HistoryChallengeItem[] {
+  function handleCurveSelect(value: string) {
+    if (value === "all") {
+      setCurveFilter("all");
+      return;
+    }
+    const nextId = value as CurveId;
+    setCurveFilter(nextId);
+  }
+
+  function buildTrackGroups(items: HistoryChallengeItem[]): Array<{
+    key: string;
+    heading: string | null;
+    rows: HistoryChallengeItem[];
+  }> {
     const byId = new Map(items.map((c) => [c.curveId, c]));
-    const ordered = visibleCurveIds
-      .map((id) => byId.get(id))
-      .filter((c): c is HistoryChallengeItem => Boolean(c));
-    if (curveFilter === "all") return ordered;
-    return ordered.filter((c) => c.curveId === curveFilter);
+
+    if (curveFilter !== "all") {
+      const single = byId.get(curveFilter);
+      return single ? [{ key: curveFilter, heading: null, rows: [single] }] : [];
+    }
+
+    const pickIds = (ids: readonly CurveId[]) =>
+      ids
+        .map((id) => byId.get(id))
+        .filter((c): c is HistoryChallengeItem => Boolean(c));
+
+    if (trackFilter === "prime") {
+      return [{ key: "prime", heading: null, rows: pickIds(PRIME_IDS) }];
+    }
+    if (trackFilter === "pairing") {
+      return [{ key: "pairing", heading: null, rows: pickIds(PAIRING_IDS) }];
+    }
+
+    const groups: Array<{ key: string; heading: string | null; rows: HistoryChallengeItem[] }> = [];
+    const primeRows = pickIds(PRIME_IDS);
+    const pairingRows = pickIds(PAIRING_IDS);
+    if (primeRows.length > 0) {
+      groups.push({
+        key: "prime",
+        heading: `Prime-field curves (${primeRows.length})`,
+        rows: primeRows,
+      });
+    }
+    if (pairingRows.length > 0) {
+      groups.push({
+        key: "pairing",
+        heading: `Pairing-friendly curves (${pairingRows.length})`,
+        rows: pairingRows,
+      });
+    }
+    return groups;
+  }
+
+  function renderSpecimenList(
+    day: HistoryDayItem,
+    rows: HistoryChallengeItem[],
+    showProdLine: boolean
+  ) {
+    return (
+      <div className="space-y-1">
+        <div className="hidden sm:grid sm:grid-cols-[190px_minmax(0,1fr)_168px_56px] items-baseline gap-x-3 px-3 pb-1 text-[11px] font-medium text-ink-muted">
+          <span className="pl-[22px]">Curve</span>
+          <span>Public key Q</span>
+          <span className="text-right">Fastest break</span>
+          <span />
+        </div>
+
+        <ul className="space-y-[2px]">
+          {rows.map((ch, idx) => {
+            const pres = CURVE_PRESENTATION[ch.curveId];
+            const pkKey = `pk-${day.utcDate}-${ch.curveId}`;
+            const uKey = `u-${day.utcDate}-${ch.curveId}`;
+            const isFirstProd =
+              showProdLine &&
+              isBelowProductionLine(ch.curveId) &&
+              (idx === 0 || !isBelowProductionLine(rows[idx - 1].curveId));
+            const hasSolve = ch.solveCount > 0 && ch.fastestSolveMs !== null;
+            const washStyle = {
+              "--row-wash": pres.rowWash,
+              "--row-wash-hover": pres.rowWashHover,
+            } as CSSProperties;
+
+            return (
+              <Fragment key={ch.curveId}>
+                {isFirstProd && (
+                  <li aria-hidden="true" className="py-2 px-1">
+                    <div className="flex items-center gap-3">
+                      <span className="font-editorial italic text-[12.5px] font-medium text-prod-line shrink-0">
+                        Production use line
+                      </span>
+                      <div className="flex-1 border-t-[1.5px] border-dashed border-prod-line/70" />
+                    </div>
+                  </li>
+                )}
+
+                <li
+                  data-history-curve={ch.curveId}
+                  style={washStyle}
+                  className="ledger-specimen-row px-3 py-2 sm:grid sm:grid-cols-[190px_minmax(0,1fr)_168px_56px] sm:items-center gap-x-3"
+                >
+                  {/* Curve identity + mobile Open link */}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <Link
+                      to={`/curve/${ch.curveId}?date=${day.utcDate}`}
+                      className="group inline-flex items-center gap-2 min-w-0 text-[13px] font-semibold text-ink hover:text-oxblood transition-colors"
+                    >
+                      <CurveGlyph curveId={ch.curveId} color={pres.accent} size={14} />
+                      <span className="truncate">{pres.curveName}</span>
+                    </Link>
+
+                    <Link
+                      to={`/curve/${ch.curveId}?date=${day.utcDate}`}
+                      className="sm:hidden inline-flex items-center gap-1 text-xs font-medium text-oxblood hover:underline shrink-0"
+                    >
+                      <span>Open</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  {/* Public key Q + copy controls */}
+                  <div className="mt-1 pl-[22px] sm:mt-0 sm:pl-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 font-mono text-[11.5px] text-ink">
+                    <span
+                      title={ch.publicKey.compressedHex}
+                      className="tabular truncate max-w-full"
+                    >
+                      {middleTruncate(ch.publicKey.compressedHex, 16, 12)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copy(pkKey, ch.publicKey.compressedHex)}
+                      aria-label={`Copy ${ch.displayName} public key for ${day.utcDate}`}
+                      className="inline-flex items-center text-ink-faint hover:text-oxblood shrink-0 cursor-pointer transition-colors"
+                    >
+                      {copiedKey === pkKey ? (
+                        <Check className="h-3 w-3 text-moss" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
+                    {ch.publicKey.x25519UHex && (
+                      <button
+                        type="button"
+                        onClick={() => copy(uKey, ch.publicKey.x25519UHex!)}
+                        title={`X25519 Montgomery u (RFC 7748 §4.1): ${ch.publicKey.x25519UHex}`}
+                        className="font-sans text-[10.5px] text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
+                      >
+                        {copiedKey === uKey ? "u copied" : "X25519 u"}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Fastest break (quiet open space when unsolved) */}
+                  <div
+                    className={cn(
+                      "sm:text-right whitespace-nowrap tabular",
+                      hasSolve ? "mt-1 pl-[22px] sm:mt-0 sm:pl-0" : "hidden sm:block"
+                    )}
+                  >
+                    {hasSolve && ch.fastestSolveMs !== null && (
+                      <span className="inline-flex items-center sm:justify-end gap-1.5 text-xs text-ink">
+                        <span className="h-1.5 w-1.5 rounded-full bg-moss shrink-0" />
+                        <span className="font-semibold">{formatDurationMs(ch.fastestSolveMs)}</span>
+                        {ch.firstBloodHandle && (
+                          <span className="text-ink-muted truncate max-w-[92px]">
+                            · {ch.firstBloodHandle}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Desktop Open link */}
+                  <div className="hidden sm:flex justify-end">
+                    <Link
+                      to={`/curve/${ch.curveId}?date=${day.utcDate}`}
+                      className="group inline-flex items-center gap-1 text-xs font-medium text-oxblood hover:underline whitespace-nowrap"
+                    >
+                      <span>Open</span>
+                      <ArrowRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </Link>
+                  </div>
+                </li>
+              </Fragment>
+            );
+          })}
+        </ul>
+      </div>
+    );
   }
 
   return (
-    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
-      {/* Header */}
-      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-7 sm:px-8 space-y-7">
+      {/* Editorial Masthead + Quiet Archival Utilities */}
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2 max-w-[58ch]">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to leaderboard</span>
@@ -269,23 +458,29 @@ export function DrandHistoryPage({
           <h1 className="font-editorial text-[28px] sm:text-[36px] font-medium tracking-[-0.02em] text-ink leading-[1.12]">
             drand History
           </h1>
-          <p className="text-sm leading-relaxed text-ink-subtle">
-            Daily 00:00 UTC drand seeds and derived public keys across all {DISPLAY_ORDER.length} curves.
+          <p className="text-sm leading-relaxed text-ink-secondary">
+            Daily 00:00 UTC drand quicknet beacons and derived public keys across all{" "}
+            {ALL_CURVES.length} curves.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
-            variant="primary"
+            variant="outline"
             size="sm"
             disabled={loading || days.length === 0 || verifyingAll}
             onClick={() => void verifyAllSeeds()}
+            className={cn(allVerified && "border-moss/40 text-moss hover:text-moss")}
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
+            {allVerified ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            )}
             <span>
               {verifyingAll
                 ? `Verifying (${verifiedCount}/${days.length})…`
-                : verifiedCount === days.length && days.length > 0
+                : allVerified
                   ? `All ${days.length} verified`
                   : "Verify all BLS"}
             </span>
@@ -303,18 +498,21 @@ export function DrandHistoryPage({
         </div>
       </section>
 
-      {/* Track + Curve filter tabs */}
-      <section className="space-y-2.5">
+      {/* Single-Row Track Tabs + Compact Grouped Curve Picker */}
+      <section
+        aria-label="Filter archive by track or curve"
+        className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-ink/12"
+      >
         <div
           role="tablist"
           aria-label="Filter challenges by track"
-          className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs"
+          className="flex items-center gap-5 -mb-px"
         >
           {(
             [
-              { id: "all", label: `All tracks (${ALL_CURVES.length})` },
-              { id: "prime", label: `Prime curves (${PRIME_CURVES.length})` },
-              { id: "pairing", label: `Pairing-friendly (${PAIRING_CURVES.length})` },
+              { id: "all", label: "All", count: ALL_CURVES.length },
+              { id: "prime", label: "Prime curves", count: PRIME_CURVES.length },
+              { id: "pairing", label: "Pairing-friendly", count: PAIRING_CURVES.length },
             ] as const
           ).map((t) => (
             <button
@@ -324,58 +522,96 @@ export function DrandHistoryPage({
               aria-selected={trackFilter === t.id}
               onClick={() => selectTrackFilter(t.id)}
               className={cn(
-                "pb-0.5 transition-colors cursor-pointer",
+                "inline-flex items-baseline gap-1.5 pb-2.5 text-[13.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap",
                 trackFilter === t.id
-                  ? "font-semibold text-ink underline underline-offset-4 decoration-oxblood"
-                  : "text-ink-subtle hover:text-ink"
+                  ? "border-oxblood text-ink font-semibold"
+                  : "border-transparent text-ink-secondary hover:text-ink"
               )}
             >
-              {t.label}
+              <span>{t.label}</span>
+              <span className="text-xs text-ink-muted tabular">({t.count})</span>
             </button>
           ))}
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Filter challenges by curve"
-          className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={curveFilter === "all"}
-            onClick={() => setCurveFilter("all")}
-            className={cn(
-              "pb-0.5 transition-colors cursor-pointer",
-              curveFilter === "all"
-                ? "font-medium text-oxblood underline underline-offset-4 decoration-oxblood"
-                : "text-ink-subtle hover:text-ink"
-            )}
+        <div className="flex items-center gap-2 pb-2">
+          <label
+            htmlFor="history-curve-select"
+            className="text-xs text-ink-muted whitespace-nowrap"
           >
-            All ({visibleCurveIds.length})
-          </button>
-          {visibleCurveIds.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={curveFilter === id}
-              onClick={() => setCurveFilter(id)}
+            Curve
+          </label>
+          <div className="relative flex items-center">
+            {curveFilter !== "all" && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 flex items-center"
+              >
+                <CurveGlyph
+                  curveId={curveFilter}
+                  color={CURVE_PRESENTATION[curveFilter].accent}
+                  size={12}
+                />
+              </span>
+            )}
+            <select
+              id="history-curve-select"
+              aria-label="Filter archive to a specific curve"
+              value={curveFilter}
+              onChange={(e) => handleCurveSelect(e.target.value)}
               className={cn(
-                "pb-0.5 transition-colors cursor-pointer",
-                curveFilter === id
-                  ? "font-medium text-oxblood underline underline-offset-4 decoration-oxblood"
-                  : "text-ink-subtle hover:text-ink"
+                "h-8 appearance-none rounded-[3px] border border-ink/18 bg-paper-lift pr-7 text-xs font-medium text-ink transition-colors hover:border-ink/35 focus-visible:outline-2 focus-visible:outline-oxblood cursor-pointer",
+                curveFilter !== "all" ? "pl-7" : "pl-2.5"
               )}
             >
-              {CURVE_PRESENTATION[id].curveName}
+              <option value="all">All ({visibleCurveCount})</option>
+              {trackFilter === "all" ? (
+                <>
+                  <optgroup label={`Prime curves (${PRIME_CURVES.length})`}>
+                    {PRIME_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {CURVE_PRESENTATION[id].curveName}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`Pairing-friendly (${PAIRING_CURVES.length})`}>
+                    {PAIRING_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {CURVE_PRESENTATION[id].curveName}
+                      </option>
+                    ))}
+                  </optgroup>
+                </>
+              ) : (
+                (trackFilter === "prime" ? PRIME_IDS : PAIRING_IDS).map((id) => (
+                  <option key={id} value={id}>
+                    {CURVE_PRESENTATION[id].curveName}
+                  </option>
+                ))
+              )}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted"
+            />
+          </div>
+
+          {curveFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => setCurveFilter("all")}
+              aria-label="Clear curve filter"
+              className="inline-flex items-center gap-0.5 text-xs text-ink-muted hover:text-oxblood transition-colors cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Clear</span>
             </button>
-          ))}
+          )}
         </div>
       </section>
 
       {error && (
-        <div className="border-t border-b border-crimson/30 py-3.5 flex items-center justify-between gap-3 text-sm text-crimson">
+        <div className="border-y border-crimson/30 py-3.5 flex items-center justify-between gap-3 text-sm text-crimson">
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={() => void loadInitial()}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -385,48 +621,47 @@ export function DrandHistoryPage({
       )}
 
       {loading && days.length === 0 ? (
-        <div className="space-y-3 py-4">
+        <div className="space-y-3 py-2" aria-label="Loading drand history">
           {[0, 1, 2].map((n) => (
-            <div
-              key={n}
-              className="h-14 border-b border-ink/10 bg-linen/30 animate-pulse"
-            />
+            <div key={n} className="h-14 border-b border-ink/10 bg-linen/30 animate-pulse" />
           ))}
         </div>
       ) : (
-        <div className="divide-y divide-ink/15 border-b border-ink/15">
+        <div className="divide-y divide-ink/12 border-b border-ink/12">
           {days.map((day) => {
             const check = blsChecks[day.beacon.round];
-            const filtered = orderedChallenges(day.challenges);
+            const trackGroups = buildTrackGroups(day.challenges);
             const isToday = day.utcDate === meta?.todayDate;
             const isOpen = curveFilter !== "all" || Boolean(expandedDays[day.utcDate]);
 
             return (
-              <article key={day.utcDate} aria-labelledby={`day-${day.utcDate}`} className="py-3.5">
-                {/* Compact Accordion Day Header */}
+              <article key={day.utcDate} aria-labelledby={`day-${day.utcDate}`} className="py-4">
+                {/* Editorial Day Accordion Header */}
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => toggleDay(day.utcDate)}
-                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-left cursor-pointer group"
+                    className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-left cursor-pointer group"
                   >
-                    {isOpen ? (
-                      <ChevronDown className="h-4 w-4 text-ink-faint group-hover:text-oxblood" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-ink-faint group-hover:text-oxblood" />
-                    )}
+                    <span className="self-center text-ink-faint group-hover:text-oxblood transition-colors">
+                      {isOpen ? (
+                        <ChevronDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </span>
                     <h2
                       id={`day-${day.utcDate}`}
-                      className="text-base font-semibold text-ink group-hover:text-oxblood transition-colors tabular"
+                      className="font-editorial text-[20px] sm:text-[22px] font-medium tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors leading-none"
                     >
                       {formatReadableUtcDate(day.utcDate)}
                     </h2>
-                    <span className="text-xs text-oxblood tabular">
+                    <span className="font-mono text-xs text-oxblood tabular">
                       #{day.beacon.round.toLocaleString("en-US")}
                     </span>
                     {isToday && (
-                      <span className="text-xs text-moss">· today</span>
+                      <span className="text-xs font-medium text-moss">· today</span>
                     )}
                     {day.isAnnouncementDay && (
                       <span className="text-xs text-oxblood">· launch</span>
@@ -436,18 +671,23 @@ export function DrandHistoryPage({
                     )}
                   </button>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                    <span className="text-ink-subtle tabular">
-                      {day.totalBreaks > 0 ? formatSolveCount(day.totalBreaks) : "0 breaks"}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular">
+                    {day.totalBreaks > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                        <span className="h-1.5 w-1.5 rounded-full bg-moss" />
+                        {formatSolveCount(day.totalBreaks)}
+                      </span>
+                    ) : (
+                      <span className="text-ink-faint">No breaks</span>
+                    )}
 
                     {check?.status === "valid" ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-moss tabular">
+                      <span className="inline-flex items-center gap-1 text-moss">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         BLS OK ({check.ms}ms)
                       </span>
                     ) : check?.status === "invalid" ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-crimson">
+                      <span className="inline-flex items-center gap-1 text-crimson">
                         <AlertCircle className="h-3.5 w-3.5" />
                         Mismatch
                       </span>
@@ -467,7 +707,7 @@ export function DrandHistoryPage({
                       target="_blank"
                       rel="noreferrer"
                       title="Inspect raw beacon on api.drand.sh"
-                      className="inline-flex items-center gap-1 text-ink-faint hover:text-ink transition-colors"
+                      className="inline-flex items-center gap-1 text-ink-muted hover:text-ink transition-colors"
                     >
                       <span>drand.sh</span>
                       <ExternalLink className="h-3 w-3" />
@@ -477,13 +717,16 @@ export function DrandHistoryPage({
 
                 {/* Expanded Day Body */}
                 {isOpen && (
-                  <div className="animate-reveal mt-3 space-y-3 pl-0 sm:pl-6">
-                    {/* Seed & BLS Signature Strip */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-paper-lift border-y border-ink/10 px-3 py-2.5 text-xs">
+                  <div className="animate-reveal mt-3.5 space-y-5 pl-0 sm:pl-6">
+                    {/* Left-ruled archival beacon strip */}
+                    <div className="border-l-2 border-oxblood/40 pl-3.5 py-0.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="min-w-0 truncate">
-                          <span className="text-ink-faint mr-2">Seed:</span>
-                          <span title={day.beacon.randomnessHex} className="font-mono text-[11px] text-ink">
+                          <span className="text-ink-faint mr-2">Seed</span>
+                          <span
+                            title={day.beacon.randomnessHex}
+                            className="font-mono text-[11px] text-ink tabular"
+                          >
                             {middleTruncate(day.beacon.randomnessHex, 16, 14)}
                           </span>
                         </div>
@@ -491,7 +734,7 @@ export function DrandHistoryPage({
                           type="button"
                           onClick={() => copy(`seed-${day.utcDate}`, day.beacon.randomnessHex)}
                           aria-label={`Copy drand randomness for ${day.utcDate}`}
-                          className="inline-flex items-center gap-1 text-ink-subtle hover:text-oxblood shrink-0 cursor-pointer"
+                          className="inline-flex items-center text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
                         >
                           {copiedKey === `seed-${day.utcDate}` ? (
                             <Check className="h-3 w-3 text-moss" />
@@ -503,8 +746,11 @@ export function DrandHistoryPage({
 
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="min-w-0 truncate">
-                          <span className="text-ink-faint mr-2">BLS sig:</span>
-                          <span title={day.beacon.signatureHex} className="font-mono text-[11px] text-ink-subtle">
+                          <span className="text-ink-faint mr-2">BLS sig</span>
+                          <span
+                            title={day.beacon.signatureHex}
+                            className="font-mono text-[11px] text-ink-secondary tabular"
+                          >
                             {middleTruncate(day.beacon.signatureHex, 14, 12)}
                           </span>
                         </div>
@@ -512,7 +758,7 @@ export function DrandHistoryPage({
                           type="button"
                           onClick={() => copy(`sig-${day.utcDate}`, day.beacon.signatureHex)}
                           aria-label={`Copy BLS12-381 signature for ${day.utcDate}`}
-                          className="inline-flex items-center gap-1 text-ink-subtle hover:text-oxblood shrink-0 cursor-pointer"
+                          className="inline-flex items-center text-ink-muted hover:text-oxblood shrink-0 cursor-pointer transition-colors"
                         >
                           {copiedKey === `sig-${day.utcDate}` ? (
                             <Check className="h-3 w-3 text-moss" />
@@ -523,106 +769,18 @@ export function DrandHistoryPage({
                       </div>
                     </div>
 
-                    {/* Derived Public Key Table */}
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="border-b-[1.5px] border-ink/24 text-[11px] text-ink-faint">
-                            <th className="py-1.5 pr-3 font-normal">Curve</th>
-                            <th className="py-1.5 px-3 font-normal">Public key Q</th>
-                            <th className="py-1.5 px-3 font-normal text-right">Fastest</th>
-                            <th className="py-1.5 pl-3 font-normal text-right" />
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink/8">
-                          {filtered.map((ch, idx) => {
-                            const pres = CURVE_PRESENTATION[ch.curveId];
-                            const pkKey = `pk-${day.utcDate}-${ch.curveId}`;
-                            const uKey = `u-${day.utcDate}-${ch.curveId}`;
-                            const showProdDivider =
-                              curveFilter === "all" &&
-                              idx > 0 &&
-                              getCurveMeta(ch.curveId).track ===
-                                getCurveMeta(filtered[idx - 1].curveId).track &&
-                              isBelowProductionLine(ch.curveId) &&
-                              !isBelowProductionLine(filtered[idx - 1].curveId);
-                            return (
-                              <tr
-                                key={ch.curveId}
-                                className={cn(
-                                  "hover:bg-linen/40 transition-colors",
-                                  showProdDivider && "border-t-2 border-dashed border-t-crimson/70"
-                                )}
-                              >
-                                <td className="py-2 pr-3 whitespace-nowrap">
-                                  <span className="inline-flex items-center gap-2 font-semibold text-ink">
-                                    <CurveGlyph
-                                      curveId={ch.curveId}
-                                      color={pres.accent}
-                                      size={14}
-                                    />
-                                    <span>{pres.curveName}</span>
-                                  </span>
-                                </td>
-
-                                <td className="py-2 px-3 font-mono text-[11px] text-ink">
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span title={ch.publicKey.compressedHex} className="tabular">
-                                      {middleTruncate(ch.publicKey.compressedHex, 18, 14)}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => copy(pkKey, ch.publicKey.compressedHex)}
-                                      aria-label={`Copy ${ch.displayName} public key for ${day.utcDate}`}
-                                      className="inline-flex items-center text-ink-faint hover:text-oxblood cursor-pointer"
-                                    >
-                                      {copiedKey === pkKey ? (
-                                        <Check className="h-3 w-3 text-moss" />
-                                      ) : (
-                                        <Copy className="h-3 w-3" />
-                                      )}
-                                    </button>
-                                    {ch.publicKey.x25519UHex && (
-                                      <button
-                                        type="button"
-                                        onClick={() => copy(uKey, ch.publicKey.x25519UHex!)}
-                                        title={`X25519 Montgomery u (RFC 7748 §4.1): ${ch.publicKey.x25519UHex}`}
-                                        className="text-[10px] text-ink-faint hover:text-oxblood cursor-pointer"
-                                      >
-                                        {copiedKey === uKey ? "u copied" : "X25519 u"}
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-
-                                <td className="py-2 px-3 text-right whitespace-nowrap tabular">
-                                  {ch.solveCount > 0 && ch.fastestSolveMs !== null ? (
-                                    <span className="inline-flex items-center justify-end gap-1.5 text-xs text-ink">
-                                      <span className="h-1.5 w-1.5 rounded-full bg-moss" />
-                                      <span className="font-medium">{formatDurationMs(ch.fastestSolveMs)}</span>
-                                      {ch.firstBloodHandle && (
-                                        <span className="text-ink-faint">· {ch.firstBloodHandle}</span>
-                                      )}
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs text-ink-faint">—</span>
-                                  )}
-                                </td>
-
-                                <td className="py-2 pl-3 text-right whitespace-nowrap">
-                                  <Link
-                                    to={`/curve/${ch.curveId}?date=${day.utcDate}`}
-                                    className="inline-flex items-center gap-1 text-oxblood hover:underline font-medium"
-                                  >
-                                    <span>Open</span>
-                                    <ArrowRight className="h-3 w-3" />
-                                  </Link>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                    {/* Track-separated open-paper mineral specimen ledgers */}
+                    <div className="space-y-6">
+                      {trackGroups.map((group) => (
+                        <div key={group.key} className="space-y-2">
+                          {group.heading && (
+                            <h3 className="font-editorial italic text-[14.5px] font-medium text-ink-secondary">
+                              {group.heading}
+                            </h3>
+                          )}
+                          {renderSpecimenList(day, group.rows, curveFilter === "all")}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -634,7 +792,7 @@ export function DrandHistoryPage({
 
       {/* Load earlier days when archive extends further back */}
       {meta?.hasMore && (
-        <section className="flex justify-end pt-2">
+        <section className="flex justify-end pt-1">
           <Button
             variant="outline"
             size="sm"
