@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Download, ExternalLink, Terminal } from "lucide-react";
 import { cn } from "@/lib/format";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
-import type { CurveId } from "@worker/curves";
+import { validateHandle, type CurveId } from "@worker/curves";
 
 interface RustCliQuickstartProps {
   curveId: CurveId;
@@ -117,7 +117,10 @@ export function RustCliQuickstart({
   const downloadUrl = `${RELEASES_DOWNLOAD_BASE}/${platform.archiveName}`;
   const siteOrigin =
     typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
-  const effectiveHandle = handle.trim() || "your_handle";
+  const trimmedHandle = handle.trim();
+  const handleValid = validateHandle(trimmedHandle);
+  // Strictly constrain shell interpolation to valid [A-Za-z0-9_]{1,15} handles (prevents shell injection in copied commands)
+  const effectiveHandle = handleValid ? trimmedHandle : "your_handle";
   const solveArgs = `solve --curve ${curveId} --round ${round} --handle ${effectiveHandle} --submit ${siteOrigin}`;
   const oneLineCmd = platform.isWindows
     ? `Invoke-WebRequest "${downloadUrl}" -OutFile ecdlp-solver.zip; Expand-Archive -Force ecdlp-solver.zip .; .\\ecdlp-solver.exe ${solveArgs}`
@@ -153,19 +156,27 @@ export function RustCliQuickstart({
         <div className="animate-reveal pb-4 space-y-4">
           <div className="rounded-[3px] border border-ink/12 bg-paper-lift p-4 space-y-4">
             {showHandleInput && (
-              <label className="inline-flex items-center gap-2 text-xs text-ink-subtle">
-                <span>Handle</span>
-                <input
-                  type="text"
-                  maxLength={15}
-                  pattern="[A-Za-z0-9_]{1,15}"
-                  value={handle}
-                  onChange={(e) => onHandleChange(e.target.value)}
-                  placeholder="your_handle"
-                  spellCheck={false}
-                  className="h-8 w-40 rounded-[3px] border border-ink/20 bg-paper px-2.5 text-xs text-ink focus:border-oxblood outline-none"
-                />
-              </label>
+              <div className="space-y-1">
+                <label className="inline-flex items-center gap-2 text-xs text-ink-subtle">
+                  <span>Handle</span>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    pattern="[A-Za-z0-9_]{1,15}"
+                    value={handle}
+                    onChange={(e) => onHandleChange(e.target.value)}
+                    placeholder="your_handle"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-8 w-40 rounded-[3px] border border-ink/20 bg-paper px-2.5 text-xs text-ink focus:border-oxblood outline-none"
+                  />
+                </label>
+                {trimmedHandle.length > 0 && !handleValid && (
+                  <p className="text-xs text-crimson">
+                    1 to 15 ASCII letters, digits, or underscores only.
+                  </p>
+                )}
+              </div>
             )}
 
             {/* 1. Direct prebuilt executable download (no Rust toolchain needed) */}

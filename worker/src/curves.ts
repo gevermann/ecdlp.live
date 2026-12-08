@@ -1079,6 +1079,41 @@ export function validateHandle(handle: string): boolean {
   return HANDLE_REGEX.test(handle);
 }
 
+/**
+ * Strictly validates hex-encoded signature or public-key input strings.
+ * Allows optional `0x` prefix plus ASCII hex digits and whitespace/colons (for pasted byte strings).
+ */
+export const HEX_INPUT_REGEX = /^(?:0x)?[0-9a-fA-F\s:]+$/;
+
+export function isValidHexInput(raw: string, maxLen = 256): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > maxLen) return false;
+  if (!HEX_INPUT_REGEX.test(trimmed)) return false;
+  const digits = trimmed.replace(/^0x/i, "").replace(/[\s:]+/g, "");
+  return digits.length >= 2 && digits.length % 2 === 0;
+}
+
+/**
+ * Sanitizes optional `client_meta` solver descriptions before storage or display.
+ * Strips all control/newline chars, Unicode BiDi/zero-width overrides, and any HTML/XML/shell
+ * metacharacters (< > " ' ` $ \ | & { } [ ] = ? !), keeping only printable ASCII metadata chars.
+ */
+export const CLIENT_META_MAX_LEN = 120;
+
+export function sanitizeClientMeta(raw: unknown, maxLen = CLIENT_META_MAX_LEN): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw
+    // Strip ASCII C0/C1 controls + Unicode BiDi & zero-width invisible formatters
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, " ")
+    // Strict printable ASCII allowlist for solver/hardware metadata
+    .replace(/[^A-Za-z0-9 ._/+()\-:,;@]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen)
+    .trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 export function canonicalMessage(curveId: CurveId, round: number, handle: string): string {
   return `ecdlp.live|v1|${curveId}|${round}|${handle}`;
 }

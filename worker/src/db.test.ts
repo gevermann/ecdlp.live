@@ -11,6 +11,8 @@ import {
   canonicalMessage,
   dailyAnchorForDate,
   H2C_DERIVATION_VERSION,
+  isValidHexInput,
+  sanitizeClientMeta,
   SMALL_AND_112_PARAMS,
   todayUtcDate,
   type CurveId,
@@ -1537,7 +1539,26 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(sent[0].text).toContain("Compute (self):");
     expect(sent[0].html).toContain("Compute (self-reported)");
     expect(sent[0].html).not.toContain("<script>");
-    expect(sent[0].html).toContain("&lt;script&gt;");
+    expect(sent[0].text).not.toContain("<script>");
+    // Defense-in-depth: buildSolutionEmail still HTML-escapes any raw tags if present in legacy rows
+    const rawEmail = buildSolutionEmail({
+      submissionId: 1,
+      curveId: "ecdlp-64",
+      round: anchor.round,
+      utcDate: anchor.utcDate,
+      handle: "record_setter",
+      solveMs: 1200,
+      computeMs: 22,
+      clientMeta: "<script>alert(1)</script>",
+      dailyRank: 1,
+      isFirstBlood: true,
+      isAllTimeRecord: true,
+      isProductionBreach: false,
+      country: "US",
+      colo: "SJC",
+    });
+    expect(rawEmail.html).not.toContain("<script>");
+    expect(rawEmail.html).toContain("&lt;script&gt;");
 
     // 2. Second non-browser solve (slower) => not record
     const res2 = await app.fetch(
@@ -2461,5 +2482,103 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(meta?.title).toBe("Hatted_Magi | ecdlp.live");
     expect(meta?.canonicalUrl).toBe("https://ecdlp.live/solver/Hatted_Magi");
     expect(meta?.description).toContain("3 verified elliptic-curve breaks across 2 curves");
+  });
+
+  it("strictly sanitizes client_meta, rejects non-hex injection payloads, and avoids reflecting untrusted input in errors", async () => {
+    // 1. client_meta strips HTML/script tags, quotes, shell chars, newlines, and BiDi overrides
+    expect(sanitizeClientMeta('<script>alert("xss")</script>')).toBe("scriptalert(xss)/script");
+    expect(sanitizeClientMeta("solver\r\nBcc: evil@example.com\x00\u202Ertl")).toBe(
+      "solver Bcc: evil@example.com rtl"
+    );
+    expect(sanitizeClientMeta("`rm -rf /` $(whoami) | cat && echo 'hi'")).toBe(
+      "rm -rf / (whoami) cat echo hi"
+    );
+    expect(sanitizeClientMeta("   <>\"'$`\\|&{}[]=?   ")).toBeNull();
+    // Preserves legitimate real-world solver strings intact
+    expect(
+      sanitizeClientMeta("ecdlp-solver-rust/3.2.0 (8 threads, 0.65s compute, 46.2M ops/s)")
+    ).toBe("ecdlp-solver-rust/3.2.0 (8 threads, 0.65s compute, 46.2M ops/s)");
+    expect(sanitizeClientMeta("mov-tate + cado-nfs-gfp2 (43.50s descent, SCHED_IDLE)")).toBe(
+      "mov-tate + cado-nfs-gfp2 (43.50s descent, SCHED_IDLE)"
+    );
+    expect(sanitizeClientMeta("@absynt.bsky.social")).toBe("@absynt.bsky.social");
+    expect(sanitizeClientMeta("native C++ Pollard rho; pinned RFC 6979 signing")).toBe(
+      "native C++ Pollard rho; pinned RFC 6979 signing"
+    );
+
+    // 2. Strict hex input validation
+    expect(isValidHexInput("deadbeef")).toBe(true);
+    expect(isValidHexInput("0xDE AD:BE EF")).toBe(true);
+    expect(isValidHexInput("<script>alert(1)</script>")).toBe(false);
+    expect(isValidHexInput("'; DROP TABLE submissions; --")).toBe(false);
+    expect(isValidHexInput("abc")).toBe(false); // odd nibble length
+
+    // 3. API endpoints reject injection attempts with 400 and never reflect raw curve_id
+    const { d1 } = createSqliteTestD1();
+    const app = createApp();
+    const env = { DB: d1, ENVIRONMENT: "production" };
+    const anchor = dailyAnchorForDate("2026-12-06");
+
+    const badCurve = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "<img src=x onerror=alert(1)>",
+          round: anchor.round,
+          handle: "alice",
+          signature_hex: "00".repeat(10),
+        }),
+      }),
+      env
+    );
+    expect(badCurve.status).toBe(400);
+    const badCurveJson = (await badCurve.json()) as { error: string };
+    expect(badCurveJson.error).not.toContain("<img");
+
+    const badSig = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "alice",
+          signature_hex: "<script>alert(1)</script>",
+        }),
+      }),
+      env
+    );
+    expect(badSig.status).toBe(400);
+
+    const badVerifySig = await app.fetch(
+      new Request("https://ecdlp.live/api/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "alice",
+          signature_hex: "'; DROP TABLE submissions; --",
+        }),
+      }),
+      env
+    );
+    expect(badVerifySig.status).toBe(400);
+
+    const badHandle = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round: anchor.round,
+          handle: "; rm -rf /",
+          signature_hex: "aa".repeat(10),
+        }),
+      }),
+      env
+    );
+    expect(badHandle.status).toBe(400);
   });
 });

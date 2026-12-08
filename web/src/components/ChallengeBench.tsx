@@ -40,7 +40,7 @@ import {
 } from "@/lib/api";
 import { Sup } from "@/components/MathText";
 import { yearsToCrackBitcoinExp } from "@/lib/humanCopy";
-import { canonicalMessage, validateHandle, type CurveId } from "@worker/curves";
+import { canonicalMessage, HEX_INPUT_REGEX, validateHandle, type CurveId } from "@worker/curves";
 import type { DerivedPublicKey } from "@worker/crypto";
 
 const NEXT_RUNG_LINKS: Partial<
@@ -145,13 +145,16 @@ export function ChallengeBench({
 
   function updateUserHandle(next: string) {
     userEditedHandleRef.current = true;
-    setHandle(next);
-    saveCustomHandle(next);
+    const bounded = next.slice(0, 15);
+    setHandle(bounded);
+    if (bounded.trim() === "" || validateHandle(bounded.trim())) {
+      saveCustomHandle(bounded);
+    }
     setSubmitError(null);
     setSubmitConflict(null);
     if (
       submitSuccess &&
-      submitSuccess.submission.handle.toLowerCase() !== next.trim().toLowerCase()
+      submitSuccess.submission.handle.toLowerCase() !== bounded.trim().toLowerCase()
     ) {
       setSubmitSuccess(null);
     }
@@ -188,7 +191,7 @@ export function ChallengeBench({
   const messagePreview = canonicalMessage(
     curve.id,
     round,
-    safeHandle || "<handle>"
+    handleValid ? safeHandle : "<handle>"
   );
 
   useEffect(() => {
@@ -266,8 +269,16 @@ export function ChallengeBench({
     }
   }
 
+  const sigTrimmed = signatureHex.trim();
+  const sigHexCharsValid = sigTrimmed.length === 0 || HEX_INPUT_REGEX.test(sigTrimmed);
+  const customPkTrimmed = customPubKeyHex.trim();
+  const customPkHexCharsValid =
+    !useCustomTestKey || customPkTrimmed.length === 0 || HEX_INPUT_REGEX.test(customPkTrimmed);
+
   const cleanedSigLenBytes = (() => {
-    const clean = signatureHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
+    if (sigTrimmed.length === 0) return 0;
+    if (!sigHexCharsValid) return -2;
+    const clean = sigTrimmed.replace(/^0x/i, "").replace(/[\s:]+/g, "");
     return clean.length % 2 === 0 ? clean.length / 2 : -1;
   })();
 
@@ -418,7 +429,7 @@ export function ChallengeBench({
           curveId={curveKey}
           round={round}
           randomnessHex={randomnessHex}
-          handle={safeHandle || defaultAnonHandle}
+          handle={handleValid ? safeHandle : defaultAnonHandle}
           leadingControl={
             <label className="inline-flex items-center gap-2 text-xs text-ink-subtle">
               <span>Handle</span>
@@ -436,8 +447,8 @@ export function ChallengeBench({
             </label>
           }
           onSolved={(payload) => {
-            const h = safeHandle || defaultAnonHandle;
-            if (!safeHandle) setHandle(h);
+            const h = handleValid ? safeHandle : defaultAnonHandle;
+            if (!handleValid) setHandle(h);
             setRhoSolved(payload);
             setSignatureHex(payload.signatureHex);
             setSubmitError(null);
@@ -703,23 +714,37 @@ export function ChallengeBench({
                         : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
                       )
                     </label>
-                    <span className="text-xs text-ink-faint tabular">
+                    <span
+                      className={cn(
+                        "text-xs tabular",
+                        cleanedSigLenBytes === -2 ? "text-crimson font-medium" : "text-ink-faint"
+                      )}
+                    >
                       {cleanedSigLenBytes > 0
                         ? `${cleanedSigLenBytes}B`
-                        : cleanedSigLenBytes === -1
-                          ? "odd hex"
-                          : `expect ${curve.sigBytes}B`}
+                        : cleanedSigLenBytes === -2
+                          ? "invalid hex"
+                          : cleanedSigLenBytes === -1
+                            ? "odd hex"
+                            : `expect ${curve.sigBytes}B`}
                     </span>
                   </div>
                   <textarea
                     id="ecdlp-sig"
                     rows={2}
+                    maxLength={256}
                     value={signatureHex}
-                    onChange={(e) => setSignatureHex(e.target.value)}
+                    onChange={(e) => setSignatureHex(e.target.value.slice(0, 256))}
                     placeholder={`Paste ${curve.sigBytes * 2}-char hex signature…`}
+                    autoComplete="off"
                     spellCheck={false}
                     className="w-full rounded-[3px] border border-ink/22 bg-paper p-2.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood resize-y [overflow-wrap:anywhere]"
                   />
+                  {!sigHexCharsValid && (
+                    <p className="text-xs text-crimson">
+                      Hex characters only (0–9, a–f, optional 0x prefix).
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -751,16 +776,23 @@ export function ChallengeBench({
                       <input
                         id="ecdlp-test-pk"
                         type="text"
+                        maxLength={256}
                         value={customPubKeyHex}
-                        onChange={(e) => setCustomPubKeyHex(e.target.value)}
+                        onChange={(e) => setCustomPubKeyHex(e.target.value.slice(0, 256))}
                         placeholder={
                           curve.id === "ed25519"
                             ? "Paste 64-char Ed25519 public key hex…"
                             : "Paste compressed (02/03…) or uncompressed (04…) SEC 1 hex…"
                         }
+                        autoComplete="off"
                         spellCheck={false}
                         className="w-full h-9 rounded-[3px] border border-ink/22 bg-paper px-3 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-oxblood"
                       />
+                      {!customPkHexCharsValid && (
+                        <p className="text-xs text-crimson">
+                          Hex characters only (0–9, a–f, optional 0x prefix).
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -772,8 +804,10 @@ export function ChallengeBench({
                     disabled={
                       checking ||
                       !handleValid ||
-                      signatureHex.trim().length === 0 ||
-                      (useCustomTestKey && customPubKeyHex.trim().length === 0)
+                      cleanedSigLenBytes <= 0 ||
+                      !sigHexCharsValid ||
+                      (useCustomTestKey &&
+                        (customPkTrimmed.length === 0 || !customPkHexCharsValid))
                     }
                     onClick={() => void handleCheck()}
                   >

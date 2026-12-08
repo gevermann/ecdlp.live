@@ -13,8 +13,10 @@ import {
   H2C_DERIVATION_VERSION,
   isBelowProductionLine,
   isCurveId,
+  isValidHexInput,
   RFC9380_SPECS,
   roundToUtcDateAnchor,
+  sanitizeClientMeta,
   SMALL_AND_112_PARAMS,
   todayUtcDate,
   validateHandle,
@@ -176,6 +178,8 @@ function resolveValidatedDateAnchor(dateParam: string): ValidatedDateAnchorResul
 
 function escapeXml(value: string): string {
   return value
+    // Strip XML 1.0 illegal control characters so legacy/untrusted strings can never break feed parsing
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -736,7 +740,7 @@ export function createApp(options: AppOptions = {}) {
     if (rawCurve && rawCurve !== "all") {
       if (!isCurveId(rawCurve)) {
         c.header("Cache-Control", "no-store");
-        return c.json({ error: `Unknown curve '${rawCurve}'` }, 400);
+        return c.json({ error: "Unsupported curve filter" }, 400);
       }
       curveFilter = rawCurve;
     }
@@ -754,7 +758,7 @@ export function createApp(options: AppOptions = {}) {
 
     if (!data) {
       c.header("Cache-Control", "no-store");
-      return c.json({ error: `No verified breaks found for ${rawHandle}` }, 404);
+      return c.json({ error: "No verified breaks found for this handle" }, 404);
     }
 
     applyMutableApiCache(c, {
@@ -979,7 +983,7 @@ export function createApp(options: AppOptions = {}) {
       const round = Number(body.round);
 
       if (!isCurveId(curveRaw)) {
-        return c.json({ error: `Unsupported curve_id: '${curveRaw}'` }, 400);
+        return c.json({ error: "Unsupported curve_id" }, 400);
       }
       if (!validateHandle(handle)) {
         return c.json(
@@ -995,6 +999,12 @@ export function createApp(options: AppOptions = {}) {
       }
       if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
         return c.json({ error: "Hex input exceeds maximum length" }, 400);
+      }
+      if (!isValidHexInput(sigRaw, 256)) {
+        return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
+      }
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+        return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
       }
 
       // Resolve authoritative daily challenge public key when round is an emitted daily anchor
@@ -1127,8 +1137,7 @@ export function createApp(options: AppOptions = {}) {
       const pubKeyVal = body.public_key_hex ?? body.publicKeyHex;
       const pubKeyRaw = typeof pubKeyVal === "string" ? pubKeyVal.trim() : "";
       const round = Number(body.round);
-      const clientMeta =
-        typeof clientMetaVal === "string" ? clientMetaVal.slice(0, 140) || null : null;
+      const clientMeta = sanitizeClientMeta(clientMetaVal);
 
       if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "bad_payload"));
@@ -1146,7 +1155,7 @@ export function createApp(options: AppOptions = {}) {
 
       if (!isCurveId(curveRaw)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "invalid_curve"));
-        return c.json({ error: `Unsupported curve_id: '${curveRaw}'` }, 400);
+        return c.json({ error: "Unsupported curve_id" }, 400);
       }
       if (!validateHandle(handle)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_handle"));
@@ -1157,6 +1166,14 @@ export function createApp(options: AppOptions = {}) {
           },
           400
         );
+      }
+      if (!isValidHexInput(sigRaw, 256)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_signature_format"));
+        return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
+      }
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_public_key"));
+        return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
       }
       const anchor = roundToUtcDateAnchor(round);
       if (!anchor) {
