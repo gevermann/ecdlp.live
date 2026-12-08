@@ -1,6 +1,7 @@
 import {
   ALL_CURVES,
   dailyAnchorForDate,
+  DRAND_QUICKNET,
   getCurveMeta,
   todayUtcDate,
   type CurveId,
@@ -332,6 +333,35 @@ export function classifySubmissionForX(
   return null;
 }
 
+/**
+ * Returns the 1-based sequential challenge number counting from `DRAND_QUICKNET.announcementDate`
+ * (`2026-12-06` = Challenge #1). Returns `null` for historical archive dates prior to launch.
+ */
+export function challengeNumberForDate(utcDate: string): number | null {
+  const launchMs = Date.parse(`${DRAND_QUICKNET.announcementDate}T00:00:00Z`);
+  const targetMs = Date.parse(`${utcDate}T00:00:00Z`);
+  if (!Number.isFinite(launchMs) || !Number.isFinite(targetMs)) return null;
+  const diffDays = Math.round((targetMs - launchMs) / 86_400_000);
+  return diffDays >= 0 ? diffDays + 1 : null;
+}
+
+function stableVariantIndex(seed: string, count: number): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) % count;
+}
+
+function formatChallengeLabel(utcDate: string, includeFullDate: boolean): string {
+  const num = challengeNumberForDate(utcDate);
+  if (num !== null) {
+    return includeFullDate ? `Challenge #${num} (${utcDate})` : `Challenge #${num}`;
+  }
+  return `archive challenge (${utcDate})`;
+}
+
 function formatCurveWorkAscii(curveId: CurveId): string {
   const meta = getCurveMeta(curveId);
   const approx = meta.expectedRhoOps.startsWith("~") ? "~" : "";
@@ -350,13 +380,15 @@ function fitTweetCandidates(candidates: string[]): string {
 
 /**
  * Composes a concise, <=280 weighted-char X post for a verified submission.
- * Always headlines verifiable elapsed time since 00:00 UTC and marks compute time
- * explicitly as self-reported whenever included.
+ * Uses varied, human-sounding phrasing with zero em-dashes, prefers Challenge #N,
+ * only includes the full YYYY-MM-DD date for previous/archive challenges, and marks
+ * compute time explicitly as self-reported whenever included.
  */
 export function composeSubmissionTweet(
   kind: Exclude<XPostKind, "daily_drop" | "upcoming">,
   input: XSubmissionNotificationInput,
-  publicOrigin: string
+  publicOrigin: string,
+  opts?: { currentUtcDate?: string }
 ): string {
   const meta = getCurveMeta(input.curveId);
   const origin = publicOrigin.replace(/\/+$/, "");
@@ -367,37 +399,131 @@ export function composeSubmissionTweet(
     input.computeMs !== null
       ? ` (self-reported compute: ${formatNotifyDurationMs(input.computeMs)})`
       : "";
+  const currentUtc = opts?.currentUtcDate ?? todayUtcDate();
+  const isPrevious = input.utcDate !== currentUtc;
+  const challengeLabel = formatChallengeLabel(input.utcDate, isPrevious);
+  const prevPhrase = isPrevious ? ` on ${challengeLabel}` : "";
+  const seed = `${kind}:${input.curveId}:${input.round}:${input.submissionId}:${input.handle}`;
 
   if (kind === "canary_breach") {
     return fitTweetCandidates([
-      `🚨 CANARY BREACH: ${meta.displayName} (${meta.bits}-bit, ${workStr}) has been broken!\n\n${input.handle} submitted a verified proof for ${input.utcDate} UTC (drand #${input.round}) in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
-      `🚨 CANARY BREACH: ${meta.displayName} broken by ${input.handle} in ${solveStr} elapsed (${input.utcDate} UTC, drand #${input.round}).\n\nProof: ${proofUrl}`,
+      `CANARY BREACH: ${meta.displayName} (${meta.bits}-bit, ${workStr}) has been broken.\n\n${input.handle} submitted a verified proof for ${challengeLabel} (drand #${input.round}) in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `CANARY BREACH: ${meta.displayName} broken by ${input.handle} in ${solveStr} elapsed (${challengeLabel}, drand #${input.round}).\n\nProof: ${proofUrl}`,
     ]);
   }
 
   if (kind === "first_ever") {
-    return fitTweetCandidates([
-      `🏆 FIRST EVER BREAK: ${meta.displayName} (${workStr}) has fallen!\n\n${input.handle} solved the ${input.utcDate} UTC challenge in ${solveStr} elapsed${computeNote}.\n\nVerify proof: ${proofUrl}`,
-      `🏆 FIRST EVER BREAK: ${meta.displayName} (${workStr}) solved by ${input.handle} in ${solveStr} elapsed (${input.utcDate} UTC).\n\nProof: ${proofUrl}`,
-    ]);
+    const variants: Array<() => string[]> = [
+      () => [
+        `Scratch ${meta.displayName} (${workStr}) off the unbroken list. ${input.handle} just posted the first verified break${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `Scratch ${meta.displayName} (${workStr}) off the unbroken list. ${input.handle} cracked it in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `Another rung down. ${meta.displayName} (${workStr}) fell for the very first time${prevPhrase}, solved by ${input.handle} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `${meta.displayName} (${workStr}) fell for the first time, solved by ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `First verified break on ${meta.displayName} (${workStr}). ${input.handle} cracked it${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `First verified break on ${meta.displayName} (${workStr}): ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `${meta.displayName} (${workStr}) is no longer unbroken. ${input.handle} found the discrete log${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `${meta.displayName} (${workStr}) is no longer unbroken. Solved by ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `Inaugural break on ${meta.displayName} (${workStr}). ${input.handle} put it on the board${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `Inaugural break on ${meta.displayName} (${workStr}): ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `One fewer unbroken curve on the ladder. ${input.handle} just broke ${meta.displayName} (${workStr})${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `${input.handle} just claimed the first break on ${meta.displayName} (${workStr}) in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `${meta.displayName} (${workStr}) held out until now. ${input.handle} solved it${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `${meta.displayName} (${workStr}) finally fell to ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `New milestone on the ladder: ${input.handle} broke ${meta.displayName} (${workStr}) for the first time${prevPhrase} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+        `First break on ${meta.displayName} (${workStr}) by ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+      ],
+    ];
+    return fitTweetCandidates(variants[stableVariantIndex(seed, variants.length)]());
   }
 
   if (kind === "all_time_record") {
-    const prevNote =
+    const prevStr =
       input.previousRecordSolveMs !== null
-        ? `, beating ${formatNotifyDurationMs(input.previousRecordSolveMs)}`
-        : "";
-    return fitTweetCandidates([
-      `⚡ New record on ${meta.displayName}\n\n${input.handle} solved today's ${input.utcDate} UTC challenge in ${solveStr} elapsed${prevNote}${computeNote}.\n\nProof: ${proofUrl}`,
-      `⚡ New record on ${meta.displayName}: ${input.handle} in ${solveStr} elapsed${prevNote} (${input.utcDate} UTC).\n\nProof: ${proofUrl}`,
-    ]);
+        ? formatNotifyDurationMs(input.previousRecordSolveMs)
+        : null;
+    const beatingNote = prevStr ? `, beating ${prevStr}` : "";
+    const downFromNote = prevStr ? `, down from ${prevStr}` : "";
+    const oldMarkNote = prevStr ? ` (previous best: ${prevStr})` : "";
+
+    const variants: Array<() => string[]> = [
+      () => [
+        `New record on ${meta.displayName}${prevPhrase}. ${input.handle} solved it in ${solveStr} elapsed${beatingNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `New record on ${meta.displayName}: ${input.handle} in ${solveStr}${beatingNote}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `Faster still on ${meta.displayName}${prevPhrase}. ${input.handle} just posted ${solveStr} elapsed${downFromNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `New best on ${meta.displayName}: ${input.handle} in ${solveStr}${downFromNote}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `The bar on ${meta.displayName} just dropped again${prevPhrase}. ${input.handle} cracked it in ${solveStr} elapsed${oldMarkNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `${meta.displayName} record lowered to ${solveStr} by ${input.handle}${oldMarkNote}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `${input.handle} just set a new pace on ${meta.displayName}${prevPhrase}: ${solveStr} elapsed${downFromNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `New pace on ${meta.displayName}: ${solveStr} by ${input.handle}${downFromNote}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `New speed record on ${meta.displayName}${prevPhrase}: ${solveStr} elapsed by ${input.handle}${oldMarkNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `New speed record on ${meta.displayName}: ${solveStr} by ${input.handle}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `${input.handle} took the ${meta.displayName} crown${prevPhrase} in ${solveStr} elapsed${beatingNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `${input.handle} claimed the ${meta.displayName} record in ${solveStr}${beatingNote}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `Time shaved off ${meta.displayName}${prevPhrase}. ${input.handle} finished in ${solveStr} elapsed${downFromNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `${meta.displayName} record: ${solveStr} by ${input.handle}${downFromNote}.\n\nProof: ${proofUrl}`,
+      ],
+      () => [
+        `A quicker discrete log on ${meta.displayName}${prevPhrase}: ${input.handle} landed a verified proof in ${solveStr} elapsed${beatingNote}${computeNote}.\n\nProof: ${proofUrl}`,
+        `New ${meta.displayName} best: ${input.handle} in ${solveStr}${beatingNote}.\n\nProof: ${proofUrl}`,
+      ],
+    ];
+    return fitTweetCandidates(variants[stableVariantIndex(seed, variants.length)]());
   }
 
   // daily_first_blood (daily first verified solve on >=10m curves)
-  return fitTweetCandidates([
-    `First solve today on ${meta.displayName} (${input.utcDate} UTC)\n\n${input.handle} posted today's first verified break in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
-    `First solve today on ${meta.displayName} (${input.utcDate} UTC): ${input.handle} in ${solveStr} elapsed.\n\nProof: ${proofUrl}`,
-  ]);
+  const variants: Array<() => string[]> = [
+    () => [
+      `First solve on ${meta.displayName} for ${challengeLabel}: ${input.handle} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `First solve on ${meta.displayName} (${challengeLabel}): ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+    ],
+    () => [
+      `${input.handle} opened ${challengeLabel} on ${meta.displayName} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `${input.handle} opened ${challengeLabel} on ${meta.displayName} in ${solveStr}.\n\nProof: ${proofUrl}`,
+    ],
+    () => [
+      `${meta.displayName} is on the board for ${challengeLabel}. ${input.handle} cracked it first in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `${meta.displayName} (${challengeLabel}) solved first by ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+    ],
+    () => [
+      `${challengeLabel}'s first verified break on ${meta.displayName} goes to ${input.handle} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `First break on ${meta.displayName} (${challengeLabel}): ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+    ],
+    () => [
+      `${input.handle} claimed the opening solve on ${meta.displayName} for ${challengeLabel} in ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `Opening solve on ${meta.displayName} (${challengeLabel}): ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+    ],
+    () => [
+      `First verified discrete log on ${meta.displayName} for ${challengeLabel}: ${input.handle} at ${solveStr} elapsed${computeNote}.\n\nProof: ${proofUrl}`,
+      `${meta.displayName} (${challengeLabel}) first solve: ${input.handle} in ${solveStr}.\n\nProof: ${proofUrl}`,
+    ],
+  ];
+  return fitTweetCandidates(variants[stableVariantIndex(seed, variants.length)]());
 }
 
 function formatUnsolvedLine(unsolvedCurveIds: CurveId[], maxExplicitNames = 6): string {
@@ -425,21 +551,87 @@ function formatUnsolvedLine(unsolvedCurveIds: CurveId[], maxExplicitNames = 6): 
 }
 
 /**
- * Composes the daily 00:00 UTC challenge drop tweet announcing the fresh drand anchor
- * and calling out all currently unbroken challenges.
+ * Composes the daily 00:00 UTC challenge drop tweet with varied, charming copy,
+ * zero em-dashes, and sequential Challenge #N numbering (stating the full date
+ * only if announcing a non-today challenge).
  */
 export function composeDailyDropTweet(opts: {
   utcDate: string;
   round: number;
   unsolvedCurveIds: CurveId[];
   publicOrigin: string;
+  currentUtcDate?: string;
 }): string {
   const origin = opts.publicOrigin.replace(/\/+$/, "");
-  return fitTweetCandidates([
-    `🔔 New daily challenges live — ${opts.utcDate} UTC (drand #${opts.round})\n\n${ALL_CURVES.length} fresh public keys derived from verifiable randomness.\n${formatUnsolvedLine(opts.unsolvedCurveIds, 6)}\n\n${origin}`,
-    `🔔 New daily challenges live — ${opts.utcDate} UTC (drand #${opts.round})\n\n${formatUnsolvedLine(opts.unsolvedCurveIds, 4)}\n\n${origin}`,
-    `🔔 Daily challenges live — ${opts.utcDate} UTC (drand #${opts.round}). ${opts.unsolvedCurveIds.length} curves remain unbroken.\n\n${origin}`,
-  ]);
+  const isPrevious = opts.currentUtcDate !== undefined && opts.utcDate !== opts.currentUtcDate;
+  const label = formatChallengeLabel(opts.utcDate, isPrevious);
+  const n = ALL_CURVES.length;
+  const r = opts.round;
+  const u6 = formatUnsolvedLine(opts.unsolvedCurveIds, 6);
+  const u4 = formatUnsolvedLine(opts.unsolvedCurveIds, 4);
+  const uShort = `${opts.unsolvedCurveIds.length} curves remain unbroken.`;
+
+  const variants: Array<() => string[]> = [
+    () => [
+      `${label} is live (drand #${r}). ${n} fresh elliptic-curve public keys, zero private keys generated or known.\n\n${u6}\n\n${origin}`,
+      `${label} is live (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `${label} is live (drand #${r}). ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `Midnight UTC, fresh targets. ${label} just hatched from drand #${r} with ${n} new curves to pick apart.\n\n${u6}\n\n${origin}`,
+      `Midnight UTC, fresh targets. ${label} is live (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `${label} hatched from drand #${r}. ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `${n} discrete logs are hiding somewhere in Z/nZ for ${label} (drand #${r}). Warm up the GPUs.\n\n${u6}\n\n${origin}`,
+      `${label} is open (drand #${r}). Warm up the GPUs.\n\n${u4}\n\n${origin}`,
+      `${label} (drand #${r}): ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `The finch is perched and the primes are ready. ${label} just dropped via drand #${r}.\n\n${u6}\n\n${origin}`,
+      `The finch is perched. ${label} is live (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `${label} (drand #${r}) is live. ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `Good morning UTC. ${label} is open off drand #${r}, with ${n} curves waiting for Pollard rho and NFS rigs.\n\n${u6}\n\n${origin}`,
+      `Good morning UTC. ${label} is live (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `${label} is open (drand #${r}). ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `${label} just landed (drand #${r}). No private keys were harmed, generated, or stored in the making of these ${n} curves.\n\n${u6}\n\n${origin}`,
+      `${label} just landed (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `${label} landed (drand #${r}). ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `Fresh beacon, fresh curves. drand #${r} just minted ${n} public keys for ${label}.\n\n${u6}\n\n${origin}`,
+      `Fresh beacon, fresh curves. ${label} (drand #${r}) is live.\n\n${u4}\n\n${origin}`,
+      `${label} minted from drand #${r}. ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `New day, ${n} new scalars nobody knows. ${label} is live via drand #${r}.\n\n${u6}\n\n${origin}`,
+      `New scalars nobody knows: ${label} is live (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `${label} is live (drand #${r}). ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `00:00 UTC has spoken via drand #${r}. ${label} is open across all ${n} prime and pairing curves.\n\n${u6}\n\n${origin}`,
+      `00:00 UTC via drand #${r}: ${label} is open.\n\n${u4}\n\n${origin}`,
+      `${label} is open (drand #${r}). ${uShort}\n\n${origin}`,
+    ],
+    () => [
+      `Canary check: still singing. ${label} is live from drand #${r} with ${n} freshly hashed public keys.\n\n${u6}\n\n${origin}`,
+      `Canary still singing. ${label} is live (drand #${r}).\n\n${u4}\n\n${origin}`,
+      `Canary still singing for ${label} (drand #${r}). ${uShort}\n\n${origin}`,
+    ],
+  ];
+
+  // Rotate cleanly by challenge number (so consecutive days NEVER repeat the same opening)
+  const challengeNum = challengeNumberForDate(opts.utcDate);
+  const idx =
+    challengeNum !== null
+      ? (challengeNum - 1) % variants.length
+      : stableVariantIndex(`daily_drop:${opts.utcDate}:${opts.round}`, variants.length);
+
+  return fitTweetCandidates(variants[idx]());
 }
 
 /**
@@ -457,17 +649,37 @@ export function composeUpcomingChallengeDraft(opts: {
   tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
   const nextUtcDate = tomorrowDate.toISOString().slice(0, 10);
   const nextAnchor = dailyAnchorForDate(nextUtcDate);
+  const label = formatChallengeLabel(nextUtcDate, false);
   const msUntil = Math.max(60_000, nextAnchor.beaconTimeSec * 1000 - nowMs);
   const minsUntil = Math.round(msUntil / 60_000);
   const hours = Math.floor(minsUntil / 60);
   const mins = minsUntil % 60;
   const countdown = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   const origin = opts.publicOrigin.replace(/\/+$/, "");
+  const u5 = formatUnsolvedLine(opts.unsolvedCurveIds, 5);
+  const u3 = formatUnsolvedLine(opts.unsolvedCurveIds, 3);
 
-  return fitTweetCandidates([
-    `⏳ Upcoming drop in ${countdown} — ${nextUtcDate} 00:00 UTC (drand #${nextAnchor.round})\n\n${ALL_CURVES.length} fresh ECDLP & pairing challenges.\n${formatUnsolvedLine(opts.unsolvedCurveIds, 5)}\n\n${origin}`,
-    `⏳ Next daily challenges drop in ${countdown} (${nextUtcDate} 00:00 UTC, drand #${nextAnchor.round}).\n\n${formatUnsolvedLine(opts.unsolvedCurveIds, 3)}\n\n${origin}`,
-  ]);
+  const variants: Array<() => string[]> = [
+    () => [
+      `${label} drops in ${countdown} at 00:00 UTC (drand #${nextAnchor.round}). ${ALL_CURVES.length} fresh curves, zero known keys.\n\n${u5}\n\n${origin}`,
+      `${label} drops in ${countdown} at 00:00 UTC (drand #${nextAnchor.round}).\n\n${u3}\n\n${origin}`,
+    ],
+    () => [
+      `${countdown} until ${label} hatches at 00:00 UTC (drand #${nextAnchor.round}).\n\n${u5}\n\n${origin}`,
+      `${countdown} until ${label} (00:00 UTC, drand #${nextAnchor.round}).\n\n${u3}\n\n${origin}`,
+    ],
+    () => [
+      `Fresh keys incoming in ${countdown} for ${label} (00:00 UTC, drand #${nextAnchor.round}).\n\n${u5}\n\n${origin}`,
+      `${label} goes live in ${countdown} (00:00 UTC, drand #${nextAnchor.round}).\n\n${u3}\n\n${origin}`,
+    ],
+  ];
+  const challengeNum = challengeNumberForDate(nextUtcDate);
+  const idx =
+    challengeNum !== null
+      ? (challengeNum - 1) % variants.length
+      : stableVariantIndex(`upcoming:${nextUtcDate}`, variants.length);
+
+  return fitTweetCandidates(variants[idx]());
 }
 
 /**

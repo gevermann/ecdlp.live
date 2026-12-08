@@ -16,6 +16,7 @@ import {
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import {
   buildOAuth1AuthorizationHeader,
+  challengeNumberForDate,
   classifySubmissionForX,
   composeDailyDropTweet,
   composeSubmissionTweet,
@@ -250,24 +251,55 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(tweet).toContain("https://ecdlp.live/proof/2100");
     expect(xWeightedLength(tweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
 
-    // Daily drop & upcoming draft stay within 280 weighted chars even when all 18 non-browser curves are unsolved
+    // Daily drop & upcoming draft stay within 280 weighted chars, use Challenge #N, and never use em-dashes
+    expect(challengeNumberForDate("2026-12-06")).toBe(1);
+    expect(challengeNumberForDate("2026-12-08")).toBe(3);
+    expect(challengeNumberForDate("2023-08-24")).toBeNull();
+
     const allUnsolved = ALL_CURVES.filter((c) => !c.browserSolvable).map((c) => c.id);
     const dropTweet = composeDailyDropTweet({
       utcDate: "2026-12-08",
       round: 34628212,
       unsolvedCurveIds: allUnsolved,
       publicOrigin: "https://ecdlp.live",
+      currentUtcDate: "2026-12-08",
     });
-    expect(dropTweet).toContain("2026-12-08 UTC");
+    expect(dropTweet).toContain("Challenge #3");
+    expect(dropTweet).not.toContain("2026-12-08");
+    expect(dropTweet).not.toMatch(/[—–]/);
     expect(dropTweet).toContain("6 production canaries");
     expect(xWeightedLength(dropTweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+    // Consecutive 10 days produce 10 distinct daily drop messages, all <=280 chars & zero em-dashes
+    const tenDayDrops = new Set<string>();
+    for (let dayOffset = 0; dayOffset < 10; dayOffset++) {
+      const d = new Date("2026-12-06T00:00:00Z");
+      d.setUTCDate(d.getUTCDate() + dayOffset);
+      const utc = d.toISOString().slice(0, 10);
+      const t = composeDailyDropTweet({
+        utcDate: utc,
+        round: 34570612 + dayOffset * 28800,
+        unsolvedCurveIds: allUnsolved,
+        publicOrigin: "https://ecdlp.live",
+        currentUtcDate: utc,
+      });
+      expect(t).toContain(`Challenge #${dayOffset + 1}`);
+      expect(t).not.toContain(utc);
+      expect(t).not.toMatch(/[—–]/);
+      expect(xWeightedLength(t)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+      tenDayDrops.add(t.split("\n")[0].replace(/Challenge #\d+/, "Challenge #X").replace(/drand #\d+/, "drand #R"));
+    }
+    expect(tenDayDrops.size).toBe(10);
 
     const upcoming = composeUpcomingChallengeDraft({
       unsolvedCurveIds: allUnsolved,
       publicOrigin: "https://ecdlp.live",
       nowMs: Date.parse("2026-12-07T22:30:00Z"),
     });
-    expect(upcoming).toContain("2026-12-08 00:00 UTC");
+    expect(upcoming).toContain("Challenge #3");
+    expect(upcoming).toContain("00:00 UTC");
+    expect(upcoming).not.toContain("2026-12-08");
+    expect(upcoming).not.toMatch(/[—–]/);
     expect(xWeightedLength(upcoming)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
   });
 
@@ -381,7 +413,9 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       .get() as { id: number; kind: string; status: string; text: string } | undefined;
     expect(skippedRow?.kind).toBe("first_ever");
     expect(skippedRow?.status).toBe("skipped");
-    expect(skippedRow?.text).toContain("FIRST EVER BREAK: ECDLP-64");
+    expect(skippedRow?.text).toContain("ECDLP-64");
+    expect(skippedRow?.text).toContain("2026-12-06");
+    expect(skippedRow?.text).not.toMatch(/[—–]/);
     expect(skippedRow?.text).toContain("self-reported compute: 4.200s");
 
     // 3. Second solve on day 1 (not first blood, not record) creates no X post
@@ -659,10 +693,26 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     });
 
     for (const kind of ["canary_breach", "first_ever", "all_time_record", "daily_first_blood"] as const) {
-      const text = composeSubmissionTweet(kind, eligibleInput, "https://ecdlp.live");
-      expect(text).not.toMatch(/blood/i);
-      expect(text).not.toContain("🩸");
-      expect(xWeightedLength(text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+      // Today's challenge omits the redundant YYYY-MM-DD date and uses zero em-dashes
+      const todayText = composeSubmissionTweet(kind, eligibleInput, "https://ecdlp.live", {
+        currentUtcDate: "2026-12-08",
+      });
+      expect(todayText).not.toMatch(/blood/i);
+      expect(todayText).not.toContain("🩸");
+      expect(todayText).not.toMatch(/[—–]/);
+      expect(todayText).not.toContain("2026-12-08");
+      expect(xWeightedLength(todayText)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+      // Previous challenge explicitly includes its YYYY-MM-DD date
+      const prevText = composeSubmissionTweet(
+        kind,
+        { ...eligibleInput, utcDate: "2026-12-07" },
+        "https://ecdlp.live",
+        { currentUtcDate: "2026-12-08" }
+      );
+      expect(prevText).toContain("2026-12-07");
+      expect(prevText).not.toMatch(/[—–]/);
+      expect(xWeightedLength(prevText)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
     }
 
     // 3. End-to-end ordering: submitting today's solve BEFORE the daily cron runs posts daily_drop FIRST
@@ -723,9 +773,13 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       await new Promise((r) => setTimeout(r, 15));
     }
     expect(postedTexts).toHaveLength(2);
-    // Daily drop announcement MUST land strictly BEFORE the solve tweet, and list ECDLP-64 as unsolved at 00:00 UTC
-    expect(postedTexts[0]).toContain(`New daily challenges live — ${today} UTC`);
+    const todayNum = challengeNumberForDate(today);
+    // Daily drop announcement MUST land strictly BEFORE the solve tweet, use Challenge #N without em-dash, and list ECDLP-64 as unsolved at 00:00 UTC
+    expect(postedTexts[0]).toContain(`Challenge #${todayNum}`);
     expect(postedTexts[0]).toContain("ECDLP-64");
-    expect(postedTexts[1]).toContain("FIRST EVER BREAK: ECDLP-64");
+    expect(postedTexts[0]).not.toMatch(/[—–]/);
+    expect(postedTexts[1]).toContain("ECDLP-64");
+    expect(postedTexts[1]).toContain("early_solver");
+    expect(postedTexts[1]).not.toMatch(/[—–]/);
   });
 });
