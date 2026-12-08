@@ -1,9 +1,16 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { cn } from "@/lib/format";
 
 interface TelemetryHeaderProps {
   width?: "default" | "wide" | "xl";
 }
+
+const WIDTH_CLASS: Record<NonNullable<TelemetryHeaderProps["width"]>, string> = {
+  default: "max-w-[920px]",
+  wide: "max-w-[1060px]",
+  xl: "max-w-[1280px]",
+};
 
 interface IncandescentBulb {
   x: number;
@@ -74,8 +81,21 @@ const LIVE_BULBS: readonly IncandescentBulb[] = [
   { x: 388, y: 170, b: 0.97, w: 0 },
 ];
 
-export function TelemetryHeader(_props: TelemetryHeaderProps) {
+export function TelemetryHeader({ width = "default" }: TelemetryHeaderProps) {
   const { pathname } = useLocation();
+  const [scrolled, setScrolled] = useState<boolean>(
+    () => typeof window !== "undefined" && window.scrollY > 8
+  );
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const normalized = pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const isLeaderboardSection =
     normalized === "/" ||
@@ -94,8 +114,18 @@ export function TelemetryHeader(_props: TelemetryHeaderProps) {
     );
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-paper/95 backdrop-blur-sm border-b border-ink/12">
-      <div className="mx-auto max-w-[920px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 md:py-0 md:h-15 px-5 sm:px-8">
+    <header
+      className={cn(
+        "sticky top-0 z-30 w-full bg-paper/95 backdrop-blur-sm border-b transition-colors duration-200",
+        scrolled ? "border-ink/14" : "border-transparent"
+      )}
+    >
+      <div
+        className={cn(
+          "mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 md:py-0 md:h-15 px-5 sm:px-8",
+          WIDTH_CLASS[width]
+        )}
+      >
         <Link
           to="/"
           aria-label="ecdlp.live home"

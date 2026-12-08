@@ -1,8 +1,10 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { EcdlpTutorial } from "@/components/EcdlpTutorial";
 import { Pow2, Sub, Sup } from "@/components/MathText";
+import { cn } from "@/lib/format";
 import {
   ALL_CURVES,
   PAIRING_CURVES,
@@ -195,7 +197,7 @@ export function AlgorithmsPage() {
         <Fragment key={c.id}>
           {isFirstProduction && (
             <tr className="bg-transparent">
-              <td colSpan={5} className="py-2 px-3">
+              <td colSpan={5} className="pt-3 pb-2.5 px-3">
                 <div className="flex items-center gap-3">
                   <span className="font-editorial italic text-[13px] font-medium text-prod-line shrink-0">
                     Production use line
@@ -205,20 +207,22 @@ export function AlgorithmsPage() {
               </td>
             </tr>
           )}
-          <tr style={washStyle} className="ledger-specimen-row">
-          <td className="py-3 pl-3 pr-3 whitespace-nowrap align-top">
-            <Link
-              to={`/curve/${c.id}`}
-              className="group inline-flex items-center gap-2 text-ink hover:text-oxblood transition-colors"
-            >
-              <span
-                aria-hidden="true"
-                style={{ backgroundColor: pres.accent }}
-                className="h-[7px] w-[7px] rounded-full shrink-0"
-              />
-              <span className="font-semibold">{pres.curveName}</span>
-            </Link>
-          </td>
+          <tr
+            style={washStyle}
+            className={cn(
+              "ledger-specimen-row",
+              idx > 0 && !isFirstProduction && "border-t-[2px] border-paper"
+            )}
+          >
+            <td className="py-3 pl-3 pr-3 whitespace-nowrap align-top">
+              <Link
+                to={`/curve/${c.id}`}
+                className="group inline-flex items-center gap-2 text-ink hover:text-oxblood transition-colors"
+              >
+                <CurveGlyph curveId={c.id} color={pres.accent} size={14} />
+                <span className="font-semibold">{pres.curveName}</span>
+              </Link>
+            </td>
           <td className="py-3 px-3 text-ink-body tabular whitespace-nowrap align-top">
             {c.bits}
           </td>
@@ -265,9 +269,9 @@ export function AlgorithmsPage() {
     });
 
   return (
-    <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-7 sm:px-8 space-y-14">
+    <main className="mx-auto w-full max-w-[1060px] flex-1 px-5 pt-7 sm:px-8 space-y-16">
       {/* Header */}
-      <section className="space-y-3 border-b border-ink/14 pb-6">
+      <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
@@ -312,8 +316,9 @@ export function AlgorithmsPage() {
       <EcdlpTutorial />
 
       {/* Existing ECDLP Algorithms Survey */}
-      <section id="algorithms" className="space-y-5 border-t border-ink/14 pt-11">
-        <div className="max-w-[70ch] space-y-2">
+      <section id="algorithms" className="space-y-5 scroll-mt-20">
+        <div className="max-w-[70ch] space-y-2.5">
+          <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />
           <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
             Classical, pairing &amp; quantum algorithms
           </h2>
@@ -339,10 +344,10 @@ export function AlgorithmsPage() {
           </p>
         </div>
 
-        <div className="overflow-x-auto border-y border-ink/14">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs border-b border-ink/20">
             <thead>
-              <tr className="border-b border-ink/14 text-[11px] text-ink-muted">
+              <tr className="border-b-[1.5px] border-ink/28 text-[11px] text-ink-muted">
                 <th className="py-2.5 pr-4 font-medium w-[170px]">Algorithm</th>
                 <th className="py-2.5 px-3 font-medium w-[150px]">Time</th>
                 <th className="py-2.5 px-3 font-medium w-[135px]">Memory</th>
@@ -350,7 +355,7 @@ export function AlgorithmsPage() {
                 <th className="py-2.5 pl-3 font-medium">Notes</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink/9">
+            <tbody className="divide-y divide-ink/8">
               {ALGORITHMS.map((a) => (
                 <tr key={a.name} className="align-top hover:bg-linen/30 transition-colors">
                   <td className="py-3.5 pr-4 font-semibold text-ink leading-snug">
@@ -399,8 +404,9 @@ export function AlgorithmsPage() {
       </section>
 
       {/* Two-Front Pairing Security Summary */}
-      <section id="pairings" className="space-y-5 border-t border-ink/14 pt-11">
-        <div className="max-w-[70ch] space-y-2">
+      <section id="pairings" className="space-y-6 scroll-mt-20">
+        <div className="max-w-[70ch] space-y-2.5">
+          <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />
           <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
             Why pairing-friendly curves face two attack fronts
           </h2>
@@ -424,13 +430,18 @@ export function AlgorithmsPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 border-y border-ink/14 divide-y md:divide-y-0 md:divide-x divide-ink/12 text-xs">
-          <div className="py-4 md:pr-5 space-y-1.5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-7 md:gap-8 pt-1 text-xs">
+          <div className="space-y-2">
+            <div
+              aria-hidden="true"
+              className="h-[2px] w-7 opacity-80"
+              style={{ backgroundColor: CURVE_PRESENTATION["ss-256"].accent }}
+            />
             <div className="flex items-center gap-2 font-semibold text-ink">
-              <span
-                aria-hidden="true"
-                className="h-[7px] w-[7px] rounded-full shrink-0"
-                style={{ backgroundColor: CURVE_PRESENTATION["ss-256"].accent }}
+              <CurveGlyph
+                curveId="ss-256"
+                color={CURVE_PRESENTATION["ss-256"].accent}
+                size={14}
               />
               <Link to="/curve/ss-128" className="hover:text-oxblood transition-colors">
                 SS-128 → SS-256
@@ -452,12 +463,17 @@ export function AlgorithmsPage() {
             </p>
           </div>
 
-          <div className="py-4 md:px-5 space-y-1.5">
+          <div className="space-y-2">
+            <div
+              aria-hidden="true"
+              className="h-[2px] w-7 opacity-80"
+              style={{ backgroundColor: CURVE_PRESENTATION.bn254.accent }}
+            />
             <div className="flex items-center gap-2 font-semibold text-ink tabular">
-              <span
-                aria-hidden="true"
-                className="h-[7px] w-[7px] rounded-full shrink-0"
-                style={{ backgroundColor: CURVE_PRESENTATION.bn254.accent }}
+              <CurveGlyph
+                curveId="bn254"
+                color={CURVE_PRESENTATION.bn254.accent}
+                size={14}
               />
               <Link to="/curve/bn254" className="hover:text-oxblood transition-colors">
                 BN254 (<Pow2 exp={100} approx />)
@@ -480,12 +496,17 @@ export function AlgorithmsPage() {
             </p>
           </div>
 
-          <div className="py-4 md:pl-5 space-y-1.5">
+          <div className="space-y-2">
+            <div
+              aria-hidden="true"
+              className="h-[2px] w-7 opacity-80"
+              style={{ backgroundColor: CURVE_PRESENTATION["bls12-381"].accent }}
+            />
             <div className="flex items-center gap-2 font-semibold text-ink tabular">
-              <span
-                aria-hidden="true"
-                className="h-[7px] w-[7px] rounded-full shrink-0"
-                style={{ backgroundColor: CURVE_PRESENTATION["bls12-381"].accent }}
+              <CurveGlyph
+                curveId="bls12-381"
+                color={CURVE_PRESENTATION["bls12-381"].accent}
+                size={14}
               />
               <Link to="/curve/bls12-381" className="hover:text-oxblood transition-colors">
                 BLS12-381 (<Pow2 exp={124} approx />)
@@ -505,8 +526,9 @@ export function AlgorithmsPage() {
       </section>
 
       {/* Complete 22-Curve Domain Parameter Ledger */}
-      <section id="parameters" className="space-y-6 border-t border-ink/14 pt-11">
-        <div className="max-w-[70ch] space-y-1.5">
+      <section id="parameters" className="space-y-6 scroll-mt-20">
+        <div className="max-w-[70ch] space-y-2">
+          <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />
           <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
             {ALL_CURVES.length}-curve domain parameters &amp; RFC 9380 suites
           </h2>
@@ -518,23 +540,23 @@ export function AlgorithmsPage() {
           </p>
         </div>
 
-        <div className="space-y-8">
+        <div className="space-y-9">
           <div className="space-y-2">
             <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
               Prime-field curves ({PRIME_CURVES.length})
             </h3>
-            <div className="overflow-x-auto border-y border-ink/14">
+            <div className="overflow-x-auto">
               <table className="w-full md:table-fixed text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-ink/14 text-[11px] text-ink-muted">
-                    <th className="py-2 pl-3 pr-3 font-medium md:w-[172px]">Curve</th>
+                  <tr className="border-b-[1.5px] border-ink/28 text-[11px] text-ink-muted">
+                    <th className="py-2 pl-3 pr-3 font-medium md:w-[178px]">Curve</th>
                     <th className="py-2 px-3 font-medium md:w-[56px]">Bits</th>
                     <th className="py-2 px-3 font-medium md:w-[128px]">Expected ops</th>
                     <th className="py-2 px-3 font-medium md:w-[124px]">Signature</th>
                     <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-ink/9">{renderParameterRows(PRIME_CURVES)}</tbody>
+                <tbody>{renderParameterRows(PRIME_CURVES)}</tbody>
               </table>
             </div>
           </div>
@@ -543,20 +565,18 @@ export function AlgorithmsPage() {
             <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
               Pairing-friendly curves ({PAIRING_CURVES.length})
             </h3>
-            <div className="overflow-x-auto border-y border-ink/14">
+            <div className="overflow-x-auto">
               <table className="w-full md:table-fixed text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-ink/14 text-[11px] text-ink-muted">
-                    <th className="py-2 pl-3 pr-3 font-medium md:w-[172px]">Curve</th>
+                  <tr className="border-b-[1.5px] border-ink/28 text-[11px] text-ink-muted">
+                    <th className="py-2 pl-3 pr-3 font-medium md:w-[178px]">Curve</th>
                     <th className="py-2 px-3 font-medium md:w-[56px]">Bits</th>
                     <th className="py-2 px-3 font-medium md:w-[128px]">Effective work</th>
                     <th className="py-2 px-3 font-medium md:w-[124px]">Signature</th>
                     <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-ink/9">
-                  {renderParameterRows(PAIRING_CURVES)}
-                </tbody>
+                <tbody>{renderParameterRows(PAIRING_CURVES)}</tbody>
               </table>
             </div>
           </div>

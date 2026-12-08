@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, RefreshCw } from "lucide-react";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2 } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
@@ -100,7 +101,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
 
   return (
     <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-8 sm:px-8 space-y-6">
-      <section className="space-y-2 border-b border-ink/12 pb-5">
+      <section className="space-y-2">
         <Link
           to={activeTrack === "pairing" ? "/pairings" : "/"}
           className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
@@ -116,13 +117,13 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
         </p>
       </section>
 
-      {/* Track Switcher so Prime (13) and Pairing-friendly (6) never cram into 19 narrow columns */}
+      {/* Track Switcher: active oxblood underline floats directly on paper */}
       <div
         role="tablist"
         aria-label="Hall of Fame track"
-        className="flex flex-wrap items-baseline justify-between gap-3 border-b border-ink/14"
+        className="flex flex-wrap items-baseline justify-between gap-3"
       >
-        <div className="flex items-center gap-5 -mb-px">
+        <div className="flex items-center gap-5">
           <button
             type="button"
             role="tab"
@@ -217,8 +218,13 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
                           to={`/curve/${col.curveId}`}
                           className="block group"
                         >
-                          <div className="text-xs font-semibold text-ink group-hover:text-oxblood transition-colors whitespace-nowrap">
-                            {shortColumnName(col.curveId)}
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink group-hover:text-oxblood transition-colors whitespace-nowrap">
+                            <CurveGlyph
+                              curveId={col.curveId}
+                              color={col.pres.accent}
+                              size={12}
+                            />
+                            <span>{shortColumnName(col.curveId)}</span>
                           </div>
                           <div
                             style={{ color: col.pres.accent }}

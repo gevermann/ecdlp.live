@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import {
   ApiError,
   fetchDrandHistory,
@@ -250,7 +251,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-8">
       {/* Header */}
-      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between border-b border-ink/15 pb-6">
+      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div className="space-y-2 max-w-[58ch]">
           <Link
             to="/"
@@ -297,7 +298,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
       </section>
 
       {/* Track + Curve filter tabs */}
-      <section className="space-y-2.5 border-b border-ink/15 pb-3">
+      <section className="space-y-2.5">
         <div
           role="tablist"
           aria-label="Filter challenges by track"
@@ -520,7 +521,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-ink/12 text-[11px] text-ink-faint">
+                          <tr className="border-b-[1.5px] border-ink/24 text-[11px] text-ink-faint">
                             <th className="py-1.5 pr-3 font-normal">Curve</th>
                             <th className="py-1.5 px-3 font-normal">Public key Q</th>
                             <th className="py-1.5 px-3 font-normal text-right">Fastest</th>
@@ -549,10 +550,10 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
                               >
                                 <td className="py-2 pr-3 whitespace-nowrap">
                                   <span className="inline-flex items-center gap-2 font-semibold text-ink">
-                                    <span
-                                      aria-hidden="true"
-                                      style={{ backgroundColor: pres.accent }}
-                                      className="h-2 w-2 rounded-full shrink-0"
+                                    <CurveGlyph
+                                      curveId={ch.curveId}
+                                      color={pres.accent}
+                                      size={14}
                                     />
                                     <span>{pres.curveName}</span>
                                   </span>

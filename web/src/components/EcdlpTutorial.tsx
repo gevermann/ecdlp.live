@@ -666,11 +666,11 @@ export function EcdlpTutorial() {
           </p>
         </div>
 
-        {/* Unified bottom-rule plate switcher matching the HomePage track switcher grammar */}
+        {/* Plate switcher: active oxblood underline floats directly on paper without trailing grey rule */}
         <div
           role="tablist"
           aria-label="ECDLP visual plates"
-          className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/14 text-[13px]"
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]"
         >
           {(
             [
@@ -696,7 +696,7 @@ export function EcdlpTutorial() {
                 setPlayingRho(false);
               }}
               className={cn(
-                "inline-flex items-baseline gap-1.5 pb-2 -mb-px border-b-2 transition-colors cursor-pointer whitespace-nowrap",
+                "inline-flex items-baseline gap-1.5 pb-2 border-b-2 transition-colors cursor-pointer whitespace-nowrap",
                 stage === id
                   ? "border-oxblood text-ink font-medium"
                   : "border-transparent text-ink-secondary hover:text-ink"
@@ -736,7 +736,7 @@ export function EcdlpTutorial() {
                 </div>
               </div>
 
-              <div className="overflow-hidden border-y border-ink/18 bg-paper-lift">
+              <div className="overflow-hidden border-y border-ink/22 bg-paper-lift">
                 <canvas
                   ref={realCanvasRef}
                   className="block h-[296px] w-full"
@@ -816,7 +816,7 @@ export function EcdlpTutorial() {
                 </div>
               </div>
 
-              <div className="overflow-hidden border-y border-ink/18 bg-paper-lift">
+              <div className="overflow-hidden border-y border-ink/22 bg-paper-lift">
                 <canvas
                   ref={fieldCanvasRef}
                   className="block h-[296px] w-full"
@@ -892,7 +892,7 @@ export function EcdlpTutorial() {
                 </div>
               </div>
 
-              <div className="overflow-hidden border-y border-ink/18 bg-paper-lift">
+              <div className="overflow-hidden border-y border-ink/22 bg-paper-lift">
                 <canvas
                   ref={rhoCanvasRef}
                   className="block h-[296px] w-full"
@@ -951,7 +951,7 @@ export function EcdlpTutorial() {
                 <code className="font-mono text-[12px] text-ink">P + (−P) = 𝒪</code>).
               </p>
 
-              <dl className="border-t border-b border-ink/14 py-3 font-mono text-xs space-y-1.5 tabular">
+              <dl className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-xs space-y-1.5 tabular">
                 <div className="flex justify-between gap-3">
                   <dt className="text-ink-faint">Operation</dt>
                   <dd className="text-ink">
@@ -1016,7 +1016,7 @@ export function EcdlpTutorial() {
                 <code className="font-mono text-[12px] text-ink">k</code>.
               </p>
 
-              <dl className="border-t border-b border-ink/14 py-3 font-mono text-xs space-y-1.5 tabular">
+              <dl className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-xs space-y-1.5 tabular">
                 <div className="flex justify-between gap-3">
                   <dt className="text-ink-faint">Target point Q</dt>
                   <dd className="text-oxblood font-medium">
@@ -1079,7 +1079,7 @@ export function EcdlpTutorial() {
                 .
               </p>
 
-              <div className="border-t border-b border-ink/14 py-3 font-mono text-[11px] space-y-1.5 tabular">
+              <div className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-[11px] space-y-1.5 tabular">
                 {rhoReachedCollision ? (
                   <>
                     <div className="text-moss font-medium">

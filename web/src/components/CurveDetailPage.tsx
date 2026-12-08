@@ -3,6 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChallengeBench } from "@/components/ChallengeBench";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2 } from "@/components/MathText";
 import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import {
@@ -413,7 +414,13 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
         <>
           {/* Row 3: Crisp Editorial Masthead */}
           <section className="space-y-1.5 pt-1">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <CurveGlyph
+                curveId={detail.curve.id}
+                color={pres.accent}
+                size={24}
+                className="translate-y-[1px]"
+              />
               <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-none">
                 {pres.curveName}
               </h1>

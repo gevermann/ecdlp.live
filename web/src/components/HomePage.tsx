@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { CanaryMatrix } from "@/components/CanaryMatrix";
 import { CountdownWhisper } from "@/components/CountdownWhisper";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2 } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import {
@@ -206,15 +207,15 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Parallel Track Switcher — anchored directly above the ladder inside the exact 920px rail */}
+      {/* Parallel Track Switcher — active oxblood underline floats directly on paper with no trailing grey track */}
       <div
         data-testid="track-switcher"
-        className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-b border-ink/14"
+        className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5"
       >
         <div
           role="tablist"
           aria-label="Challenge track"
-          className="flex items-center gap-5 -mb-px"
+          className="flex items-center gap-5"
         >
           <Link
             to="/"
@@ -280,22 +281,22 @@ export function HomePage({
 
       {loadingOverview && !overview ? (
         <div className="py-2" aria-label="Loading daily challenge ladder">
-          <div className="border-t border-b border-ink/12 divide-y divide-ink/8">
+          <div className="space-y-[2px]">
             {Array.from({ length: skeletonAboveCount }, (_, n) => (
               <div
                 key={`pre-${n}`}
-                className="h-[54px] bg-linen/22 animate-pulse"
+                className="h-[54px] bg-linen/28 animate-pulse"
               />
             ))}
           </div>
           <div className="py-5">
             <div className="h-[2px] border-b-2 border-dashed border-prod-line/30" />
           </div>
-          <div className="border-t border-b border-ink/12 divide-y divide-ink/8">
+          <div className="space-y-[2px]">
             {Array.from({ length: skeletonBelowCount }, (_, n) => (
               <div
                 key={`prod-${n}`}
-                className="h-[54px] bg-linen/22 animate-pulse"
+                className="h-[54px] bg-linen/28 animate-pulse"
               />
             ))}
           </div>
@@ -308,7 +309,7 @@ export function HomePage({
         />
       ) : null}
 
-      {/* Latest frontier achievement dispatch — directly after the ladder, before the proof-ledger shelf */}
+      {/* Latest frontier achievement dispatch — open-paper mineral wash with quiet pigment margin bar */}
       {latestBiggestAchievement && (
         <aside
           aria-label="Latest biggest verified achievement"
@@ -321,16 +322,17 @@ export function HomePage({
               {
                 "--row-wash": latestBiggestAchievement.pres.rowWash,
                 "--row-wash-hover": latestBiggestAchievement.pres.rowWashHover,
+                borderLeftColor: latestBiggestAchievement.pres.accent,
               } as CSSProperties
             }
-            className="ledger-specimen-row group flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-b border-ink/16 px-4 py-4 sm:px-5"
+            className="ledger-specimen-row group flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-[2.5px] px-4 py-4 sm:px-5"
           >
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-[7px] w-[7px] rounded-full shrink-0"
-                  style={{ backgroundColor: latestBiggestAchievement.pres.accent }}
+                <CurveGlyph
+                  curveId={latestBiggestAchievement.curve.id}
+                  color={latestBiggestAchievement.pres.accent}
+                  size={15}
                 />
                 <span className="font-editorial italic text-[13.5px] font-medium text-oxblood">
                   {latestBiggestAchievement.curve.belowProductionLine

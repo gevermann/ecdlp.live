@@ -42,7 +42,7 @@ export function LeaderboardPanel({
         : ALL_CURVES;
 
   return (
-    <section className="space-y-4 border-t border-ink/15 pt-5">
+    <section className="space-y-4 pt-2">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div role="tablist" aria-label="Leaderboard scope" className="flex items-center gap-4 text-xs">
           <button

@@ -105,9 +105,9 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
   }, [scrollProtocol]);
 
   return (
-    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-11">
+    <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-8 sm:px-8 space-y-14">
       {/* Page header & section jump links */}
-      <section className="space-y-4 border-b border-ink/14 pb-6">
+      <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <Link
             to="/"
@@ -138,10 +138,10 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
       {/* Section 1: Overview & purpose, with the watchful canary filling the right column */}
       <section
         id="overview"
-        className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_224px] gap-8 md:gap-10 items-start border-b border-ink/14 pb-10 scroll-mt-20"
+        className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_224px] gap-8 md:gap-10 items-start scroll-mt-20"
       >
         <div className="order-2 md:order-1 space-y-4 max-w-[66ch] text-[14.5px] leading-[1.7] text-ink-body">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
+          <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
             The daily challenge
           </h2>
 
@@ -176,26 +176,52 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           </p>
         </div>
 
-        <figure className="order-1 md:order-2 md:sticky md:top-24 flex justify-center md:pt-2">
-          <picture>
-            <source
-              srcSet="/watchful-canary-static.png"
-              media="(prefers-reduced-motion: reduce)"
-            />
-            <img
-              src="/watchful-canary.gif"
-              width={358}
-              height={358}
-              alt="Watchful oxblood canary perched on the dashed Production Use Line"
-              className="w-[172px] h-[172px] md:w-[216px] md:h-[216px] object-contain mix-blend-multiply select-none [mask-image:linear-gradient(to_right,transparent_0%,#000_9%,#000_91%,transparent_100%)]"
-            />
-          </picture>
+        <figure className="order-1 md:order-2 md:sticky md:top-24 flex flex-col items-center md:pt-4">
+          <div className="relative w-[184px] h-[184px] md:w-[216px] md:h-[216px] select-none">
+            <svg
+              viewBox="0 0 200 200"
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full overflow-visible pointer-events-none"
+            >
+              <line
+                x1="8"
+                y1="160.5"
+                x2="192"
+                y2="160.5"
+                stroke="var(--accent-prod-line)"
+                strokeWidth="2.1"
+                strokeDasharray="7.5 5.2"
+                strokeLinecap="round"
+                opacity="0.9"
+              />
+            </svg>
+            <span className="finch-perched block mx-auto w-[92%] h-[92%]">
+              <img
+                src="/canary-finch.png"
+                width={196}
+                height={193}
+                alt="Watchful crimson finch perched on the dashed Production Use Line"
+                className="finch-day-img w-full h-full object-contain pointer-events-none"
+              />
+              <img
+                src="/canary-finch-night.png"
+                width={196}
+                height={193}
+                alt="Watchful crimson finch perched on the dashed Production Use Line"
+                className="finch-night-img w-full h-full object-contain pointer-events-none"
+              />
+            </span>
+          </div>
+          <figcaption className="mt-0.5 font-editorial italic text-[12px] text-ink-muted text-center">
+            Perched on the Production Use Line
+          </figcaption>
         </figure>
       </section>
 
       {/* Section 2: Fairness & independent verification */}
-      <section id="fairness" className="space-y-4 border-b border-ink/14 pb-10 scroll-mt-20">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
+      <section id="fairness" className="space-y-4 scroll-mt-20">
+        <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32" />
+        <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
           Fairness and independent verification
         </h2>
 
@@ -223,10 +249,13 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
       </section>
 
       {/* Section 3: Protocol & REST API (full single column, clean scannable tables) */}
-      <section id="protocol" className="space-y-8 border-b border-ink/14 pb-10 scroll-mt-20">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
-          Protocol and REST API
-        </h2>
+      <section id="protocol" className="space-y-8 scroll-mt-20">
+        <div className="space-y-4">
+          <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32" />
+          <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
+            Protocol and REST API
+          </h2>
+        </div>
 
         {/* Daily key derivation formula */}
         <div className="space-y-2.5">
@@ -248,9 +277,9 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
         {/* Key & signature formats table */}
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink">Key and signature formats</h3>
-          <div className="overflow-x-auto border-y border-ink/12">
-            <table className="w-full text-left border-collapse text-xs">
-              <tbody className="divide-y divide-ink/10">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20">
+              <tbody className="divide-y divide-ink/8">
                 {FORMAT_ROWS.map((row) => (
                   <tr key={row.label} className="align-top">
                     <th
@@ -272,7 +301,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
         {/* REST API */}
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-ink">REST API</h3>
-          <ul className="divide-y divide-ink/10 border-y border-ink/12 bg-paper-lift/70">
+          <ul className="divide-y divide-ink/8 border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20 bg-paper-lift/65">
             {API_ENDPOINTS.map((ep) => (
               <li key={ep.path} className="px-4 py-3 space-y-1">
                 <div className="overflow-x-auto">
@@ -305,7 +334,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
                 <thead>
-                  <tr className="border-b border-ink/12 text-ink-faint">
+                  <tr className="border-b-[1.5px] border-ink/24 text-ink-faint">
                     <th className="py-1.5 pr-3 font-normal">Curve</th>
                     <th className="py-1.5 px-3 font-normal">Suite ID</th>
                     <th className="py-1.5 px-3 font-normal">Spec</th>
@@ -356,7 +385,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
                 <thead>
-                  <tr className="border-b border-ink/12 text-ink-faint">
+                  <tr className="border-b-[1.5px] border-ink/24 text-ink-faint">
                     <th className="py-1.5 pr-3 font-normal">Curve</th>
                     <th className="py-1.5 px-3 font-normal">Prime p</th>
                     <th className="py-1.5 px-3 font-normal">a, b</th>

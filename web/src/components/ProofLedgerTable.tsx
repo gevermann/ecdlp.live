@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { AlertCircle, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import type { LeaderboardEntry } from "@/lib/api";
 import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
@@ -32,8 +33,8 @@ export function ProofLedgerTable({
 
   return (
     <>
-      {/* Mobile card stack (< sm): clean two-row layout with verified timing + optional compute/method */}
-      <ul className="sm:hidden divide-y divide-ink/12 border-y border-ink/12">
+      {/* Mobile card stack (< sm): clean booktabs framing */}
+      <ul className="sm:hidden divide-y divide-ink/8 border-t-[1.5px] border-t-ink/24 border-b border-b-ink/18">
         {entries.map((entry) => {
           const audit = auditState[entry.id];
           const metaCaption = formatSolverMetaCaption(entry.clientMeta);
@@ -119,11 +120,11 @@ export function ProofLedgerTable({
         })}
       </ul>
 
-      {/* Desktop table (>= sm) */}
+      {/* Desktop table (>= sm): fine-press booktabs rules */}
       <div className="hidden sm:block overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-xs border-b border-ink/18">
           <thead>
-            <tr className="border-b border-ink/15 text-[11.5px] text-ink-muted">
+            <tr className="border-b-[1.5px] border-ink/26 text-[11.5px] text-ink-muted">
               <th className="py-2 pr-3 font-normal">#</th>
               <th className="py-2 px-3 font-normal">Handle</th>
               {showCurveColumn && <th className="py-2 px-3 font-normal">Curve</th>}
@@ -136,7 +137,7 @@ export function ProofLedgerTable({
               <th className="py-2 pl-3 text-right font-normal">Proof</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-ink/10">
+          <tbody className="divide-y divide-ink/8">
             {entries.map((entry) => {
               const audit = auditState[entry.id];
               const metaCaption = formatSolverMetaCaption(entry.clientMeta);
@@ -167,20 +168,27 @@ export function ProofLedgerTable({
                   </td>
                   {showCurveColumn && (
                     <td className="py-3 px-3 whitespace-nowrap align-top">
-                      {onOpenCurve ? (
-                        <a
-                          href={`/curve/${entry.curveId}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            onOpenCurve(entry.curveId);
-                          }}
-                          className="editorial-link text-ink"
-                        >
-                          {CURVE_PRESENTATION[entry.curveId].curveName}
-                        </a>
-                      ) : (
-                        <span>{CURVE_PRESENTATION[entry.curveId].curveName}</span>
-                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <CurveGlyph
+                          curveId={entry.curveId}
+                          color={CURVE_PRESENTATION[entry.curveId].accent}
+                          size={13}
+                        />
+                        {onOpenCurve ? (
+                          <a
+                            href={`/curve/${entry.curveId}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onOpenCurve(entry.curveId);
+                            }}
+                            className="editorial-link text-ink"
+                          >
+                            {CURVE_PRESENTATION[entry.curveId].curveName}
+                          </a>
+                        ) : (
+                          <span>{CURVE_PRESENTATION[entry.curveId].curveName}</span>
+                        )}
+                      </span>
                     </td>
                   )}
                   <td className="py-3 px-3 font-medium text-ink tabular whitespace-nowrap align-top">

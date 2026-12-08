@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
+import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2 } from "@/components/MathText";
 import { WatchfulCanary } from "@/components/WatchfulCanary";
 import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
@@ -42,7 +43,7 @@ export function CanaryMatrix({
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
     const logWidthPct = Math.max(9, Math.round((p.log2Work / 192) * 100));
-    // Subtle heavier ledger rule between Sprint -> Marathon and Marathon -> Legacy
+    // Open-paper tier breath between Sprint -> Marathon and Marathon -> Legacy
     const isTierBoundary = isPairingTrack
       ? curve.id === "ss-128" || curve.id === "ss-256"
       : curve.id === "ecdlp-80" || curve.id === "eccp-109";
@@ -62,9 +63,7 @@ export function CanaryMatrix({
         data-curve-id={curve.id}
         data-track={curve.track}
         data-production={curve.belowProductionLine ? "true" : "false"}
-        className={cn(
-          idx > 0 && (isTierBoundary ? "border-t border-ink/18" : "border-t border-ink/9")
-        )}
+        className={cn(idx > 0 && isTierBoundary && "pt-1.5")}
       >
         <a
           href={`/curve/${curve.id}`}
@@ -75,15 +74,11 @@ export function CanaryMatrix({
           style={washStyle}
           className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 py-2.5 sm:py-[9px] px-3 sm:px-3.5"
         >
-          {/* Mobile + Desktop Col 1: Specimen dot, curve identity & context */}
+          {/* Mobile + Desktop Col 1: Real E(R) curve glyph, curve identity & context */}
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-[7px] w-[7px] rounded-full shrink-0"
-                  style={{ backgroundColor: p.accent }}
-                />
+                <CurveGlyph curveId={curve.id} color={p.accent} size={14} />
                 <span className="text-[15px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
                   {p.curveName}
                 </span>
@@ -110,10 +105,10 @@ export function CanaryMatrix({
               </span>
             </div>
 
-            <p className="hidden sm:block mt-0.5 pl-[15px] text-[12.5px] leading-[1.25] text-ink-body truncate">
+            <p className="hidden sm:block mt-0.5 pl-[22px] text-[12.5px] leading-[1.25] text-ink-body truncate">
               {p.useCase}
             </p>
-            <p className="sm:hidden mt-0.5 pl-[15px] text-[12.5px] text-ink-body leading-snug">
+            <p className="sm:hidden mt-0.5 pl-[22px] text-[12.5px] text-ink-body leading-snug">
               {p.mobileSummary}
             </p>
           </div>
@@ -155,7 +150,7 @@ export function CanaryMatrix({
           </div>
 
           {/* Mobile + Desktop Col 3: All-time fastest verified proof */}
-          <div className="mt-2 pt-2 pl-[15px] border-t border-ink/8 sm:mt-0 sm:pt-0 sm:pl-0 sm:border-t-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
+          <div className="mt-1.5 pt-0.5 pl-[22px] sm:mt-0 sm:pt-0 sm:pl-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
             <div className="min-w-0">
               {isBreachedProduction && best ? (
                 <>
@@ -201,8 +196,8 @@ export function CanaryMatrix({
       className="space-y-1"
     >
       {/* Clean column headers aligned flush with specimen ledger rows */}
-      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-3.5 pb-1 leading-4 text-xs font-medium text-ink-muted">
-        <h2 id="speedrun-ladder-heading" className="font-medium pl-[15px]">
+      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-3.5 pb-1.5 leading-4 text-xs font-medium text-ink-muted">
+        <h2 id="speedrun-ladder-heading" className="font-medium pl-[22px]">
           Curve
         </h2>
         <span
@@ -229,8 +224,8 @@ export function CanaryMatrix({
         <span className="text-[11.5px]">All-time best</span>
       </div>
 
-      {/* Above Production Use Line — open-paper specimen ledger framed solely by top/bottom ink hairlines */}
-      <ul className="border-t border-b border-ink/14">{aboveLine.map(renderRow)}</ul>
+      {/* Above Production Use Line — open-paper mineral washes separated by crisp 2px cotton-rag seams */}
+      <ul className="space-y-[2px]">{aboveLine.map(renderRow)}</ul>
 
       {/* Production Use Line — continuous dashed crimson wire with painterly finch perched directly on it */}
       <div
@@ -241,7 +236,7 @@ export function CanaryMatrix({
             : "Production use threshold — curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
         }
         data-testid="production-use-line"
-        className="pt-1 pb-1.5 space-y-1"
+        className="pt-2 pb-2 space-y-1"
       >
         <div className="flex items-end gap-3">
           <span
@@ -275,7 +270,7 @@ export function CanaryMatrix({
       </div>
 
       {/* Below Production Use Line — guarded load-bearing curves */}
-      <ul className="border-t border-b border-ink/16">{belowLine.map(renderRow)}</ul>
+      <ul className="space-y-[2px]">{belowLine.map(renderRow)}</ul>
     </section>
   );
 }
