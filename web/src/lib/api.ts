@@ -118,6 +118,7 @@ export interface HallOfFameCurveRecord {
   alias: string;
   track?: CurveTrack;
   tier: "daily" | "stepping" | "canary";
+  auxiliary?: boolean;
   bits: number;
   effectiveSecurityBits?: number;
   totalSolves: number;
@@ -137,6 +138,19 @@ export interface HallOfFameSolver {
   firstSeenUtcDate: string;
 }
 
+export interface HallOfFameSpecialKeyRecord {
+  slug: SpecialKeySlug;
+  name: string;
+  curveId: CurveId;
+  year: string;
+  keyNature: "operational_key" | "no_private_key";
+  shortContext: string;
+  totalSolves: number;
+  pendingValidationCount: number;
+  firstBreak: { id: number; handle: string; verifiedAtMs: number } | null;
+  topRecords: Array<{ id: number; handle: string; verifiedAtMs: number }>;
+}
+
 export interface HallOfFameResponse {
   serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
@@ -148,6 +162,7 @@ export interface HallOfFameResponse {
     totalCurves: number;
   };
   curveRecords: HallOfFameCurveRecord[];
+  specialKeyRecords?: HallOfFameSpecialKeyRecord[];
   topSolvers: HallOfFameSolver[];
 }
 

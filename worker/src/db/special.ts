@@ -128,6 +128,93 @@ export async function queryBreachedSpecialKeys(
   }
 }
 
+export interface HallOfFameSpecialKeyRecord {
+  slug: SpecialKeySlug;
+  name: string;
+  curveId: (typeof SPECIAL_KEYS)[number]["curveId"];
+  year: string;
+  keyNature: (typeof SPECIAL_KEYS)[number]["keyNature"];
+  shortContext: string;
+  totalSolves: number;
+  pendingValidationCount: number;
+  firstBreak: { id: number; handle: string; verifiedAtMs: number } | null;
+  topRecords: Array<{ id: number; handle: string; verifiedAtMs: number }>;
+}
+
+/**
+ * Returns chronological Hall of Fame break records (top 5 earliest verified signatures)
+ * for every Famous Public Key in The Vault. Gracefully returns unbroken defaults if
+ * migration 0016 has not been applied yet.
+ */
+export async function queryHallOfFameSpecialKeyRecords(
+  db: DbClient,
+  pendingSpecialCounts: Map<string, number>
+): Promise<HallOfFameSpecialKeyRecord[]> {
+  let countRows: Array<{ slug: string; solve_count: number }> = [];
+  let rankedRows: Array<{
+    id: number;
+    slug: string;
+    handle: string;
+    verified_at_ms: number;
+    rn: number;
+  }> = [];
+
+  try {
+    const [countsRes, rankedRes] = await db.batch([
+      db.prepare(
+        "SELECT slug, COUNT(*) AS solve_count FROM special_submissions GROUP BY slug"
+      ),
+      db.prepare(
+        `SELECT id, slug, handle, verified_at_ms, rn
+         FROM (
+           SELECT
+             id, slug, handle, verified_at_ms,
+             ROW_NUMBER() OVER (PARTITION BY slug ORDER BY verified_at_ms ASC, id ASC) AS rn
+           FROM special_submissions
+         )
+         WHERE rn <= 5
+         ORDER BY slug ASC, rn ASC`
+      ),
+    ]);
+    countRows = (countsRes?.results ?? []) as Array<{ slug: string; solve_count: number }>;
+    rankedRows = (rankedRes?.results ?? []) as Array<{
+      id: number;
+      slug: string;
+      handle: string;
+      verified_at_ms: number;
+      rn: number;
+    }>;
+  } catch (err) {
+    if (!isMissingSpecialTableError(err)) {
+      throw err;
+    }
+  }
+
+  const countBySlug = new Map(countRows.map((r) => [r.slug, r.solve_count]));
+  const topBySlug = new Map<string, Array<{ id: number; handle: string; verifiedAtMs: number }>>();
+  for (const row of rankedRows) {
+    const list = topBySlug.get(row.slug) ?? [];
+    list.push({ id: row.id, handle: row.handle, verifiedAtMs: row.verified_at_ms });
+    topBySlug.set(row.slug, list);
+  }
+
+  return SPECIAL_KEYS.map((spec) => {
+    const topRecords = topBySlug.get(spec.slug) ?? [];
+    return {
+      slug: spec.slug,
+      name: spec.name,
+      curveId: spec.curveId,
+      year: spec.year,
+      keyNature: spec.keyNature,
+      shortContext: spec.shortContext,
+      totalSolves: countBySlug.get(spec.slug) ?? topRecords.length,
+      pendingValidationCount: pendingSpecialCounts.get(spec.slug) ?? 0,
+      firstBreak: topRecords[0] ?? null,
+      topRecords,
+    };
+  });
+}
+
 export async function listSpecialKeyStatuses(
   db: DbClient,
   resolvePublicKeyFn: (slug: SpecialKeySlug) => DerivedPublicKey = getSpecialKeyPublicKey

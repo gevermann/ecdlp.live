@@ -608,6 +608,24 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(bannerHtml).toContain("Famous public key breached: Satoshi Genesis Block #0");
     expect(bannerHtml).toContain("auditor_1");
     expect(bannerHtml).toContain(`/api/special/proof/${ov.breachedSpecialKeys[0].id}/bundle`);
+
+    // Hall of Fame API includes all 11 specialKeyRecords + auxiliary flags on curveRecords
+    const hofResp = await app.fetch(new Request("https://ecdlp.live/api/hall-of-fame"), env);
+    expect(hofResp.status).toBe(200);
+    const hofJson = (await hofResp.json()) as {
+      curveRecords: Array<{ curveId: string; auxiliary?: boolean }>;
+      specialKeyRecords: Array<{
+        slug: string;
+        totalSolves: number;
+        firstBreak: { handle: string } | null;
+      }>;
+    };
+    expect(hofJson.specialKeyRecords.length).toBe(SPECIAL_KEYS.length);
+    const satoshiHof = hofJson.specialKeyRecords.find((s) => s.slug === "satoshi-genesis");
+    expect(satoshiHof?.totalSolves).toBe(1);
+    expect(satoshiHof?.firstBreak?.handle).toBe("auditor_1");
+    const eccpHof = hofJson.curveRecords.find((c) => c.curveId === "eccp-109");
+    expect(eccpHof?.auxiliary).toBe(true);
   });
 
   it("resolves OG meta cleanly for /vault and /vault/:slug and issues HTTP 301 from legacy /famous* and /special*", async () => {

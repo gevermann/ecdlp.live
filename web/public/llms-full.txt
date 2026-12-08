@@ -3,7 +3,7 @@
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
 **Source code:** https://github.com/grittygrease/ecdlp.live  
-**Social render images:** https://ecdlp.live/og-image.png?v=4.8.2 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.8.2 (Pairing-friendly curves)
+**Social render images:** https://ecdlp.live/og-image.png?v=4.8.3 (Prime curves) · https://ecdlp.live/og-pairings.png?v=4.8.3 (Pairing-friendly curves)
 **Official X tracker:** https://x.com/ecdlplive
 
 ## Summary

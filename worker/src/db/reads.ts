@@ -31,7 +31,10 @@ import {
   type PublicLeaderboardEntry,
   type PublicSubmissionRow,
 } from "./types";
-import { queryBreachedSpecialKeys } from "./special";
+import {
+  queryBreachedSpecialKeys,
+  queryHallOfFameSpecialKeyRecords,
+} from "./special";
 import {
   queryPendingCountForCurve,
   queryPendingValidationSummaryCounts,
@@ -660,6 +663,11 @@ export async function getHallOfFameData(
 
   const recByCurve = new Map(recRows.map((r) => [r.curve_id, r]));
 
+  const specialKeyRecords = await queryHallOfFameSpecialKeyRecords(
+    db,
+    pendingSummary.specialCounts
+  );
+
   const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(utcDate);
   const activeCurveIds = new Set<CurveId>(activeCurves.map((c) => c.id));
 
@@ -674,6 +682,7 @@ export async function getHallOfFameData(
         alias: meta.alias,
         track: meta.track,
         tier: meta.tier,
+        auxiliary: Boolean(meta.auxiliary),
         bits: meta.bits,
         effectiveSecurityBits: meta.effectiveSecurityBits,
         totalSolves: 0,
@@ -730,6 +739,7 @@ export async function getHallOfFameData(
       alias: meta.alias,
       track: meta.track,
       tier: meta.tier,
+      auxiliary: Boolean(meta.auxiliary),
       bits: meta.bits,
       effectiveSecurityBits: meta.effectiveSecurityBits,
       totalSolves: r.total_solves,
@@ -760,6 +770,7 @@ export async function getHallOfFameData(
       totalCurves: activeCurves.length,
     },
     curveRecords,
+    specialKeyRecords,
     topSolvers,
   };
 }
