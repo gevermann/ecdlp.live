@@ -22,11 +22,13 @@ import {
   mapPublicSubmissionRow,
   type BeaconRow,
   type BreachedCanaryAlert,
+  type BreachedSpecialKeyAlert,
   type DailyChallengeRow,
   type DbClient,
   type PublicLeaderboardEntry,
   type PublicSubmissionRow,
 } from "./types";
+import { queryBreachedSpecialKeys } from "./special";
 
 const PUBLIC_SUBMISSION_JOIN_COLS = `
   s.id, s.curve_id, s.round, s.utc_date, s.handle,
@@ -86,32 +88,35 @@ export async function getOverviewData(
   db: DbClient,
   anchor: { round: number; utcDate: string; beaconTimeSec: number }
 ) {
-  const batchRes = await db.batch([
-    db
-      .prepare(
-        "SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms FROM beacons WHERE round = ?"
-      )
-      .bind(anchor.round),
-    db
-      .prepare(
+  const [batchRes, breachedSpecialKeys] = await Promise.all([
+    db.batch([
+      db
+        .prepare(
+          "SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms FROM beacons WHERE round = ?"
+        )
+        .bind(anchor.round),
+      db
+        .prepare(
+          `SELECT
+             curve_id, solve_count, winner_handle,
+             fastest_solve_ms, fastest_compute_ms, winner_verified_at_ms
+           FROM daily_winners
+           WHERE round = ?`
+        )
+        .bind(anchor.round),
+      db.prepare(
         `SELECT
-           curve_id, solve_count, winner_handle,
-           fastest_solve_ms, fastest_compute_ms, winner_verified_at_ms
-         FROM daily_winners
-         WHERE round = ?`
-      )
-      .bind(anchor.round),
-    db.prepare(
-      `SELECT
-         cr.curve_id, cr.total_solves,
-         fs.id AS fastest_id, fs.handle AS fastest_handle,
-         fs.solve_ms AS fastest_solve_ms, fs.compute_ms AS fastest_compute_ms,
-         fs.round AS fastest_round, fs.utc_date AS fastest_utc_date,
-         fs.verified_at_ms AS fastest_verified_at_ms
-       FROM curve_records cr
-       LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id`
-    ),
-    db.prepare(CANARY_BREACHES_SQL),
+           cr.curve_id, cr.total_solves,
+           fs.id AS fastest_id, fs.handle AS fastest_handle,
+           fs.solve_ms AS fastest_solve_ms, fs.compute_ms AS fastest_compute_ms,
+           fs.round AS fastest_round, fs.utc_date AS fastest_utc_date,
+           fs.verified_at_ms AS fastest_verified_at_ms
+         FROM curve_records cr
+         LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id`
+      ),
+      db.prepare(CANARY_BREACHES_SQL),
+    ]),
+    queryBreachedSpecialKeys(db),
   ]);
 
   const beaconRow = ((batchRes[0]?.results ?? [])[0] as BeaconRow | undefined) ?? null;
@@ -201,7 +206,7 @@ export async function getOverviewData(
     };
   });
 
-  return { beacon, totalVerifiedBreaks, breachedCanaries, curves };
+  return { beacon, totalVerifiedBreaks, breachedCanaries, breachedSpecialKeys, curves };
 }
 
 /**
@@ -215,59 +220,62 @@ export async function getCurveDetailData(
   derivePkFn: typeof derivePublicKey = derivePublicKey,
   usePersisted = true
 ) {
-  const batchRes = await db.batch([
-    db
-      .prepare(
-        "SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms FROM beacons WHERE round = ?"
-      )
-      .bind(anchor.round),
-    db
-      .prepare(
-        `SELECT round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
-         FROM daily_challenges
-         WHERE round = ? AND curve_id = ?`
-      )
-      .bind(anchor.round, curveId),
-    db
-      .prepare(
-        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-         FROM submissions s
-         INNER JOIN beacons b ON b.round = s.round
-         WHERE s.curve_id = ? AND s.round = ?
-         ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-         LIMIT 50`
-      )
-      .bind(curveId, anchor.round),
-    db
-      .prepare(
-        `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
-         FROM submissions s
-         INNER JOIN beacons b ON b.round = s.round
-         WHERE s.curve_id = ?
-         ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
-         LIMIT 50`
-      )
-      .bind(curveId),
-    db
-      .prepare(
-        `SELECT solve_count
-         FROM daily_winners
-         WHERE curve_id = ? AND round = ?`
-      )
-      .bind(curveId, anchor.round),
-    db
-      .prepare(
-        `SELECT utc_date, round, solve_count, fastest_solve_ms, fastest_compute_ms, winner_handle
-         FROM daily_winners
-         WHERE curve_id = ?
-         ORDER BY round DESC
-         LIMIT 30`
-      )
-      .bind(curveId),
-    db
-      .prepare("SELECT total_solves FROM curve_records WHERE curve_id = ?")
-      .bind(curveId),
-    db.prepare(CANARY_BREACHES_SQL),
+  const [batchRes, breachedSpecialKeys] = await Promise.all([
+    db.batch([
+      db
+        .prepare(
+          "SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms FROM beacons WHERE round = ?"
+        )
+        .bind(anchor.round),
+      db
+        .prepare(
+          `SELECT round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
+           FROM daily_challenges
+           WHERE round = ? AND curve_id = ?`
+        )
+        .bind(anchor.round, curveId),
+      db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM submissions s
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE s.curve_id = ? AND s.round = ?
+           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
+           LIMIT 50`
+        )
+        .bind(curveId, anchor.round),
+      db
+        .prepare(
+          `SELECT ${PUBLIC_SUBMISSION_JOIN_COLS}
+           FROM submissions s
+           INNER JOIN beacons b ON b.round = s.round
+           WHERE s.curve_id = ?
+           ORDER BY s.solve_ms ASC, s.verified_at_ms ASC
+           LIMIT 50`
+        )
+        .bind(curveId),
+      db
+        .prepare(
+          `SELECT solve_count
+           FROM daily_winners
+           WHERE curve_id = ? AND round = ?`
+        )
+        .bind(curveId, anchor.round),
+      db
+        .prepare(
+          `SELECT utc_date, round, solve_count, fastest_solve_ms, fastest_compute_ms, winner_handle
+           FROM daily_winners
+           WHERE curve_id = ?
+           ORDER BY round DESC
+           LIMIT 30`
+        )
+        .bind(curveId),
+      db
+        .prepare("SELECT total_solves FROM curve_records WHERE curve_id = ?")
+        .bind(curveId),
+      db.prepare(CANARY_BREACHES_SQL),
+    ]),
+    queryBreachedSpecialKeys(db),
   ]);
 
   const beaconRow = ((batchRes[0]?.results ?? [])[0] as BeaconRow | undefined) ?? null;
@@ -350,6 +358,7 @@ export async function getCurveDetailData(
   return {
     beacon,
     breachedCanaries,
+    breachedSpecialKeys,
     curve: {
       ...meta,
       publicKey,
@@ -394,7 +403,10 @@ export async function getHistoryPageData(
 ) {
   const rounds = anchors.map((a) => a.round);
   if (rounds.length === 0) {
-    const breachedCanaries = await queryBreachedCanaries(db);
+    const [breachedCanaries, breachedSpecialKeys] = await Promise.all([
+      queryBreachedCanaries(db),
+      queryBreachedSpecialKeys(db),
+    ]);
     return {
       beacons: [] as VerifiedBeacon[],
       challengesByRound: new Map<number, Map<CurveId, DerivedPublicKey>>(),
@@ -403,33 +415,37 @@ export async function getHistoryPageData(
         { solveCount: number; fastestSolveMs: number; firstBloodHandle: string }
       >(),
       breachedCanaries,
+      breachedSpecialKeys,
     };
   }
 
   const placeholders = rounds.map(() => "?").join(", ");
-  const batchRes = await db.batch([
-    db
-      .prepare(
-        `SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms
-         FROM beacons
-         WHERE round IN (${placeholders})`
-      )
-      .bind(...rounds),
-    db
-      .prepare(
-        `SELECT round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
-         FROM daily_challenges
-         WHERE round IN (${placeholders})`
-      )
-      .bind(...rounds),
-    db
-      .prepare(
-        `SELECT round, curve_id, solve_count, fastest_solve_ms, winner_handle
-         FROM daily_winners
-         WHERE round IN (${placeholders})`
-      )
-      .bind(...rounds),
-    db.prepare(CANARY_BREACHES_SQL),
+  const [batchRes, breachedSpecialKeys] = await Promise.all([
+    db.batch([
+      db
+        .prepare(
+          `SELECT round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms
+           FROM beacons
+           WHERE round IN (${placeholders})`
+        )
+        .bind(...rounds),
+      db
+        .prepare(
+          `SELECT round, curve_id, derivation_version, counter, compressed_hex, uncompressed_hex, x_hex, y_hex, x25519_u_hex, derived_at_ms
+           FROM daily_challenges
+           WHERE round IN (${placeholders})`
+        )
+        .bind(...rounds),
+      db
+        .prepare(
+          `SELECT round, curve_id, solve_count, fastest_solve_ms, winner_handle
+           FROM daily_winners
+           WHERE round IN (${placeholders})`
+        )
+        .bind(...rounds),
+      db.prepare(CANARY_BREACHES_SQL),
+    ]),
+    queryBreachedSpecialKeys(db),
   ]);
 
   const prefetchedBeacons = (batchRes[0]?.results ?? []) as BeaconRow[];
@@ -469,7 +485,7 @@ export async function getHistoryPageData(
     });
   }
 
-  return { beacons, challengesByRound, statsMap, breachedCanaries };
+  return { beacons, challengesByRound, statsMap, breachedCanaries, breachedSpecialKeys };
 }
 
 /**
@@ -477,53 +493,56 @@ export async function getHistoryPageData(
  * and `canary_breaches` in 1 D1 batch (<= 90 rows read total — zero full-table scans!).
  */
 export async function getHallOfFameData(db: DbClient) {
-  const batchRes = await db.batch([
-    db.prepare(
-      `SELECT
-         cr.curve_id, cr.total_solves,
-         fs.id AS f_id, fs.round AS f_round, fs.utc_date AS f_utc_date,
-         fs.handle AS f_handle, fs.signature_hex AS f_signature_hex,
-         fs.public_key_hex AS f_public_key_hex, fs.verified_at_ms AS f_verified_at_ms,
-         fs.solve_ms AS f_solve_ms, fs.compute_ms AS f_compute_ms,
-         fs.client_meta AS f_client_meta, fb.randomness_hex AS f_randomness_hex,
-         fe.id AS e_id, fe.round AS e_round, fe.utc_date AS e_utc_date,
-         fe.handle AS e_handle, fe.signature_hex AS e_signature_hex,
-         fe.public_key_hex AS e_public_key_hex, fe.verified_at_ms AS e_verified_at_ms,
-         fe.solve_ms AS e_solve_ms, fe.compute_ms AS e_compute_ms,
-         fe.client_meta AS e_client_meta, eb.randomness_hex AS e_randomness_hex
-       FROM curve_records cr
-       LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id
-       LEFT JOIN beacons fb ON fb.round = fs.round
-       LEFT JOIN submissions fe ON fe.id = cr.first_ever_submission_id
-       LEFT JOIN beacons eb ON eb.round = fe.round`
-    ),
-    db.prepare(
-      `SELECT
-         handle, daily_wins, total_solves, curves_broken_mask,
-         curves_broken_count, fastest_solve_ms, first_seen_utc_date
-       FROM solver_stats
-       ORDER BY daily_wins DESC, curves_broken_count DESC, total_solves DESC, fastest_solve_ms ASC
-       LIMIT 50`
-    ),
-    db.prepare("SELECT COUNT(*) AS unique_solvers FROM solver_stats"),
-    db.prepare(CANARY_BREACHES_SQL),
-    db.prepare(
-      `SELECT id, curve_id, round, utc_date, handle, signature_hex, public_key_hex,
-              verified_at_ms, solve_ms, compute_ms, client_meta, randomness_hex, rn
-       FROM (
-         SELECT
-           s.id, s.curve_id, s.round, s.utc_date, s.handle, s.signature_hex, s.public_key_hex,
-           s.verified_at_ms, s.solve_ms, s.compute_ms, s.client_meta, b.randomness_hex,
-           ROW_NUMBER() OVER (
-             PARTITION BY s.curve_id
-             ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
-           ) AS rn
-         FROM submissions s
-         LEFT JOIN beacons b ON b.round = s.round
-       )
-       WHERE rn <= 5
-       ORDER BY curve_id ASC, rn ASC`
-    ),
+  const [batchRes, breachedSpecialKeys] = await Promise.all([
+    db.batch([
+      db.prepare(
+        `SELECT
+           cr.curve_id, cr.total_solves,
+           fs.id AS f_id, fs.round AS f_round, fs.utc_date AS f_utc_date,
+           fs.handle AS f_handle, fs.signature_hex AS f_signature_hex,
+           fs.public_key_hex AS f_public_key_hex, fs.verified_at_ms AS f_verified_at_ms,
+           fs.solve_ms AS f_solve_ms, fs.compute_ms AS f_compute_ms,
+           fs.client_meta AS f_client_meta, fb.randomness_hex AS f_randomness_hex,
+           fe.id AS e_id, fe.round AS e_round, fe.utc_date AS e_utc_date,
+           fe.handle AS e_handle, fe.signature_hex AS e_signature_hex,
+           fe.public_key_hex AS e_public_key_hex, fe.verified_at_ms AS e_verified_at_ms,
+           fe.solve_ms AS e_solve_ms, fe.compute_ms AS e_compute_ms,
+           fe.client_meta AS e_client_meta, eb.randomness_hex AS e_randomness_hex
+         FROM curve_records cr
+         LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id
+         LEFT JOIN beacons fb ON fb.round = fs.round
+         LEFT JOIN submissions fe ON fe.id = cr.first_ever_submission_id
+         LEFT JOIN beacons eb ON eb.round = fe.round`
+      ),
+      db.prepare(
+        `SELECT
+           handle, daily_wins, total_solves, curves_broken_mask,
+           curves_broken_count, fastest_solve_ms, first_seen_utc_date
+         FROM solver_stats
+         ORDER BY daily_wins DESC, curves_broken_count DESC, total_solves DESC, fastest_solve_ms ASC
+         LIMIT 50`
+      ),
+      db.prepare("SELECT COUNT(*) AS unique_solvers FROM solver_stats"),
+      db.prepare(CANARY_BREACHES_SQL),
+      db.prepare(
+        `SELECT id, curve_id, round, utc_date, handle, signature_hex, public_key_hex,
+                verified_at_ms, solve_ms, compute_ms, client_meta, randomness_hex, rn
+         FROM (
+           SELECT
+             s.id, s.curve_id, s.round, s.utc_date, s.handle, s.signature_hex, s.public_key_hex,
+             s.verified_at_ms, s.solve_ms, s.compute_ms, s.client_meta, b.randomness_hex,
+             ROW_NUMBER() OVER (
+               PARTITION BY s.curve_id
+               ORDER BY s.solve_ms ASC, s.verified_at_ms ASC, s.id ASC
+             ) AS rn
+           FROM submissions s
+           LEFT JOIN beacons b ON b.round = s.round
+         )
+         WHERE rn <= 5
+         ORDER BY curve_id ASC, rn ASC`
+      ),
+    ]),
+    queryBreachedSpecialKeys(db),
   ]);
 
   type CurveRecordJoined = {
@@ -692,6 +711,7 @@ export async function getHallOfFameData(db: DbClient) {
 
   return {
     breachedCanaries,
+    breachedSpecialKeys,
     totals: {
       totalVerifiedBreaks,
       uniqueSolvers: uniqueRow?.unique_solvers ?? topSolvers.length,
@@ -1109,6 +1129,7 @@ export interface SolverHistoryData {
   entries: PublicLeaderboardEntry[];
   hasMore: boolean;
   breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys: BreachedSpecialKeyAlert[];
 }
 
 export interface SolverMetaSummary {
@@ -1211,32 +1232,35 @@ export async function getSolverHistoryData(
         )
         .bind(handle, safeLimit + 1, safeOffset);
 
-  const batchRes = await db.batch([
-    db
-      .prepare(
-        `SELECT curve_id, id AS fastest_proof_id, solve_ms AS fastest_solve_ms,
-                compute_ms AS fastest_compute_ms, utc_date AS fastest_utc_date,
-                solve_count, last_utc_date
-         FROM (
-           SELECT
-             curve_id, id, solve_ms, compute_ms, utc_date,
-             COUNT(*) OVER (PARTITION BY curve_id) AS solve_count,
-             MAX(utc_date) OVER (PARTITION BY curve_id) AS last_utc_date,
-             ROW_NUMBER() OVER (PARTITION BY curve_id ORDER BY solve_ms ASC, verified_at_ms ASC, id ASC) AS rn
-           FROM submissions
-           WHERE handle = ?
-         )
-         WHERE rn = 1`
-      )
-      .bind(handle),
-    db.prepare(
-      `SELECT cr.curve_id, fs.handle AS fastest_handle, fe.handle AS first_ever_handle
-       FROM curve_records cr
-       LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id
-       LEFT JOIN submissions fe ON fe.id = cr.first_ever_submission_id`
-    ),
-    historyStmt,
-    db.prepare(CANARY_BREACHES_SQL),
+  const [batchRes, breachedSpecialKeys] = await Promise.all([
+    db.batch([
+      db
+        .prepare(
+          `SELECT curve_id, id AS fastest_proof_id, solve_ms AS fastest_solve_ms,
+                  compute_ms AS fastest_compute_ms, utc_date AS fastest_utc_date,
+                  solve_count, last_utc_date
+           FROM (
+             SELECT
+               curve_id, id, solve_ms, compute_ms, utc_date,
+               COUNT(*) OVER (PARTITION BY curve_id) AS solve_count,
+               MAX(utc_date) OVER (PARTITION BY curve_id) AS last_utc_date,
+               ROW_NUMBER() OVER (PARTITION BY curve_id ORDER BY solve_ms ASC, verified_at_ms ASC, id ASC) AS rn
+             FROM submissions
+             WHERE handle = ?
+           )
+           WHERE rn = 1`
+        )
+        .bind(handle),
+      db.prepare(
+        `SELECT cr.curve_id, fs.handle AS fastest_handle, fe.handle AS first_ever_handle
+         FROM curve_records cr
+         LEFT JOIN submissions fs ON fs.id = cr.fastest_submission_id
+         LEFT JOIN submissions fe ON fe.id = cr.first_ever_submission_id`
+      ),
+      historyStmt,
+      db.prepare(CANARY_BREACHES_SQL),
+    ]),
+    queryBreachedSpecialKeys(db),
   ]);
 
   const bestRows = (batchRes[0]?.results ?? []) as Array<{
@@ -1311,5 +1335,6 @@ export async function getSolverHistoryData(
     entries,
     hasMore,
     breachedCanaries,
+    breachedSpecialKeys,
   };
 }

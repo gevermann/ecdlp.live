@@ -9,6 +9,7 @@ import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import {
   fetchCurveDetail,
   type BreachedCanaryAlert,
+  type BreachedSpecialKeyAlert,
   type CurveDetailResponse,
   type CurveHistoryPoint,
 } from "@/lib/api";
@@ -24,6 +25,7 @@ import {
 
 interface CurveDetailPageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
+  onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
 function HistoricalTrendChart({
@@ -149,7 +151,10 @@ function HistoricalTrendChart({
   );
 }
 
-export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
+export function CurveDetailPage({
+  onBreachedCanaries,
+  onBreachedSpecialKeys,
+}: CurveDetailPageProps) {
   const { curveId: rawCurveId } = useParams<{ curveId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const dateInputRef = useRef<HTMLInputElement | null>(null);
@@ -197,6 +202,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
         if (signal?.aborted) return;
         setDetail(res);
         onBreachedCanaries?.(res.breachedCanaries ?? []);
+        onBreachedSpecialKeys?.(res.breachedSpecialKeys ?? []);
       } catch (err) {
         if (signal?.aborted) return;
         setError(err instanceof Error ? err.message : "Failed to load curve details");
@@ -204,7 +210,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [curveId, validCurveId, utcDate, onBreachedCanaries]
+    [curveId, validCurveId, utcDate, onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {

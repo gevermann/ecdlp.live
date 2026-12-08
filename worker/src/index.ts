@@ -25,7 +25,7 @@ import {
 } from "./curves";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
 import { resolveSolarThemeFromRequest } from "./solar";
-import { sendSolutionNotificationEmail, shouldNotifyByEmail } from "./notify";
+import { sendSolutionNotificationEmail, sendSpecialKeyBreachEmail, shouldNotifyByEmail } from "./notify";
 import {
   composeUpcomingChallengeDraft,
   countPostedXPostsLast30Days,
@@ -36,12 +36,19 @@ import {
   listRecentXPosts,
   maybePostDailyDropToX,
   maybePostSubmissionToX,
+  queueSpecialKeyBreachXDraft,
   resolveXAuthStatus,
   retryXPostById,
   X_FREE_TIER_MONTHLY_LIMIT,
   X_MAX_WEIGHTED_CHARS,
   xWeightedLength,
 } from "./social";
+import {
+  getSpecialKeySpec,
+  isSpecialKeySlug,
+  specialCanonicalMessage,
+  type SpecialKeySlug,
+} from "./specialKeys";
 import {
   derivePublicKey,
   parsePublicKeyHex,
@@ -64,7 +71,15 @@ import {
   getProofBundleRecord,
   getRecentFeedItems,
   getSolverHistoryData,
+  queryBreachedCanaries,
 } from "./db/reads";
+import {
+  getSpecialKeyDetail,
+  getSpecialKeyPublicKey,
+  getSpecialProofById,
+  listSpecialKeyStatuses,
+  recordSpecialSubmission,
+} from "./db/special";
 import { recordVerifiedSubmission } from "./db/submissions";
 import { deleteSubmissionAtomically, listAdminSubmissions } from "./db/admin";
 import {
@@ -79,6 +94,8 @@ import {
   applyProofBundleCache,
   applyProofOgImageCache,
   applySolverOgImageCache,
+  applySpecialProofBundleCache,
+  purgeSpecialSubmissionCaches,
   purgeSubmissionCaches,
   safeWaitUntil,
 } from "./cache";
@@ -93,8 +110,9 @@ import {
   SOLVER_OG_TEMPLATE_VERSION,
 } from "./solverOgImage";
 
-export type { BreachedCanaryAlert } from "./db/types";
+export type { BreachedCanaryAlert, BreachedSpecialKeyAlert } from "./db/types";
 export { queryBreachedCanaries } from "./db/reads";
+export { queryBreachedSpecialKeys } from "./db/special";
 
 export type Env = Pick<Cloudflare.Env, "DB"> &
   Partial<
@@ -127,6 +145,8 @@ export type Env = Pick<Cloudflare.Env, "DB"> &
 export interface AppOptions {
   /** Override ONLY in automated verification tests to inject known test keypairs. */
   derivePublicKeyFn?: typeof derivePublicKey;
+  /** Override ONLY in automated verification tests to inject known test keypairs for famous keys. */
+  resolveSpecialPublicKeyFn?: (slug: SpecialKeySlug) => DerivedPublicKey;
   /** Override ONLY in automated verification tests to stub outbound X API calls. */
   xFetchFn?: typeof fetch;
   /** Override ONLY in automated verification tests to supply local OG TTF buffers without ASSETS. */
@@ -333,6 +353,7 @@ async function authorizeAdmin(c: Context<{ Bindings: Env }>): Promise<Response |
 
 export function createApp(options: AppOptions = {}) {
   const derivePkFn = options.derivePublicKeyFn ?? derivePublicKey;
+  const resolveSpecialPkFn = options.resolveSpecialPublicKeyFn ?? getSpecialKeyPublicKey;
   const xFetchFn = options.xFetchFn ?? fetch;
   const usePersistedChallenges = !options.derivePublicKeyFn;
   const app = new Hono<{ Bindings: Env }>();
@@ -532,7 +553,7 @@ export function createApp(options: AppOptions = {}) {
     }
     const { anchor } = resolved;
     try {
-      const { beacon, totalVerifiedBreaks, breachedCanaries, curves } =
+      const { beacon, totalVerifiedBreaks, breachedCanaries, breachedSpecialKeys, curves } =
         await getOverviewData(c.env.DB, anchor);
 
       applyMutableApiCache(c, {
@@ -545,6 +566,7 @@ export function createApp(options: AppOptions = {}) {
         nextDropSec: anchor.midnightSec + 86400,
         totalVerifiedBreaks,
         breachedCanaries,
+        breachedSpecialKeys,
         curves,
       });
     } catch (err) {
@@ -664,7 +686,7 @@ export function createApp(options: AppOptions = {}) {
       }
 
       const anchors = dates.map((dt) => dailyAnchorForDate(dt));
-      const { beacons, challengesByRound, statsMap, breachedCanaries } =
+      const { beacons, challengesByRound, statsMap, breachedCanaries, breachedSpecialKeys } =
         await getHistoryPageData(
           c.env.DB,
           anchors,
@@ -727,6 +749,7 @@ export function createApp(options: AppOptions = {}) {
         chainHash: DRAND_QUICKNET.chainHash,
         groupPublicKeyHex: DRAND_QUICKNET.publicKeyHex,
         breachedCanaries,
+        breachedSpecialKeys,
         days,
         nextEndDate: hasMore ? candidateNext : null,
         hasMore,
@@ -1649,6 +1672,502 @@ export function createApp(options: AppOptions = {}) {
           dailyRank: writeResult.dailyRank,
           isFirstBlood: writeResult.isFirstBlood,
           isAllTimeRecord: writeResult.isAllTimeRecord,
+        },
+        201
+      );
+    }
+  );
+
+  // ================= FAMOUS PUBLIC KEYS ("SPECIAL CHALLENGES") API =================
+
+  app.get("/api/special", async (c) => {
+    try {
+      const [breachedCanaries, status] = await Promise.all([
+        queryBreachedCanaries(c.env.DB),
+        listSpecialKeyStatuses(c.env.DB, resolveSpecialPkFn),
+      ]);
+      applyMutableApiCache(c, {
+        isTodayOrDateless: true,
+        tags: ["special", "canary"],
+      });
+      return c.json({
+        breachedCanaries,
+        breachedSpecialKeys: status.breachedSpecialKeys,
+        keys: status.keys,
+      });
+    } catch (err) {
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        { error: err instanceof Error ? err.message : "Failed to load famous public keys" },
+        500
+      );
+    }
+  });
+
+  app.get("/api/special/proof/:id/bundle", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id < 1) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: "Invalid special proof ID" }, 400);
+    }
+
+    const row = await getSpecialProofById(c.env.DB, id);
+    if (!row) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: `Special proof #${id} not found` }, 404);
+    }
+
+    const etag = applySpecialProofBundleCache(c, row.id, row.verifiedAtMs);
+    const ifNoneMatch = c.req.header("if-none-match");
+    if (ifNoneMatch && (ifNoneMatch.trim() === etag || ifNoneMatch.includes(etag))) {
+      return c.body(null, 304);
+    }
+
+    const spec = getSpecialKeySpec(row.slug);
+    const curveMeta = getCurveMeta(spec.curveId);
+    const publicKey = resolveSpecialPkFn(spec.slug);
+    const message = specialCanonicalMessage(spec.slug, row.handle);
+    const customParams = getWeierstrassBigIntParams(spec.curveId);
+    const pubkeyEncoding = getPublicKeyEncodingSpec(spec.curveId);
+    const verifiedIso = new Date(row.verifiedAtMs).toISOString();
+    const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+
+    const bundle = {
+      schema: "ecdlp.live/special-verification-bundle/v1",
+      canonicalUrl: `${publicOrigin}/famous/${spec.slug}`,
+      exportedAtUtc: verifiedIso,
+      isSpecialKeyBreach: true,
+      isProductionCanaryBreach: true,
+      publicKeyEncoding: pubkeyEncoding,
+      specialKey: {
+        slug: spec.slug,
+        name: spec.name,
+        year: spec.year,
+        keyNature: spec.keyNature,
+        shortContext: spec.shortContext,
+        provenanceSummary: spec.provenanceSummary,
+        breachInterpretation: spec.breachInterpretation,
+        sourceLabel: spec.sourceLabel,
+        sourceUrl: spec.sourceUrl,
+        verifyCommand: spec.verifyCommand,
+        nativeEncodingLabel: spec.nativeEncodingLabel ?? null,
+        nativeEncodingValue: spec.nativeEncodingValue ?? null,
+      },
+      curve: {
+        id: curveMeta.id,
+        displayName: curveMeta.displayName,
+        alias: curveMeta.alias,
+        bits: curveMeta.bits,
+        sigScheme: curveMeta.sigScheme,
+        parametersHex: customParams
+          ? {
+              p: "0x" + customParams.p.toString(16),
+              a: "0x" + customParams.a.toString(16),
+              b: "0x" + customParams.b.toString(16),
+              n: "0x" + customParams.n.toString(16),
+              gx: "0x" + customParams.gx.toString(16),
+              gy: "0x" + customParams.gy.toString(16),
+            }
+          : "standard-named-curve",
+        publicKey,
+      },
+      proof: {
+        id: row.id,
+        slug: row.slug,
+        curveId: row.curveId,
+        handle: row.handle,
+        canonicalMessage: message,
+        signatureHex: row.signatureHex,
+        publicKeyHex: row.publicKeyHex,
+        verifiedAtMs: row.verifiedAtMs,
+        verifiedAtUtc: verifiedIso,
+        clientMeta: row.clientMeta,
+        verifiedBy: row.verifiedBy,
+      },
+    };
+
+    c.header("Content-Type", "application/json; charset=utf-8");
+    c.header(
+      "Content-Disposition",
+      `attachment; filename="ecdlp-special-${row.id}-${spec.slug}-${row.handle}.json"`
+    );
+    return c.body(JSON.stringify(bundle, null, 2));
+  });
+
+  app.get("/api/special/:slug", async (c) => {
+    const slugRaw = (c.req.param("slug") ?? "").trim().toLowerCase();
+    if (!isSpecialKeySlug(slugRaw)) {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: `Unknown famous key: '${slugRaw}'` }, 404);
+    }
+    try {
+      const [breachedCanaries, detail] = await Promise.all([
+        queryBreachedCanaries(c.env.DB),
+        getSpecialKeyDetail(c.env.DB, slugRaw, resolveSpecialPkFn),
+      ]);
+      applyMutableApiCache(c, {
+        isTodayOrDateless: true,
+        tags: ["special", `special:${slugRaw}`, "canary"],
+      });
+      return c.json({
+        breachedCanaries,
+        ...detail,
+      });
+    } catch (err) {
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        { error: err instanceof Error ? err.message : "Failed to load famous key details" },
+        500
+      );
+    }
+  });
+
+  app.post(
+    "/api/special/:slug/verify",
+    bodyLimit({
+      maxSize: 4096,
+      onError: (c) => {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: "Payload too large (max 4 KB)" }, 413);
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      const slugRaw = (c.req.param("slug") ?? "").trim().toLowerCase();
+      if (!isSpecialKeySlug(slugRaw)) {
+        return c.json({ error: `Unknown famous key: '${slugRaw}'` }, 404);
+      }
+
+      const rl = await checkEdgeRateLimit(
+        c.env.SUBMIT_RATE_LIMITER,
+        c.req.raw,
+        "ecdlp:verify"
+      );
+      if (rl === "denied") {
+        c.header("Retry-After", "60");
+        return c.json({ error: "Rate limit exceeded. Try again in 60s." }, 429);
+      }
+
+      let rawBody: unknown;
+      try {
+        rawBody = await c.req.json();
+      } catch {
+        return c.json({ error: "Invalid JSON payload" }, 400);
+      }
+      if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+        return c.json({ error: "Request body must be a JSON object" }, 400);
+      }
+
+      const body = rawBody as Record<string, unknown>;
+      const handle = typeof body.handle === "string" ? body.handle.trim() : "";
+      const sigRaw =
+        typeof (body.signature_hex ?? body.signatureHex) === "string"
+          ? String(body.signature_hex ?? body.signatureHex)
+          : "";
+      const pubKeyRaw =
+        typeof (body.public_key_hex ?? body.publicKeyHex) === "string"
+          ? String(body.public_key_hex ?? body.publicKeyHex).trim()
+          : "";
+
+      if (!validateHandle(handle)) {
+        return c.json(
+          { error: "Handle must be 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])" },
+          400
+        );
+      }
+      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+        return c.json({ error: "Hex input exceeds maximum length" }, 400);
+      }
+      if (!isValidHexInput(sigRaw, 256)) {
+        return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
+      }
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+        return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
+      }
+
+      const spec = getSpecialKeySpec(slugRaw);
+      const canonicalPk = resolveSpecialPkFn(slugRaw);
+      let targetPk = canonicalPk;
+      if (pubKeyRaw) {
+        try {
+          targetPk = parsePublicKeyHex(spec.curveId, pubKeyRaw, 0);
+        } catch (err) {
+          return c.json(
+            {
+              valid: false,
+              slug: slugRaw,
+              curveId: spec.curveId,
+              handle,
+              error: err instanceof Error ? err.message : "Invalid public key hex",
+            },
+            422
+          );
+        }
+      }
+
+      const msg = specialCanonicalMessage(slugRaw, handle);
+      const verified = await verifySignatureWithPublicKey(
+        spec.curveId,
+        0,
+        targetPk,
+        handle,
+        sigRaw,
+        msg
+      );
+
+      return c.json({
+        valid: verified.valid,
+        slug: slugRaw,
+        curveId: verified.curveId,
+        handle: verified.handle,
+        message: verified.message,
+        publicKeyHex: verified.publicKey.compressedHex,
+        matchesFamousKey: verified.publicKey.compressedHex === canonicalPk.compressedHex,
+        famousPublicKeyHex: canonicalPk.compressedHex,
+        normalizedSignatureHex: verified.normalizedSignatureHex,
+        verifiedBy: verified.verifiedBy,
+        error: verified.error ?? null,
+      });
+    }
+  );
+
+  app.post(
+    "/api/special/:slug/submissions",
+    bodyLimit({
+      maxSize: 4096,
+      onError: (c) => {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: "Payload too large (max 4 KB)" }, 413);
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      const slugRaw = (c.req.param("slug") ?? "").trim().toLowerCase();
+      if (!isSpecialKeySlug(slugRaw)) {
+        return c.json({ error: `Unknown famous key: '${slugRaw}'` }, 404);
+      }
+
+      const rl = await checkEdgeRateLimit(
+        c.env.SUBMIT_RATE_LIMITER,
+        c.req.raw,
+        "ecdlp:submit"
+      );
+      if (rl === "denied") {
+        c.header("Retry-After", "60");
+        return c.json({ error: "Rate limit exceeded. Try again in 60s." }, 429);
+      }
+
+      const spec = getSpecialKeySpec(slugRaw);
+
+      let rawBody: unknown;
+      try {
+        rawBody = await c.req.json();
+      } catch {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_bad_payload"));
+        return c.json({ error: "Invalid JSON payload" }, 400);
+      }
+      if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_bad_payload"));
+        return c.json({ error: "Request body must be a JSON object" }, 400);
+      }
+
+      const body = rawBody as Record<string, unknown>;
+      const handle = typeof body.handle === "string" ? body.handle.trim() : "";
+      const sigRaw =
+        typeof (body.signature_hex ?? body.signatureHex) === "string"
+          ? String(body.signature_hex ?? body.signatureHex)
+          : "";
+      const pubKeyRaw =
+        typeof (body.public_key_hex ?? body.publicKeyHex) === "string"
+          ? String(body.public_key_hex ?? body.publicKeyHex).trim()
+          : "";
+      const clientMeta = sanitizeClientMeta(body.client_meta ?? body.clientMeta);
+
+      if (!validateHandle(handle)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_handle"));
+        return c.json(
+          { error: "Handle must be 1–15 ASCII letters, digits, or underscores ([A-Za-z0-9_])" },
+          400
+        );
+      }
+      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_bad_payload"));
+        return c.json({ error: "Hex input exceeds maximum length" }, 400);
+      }
+      if (!isValidHexInput(sigRaw, 256)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_signature"));
+        return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
+      }
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_public_key"));
+        return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
+      }
+
+      const publicKey = resolveSpecialPkFn(slugRaw);
+      if (pubKeyRaw) {
+        let suppliedPk: DerivedPublicKey;
+        try {
+          suppliedPk = parsePublicKeyHex(spec.curveId, pubKeyRaw, 0);
+        } catch (err) {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_public_key"));
+          return c.json(
+            {
+              error: err instanceof Error ? err.message : "Invalid public_key_hex",
+              expectedPublicKey: publicKey.compressedHex,
+            },
+            422
+          );
+        }
+        if (suppliedPk.compressedHex !== publicKey.compressedHex) {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_public_key_mismatch"));
+          return c.json(
+            {
+              error: `Supplied public_key_hex does not match ${spec.name}`,
+              suppliedPublicKey: suppliedPk.compressedHex,
+              expectedPublicKey: publicKey.compressedHex,
+            },
+            422
+          );
+        }
+      }
+
+      const msg = specialCanonicalMessage(slugRaw, handle);
+      const verified = await verifySignatureWithPublicKey(
+        spec.curveId,
+        0,
+        publicKey,
+        handle,
+        sigRaw,
+        msg
+      );
+      if (!verified.valid) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_signature"));
+        return c.json(
+          {
+            error: verified.error ?? "Signature verification failed",
+            expectedMessage: verified.message,
+            expectedPublicKey: verified.publicKey.compressedHex,
+          },
+          422
+        );
+      }
+
+      const verifiedAtMs = Date.now();
+      const telemetry = extractSubmitterTelemetry(c.req.raw);
+
+      const writeResult = await recordSpecialSubmission(c.env.DB, {
+        slug: slugRaw,
+        curveId: spec.curveId,
+        handle,
+        signatureHex: verified.normalizedSignatureHex,
+        publicKeyHex: verified.publicKey.compressedHex,
+        verifiedAtMs,
+        clientMeta,
+        verifiedBy: verified.verifiedBy,
+      });
+
+      if (writeResult.status === "duplicate_handle") {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_duplicate_handle"));
+        return c.json(
+          {
+            error: `Handle '${handle}' already has a verified signature for ${spec.name}`,
+            existingId: writeResult.existingId,
+          },
+          409
+        );
+      }
+      if (writeResult.status === "duplicate_signature") {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_duplicate_signature"));
+        return c.json(
+          {
+            error: `Signature was already recorded for ${spec.name}`,
+            existingId: writeResult.existingId,
+          },
+          409
+        );
+      }
+      if (writeResult.status === "reused_nonce") {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_reused_nonce"));
+        return c.json(
+          {
+            error: `Nonce reuse rejected: proof #${writeResult.existingId} (${writeResult.existingHandle}) already uses this r/R nonce commitment for ${spec.name}. Re-sign with a fresh nonce (e.g. RFC 6979 / RFC 8032).`,
+            code: "reused_nonce",
+            existingId: writeResult.existingId,
+            existingHandle: writeResult.existingHandle,
+          },
+          409
+        );
+      }
+
+      console.error(
+        JSON.stringify({
+          event: "FAMOUS_KEY_BREACH",
+          slug: slugRaw,
+          name: spec.name,
+          curveId: spec.curveId,
+          proofId: writeResult.id,
+          handle,
+          verifiedAtMs,
+        })
+      );
+
+      await purgeSpecialSubmissionCaches(c, {
+        slug: slugRaw,
+        proofId: writeResult.id,
+      });
+
+      const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+      safeWaitUntil(
+        c,
+        sendSpecialKeyBreachEmail(
+          c.env.NOTIFY_EMAIL,
+          {
+            proofId: writeResult.id,
+            slug: slugRaw,
+            handle,
+            verifiedAtMs,
+            clientMeta,
+            country: telemetry.country,
+            colo: telemetry.colo,
+          },
+          {
+            environment: c.env.ENVIRONMENT ?? "production",
+            publicOrigin: notifyOrigin,
+            enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
+            to: c.env.NOTIFY_EMAIL_TO,
+          }
+        )
+      );
+
+      const xConfig = extractXConfig(c.env, notifyOrigin);
+      safeWaitUntil(
+        c,
+        queueSpecialKeyBreachXDraft(
+          c.env.DB,
+          xConfig,
+          {
+            slug: slugRaw,
+            handle,
+            proofId: writeResult.id,
+          },
+          xFetchFn
+        )
+      );
+
+      return c.json(
+        {
+          ok: true,
+          submission: {
+            id: writeResult.id,
+            slug: slugRaw,
+            curveId: spec.curveId,
+            handle,
+            signatureHex: verified.normalizedSignatureHex,
+            publicKeyHex: verified.publicKey.compressedHex,
+            verifiedAtMs,
+            verifiedBy: verified.verifiedBy,
+          },
+          isFirstBreak: writeResult.isFirstBreak,
         },
         201
       );

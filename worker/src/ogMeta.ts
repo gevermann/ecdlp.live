@@ -6,6 +6,7 @@ import {
   todayUtcDate,
   validateHandle,
 } from "./curves";
+import { getSpecialKeySpec, isSpecialKeySlug, SPECIAL_KEYS } from "./specialKeys";
 import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
@@ -191,6 +192,37 @@ export async function resolveRouteMetaTags(
         heading: `${meta.displayName}${dateSuffix} Challenge`,
         imageUrl: `${origin}${imagePath}`,
         imageAlt: `${meta.displayName} (${work}) daily elliptic-curve discrete logarithm challenge on ecdlp.live.`,
+      },
+      opts
+    );
+  }
+
+  if (pathname === "/famous" || pathname === "/special") {
+    return applyEnvironmentMeta(
+      {
+        title: "Famous Public Keys | ecdlp.live",
+        description: `Tracking ${SPECIAL_KEYS.length} notable real-world elliptic-curve public keys across secp256k1, P-256, P-384, Ed25519, BN254, and BLS12-381. A single valid signature flips the global canary.`,
+        canonicalUrl: `${origin}/famous`,
+        heading: "Famous Public Keys",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+      },
+      opts
+    );
+  }
+
+  const famousMatch = pathname.match(/^\/(?:famous|special)\/([a-z0-9-]+)$/);
+  if (famousMatch && isSpecialKeySlug(famousMatch[1])) {
+    const spec = getSpecialKeySpec(famousMatch[1]);
+    const meta = getCurveMeta(spec.curveId);
+    const imagePath =
+      meta.track === "pairing" ? OG_PAIRING_IMAGE_PATH : OG_PRIME_IMAGE_PATH;
+    return applyEnvironmentMeta(
+      {
+        title: `${spec.name} (${meta.displayName}) | ecdlp.live`,
+        description: `${spec.shortContext}. ${spec.breachInterpretation}`,
+        canonicalUrl: `${origin}/famous/${spec.slug}`,
+        heading: `${spec.name} (${meta.displayName})`,
+        imageUrl: `${origin}${imagePath}`,
       },
       opts
     );

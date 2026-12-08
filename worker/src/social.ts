@@ -6,6 +6,7 @@ import {
   todayUtcDate,
   type CurveId,
 } from "./curves";
+import { getSpecialKeySpec, type SpecialKeySlug } from "./specialKeys";
 import {
   buildSubmissionTemplateVars,
   DAILY_DROP_MILESTONE_TEMPLATES,
@@ -1046,6 +1047,59 @@ export async function maybePostSubmissionToX(
       curveId: input.curveId,
       round: input.round,
       submissionId: input.submissionId,
+      text,
+      holdReason,
+    },
+    fetchImpl
+  );
+}
+
+export function composeSpecialKeyBreachTweet(
+  input: {
+    slug: SpecialKeySlug;
+    handle: string;
+    proofId: number;
+  },
+  publicOrigin: string
+): string {
+  const spec = getSpecialKeySpec(input.slug);
+  const meta = getCurveMeta(spec.curveId);
+  const origin = publicOrigin.replace(/\/+$/, "");
+  const keyUrl = `${origin}/famous/${spec.slug}`;
+  const candidates = [
+    `Canary alert: ${input.handle} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. ${spec.breachInterpretation} Verify offline: ${keyUrl}`,
+    `Canary alert: ${input.handle} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. Proof #${input.proofId}: ${keyUrl}`,
+    `Canary alert: validated ${meta.displayName} signature recorded for ${spec.name} (${input.handle}). ${keyUrl}`,
+  ];
+  return fitTweetCandidates(candidates);
+}
+
+/**
+ * ALWAYS holds famous-key breach announcements in `x_posts` (`status: 'skipped'`)
+ * so an operator independently verifies the offline bundle before publishing to X.
+ */
+export async function queueSpecialKeyBreachXDraft(
+  db: DbClient,
+  cfg: XPostEnvConfig,
+  input: {
+    slug: SpecialKeySlug;
+    handle: string;
+    proofId: number;
+  },
+  fetchImpl: typeof fetch = fetch
+): Promise<XDispatchResult> {
+  const spec = getSpecialKeySpec(input.slug);
+  const text = composeSpecialKeyBreachTweet(input, cfg.publicOrigin);
+  const holdReason = `Held for independent offline verification (famous public key ${spec.slug} on ${spec.curveId}). Audit /api/special/proof/${input.proofId}/bundle before clicking Post now.`;
+  return dispatchXPost(
+    db,
+    cfg,
+    {
+      dedupeKey: `special_breach:${spec.slug}:proof:${input.proofId}`,
+      kind: "canary_breach",
+      curveId: spec.curveId,
+      round: null,
+      submissionId: null,
       text,
       holdReason,
     },

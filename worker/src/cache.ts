@@ -81,6 +81,18 @@ export function applyProofBundleCache<E extends object>(
   return etag;
 }
 
+export function applySpecialProofBundleCache<E extends object>(
+  c: Context<{ Bindings: E }>,
+  proofId: number,
+  verifiedAtMs: number
+): string {
+  const etag = `"special-proof-${proofId}-${verifiedAtMs}"`;
+  c.header("Cache-Control", "public, max-age=60, s-maxage=86400, must-revalidate");
+  c.header("ETag", etag);
+  c.header("Cache-Tag", `special-proof:${proofId}`);
+  return etag;
+}
+
 /**
  * Long-lived edge & crawler cache for per-proof 1200x630 Open Graph PNG preview cards.
  * Tagged with `proof:<id>` so admin moderation automatically purges the preview too.
@@ -166,6 +178,39 @@ export async function purgeSubmissionCaches<E extends object>(
     const msg = err instanceof Error ? err.message : String(err);
     if (!msg.includes("no ExecutionContext")) {
       console.error(JSON.stringify({ event: "cache_purge_error", tags, error: msg }));
+    }
+  }
+}
+
+export async function purgeSpecialSubmissionCaches<E extends object>(
+  c: Context<{ Bindings: E }>,
+  opts: {
+    slug: string;
+    proofId?: number;
+  }
+): Promise<void> {
+  const tags = ["special", `special:${opts.slug}`, "overview", "hof", "canary"];
+  if (opts.proofId !== undefined) {
+    tags.push(`special-proof:${opts.proofId}`);
+  }
+  try {
+    const cacheCtx = (c.executionCtx as ExecutionContext | undefined)?.cache;
+    if (cacheCtx) {
+      const res = await cacheCtx.purge({ tags });
+      if (res && res.success === false) {
+        console.error(
+          JSON.stringify({
+            event: "special_cache_purge_failed",
+            tags,
+            errors: res.errors ?? [],
+          })
+        );
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("no ExecutionContext")) {
+      console.error(JSON.stringify({ event: "special_cache_purge_error", tags, error: msg }));
     }
   }
 }

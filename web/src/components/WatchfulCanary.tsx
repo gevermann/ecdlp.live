@@ -63,11 +63,12 @@ export function WatchfulCanary({
 
   return (
     <div
+      data-canary-state={breached ? "breached" : "intact"}
       className="relative w-full h-[70px] min-[820px]:h-[12px] select-none pointer-events-none"
       role="img"
       aria-label={
         breached
-          ? "A fallen crimson finch on the Production Use Line — a production elliptic curve has been broken"
+          ? "A fallen crimson finch on the Production Use Line — a production elliptic curve or famous public key has been broken"
           : "A watchful painterly crimson finch perched directly on the tapered Production Use Line"
       }
     >

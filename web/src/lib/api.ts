@@ -8,6 +8,7 @@ import {
   type Rfc9380SuiteSpec,
 } from "@worker/curves";
 import type { DerivedPublicKey, VerifiedBeacon } from "@worker/crypto";
+import type { SpecialKeyNature, SpecialKeySlug } from "@worker/specialKeys";
 
 export interface BreachedCanaryAlert {
   id: number;
@@ -17,6 +18,17 @@ export interface BreachedCanaryAlert {
   round: number;
   utcDate: string;
   solveMs: number;
+  verifiedAtMs: number;
+}
+
+export interface BreachedSpecialKeyAlert {
+  id: number;
+  slug: SpecialKeySlug;
+  name: string;
+  curveId: CurveId;
+  keyNature: SpecialKeyNature;
+  breachInterpretation: string;
+  handle: string;
   verifiedAtMs: number;
 }
 
@@ -48,6 +60,7 @@ export interface OverviewResponse {
   serverNowMs?: number;
   totalVerifiedBreaks: number;
   breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys?: BreachedSpecialKeyAlert[];
   curves: CurveOverviewItem[];
 }
 
@@ -89,6 +102,7 @@ export interface CurveDetailResponse {
   nextDropSec: number;
   serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys?: BreachedSpecialKeyAlert[];
   curve: CurveOverviewItem & { publicKey: DerivedPublicKey; totalCurveSolves: number };
   dailyEntries: LeaderboardEntry[];
   allTimeEntries: LeaderboardEntry[];
@@ -122,6 +136,7 @@ export interface HallOfFameSolver {
 export interface HallOfFameResponse {
   serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys?: BreachedSpecialKeyAlert[];
   totals: {
     totalVerifiedBreaks: number;
     uniqueSolvers: number;
@@ -171,6 +186,7 @@ export interface DrandHistoryResponse {
   groupPublicKeyHex: string;
   serverNowMs?: number;
   breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys?: BreachedSpecialKeyAlert[];
   days: HistoryDayItem[];
   nextEndDate: string | null;
   hasMore: boolean;
@@ -300,6 +316,10 @@ export function proofBundleUrl(proofId: number): string {
   return `/api/proof/${proofId}/bundle`;
 }
 
+export function specialProofBundleUrl(proofId: number): string {
+  return `/api/special/proof/${proofId}/bundle`;
+}
+
 export function proofOgImageUrl(
   proofId: number,
   opts?: { download?: boolean }
@@ -372,6 +392,7 @@ export interface SolverHistoryResponse {
   entries: LeaderboardEntry[];
   hasMore: boolean;
   breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys?: BreachedSpecialKeyAlert[];
 }
 
 export async function fetchSolverHistory(
@@ -680,6 +701,154 @@ export async function fetchProofBundle(
   const data = (await resp.json()) as ProofBundleResponse & { error?: string };
   if (!resp.ok) {
     throw new Error(data.error || `Proof #${proofId} not found (HTTP ${resp.status})`);
+  }
+  return data;
+}
+
+export interface SpecialKeySummaryItem {
+  slug: SpecialKeySlug;
+  name: string;
+  curveId: CurveId;
+  curveDisplayName: string;
+  effectiveSecurityBits: number;
+  expectedRhoOps: string;
+  year: string;
+  keyNature: SpecialKeyNature;
+  shortContext: string;
+  sourceLabel: string;
+  publicKeyHex: string;
+  solveCount: number;
+  firstBreak: {
+    id: number;
+    handle: string;
+    verifiedAtMs: number;
+  } | null;
+}
+
+export interface SpecialKeysListResponse {
+  breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys: BreachedSpecialKeyAlert[];
+  keys: SpecialKeySummaryItem[];
+}
+
+export interface SpecialProofEntry {
+  id: number;
+  slug: SpecialKeySlug;
+  curveId: CurveId;
+  handle: string;
+  signatureHex: string;
+  publicKeyHex: string;
+  verifiedAtMs: number;
+  clientMeta: string | null;
+  verifiedBy: string | null;
+}
+
+export interface SpecialKeyDetailResponse {
+  breachedCanaries: BreachedCanaryAlert[];
+  breachedSpecialKeys: BreachedSpecialKeyAlert[];
+  specialKey: {
+    slug: SpecialKeySlug;
+    name: string;
+    curveId: CurveId;
+    year: string;
+    keyNature: SpecialKeyNature;
+    shortContext: string;
+    provenanceSummary: string;
+    breachInterpretation: string;
+    sourceLabel: string;
+    sourceUrl: string;
+    verifyCommand: string;
+    nativeEncodingLabel: string | null;
+    nativeEncodingValue: string | null;
+    canonicalMessageTemplate: string;
+    publicKey: DerivedPublicKey;
+    curve: {
+      id: CurveId;
+      displayName: string;
+      alias: string;
+      bits: number;
+      effectiveSecurityBits: number;
+      expectedRhoOps: string;
+      sigScheme: string;
+      sigBytes: number;
+      track: CurveTrack;
+    };
+    solveCount: number;
+    firstBreak: {
+      id: number;
+      handle: string;
+      verifiedAtMs: number;
+    } | null;
+  };
+  entries: SpecialProofEntry[];
+}
+
+export interface SpecialSubmitResponse {
+  ok: true;
+  submission: {
+    id: number;
+    slug: SpecialKeySlug;
+    curveId: CurveId;
+    handle: string;
+    signatureHex: string;
+    publicKeyHex: string;
+    verifiedAtMs: number;
+    verifiedBy: string;
+  };
+  isFirstBreak: boolean;
+}
+
+export async function fetchSpecialKeys(
+  signal?: AbortSignal
+): Promise<SpecialKeysListResponse> {
+  const resp = await fetch("/api/special", { signal });
+  const data = (await resp.json()) as SpecialKeysListResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function fetchSpecialKeyDetail(
+  slug: SpecialKeySlug,
+  signal?: AbortSignal
+): Promise<SpecialKeyDetailResponse> {
+  const resp = await fetch(`/api/special/${encodeURIComponent(slug)}`, { signal });
+  const data = (await resp.json()) as SpecialKeyDetailResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function submitSpecialProof(payload: {
+  slug: SpecialKeySlug;
+  handle: string;
+  signatureHex: string;
+  publicKeyHex?: string;
+  clientMeta?: string;
+}): Promise<SpecialSubmitResponse> {
+  const resp = await fetch(`/api/special/${encodeURIComponent(payload.slug)}/submissions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      handle: payload.handle,
+      signature_hex: payload.signatureHex,
+      public_key_hex: payload.publicKeyHex,
+      client_meta: payload.clientMeta,
+    }),
+  });
+  const data = (await resp.json()) as SpecialSubmitResponse & {
+    error?: string;
+    code?: string;
+    existingId?: number;
+  };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, {
+      status: resp.status,
+      code: data.code,
+      existingId: data.existingId,
+    });
   }
   return data;
 }

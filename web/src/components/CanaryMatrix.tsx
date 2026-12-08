@@ -16,12 +16,14 @@ import {
 interface CanaryMatrixProps {
   curves: CurveOverviewItem[];
   track?: CurveTrack;
+  anySpecialBreached?: boolean;
   onOpenCurve: (curveId: CurveId) => void;
 }
 
 export function CanaryMatrix({
   curves,
   track = "prime",
+  anySpecialBreached = false,
   onOpenCurve,
 }: CanaryMatrixProps) {
   const isPairingTrack = track === "pairing";
@@ -37,6 +39,7 @@ export function CanaryMatrix({
   const aboveLine = sortedCurves.filter((c) => !c.belowProductionLine);
   const belowLine = sortedCurves.filter((c) => c.belowProductionLine);
   const anyProductionBreached = belowLine.some((c) => c.allTimeRecord !== null);
+  const anyCanaryBreached = anyProductionBreached || anySpecialBreached;
 
   const renderRow = (curve: CurveOverviewItem, idx: number, isPreProductionRow = false) => {
     const p = CURVE_PRESENTATION[curve.id];
@@ -186,7 +189,7 @@ export function CanaryMatrix({
     );
   };
 
-  const lineColor = anyProductionBreached
+  const lineColor = anyCanaryBreached
     ? "var(--accent-crimson)"
     : "var(--accent-prod-line)";
 
@@ -243,13 +246,17 @@ export function CanaryMatrix({
       >
         <div data-testid="production-line-canary" className="w-full">
           <WatchfulCanary
-            breached={anyProductionBreached}
+            breached={anyCanaryBreached}
             lineColor={lineColor}
           />
         </div>
-        {anyProductionBreached && (
+        {anyCanaryBreached && (
           <p className="pt-1 text-center text-[11.5px] font-medium text-crimson leading-snug">
-            A production curve below has a verified break.
+            {anyProductionBreached && anySpecialBreached
+              ? "A production curve and a famous public key have verified breaks."
+              : anySpecialBreached
+                ? "A famous public key has a verified break."
+                : "A production curve below has a verified break."}
           </p>
         )}
       </div>

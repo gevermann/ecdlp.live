@@ -7,6 +7,7 @@ import {
   ApiError,
   fetchSolverHistory,
   type BreachedCanaryAlert,
+  type BreachedSpecialKeyAlert,
   type LeaderboardEntry,
   type SolverHistoryResponse,
 } from "@/lib/api";
@@ -17,6 +18,7 @@ import { validateHandle, type CurveId } from "@worker/curves";
 
 interface SolverProfilePageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
+  onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
 function formatSolverMetaCaption(clientMeta: string | null): string | null {
@@ -30,7 +32,10 @@ function formatSolverMetaCaption(clientMeta: string | null): string | null {
 
 const PAGE_SIZE = 100;
 
-export function SolverProfilePage({ onBreachedCanaries }: SolverProfilePageProps) {
+export function SolverProfilePage({
+  onBreachedCanaries,
+  onBreachedSpecialKeys,
+}: SolverProfilePageProps) {
   const { handle: rawParam = "" } = useParams<{ handle: string }>();
   const rawHandle = rawParam.trim();
   const isHandleValid = validateHandle(rawHandle);
@@ -75,6 +80,7 @@ export function SolverProfilePage({ onBreachedCanaries }: SolverProfilePageProps
         setEntries(res.entries);
         setHasMore(res.hasMore);
         onBreachedCanaries?.(res.breachedCanaries ?? []);
+        onBreachedSpecialKeys?.(res.breachedSpecialKeys ?? []);
       } catch (err) {
         if (signal?.aborted) return;
         if (err instanceof ApiError && err.status === 404) {
@@ -89,7 +95,7 @@ export function SolverProfilePage({ onBreachedCanaries }: SolverProfilePageProps
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [rawHandle, isHandleValid, onBreachedCanaries]
+    [rawHandle, isHandleValid, onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {

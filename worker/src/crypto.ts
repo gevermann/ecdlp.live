@@ -854,12 +854,13 @@ export async function verifySignatureWithPublicKey(
   round: number,
   pk: DerivedPublicKey,
   handle: string,
-  signatureHex: string
+  signatureHex: string,
+  messageOverride?: string
 ): Promise<VerificationResult> {
   if (!validateHandle(handle)) {
     throw new Error("Handle must match ^[A-Za-z0-9_]{1,15}$");
   }
-  const message = canonicalMessage(curveId, round, handle);
+  const message = messageOverride ?? canonicalMessage(curveId, round, handle);
   const msgBytes = textEncoder.encode(message);
 
   let sigBytes: Uint8Array;

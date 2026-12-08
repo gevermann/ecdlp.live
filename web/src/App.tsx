@@ -6,10 +6,11 @@ import { StagingBanner, isStagingEnvironment } from "@/components/StagingBanner"
 import { Footer } from "@/components/Footer";
 import { HomePage } from "@/components/HomePage";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
-import type { BreachedCanaryAlert } from "@/lib/api";
+import type { BreachedCanaryAlert, BreachedSpecialKeyAlert } from "@/lib/api";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useSolarTheme } from "@/lib/solarTheme";
 import { ALL_CURVES, isCurveId, todayUtcDate, type CurveId } from "@worker/curves";
+import { getSpecialKeySpec, isSpecialKeySlug, type SpecialKeySlug } from "@worker/specialKeys";
 
 const HowItWorksPage = lazyWithRetry(() =>
   import("@/components/HowItWorksPage").then((m) => ({ default: m.HowItWorksPage }))
@@ -34,6 +35,12 @@ const SolverProfilePage = lazyWithRetry(() =>
 );
 const AdminPage = lazyWithRetry(() =>
   import("@/components/AdminPage").then((m) => ({ default: m.AdminPage }))
+);
+const FamousKeysPage = lazyWithRetry(() =>
+  import("@/components/FamousKeysPage").then((m) => ({ default: m.FamousKeysPage }))
+);
+const FamousKeyDetailPage = lazyWithRetry(() =>
+  import("@/components/FamousKeyDetailPage").then((m) => ({ default: m.FamousKeyDetailPage }))
 );
 
 type PageWidth = "default" | "wide" | "xl";
@@ -60,6 +67,7 @@ export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [breachedCanaries, setBreachedCanaries] = useState<BreachedCanaryAlert[]>([]);
+  const [breachedSpecialKeys, setBreachedSpecialKeys] = useState<BreachedSpecialKeyAlert[]>([]);
   const prevPathRef = useRef<string>("");
 
   // Quiet background IP-solar monitor (zero UI, transitions live across sunrise/sunset; honors ?theme=light|dark)
@@ -106,6 +114,12 @@ export function App() {
       document.title = `${prefix}drand History & Daily Challenges | ecdlp.live`;
     } else if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
       document.title = `${prefix}Hall of Fame | ecdlp.live`;
+    } else if (pathname === "/famous" || pathname === "/special") {
+      document.title = `${prefix}Famous Public Keys | ecdlp.live`;
+    } else if (pathname.startsWith("/famous/")) {
+      const seg = pathname.slice("/famous/".length);
+      const label = isSpecialKeySlug(seg) ? getSpecialKeySpec(seg).name : seg;
+      document.title = `${prefix}${label} | ecdlp.live`;
     } else if (pathname === "/admin") {
       document.title = `${prefix}Admin | ecdlp.live`;
     } else if (pathname.startsWith("/proof/")) {
@@ -136,13 +150,19 @@ export function App() {
     navigate(`/curve/${curveId}${qs}`);
   }
 
+  function openSpecialFromBanner(slug: SpecialKeySlug) {
+    navigate(`/famous/${slug}`);
+  }
+
   return (
     <div className="min-h-screen flex flex-col text-ink">
       {isStaging && <StagingBanner />}
       <CanaryBreachedBanner
         breaches={breachedCanaries}
+        specialBreaches={breachedSpecialKeys}
         isStaging={isStaging}
         onOpenCurve={openCurveFromBanner}
+        onOpenSpecial={openSpecialFromBanner}
       />
 
       <TelemetryHeader width={pageWidth} />
@@ -153,21 +173,68 @@ export function App() {
             <Route
               path="/"
               element={
-                <HomePage activeTrack="prime" onBreachedCanaries={setBreachedCanaries} />
+                <HomePage
+                  activeTrack="prime"
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
               }
             />
             <Route
               path="/curve/:curveId"
-              element={<CurveDetailPage onBreachedCanaries={setBreachedCanaries} />}
+              element={
+                <CurveDetailPage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
             />
             <Route path="/proof/:proofId" element={<ProofDetailPage />} />
             <Route
               path="/solver/:handle"
-              element={<SolverProfilePage onBreachedCanaries={setBreachedCanaries} />}
+              element={
+                <SolverProfilePage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
             />
             <Route
               path="/u/:handle"
-              element={<SolverProfilePage onBreachedCanaries={setBreachedCanaries} />}
+              element={
+                <SolverProfilePage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
+            />
+            <Route
+              path="/famous"
+              element={
+                <FamousKeysPage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
+            />
+            <Route
+              path="/famous/:slug"
+              element={
+                <FamousKeyDetailPage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
+            />
+            <Route path="/special" element={<Navigate to="/famous" replace />} />
+            <Route
+              path="/special/:slug"
+              element={
+                <FamousKeyDetailPage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
             />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/protocol" element={<HowItWorksPage scrollProtocol />} />
@@ -177,20 +244,34 @@ export function App() {
             <Route
               path="/pairings"
               element={
-                <HomePage activeTrack="pairing" onBreachedCanaries={setBreachedCanaries} />
+                <HomePage
+                  activeTrack="pairing"
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
               }
             />
             <Route path="/pairing-friendly" element={<Navigate to="/pairings" replace />} />
             <Route path="/bls12-381" element={<Navigate to="/pairings" replace />} />
             <Route
               path="/history"
-              element={<DrandHistoryPage onBreachedCanaries={setBreachedCanaries} />}
+              element={
+                <DrandHistoryPage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
             />
             <Route path="/drand" element={<Navigate to="/history" replace />} />
             <Route path="/drand-history" element={<Navigate to="/history" replace />} />
             <Route
               path="/hall-of-fame"
-              element={<HallOfFamePage onBreachedCanaries={setBreachedCanaries} />}
+              element={
+                <HallOfFamePage
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
             />
             <Route path="/hof" element={<Navigate to="/hall-of-fame" replace />} />
             <Route path="/records" element={<Navigate to="/hall-of-fame" replace />} />

@@ -1,4 +1,5 @@
 import { ALL_CURVES, type CurveId } from "../curves";
+import type { SpecialKeyNature, SpecialKeySlug } from "../specialKeys";
 
 /**
  * Session-ready D1 handle: accepts either the primary D1Database binding or a
@@ -81,6 +82,42 @@ export interface BreachedCanaryAlert {
   utcDate: string;
   solveMs: number;
   verifiedAtMs: number;
+}
+
+export interface BreachedSpecialKeyAlert {
+  id: number;
+  slug: SpecialKeySlug;
+  name: string;
+  curveId: CurveId;
+  keyNature: SpecialKeyNature;
+  breachInterpretation: string;
+  handle: string;
+  verifiedAtMs: number;
+}
+
+export interface SpecialSubmissionRow {
+  id: number;
+  slug: string;
+  curve_id: string;
+  handle: string;
+  signature_hex: string;
+  nonce_r_hex: string;
+  public_key_hex: string;
+  verified_at_ms: number;
+  client_meta: string | null;
+  verified_by: string | null;
+}
+
+export interface PublicSpecialSubmissionEntry {
+  id: number;
+  slug: SpecialKeySlug;
+  curveId: CurveId;
+  handle: string;
+  signatureHex: string;
+  publicKeyHex: string;
+  verifiedAtMs: number;
+  clientMeta: string | null;
+  verifiedBy: string | null;
 }
 
 export interface PublicLeaderboardEntry {

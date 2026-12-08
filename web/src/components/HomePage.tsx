@@ -10,10 +10,12 @@ import {
   fetchLeaderboard,
   fetchOverview,
   type BreachedCanaryAlert,
+  type BreachedSpecialKeyAlert,
   type CurveOverviewItem,
   type LeaderboardEntry,
   type OverviewResponse,
 } from "@/lib/api";
+import { SPECIAL_KEYS } from "@worker/specialKeys";
 import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
@@ -34,11 +36,13 @@ const LeaderboardPanel = lazyWithRetry(() =>
 interface HomePageProps {
   activeTrack?: CurveTrack;
   onBreachedCanaries: (breaches: BreachedCanaryAlert[]) => void;
+  onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
 export function HomePage({
   activeTrack = "prime",
   onBreachedCanaries,
+  onBreachedSpecialKeys,
 }: HomePageProps) {
   const navigate = useNavigate();
   const today = todayUtcDate();
@@ -71,6 +75,7 @@ export function HomePage({
         if (ac.signal.aborted) return;
         setOverview(data);
         onBreachedCanaries(data.breachedCanaries);
+        onBreachedSpecialKeys?.(data.breachedSpecialKeys ?? []);
       } catch (err) {
         if (ac.signal.aborted) return;
         setOverviewError(
@@ -80,7 +85,7 @@ export function HomePage({
         if (!ac.signal.aborted) setLoadingOverview(false);
       }
     },
-    [onBreachedCanaries]
+    [onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {
@@ -302,11 +307,45 @@ export function HomePage({
           </div>
         </div>
       ) : overview ? (
-        <CanaryMatrix
-          curves={overview.curves}
-          track={activeTrack}
-          onOpenCurve={openCurve}
-        />
+        <>
+          <CanaryMatrix
+            curves={overview.curves}
+            track={activeTrack}
+            anySpecialBreached={(overview.breachedSpecialKeys?.length ?? 0) > 0}
+            onOpenCurve={openCurve}
+          />
+
+          {/* Quiet hairline link to Famous Public Keys — sits below the last production curve and above Hardest verified break */}
+          <Link
+            to="/famous"
+            data-testid="famous-keys-bar"
+            className={cn(
+              "group mt-3 flex items-center justify-between gap-4 border-y px-3 sm:px-3.5 py-2.5 transition-colors",
+              (overview.breachedSpecialKeys?.length ?? 0) > 0
+                ? "border-crimson/35 bg-crimson/[0.06] hover:bg-crimson/[0.1]"
+                : "border-ink/10 hover:bg-linen/40"
+            )}
+          >
+            <span className="font-editorial italic text-[14px] text-ink-secondary group-hover:text-oxblood transition-colors">
+              Famous public keys
+            </span>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 text-xs tabular transition-colors",
+                (overview.breachedSpecialKeys?.length ?? 0) > 0
+                  ? "font-semibold text-crimson"
+                  : "text-ink-muted group-hover:text-oxblood"
+              )}
+            >
+              <span>
+                {(overview.breachedSpecialKeys?.length ?? 0) > 0
+                  ? `${overview.breachedSpecialKeys!.length} of ${SPECIAL_KEYS.length} breached`
+                  : `${SPECIAL_KEYS.length} unbroken`}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+        </>
       ) : null}
 
       {/* Latest frontier achievement dispatch — open-paper mineral wash with quiet pigment margin bar */}

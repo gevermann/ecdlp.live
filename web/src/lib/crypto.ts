@@ -1,4 +1,5 @@
 import type { CurveId } from "@worker/curves";
+import { specialCanonicalMessage, type SpecialKeySlug } from "@worker/specialKeys";
 import {
   derivePublicKey as derivePublicKeyTs,
   parsePublicKeyHex,
@@ -158,6 +159,43 @@ export async function checkSignatureInBrowser(
         handle,
         signatureHex
       );
+  const engineLabel =
+    res.verifiedBy === "webcrypto"
+      ? "WebCrypto SubtleCrypto"
+      : res.verifiedBy === "noble-secp256k1"
+        ? "Noble secp256k1"
+        : res.verifiedBy === "noble-ed25519"
+          ? "Noble Ed25519"
+          : "TypeScript BigInt";
+  return {
+    ...res,
+    engineLabel,
+    checkMs: Math.max(1, Math.round(performance.now() - t0)),
+  };
+}
+
+/**
+ * Browser-side signature verification for a Famous Public Key challenge
+ * (domain-separated canonical message `ecdlp.live|v1|special|<slug>|<handle>`).
+ */
+export async function checkSpecialSignatureInBrowser(
+  slug: SpecialKeySlug,
+  curveId: CurveId,
+  publicKeyHex: string,
+  handle: string,
+  signatureHex: string
+): Promise<BrowserCheckResult> {
+  const t0 = performance.now();
+  const pk = parsePublicKeyHex(curveId, publicKeyHex, 0);
+  const msg = specialCanonicalMessage(slug, handle);
+  const res = await verifySignatureWithPublicKeyTs(
+    curveId,
+    0,
+    pk,
+    handle,
+    signatureHex,
+    msg
+  );
   const engineLabel =
     res.verifiedBy === "webcrypto"
       ? "WebCrypto SubtleCrypto"

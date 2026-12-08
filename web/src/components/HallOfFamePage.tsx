@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   fetchHallOfFame,
   type BreachedCanaryAlert,
+  type BreachedSpecialKeyAlert,
   type HallOfFameCurveRecord,
   type HallOfFameResponse,
   type LeaderboardEntry,
@@ -23,6 +24,7 @@ import {
 
 interface HallOfFamePageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
+  onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
 function shortColumnName(curveId: CurveId): string {
@@ -30,7 +32,10 @@ function shortColumnName(curveId: CurveId): string {
   return CURVE_PRESENTATION[curveId].curveName;
 }
 
-export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
+export function HallOfFamePage({
+  onBreachedCanaries,
+  onBreachedSpecialKeys,
+}: HallOfFamePageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTrack: CurveTrack =
     searchParams.get("track")?.toLowerCase() === "pairing" ? "pairing" : "prime";
@@ -48,6 +53,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
         if (signal?.aborted) return;
         setData(res);
         onBreachedCanaries?.(res.breachedCanaries ?? []);
+        onBreachedSpecialKeys?.(res.breachedSpecialKeys ?? []);
       } catch (err) {
         if (signal?.aborted) return;
         setError(err instanceof Error ? err.message : "Failed to load Hall of Fame");
@@ -55,7 +61,7 @@ export function HallOfFamePage({ onBreachedCanaries }: HallOfFamePageProps) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [onBreachedCanaries]
+    [onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {

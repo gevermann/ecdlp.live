@@ -20,6 +20,7 @@ import {
   ApiError,
   fetchDrandHistory,
   type BreachedCanaryAlert,
+  type BreachedSpecialKeyAlert,
   type DrandHistoryResponse,
   type HistoryChallengeItem,
   type HistoryDayItem,
@@ -40,11 +41,15 @@ import {
 
 interface DrandHistoryPageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
+  onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
 const DISPLAY_ORDER: readonly CurveId[] = ALL_CURVES.map((c) => c.id);
 
-export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) {
+export function DrandHistoryPage({
+  onBreachedCanaries,
+  onBreachedSpecialKeys,
+}: DrandHistoryPageProps) {
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
   const [days, setDays] = useState<HistoryDayItem[]>([]);
   const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
@@ -81,6 +86,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
           setExpandedDays({ [initialDays[0].utcDate]: true });
         }
         onBreachedCanaries?.(res.breachedCanaries ?? []);
+        onBreachedSpecialKeys?.(res.breachedSpecialKeys ?? []);
       } catch (err) {
         if (signal?.aborted) return;
         setError(err instanceof Error ? err.message : "Failed to load drand history");
@@ -88,7 +94,7 @@ export function DrandHistoryPage({ onBreachedCanaries }: DrandHistoryPageProps) 
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [onBreachedCanaries]
+    [onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {
