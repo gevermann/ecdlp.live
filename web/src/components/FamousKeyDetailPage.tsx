@@ -521,7 +521,7 @@ export function FamousKeyDetailPage({
                       {copiedKey === "cmd" ? "Copied" : "Copy command"}
                     </button>
                   </div>
-                  <pre className="font-mono text-[11px] leading-relaxed text-ink border-y border-ink/12 bg-paper-lift/65 px-3 py-2 overflow-x-auto select-all">
+                  <pre className="font-mono text-[11px] leading-relaxed text-ink border-y border-ink/12 bg-paper-lift/65 px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] select-all">
                     {special.verifyCommand}
                   </pre>
                 </div>
