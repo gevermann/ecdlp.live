@@ -9,8 +9,8 @@ import { getProofBundleRecord } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=7";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=1";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=3.8";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=3.8";
 
 export interface RouteMetaTags {
   title: string;

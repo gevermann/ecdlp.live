@@ -1,0 +1,110 @@
+name: Update OG Previews (Minor / Major Releases)
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+    paths:
+      - "package.json"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force regenerate OG previews even if major.minor is unchanged"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: og-previews-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update-og-previews:
+    name: Sync 1200x630 OG previews on minor/major bump
+    runs-on: ubuntu-latest
+    # Never loop on our own automation commits
+    if: "!contains(github.event.head_commit.message, '[skip og-sync]')"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Check whether minor/major version advanced
+        id: check
+        shell: bash
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "needs_update=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if node scripts/generate-og-previews.mjs --check; then
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.check.outputs.needs_update == 'true'
+        run: npm ci
+
+      - name: Ensure Chromium is available
+        if: steps.check.outputs.needs_update == 'true'
+        shell: bash
+        run: |
+          if command -v google-chrome >/dev/null 2>&1; then
+            echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          elif command -v chromium-browser >/dev/null 2>&1; then
+            echo "CHROME_PATH=$(command -v chromium-browser)" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update
+            sudo apt-get install -y chromium-browser
+            echo "CHROME_PATH=$(command -v chromium-browser)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Regenerate 1200x630 OG previews and sync ?v= references
+        if: steps.check.outputs.needs_update == 'true'
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            npm run og:generate
+          else
+            npm run og:sync
+          fi
+
+      - name: Verify OG freshness & Worker test suite
+        if: steps.check.outputs.needs_update == 'true'
+        run: |
+          npm run og:check
+          npm run test:worker
+
+      - name: Commit and push updated previews
+        if: steps.check.outputs.needs_update == 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            web/public/og-image.png \
+            web/public/og-pairings.png \
+            web/public/og-manifest.json \
+            web/public/llms-full.txt \
+            web/index.html \
+            worker/src/ogMeta.ts
+          if git diff --cached --quiet; then
+            echo "No OG preview changes to commit."
+            exit 0
+          fi
+          VER=$(node -p 'require("./package.json").version')
+          MM=$(node -p 'require("./package.json").version.split(".").slice(0,2).join(".")')
+          git commit -m "chore(og): regenerate 1200x630 previews for v${VER} (?v=${MM}) [skip og-sync]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createBackup, getTimeTravelBookmark } from "./db-backup.mjs";
+import { checkOgFreshness } from "./generate-og-previews.mjs";
 import {
   CONFIG_PATH,
   CORE_TABLES,
@@ -191,7 +192,28 @@ function checkPreflightGates(pkgVersion) {
     );
   }
 
-  // 3. WASM freshness warning
+  // 3. OG preview freshness gate (auto-sync on minor/major staging bumps; hard gate on prod)
+  const ogStatus = checkOgFreshness(pkgVersion);
+  if (!ogStatus.ok) {
+    if (ENV_CFG.envName === "prod") {
+      throw new Error(
+        `ABORT: OG previews are stale for minor/major release ${ogStatus.majorMinor}:\n` +
+          ogStatus.issues.map((i) => `  - ${i}`).join("\n") +
+          `\nRun \`npm run og:generate\`, commit, and push before deploying production.`
+      );
+    } else if (!DRY_RUN) {
+      console.log(
+        `  ↻ OG previews stale for ${ogStatus.majorMinor} — auto-regenerating for minor/major release...`
+      );
+      runInherit("node", ["scripts/generate-og-previews.mjs", "--if-minor-or-major"]);
+    } else {
+      console.warn(
+        `  ⚠ DRY RUN: OG previews stale for ${ogStatus.majorMinor} (would auto-regenerate via \`npm run og:sync\`).`
+      );
+    }
+  }
+
+  // 4. WASM freshness warning
   const wasmPath = path.join(ROOT, "web/src/wasm/ecdlp_wasm_bg.wasm");
   if (fs.existsSync(wasmPath)) {
     const wasmMtime = fs.statSync(wasmPath).mtimeMs;

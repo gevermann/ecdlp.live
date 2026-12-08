@@ -15,7 +15,11 @@ import {
   todayUtcDate,
   type CurveId,
 } from "./curves";
-import { resolveRouteMetaTags } from "./ogMeta";
+import {
+  OG_PAIRING_IMAGE_PATH,
+  OG_PRIME_IMAGE_PATH,
+  resolveRouteMetaTags,
+} from "./ogMeta";
 import { buildSolutionEmail } from "./notify";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import { recordVerifiedSubmission } from "./db/submissions";
@@ -1139,7 +1143,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(curveMeta?.description).not.toContain("~~");
     expect(curveMeta?.description).not.toContain("zero private keys");
     expect(curveMeta?.canonicalUrl).toBe("https://ecdlp.live/curve/p256?date=2026-12-06");
-    expect(curveMeta?.imageUrl).toBe("https://ecdlp.live/og-image.png?v=7");
+    expect(curveMeta?.imageUrl).toBe(`https://ecdlp.live${OG_PRIME_IMAGE_PATH}`);
 
     const pairingCurveMeta = await resolveRouteMetaTags(
       new URL("https://ecdlp.live/curve/mnt4-126"),
@@ -1149,14 +1153,14 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(pairingCurveMeta?.title).toContain("MNT4-126");
     expect(pairingCurveMeta?.description).toContain("~2^58 ops");
     expect(pairingCurveMeta?.description).not.toContain("~~");
-    expect(pairingCurveMeta?.imageUrl).toBe("https://ecdlp.live/og-pairings.png?v=1");
+    expect(pairingCurveMeta?.imageUrl).toBe(`https://ecdlp.live${OG_PAIRING_IMAGE_PATH}`);
     expect(pairingCurveMeta?.twitterSite).toBe("@ecdlplive");
 
     const pairingsPageMeta = await resolveRouteMetaTags(
       new URL("https://ecdlp.live/pairings"),
       d1
     );
-    expect(pairingsPageMeta?.imageUrl).toBe("https://ecdlp.live/og-pairings.png?v=1");
+    expect(pairingsPageMeta?.imageUrl).toBe(`https://ecdlp.live${OG_PAIRING_IMAGE_PATH}`);
 
     const kp = makeTestEcdlp36Keypair(0x2468an, anchor.round);
     const appTestKey = createApp({
@@ -1189,7 +1193,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(proofMeta?.description).toContain("self-reported compute: 19ms");
     expect(proofMeta?.description).not.toContain("local compute");
     expect(proofMeta?.canonicalUrl).toBe(`https://ecdlp.live/proof/${created.submission.id}`);
-    expect(proofMeta?.imageUrl).toBe("https://ecdlp.live/og-image.png?v=7");
+    expect(proofMeta?.imageUrl).toBe(`https://ecdlp.live${OG_PRIME_IMAGE_PATH}`);
 
     // Verify SEO/AEO metadata coverage on /algorithms, /history, /admin, plus valid JSON-LD & AEO assets
     const algoMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/algorithms"), d1);
@@ -1212,8 +1216,24 @@ describe("Database preservation & non-destructive migration invariants", () => {
     );
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/llms.txt"))).toBe(true);
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/llms-full.txt"))).toBe(true);
-    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/og-image.png"))).toBe(true);
-    expect(fs.existsSync(path.resolve(__dirname, "../../web/public/og-pairings.png"))).toBe(true);
+    const pkg = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")
+    ) as { version: string };
+    const majorMinor = pkg.version.split(".").slice(0, 2).join(".");
+    expect(OG_PRIME_IMAGE_PATH).toBe(`/og-image.png?v=${majorMinor}`);
+    expect(OG_PAIRING_IMAGE_PATH).toBe(`/og-pairings.png?v=${majorMinor}`);
+    expect(indexHtml).toContain(`https://ecdlp.live/og-image.png?v=${majorMinor}`);
+
+    const ogManifest = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, "../../web/public/og-manifest.json"), "utf8")
+    ) as { majorMinor: string };
+    expect(ogManifest.majorMinor).toBe(majorMinor);
+
+    for (const file of ["og-image.png", "og-pairings.png"]) {
+      const pngBuf = fs.readFileSync(path.resolve(__dirname, `../../web/public/${file}`));
+      expect(pngBuf.readUInt32BE(16)).toBe(1200);
+      expect(pngBuf.readUInt32BE(20)).toBe(630);
+    }
     expect(fs.existsSync(path.resolve(__dirname, "../../web/public/site.webmanifest"))).toBe(true);
   });
 

@@ -1,0 +1,19 @@
+{
+  "majorMinor": "3.8",
+  "version": "3.8.0",
+  "generatedAtUtc": "2026-12-08T00:20:11.243Z",
+  "images": {
+    "og-image.png": {
+      "width": 1200,
+      "height": 630,
+      "bytes": 777454,
+      "sha256": "1563a8971cddcb0aa6c0f9dd079c42e5b7d8fda87725a1c916642b5590aec9c2"
+    },
+    "og-pairings.png": {
+      "width": 1200,
+      "height": 630,
+      "bytes": 753973,
+      "sha256": "b9d0beec4e8b4d216114824a0263fa45b08d9b9371559928886a8467d84a3e48"
+    }
+  }
+}
