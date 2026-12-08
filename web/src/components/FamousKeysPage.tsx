@@ -12,7 +12,13 @@ import {
 } from "@/lib/api";
 import { formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import type { CurveId } from "@worker/curves";
 import { SPECIAL_KEYS } from "@worker/specialKeys";
+
+function shortCurveName(curveId: CurveId): string {
+  if (curveId === "ed25519") return "Ed25519";
+  return CURVE_PRESENTATION[curveId].curveName;
+}
 
 interface FamousKeysPageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
@@ -131,7 +137,7 @@ export function FamousKeysPage({
                           className="sm:hidden text-xs font-medium shrink-0"
                           style={{ color: pres.accent }}
                         >
-                          {pres.curveName}
+                          {shortCurveName(item.curveId)}
                         </span>
                       </div>
 
@@ -145,7 +151,7 @@ export function FamousKeysPage({
                         style={{ color: pres.accent }}
                         className="text-[13px] font-medium whitespace-nowrap"
                       >
-                        {pres.curveName}
+                        {shortCurveName(item.curveId)}
                       </span>
                       <span className="text-xs text-ink-muted tabular whitespace-nowrap">
                         <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} />

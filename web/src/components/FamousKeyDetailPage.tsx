@@ -527,7 +527,7 @@ export function FamousKeyDetailPage({
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                 <h2 className="text-sm font-semibold text-ink">Verified proofs</h2>
                 <span className="text-ink-muted italic font-editorial">
-                  Unbroken — no validated signature recorded.
+                  No validated signature recorded.
                 </span>
               </div>
             ) : detail ? (
