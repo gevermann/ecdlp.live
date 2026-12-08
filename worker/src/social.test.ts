@@ -34,6 +34,23 @@ import {
   xWeightedLength,
   type XCredentials,
 } from "./social";
+import {
+  buildSubmissionTemplateVars,
+  CANARY_BREACH_TEMPLATES,
+  countSocialTemplates,
+  DAILY_DROP_MILESTONE_TEMPLATES,
+  DAILY_DROP_STANDARD_TEMPLATES,
+  DAILY_FIRST_MARATHON_TEMPLATES,
+  DAILY_FIRST_MODERATE_TEMPLATES,
+  FIRST_EVER_BENCHMARK_TEMPLATES,
+  FIRST_EVER_GENERAL_TEMPLATES,
+  RECORD_BENCHMARK_CURVE_TEMPLATES,
+  RECORD_BIG_LEAP_TEMPLATES,
+  RECORD_PHOTO_FINISH_TEMPLATES,
+  RECORD_SOLID_TEMPLATES,
+  RECORD_SPRINT_TEMPLATES,
+  UPCOMING_DROP_TEMPLATES,
+} from "./socialTemplates";
 
 const TEST_X_CREDS: XCredentials = {
   apiKey: "test-api-key",
@@ -781,5 +798,169 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(postedTexts[1]).toContain("ECDLP-64");
     expect(postedTexts[1]).toContain("early_solver");
     expect(postedTexts[1]).not.toMatch(/[—–]/);
+  });
+
+  it("validates all 125 situational templates for <=280 weighted chars, zero em-dashes, historical comparisons, and speedup awareness", () => {
+    expect(countSocialTemplates()).toBeGreaterThanOrEqual(110);
+
+    const checkCandidates = (candidates: string[]) => {
+      const fitted = candidates.find((c) => xWeightedLength(c) <= X_MAX_WEIGHTED_CHARS);
+      expect(fitted, `Expected at least one <=280 candidate in: ${JSON.stringify(candidates)}`).toBeTruthy();
+      for (const c of candidates) {
+        expect(c).not.toMatch(/[—–]/);
+        expect(c).not.toMatch(/blood/i);
+        expect(c).not.toContain("🩸");
+      }
+    };
+
+    const dailyVars = {
+      label: "Challenge #50",
+      challengeNum: 50,
+      round: 35981812,
+      curveCount: ALL_CURVES.length,
+      u6: "Still unbroken: ECCp-109, secp112r1, P-160, P-192, MNT4-126, BN-128 + 6 production canaries.",
+      u4: "Still unbroken: ECCp-109, secp112r1, P-160, P-192 +2 more + 6 production canaries.",
+      uShort: "12 curves remain unbroken.",
+      origin: "https://ecdlp.live",
+    };
+    for (const b of [...DAILY_DROP_STANDARD_TEMPLATES, ...DAILY_DROP_MILESTONE_TEMPLATES]) {
+      checkCandidates(b(dailyVars));
+    }
+
+    const upcomingVars = {
+      label: "Challenge #51",
+      countdown: "2h 15m",
+      round: 36010612,
+      curveCount: ALL_CURVES.length,
+      u5: "Still unbroken: ECCp-109, secp112r1, P-160, P-192, MNT4-126 +1 more + 6 production canaries.",
+      u3: "Still unbroken: ECCp-109, secp112r1, P-160 +3 more + 6 production canaries.",
+      origin: "https://ecdlp.live",
+    };
+    for (const b of UPCOMING_DROP_TEMPLATES) {
+      checkCandidates(b(upcomingVars));
+    }
+
+    // Worst-case long handle + compute note + historical benchmark curve (ECCp-109, secp112r1, BLS12-381)
+    const historicVars = buildSubmissionTemplateVars({
+      curveId: "secp112r1",
+      handle: "cryptographic_marathoner",
+      solveMs: 42_000_000,
+      computeMs: 39_500_000,
+      previousRecordSolveMs: 250_000_000,
+      utcDate: "2026-12-08",
+      currentUtcDate: "2026-12-08",
+      challengeLabel: "Challenge #3",
+      round: 34628212,
+      proofUrl: "https://ecdlp.live/proof/999999",
+    });
+
+    for (const b of [
+      ...FIRST_EVER_BENCHMARK_TEMPLATES,
+      ...FIRST_EVER_GENERAL_TEMPLATES,
+      ...RECORD_BIG_LEAP_TEMPLATES,
+      ...RECORD_BENCHMARK_CURVE_TEMPLATES,
+      ...RECORD_SOLID_TEMPLATES,
+      ...RECORD_PHOTO_FINISH_TEMPLATES,
+      ...RECORD_SPRINT_TEMPLATES,
+      ...DAILY_FIRST_MODERATE_TEMPLATES,
+      ...DAILY_FIRST_MARATHON_TEMPLATES,
+    ]) {
+      checkCandidates(b(historicVars));
+    }
+
+    const breachVars = buildSubmissionTemplateVars({
+      curveId: "bls12-381",
+      handle: "quantum_canary_tester",
+      solveMs: 18_000_000,
+      computeMs: 12_000_000,
+      previousRecordSolveMs: null,
+      utcDate: "2026-12-08",
+      currentUtcDate: "2026-12-08",
+      challengeLabel: "Challenge #3",
+      round: 34628212,
+      proofUrl: "https://ecdlp.live/proof/1000000",
+    });
+    for (const b of CANARY_BREACH_TEMPLATES) {
+      checkCandidates(b(breachVars));
+    }
+
+    // Verify historical comparison appears automatically for ECCp-109, secp112r1, and massive speedup on SS-256
+    const eccp109First = composeSubmissionTweet(
+      "first_ever",
+      {
+        submissionId: 3001,
+        curveId: "eccp-109",
+        round: 34628212,
+        utcDate: "2026-12-08",
+        handle: "cluster_alice",
+        solveMs: 14 * 3_600_000,
+        computeMs: null,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isFirstEver: true,
+        isAllTimeRecord: true,
+        previousRecordSolveMs: null,
+        isProductionBreach: false,
+      },
+      "https://ecdlp.live",
+      { currentUtcDate: "2026-12-08" }
+    );
+    expect(eccp109First).toMatch(/549 days|10,000 PCs/);
+
+    const secp112First = composeSubmissionTweet(
+      "first_ever",
+      {
+        submissionId: 3002,
+        curveId: "secp112r1",
+        round: 34628212,
+        utcDate: "2026-12-08",
+        handle: "ps3_nostalgia",
+        solveMs: 18 * 3_600_000,
+        computeMs: null,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isFirstEver: true,
+        isAllTimeRecord: true,
+        previousRecordSolveMs: null,
+        isProductionBreach: false,
+      },
+      "https://ecdlp.live",
+      { currentUtcDate: "2026-12-08" }
+    );
+    expect(secp112First).toMatch(/PS3|PlayStation 3/);
+
+    const ss256Leap = composeSubmissionTweet(
+      "all_time_record",
+      {
+        submissionId: 2481,
+        curveId: "ss-256",
+        round: 34628212,
+        utcDate: "2026-12-08",
+        handle: "Hatted_Magi",
+        solveMs: 428_872,
+        computeMs: null,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isFirstEver: false,
+        isAllTimeRecord: true,
+        previousRecordSolveMs: 81_073_514,
+        isProductionBreach: false,
+      },
+      "https://ecdlp.live",
+      { currentUtcDate: "2026-12-08" }
+    );
+    expect(ss256Leap).toContain("189x");
+
+    // Milestone Challenge #50 triggers a distinct milestone template
+    const allUnsolved = ALL_CURVES.filter((c) => !c.browserSolvable).map((c) => c.id);
+    const milestone50 = composeDailyDropTweet({
+      utcDate: "2027-01-24", // 49 days after 2026-12-06 => Challenge #50
+      round: 35981812,
+      unsolvedCurveIds: allUnsolved,
+      publicOrigin: "https://ecdlp.live",
+      currentUtcDate: "2027-01-24",
+    });
+    expect(milestone50).toContain("Challenge #50");
+    expect(milestone50).not.toMatch(/[—–]/);
   });
 });
