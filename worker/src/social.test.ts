@@ -28,11 +28,15 @@ import {
   composeUpcomingChallengeDraft,
   extractXConfig,
   maybePostDailyDropToX,
+  maybePostSubmissionToX,
   percentEncode,
   postTweetWithOAuth2,
   readXOAuth2Token,
+  requiresManualXReview,
+  retryXPostById,
   saveXOAuth2Token,
   X_DAILY_FIRST_SOLVE_MIN_RECORD_MS,
+  X_MANUAL_REVIEW_MIN_SECURITY_BITS,
   X_MAX_WEIGHTED_CHARS,
   X_OAUTH2_TOKEN_ENDPOINT,
   X_TWEET_ENDPOINT,
@@ -967,6 +971,132 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     });
     expect(milestone50).toContain("Challenge #50");
     expect(milestone50).not.toMatch(/[—–]/);
+
+    // Upcoming frontier milestone curves include accurate historical anchors and stay <=280 chars
+    for (const [cid, expectedPattern] of [
+      ["mnt4-126", /ordinary|k=4|503-bit/i],
+      ["ss-320", /640-bit|595-bit/i],
+      ["ss-384", /768-bit|384-bit/i],
+      ["bn-128", /114-bit|2\^64/i],
+    ] as const) {
+      const msg = composeSubmissionTweet(
+        "first_ever",
+        {
+          submissionId: 4000,
+          curveId: cid,
+          round: 34628212,
+          utcDate: "2026-12-08",
+          handle: "frontier_solver",
+          solveMs: 36 * 3_600_000,
+          computeMs: 28 * 3_600_000,
+          dailyRank: 1,
+          isFirstBlood: true,
+          isFirstEver: true,
+          isAllTimeRecord: true,
+          previousRecordSolveMs: null,
+          isProductionBreach: false,
+        },
+        "https://ecdlp.live",
+        { currentUtcDate: "2026-12-08" }
+      );
+      expect(xWeightedLength(msg), `${cid} tweet length`).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+      expect(msg, `${cid} benchmark context`).toMatch(expectedPattern);
+      expect(msg).not.toMatch(/[—–]/);
+    }
+  });
+
+  it("holds >=80-bit anomaly curves (P-160, P-192) and all production canaries for independent review before posting to X", async () => {
+    expect(X_MANUAL_REVIEW_MIN_SECURITY_BITS).toBe(80);
+    // Below 80-bit effective security auto-posts normally
+    for (const autoCurve of ["ecdlp-64", "ecdlp-96", "eccp-109", "secp112r1", "ss-256", "mnt4-126", "ss-320", "ss-384", "bn-128"] as const) {
+      expect(requiresManualXReview(autoCurve), `${autoCurve} should auto-post`).toBe(false);
+    }
+    // >= 80-bit and production canaries MUST hold for human verification
+    for (const heldCurve of ["p160", "p192", "ed25519", "secp256k1", "p256", "p384", "bn254", "bls12-381"] as const) {
+      expect(requiresManualXReview(heldCurve), `${heldCurve} should require manual review`).toBe(true);
+    }
+
+    const { d1 } = createSqliteTestD1();
+    const cfg = extractXConfig(
+      {
+        ENVIRONMENT: "production",
+        PUBLIC_ORIGIN: "https://ecdlp.live",
+        X_POSTING_ENABLED: "true",
+        X_ACCOUNT_HANDLE: "ecdlplive",
+        X_API_KEY: TEST_X_CREDS.apiKey,
+        X_API_SECRET: TEST_X_CREDS.apiSecret,
+        X_ACCESS_TOKEN: TEST_X_CREDS.accessToken,
+        X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
+      },
+      "https://ecdlp.live"
+    );
+
+    const posted: string[] = [];
+    const mockFetch: typeof fetch = async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as { text?: string };
+      posted.push(parsed.text ?? "");
+      return new Response(JSON.stringify({ data: { id: `approved_${posted.length}` } }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    // 1. P-160 first-ever break queues as skipped/held even with live X credentials
+    const p160Res = await maybePostSubmissionToX(
+      d1,
+      cfg,
+      {
+        submissionId: 5001,
+        curveId: "p160",
+        round: 34628212,
+        utcDate: "2026-12-08",
+        handle: "anomaly_check",
+        solveMs: 7_200_000,
+        computeMs: null,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isFirstEver: true,
+        isAllTimeRecord: true,
+        previousRecordSolveMs: null,
+        isProductionBreach: false,
+      },
+      mockFetch
+    );
+    expect(p160Res?.outcome).toBe("skipped");
+    expect(p160Res?.error).toContain("independent offline verification");
+    expect(posted).toHaveLength(0);
+
+    // 2. BN254 production canary breach ALSO queues as held (blast radius stays scoped in draft)
+    const bn254Res = await maybePostSubmissionToX(
+      d1,
+      cfg,
+      {
+        submissionId: 5002,
+        curveId: "bn254",
+        round: 34628212,
+        utcDate: "2026-12-08",
+        handle: "canary_auditor",
+        solveMs: 14_400_000,
+        computeMs: null,
+        dailyRank: 1,
+        isFirstBlood: true,
+        isFirstEver: true,
+        isAllTimeRecord: true,
+        previousRecordSolveMs: null,
+        isProductionBreach: true,
+      },
+      mockFetch
+    );
+    expect(bn254Res?.outcome).toBe("skipped");
+    expect(bn254Res?.text).toContain("CANARY BREACH: BN254");
+    expect(bn254Res?.text).toContain("pairing-specific");
+    expect(posted).toHaveLength(0);
+
+    // 3. After operator independently verifies bundle, /admin "Post now" (retryXPostById) publishes cleanly
+    const approved = await retryXPostById(d1, cfg, bn254Res!.postId!, mockFetch);
+    expect(approved.ok).toBe(true);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toContain("CANARY BREACH: BN254");
   });
 
   it("wakes early before 00:00 UTC, targets the upcoming day, sleeps until beacon drop, retries transient early 404s, and stays idempotent on fallback cron", async () => {

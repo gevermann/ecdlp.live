@@ -110,7 +110,19 @@ export const X_FREE_TIER_MONTHLY_LIMIT = 500;
  * are muted for routine daily first-solve tweets to prevent noisy 00:00 UTC bursts.
  */
 export const X_DAILY_FIRST_SOLVE_MIN_RECORD_MS = 10 * 60 * 1000;
+/**
+ * Anomaly & canary safety gate: curves at or above 80 bits of effective classical security
+ * (P-160, P-192, BN254, BLS12-381, Ed25519, secp256k1, P-256, P-384) NEVER auto-publish to X.
+ * They queue in `x_posts` as `skipped` (held for independent offline bundle verification) so
+ * an operator can audit with a separate verifier before clicking "Post now" in /admin.
+ */
+export const X_MANUAL_REVIEW_MIN_SECURITY_BITS = 80;
 const OAUTH2_REFRESH_SKEW_MS = 5 * 60 * 1000;
+
+export function requiresManualXReview(curveId: CurveId): boolean {
+  const meta = getCurveMeta(curveId);
+  return meta.belowProductionLine || meta.effectiveSecurityBits >= X_MANUAL_REVIEW_MIN_SECURITY_BITS;
+}
 
 /**
  * Extracts X posting configuration from Worker env bindings.
@@ -885,6 +897,7 @@ export async function dispatchXPost(
     round?: number | null;
     submissionId?: number | null;
     text: string;
+    holdReason?: string | null;
   },
   fetchImpl: typeof fetch = fetch
 ): Promise<XDispatchResult> {
@@ -919,6 +932,24 @@ export async function dispatchXPost(
     }
 
     const postId = reserve.id;
+
+    if (params.holdReason) {
+      await db
+        .prepare("UPDATE x_posts SET status = 'skipped', error_message = ? WHERE id = ?")
+        .bind(params.holdReason.slice(0, 500), postId)
+        .run();
+      console.log(
+        JSON.stringify({
+          event: "x_post_held_for_review",
+          postId,
+          kind: params.kind,
+          curveId: params.curveId ?? null,
+          reason: params.holdReason,
+        })
+      );
+      return { outcome: "skipped", postId, tweetId: null, error: params.holdReason, text: params.text };
+    }
+
     const authStatus = await resolveXAuthStatus(db, cfg);
 
     if (!cfg.enabled || !authStatus.configured) {
@@ -1003,6 +1034,9 @@ export async function maybePostSubmissionToX(
     input,
     cfg.publicOrigin
   );
+  const holdReason = requiresManualXReview(input.curveId)
+    ? `Held for independent offline verification (${input.curveId}, >=${X_MANUAL_REVIEW_MIN_SECURITY_BITS}b effective security). Audit /api/proof/${input.submissionId}/bundle with scripts/independent-verify-bundle.py before clicking Post now.`
+    : null;
   return dispatchXPost(
     db,
     cfg,
@@ -1013,6 +1047,7 @@ export async function maybePostSubmissionToX(
       round: input.round,
       submissionId: input.submissionId,
       text,
+      holdReason,
     },
     fetchImpl
   );

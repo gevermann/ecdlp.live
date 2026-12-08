@@ -677,7 +677,7 @@ export function AdminPage() {
                 </span>
               </div>
               <p className="text-xs text-ink-subtle">
-                Auto-posts daily 00:00 UTC drops (always ahead of solve alerts), historic first-ever breaks on unsolved challenges, daily first solves for curves with &ge;10m records, all-time records, and canary alerts. In-browser curves are muted.
+                Auto-posts daily 00:00 UTC drops (always ahead of solve alerts), first-ever breaks, daily first solves for curves with &ge;10m records, and all-time records below 80-bit effective security. In-browser curves are muted; &ge;80-bit curves (P-160+) and production canaries queue here for independent verification before posting.
               </p>
             </div>
 

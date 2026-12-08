@@ -20,44 +20,44 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     shortBenchmark: "2^48 ops, multi-GPU territory",
   },
   "eccp-109": {
-    benchmarkNote: "Certicom's 2002 ECCp-109 world record took 549 days across ~10,000 PCs.",
-    shortBenchmark: "2002 record took 549 days on ~10,000 PCs",
+    benchmarkNote: "Certicom's 1997 ECCp-109 challenge took 549 days across ~10,000 volunteers' PCs in 2002.",
+    shortBenchmark: "2002 record: 549 days on ~10,000 PCs",
   },
   secp112r1: {
-    benchmarkNote: "The 2009 secp112r1 record took ~6 months on 200 PlayStation 3 consoles.",
-    shortBenchmark: "2009 record took ~6 months on 200 PS3s",
+    benchmarkNote: "EPFL and Microsoft Research's 2009 secp112r1 record took ~6 months (3.5 months continuous) on 200 PS3s.",
+    shortBenchmark: "2009 EPFL/MSR record: ~6 months on 200 PS3s",
   },
   p160: {
-    benchmarkNote: "At 2^80 ops, P-160 is roughly 16,000x harder than 2009's 200-PS3 secp112r1 record and has never been broken in public.",
-    shortBenchmark: "~16,000x beyond 2009's PS3 record",
+    benchmarkNote: "At 2^80 ops (~16.8M x harder than secp112r1), P-160 sits far beyond public classical hardware and has never been broken publicly.",
+    shortBenchmark: "2^80 ops (~16.8M x secp112r1, never broken publicly)",
   },
   p192: {
-    benchmarkNote: "Retired NIST P-192 (~2^96 ops) has never been broken publicly and sits near BN254's exTNFS frontier.",
-    shortBenchmark: "retired NIST TLS curve (~2^96 ops)",
+    benchmarkNote: "Retired NIST P-192 (2^96 ops) has never been broken publicly and sits near BN254's exTNFS estimate.",
+    shortBenchmark: "retired NIST P-192 (2^96 ops, never broken)",
   },
   "ss-192": {
-    benchmarkNote: "Direct rho on SS-192 would cost ~2^95 ops, yet the Tate pairing collapses it into a 384-bit F_{p^2}* log.",
-    shortBenchmark: "Tate pairing cuts 2^95 rho to 384-bit F_{p^2}*",
+    benchmarkNote: "Direct rho on SS-192 would cost 2^95 ops, yet the Tate pairing drops it to ~2^42 NFS precomp in 384-bit F_{p^2}* plus fast daily descent.",
+    shortBenchmark: "384-bit F_{p^2}* NFS (~2^42 precomp + daily descent)",
   },
   "ss-256": {
-    benchmarkNote: "Direct rho on SS-256 would cost ~2^127 ops like secp256k1, yet the Tate pairing drops it to a 512-bit F_{p^2}* NFS problem.",
-    shortBenchmark: "Tate pairing cuts 2^127 rho to 512-bit F_{p^2}*",
+    benchmarkNote: "Direct rho on SS-256 would cost 2^127 ops like secp256k1, yet the Tate pairing drops it to ~2^49 NFS precomp in 512-bit F_{p^2}* plus daily descent.",
+    shortBenchmark: "512-bit F_{p^2}* NFS (~2^49 precomp + daily descent)",
   },
   "mnt4-126": {
-    benchmarkNote: "MNT4-126 is the first ordinary pairing curve on the ladder: 2^63 rho on G1 vs 4D exTNFS in a 503-bit F_{p^4}* target field.",
-    shortBenchmark: "ordinary k=4 curve, 503-bit 4D exTNFS",
+    benchmarkNote: "First ordinary pairing curve on the ladder (MNT4 k=4, recursive SNARK family): 2^63 curve rho vs ~2^52 degree-4 NFS precomp in 503-bit F_{p^4}*.",
+    shortBenchmark: "first ordinary k=4 curve, 503-bit F_{p^4}* NFS",
   },
   "ss-320": {
-    benchmarkNote: "At a 640-bit F_{p^2}* target field (~2^55 NFS), SS-320 pushes past the 2015 595-bit F_{p^2}* literature record despite a 318-bit subgroup order.",
+    benchmarkNote: "318-bit subgroup bigger than secp256k1, yet k=2 collapses it into 640-bit F_{p^2}* NFS (~2^55 precomp), past 2015's 595-bit F_{p^2} record.",
     shortBenchmark: "640-bit F_{p^2}* (~2^55 NFS), past 2015's 595-bit record",
   },
   "ss-384": {
-    benchmarkNote: "Direct rho on SS-384 would cost ~2^191 ops like NIST P-384, yet the Tate pairing collapses it to a 768-bit F_{p^2}* NFS problem (~2^60 NFS).",
-    shortBenchmark: "768-bit F_{p^2}* (~2^60 NFS) vs 2^191 direct rho",
+    benchmarkNote: "Same 384-bit curve size as NIST P-384, yet k=2 collapses it into 768-bit F_{p^2}* NFS (~2^60 precomp) instead of 2^191 rho.",
+    shortBenchmark: "384-bit size, 768-bit F_{p^2}* NFS (~2^60 precomp)",
   },
   "bn-128": {
-    benchmarkNote: "With k=12 pushing the target field to 1,536 bits, BN-128 restores 2^64 curve rho as the bottleneck (~256x beyond 2009's PS3 record).",
-    shortBenchmark: "2^64 curve rho, ~256x beyond 2009's PS3 record",
+    benchmarkNote: "With k=12 pushing the target field to 1,536 bits, 2^64 curve rho is the bottleneck again, 14 bits past 2017's 114-bit BN prime-field world record.",
+    shortBenchmark: "2^64 curve rho, 14 bits past 2017's 114-bit BN record",
   },
   ed25519: {
     benchmarkNote: "Curve25519 / Ed25519 (~2^126 ops) secures SSH, Signal, WireGuard, and TLS key exchange.",
@@ -80,9 +80,9 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     productionScope: "high-assurance TLS and CNSA 1.0",
   },
   bn254: {
-    benchmarkNote: "BN254 (~2^100 exTNFS in 3,044-bit F_{p^12}*) powers Ethereum EIP-196/197 and Groth16 zk-SNARKs.",
-    shortBenchmark: "Ethereum EIP-196/197 and Groth16",
-    productionScope: "Ethereum EIP-196/197 and Groth16 zk-SNARKs",
+    benchmarkNote: "BN254 (~2^100 exTNFS in 3,044-bit F_{p^12}*) powers Ethereum EIP-196/197 and Groth16 zk-SNARKs (pairing-specific; distinct from secp256k1/TLS).",
+    shortBenchmark: "Ethereum EIP-196/197 and Groth16 (pairing-specific)",
+    productionScope: "Ethereum EIP-196/197 and Groth16 (pairing-specific, not secp256k1/TLS)",
   },
   "bls12-381": {
     benchmarkNote: "BLS12-381 (~2^124 SexTNFS in 4,569-bit F_{p^12}*) secures Ethereum consensus, Zcash, and the very drand beacons powering ecdlp.live.",
@@ -779,7 +779,8 @@ export const UPCOMING_DROP_TEMPLATES: readonly TweetCandidateBuilder<UpcomingTem
  */
 export const CANARY_BREACH_TEMPLATES: readonly TweetCandidateBuilder<SubmissionTemplateVars>[] = [
   (v) => [
-    `CANARY BREACH: ${v.curveName} (${v.bits}-bit, ${v.work}) has been broken.${v.benchmark?.productionScope ? ` Protects ${v.benchmark.productionScope}.` : ""}\n\n${v.handle} submitted a verified proof for ${v.challengeLabel} (drand #${v.round}) in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `CANARY BREACH: ${v.curveName} (${v.bits}-bit, ${v.work}) has been broken.${v.benchmark?.productionScope ? ` Scope: ${v.benchmark.productionScope}.` : ""}\n\n${v.handle} submitted an independently audited proof for ${v.challengeLabel} (drand #${v.round}) in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `CANARY BREACH: ${v.curveName} (${v.work}) broken by ${v.handle} in ${v.solveStr} (${v.challengeLabel}, drand #${v.round}).${v.benchmark?.shortBenchmark ? ` ${v.benchmark.shortBenchmark}.` : ""}\n\nProof: ${v.proofUrl}`,
     `CANARY BREACH: ${v.curveName} broken by ${v.handle} in ${v.solveStr} (${v.challengeLabel}, drand #${v.round}).\n\nProof: ${v.proofUrl}`,
   ],
 ];
