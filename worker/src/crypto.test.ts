@@ -106,13 +106,13 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker parity & 33-curve coverage", () => {
-  it("derives valid NUMS public keys on all 33 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
-    expect(ALL_CURVES.length).toBe(33);
-    expect(PRIME_LADDER_CURVES.length).toBe(17);
+describe("Rust WASM <-> TypeScript Worker parity & 34-curve coverage", () => {
+  it("derives valid NUMS public keys on all 34 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
+    expect(ALL_CURVES.length).toBe(34);
+    expect(PRIME_LADDER_CURVES.length).toBe(18);
     expect(PAIRING_LADDER_CURVES.length).toBe(11);
     expect(AUXILIARY_CURVES.map((c) => c.id)).toEqual([
-      "eccp-109",
+      "ss-256",
       "ss-320",
       "ss-384",
       "fourq",
@@ -132,6 +132,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 33-curve coverage", () => {
     expect(ALL_CURVES.some((c) => c.id === "ss-36")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ss-52")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ss-128")).toBe(true);
+    expect(ALL_CURVES.some((c) => c.id === "bn-96")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ss-320")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "cp3-240")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "mnt6-159")).toBe(true);
@@ -174,7 +175,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 33-curve coverage", () => {
     }
   });
 
-  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 33 curves and official Appendix J.1.1 P-256", () => {
+  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 34 curves and official Appendix J.1.1 P-256", () => {
     // 1. Official RFC 9380 Appendix J.1.1 P-256 test vector ("abc") via our generic BigInt SSWU implementation
     const p256P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
     const p256A = p256P - 3n;
@@ -371,6 +372,14 @@ describe("Rust WASM <-> TypeScript Worker parity & 33-curve coverage", () => {
         uncompressedHex: "044f094fca8fdd1ffb6aef47fe8088123b694b319134d05a032a9e750b878f3b5fba988dd2913f34c853a337140d2256c7",
         xHex: "4f094fca8fdd1ffb6aef47fe8088123b694b319134d05a03",
         yHex: "2a9e750b878f3b5fba988dd2913f34c853a337140d2256c7",
+        x25519UHex: null,
+      },
+      {
+        curveId: "bn-96" as const,
+        compressedHex: "0213013b232aece08df8a8adbd",
+        uncompressedHex: "0413013b232aece08df8a8adbd3bd8394da24db15b4c1dbd26",
+        xHex: "13013b232aece08df8a8adbd",
+        yHex: "3bd8394da24db15b4c1dbd26",
         x25519UHex: null,
       },
       {
@@ -953,6 +962,16 @@ const RUST_TWELVE_CURVE_TEST_VECTORS = [
     malSigHex: "1a5aa0513a2937521cb65f36aaf08ad63f4d4393287af3151a2fd99a620d289e000c7f68259f45d00582272adf7bd1ee",
   },
   {
+    curveId: "bn-96" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "023891fff566e73eb87169e6e4",
+    pubUncomp: "043891fff566e73eb87169e6e40a1363dde0cbd910f491a708",
+    wrongPubComp: "037d31ef1016f3c493e48103fe",
+    sigHex: "1221b907881ae0526f71988716d57859f1d1e59a30446691",
+    malSigHex: "1221b907881ae0526f719887693963d9407820038cae3af4",
+  },
+  {
     curveId: "ss-256" as const,
     round: 34570612,
     handle: "sig_test",
@@ -1114,8 +1133,8 @@ const RUST_TWELVE_CURVE_TEST_VECTORS = [
   },
 ];
 
-describe("All 33 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
-  it("validates every curve (33/33) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
+describe("All 34 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
+  it("validates every curve (34/34) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
     expect(RUST_TWELVE_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
 
     for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {

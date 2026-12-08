@@ -627,8 +627,10 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     const satoshiHof = hofJson.specialKeyRecords.find((s) => s.slug === "satoshi-genesis");
     expect(satoshiHof?.totalSolves).toBe(1);
     expect(satoshiHof?.firstBreak?.handle).toBe("auditor_1");
+    const ss256Hof = hofJson.curveRecords.find((c) => c.curveId === "ss-256");
+    expect(ss256Hof?.auxiliary).toBe(true);
     const eccpHof = hofJson.curveRecords.find((c) => c.curveId === "eccp-109");
-    expect(eccpHof?.auxiliary).toBe(true);
+    expect(eccpHof?.auxiliary).toBe(false);
   });
 
   it("resolves OG meta cleanly for /vault and /vault/:slug and issues HTTP 301 from legacy /famous* and /special*", async () => {

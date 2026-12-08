@@ -597,7 +597,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     expect(body.history[29].solveCount).toBe(55);
   });
 
-  it("materializes all 33 daily_challenges keys on /api/history and serves slim /api/overview (<11.5 KB)", async () => {
+  it("materializes all 34 daily_challenges keys on /api/history and serves slim /api/overview (<11.5 KB)", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     seedBeacon(rawDb, "2026-12-05");
 
@@ -3079,7 +3079,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
       "mnt6-159",
     ]);
 
-    // Verify all 33 curves decode cleanly from a full 33-bit mask (including bit 32 = 2^32 for fourq)
+    // Verify all 34 curves decode cleanly from a full 34-bit mask (including bit 32 = 2^32 for fourq and bit 33 = 2^33 for bn-96)
     const allMask = Object.values(CURVE_BITMASK).reduce((acc, bit) => acc + bit, 0);
     expect(decodeCurveBitmask(allMask)).toHaveLength(ALL_CURVES.length);
   });
@@ -3190,5 +3190,77 @@ describe("Database preservation & non-destructive migration invariants", () => {
       expect(body.curve.publicKey.compressedHex).toBe(expectedPk.compressedHex);
       expect(body.curve.publicKey.derivationVersion).toBe(H2C_DERIVATION_VERSION);
     }
+  });
+
+  it("upgrades a seeded 0024 database cleanly through 0025 and supports bn-96 submissions and bitmask 8589934592", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0024");
+    expect(pre).toHaveLength(24);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const seed36 = await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "bn96_mig",
+      signatureHex: "0102030405060708090a",
+      publicKeyHex: "020000000001",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 2000,
+      solveMs: 2000,
+      computeMs: 50,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seed36.status).toBe("created");
+
+    // Pre-0025 trigger must reject 'bn-96'
+    expect(() =>
+      rawDb
+        .prepare(
+          `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+           VALUES ('bn-96', ?, '2026-12-06', 'bn96_mig', 'deadbeef', '023891', 1796515209000, 9000)`
+        )
+        .run(anchor.round)
+    ).toThrow(/Invalid curve_id/);
+
+    // Apply 0025 in-place (trigger swap only, zero table rebuild)
+    const applied0025 = applyMigrations("0025");
+    expect(applied0025).toEqual(["0025_add_bn96.sql"]);
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    const recBn96 = await recordVerifiedSubmission(d1, {
+      curveId: "bn-96",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "bn96_mig",
+      signatureHex: "1221b907881ae0526f71988716d57859f1d1e59a30446691",
+      publicKeyHex: "023891fff566e73eb87169e6e4",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 7000,
+      solveMs: 7000,
+      computeMs: 3500,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(recBn96.status).toBe("created");
+
+    const stats = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'bn96_mig'")
+      .get() as { curves_broken_mask: number; curves_broken_count: number };
+    expect(stats).toEqual({
+      curves_broken_mask: CURVE_BITMASK["ecdlp-36"] + CURVE_BITMASK["bn-96"],
+      curves_broken_count: 2,
+    });
+    expect(CURVE_BITMASK["bn-96"]).toBe(8589934592);
+    expect(decodeCurveBitmask(stats.curves_broken_mask)).toEqual(["ecdlp-36", "bn-96"]);
   });
 });

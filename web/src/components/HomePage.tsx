@@ -139,7 +139,7 @@ export function HomePage({
   const skeletonAboveCount = trackMetaList.filter((c) => !c.belowProductionLine).length;
   const skeletonBelowCount = trackMetaList.filter((c) => c.belowProductionLine).length;
 
-  // Select the single biggest verified achievement across all 33 curves:
+  // Select the single biggest verified achievement across all 34 curves:
   // production breaches take top priority; otherwise highest effective security work
   // (shared /264 log2 scale), breaking ties by most recent verification timestamp, then bit width.
   const latestBiggestAchievement = useMemo(() => {

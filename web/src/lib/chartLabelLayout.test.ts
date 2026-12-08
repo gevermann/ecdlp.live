@@ -167,6 +167,7 @@ describe("placeChartLabels", () => {
       { id: "ss-256", text: "SS-256", bits: 49, sec: 428.872 },
     ];
     const unbrokenPairing = [
+      { id: "bn-96", text: "BN-96", bits: 47 },
       { id: "mnt4-126", text: "MNT4-126", bits: 52 },
       { id: "ss-320", text: "SS-320", bits: 55 },
       { id: "cp3-240", text: "CP3-240", bits: 57 },
@@ -245,6 +246,7 @@ describe("placeChartLabels", () => {
       { id: "ss-52", text: "SS-52", bits: 26 },
       { id: "ss-128", text: "SS-128", bits: 34 },
       { id: "ss-192", text: "SS-192", bits: 42 },
+      { id: "bn-96", text: "BN-96", bits: 47 },
       { id: "ss-256", text: "SS-256", bits: 49 },
       { id: "mnt4-126", text: "MNT4-126", bits: 52 },
       { id: "ss-320", text: "SS-320", bits: 55 },

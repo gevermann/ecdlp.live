@@ -379,6 +379,22 @@ impl BigWeierstrassCurve {
                 gx: from_hex("04"),
                 gy: from_hex("27cc58d0b2b6f0ef1e7b37ca08eb4b342d81f3f2cf9670736e87ce747e8c9a547382ab5d6e82546290e932ebcb5b2e7f"),
             }),
+            // Barreto-Naehrig k=12 solvable stepping stone: u = 0x57e4b3, y^2 = x^3 + 3, G1 = (1, 2)
+            CurveId::Bn96 => Some(Self {
+                id,
+                coord_bytes: 12,
+                scalar_bytes: 12,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: 1,
+                h2c_l_bytes: 28,
+                p: from_hex("800edc33324abaad30caa07b"),
+                a: BigUint::zero(),
+                b: BigUint::from(3u32),
+                n: from_hex("800edc33324a059dbcf2a185"),
+                h: BigUint::one(),
+                gx: BigUint::one(),
+                gy: BigUint::from(2u32),
+            }),
             // Barreto-Naehrig k=12 mini-BN254 curve: u = 0x57e22f91, y^2 = x^3 + 3, G1 = (1, 2)
             CurveId::Bn128 => Some(Self {
                 id,
@@ -693,6 +709,7 @@ mod tests {
             (CurveId::P521, 0x778899aabbccddeeu64),
             (CurveId::Ss128, 0x123456789abcdef1u64),
             (CurveId::Ss192, 0x13579bdf2468ace1u64),
+            (CurveId::Bn96, 0x2468ace013579bdfu64),
             (CurveId::Ss256, 0x2468ace113579bdfu64),
             (CurveId::Mnt4126, 0x3141592653589793u64),
             (CurveId::Ss320, 0x3579bdf02468ace1u64),

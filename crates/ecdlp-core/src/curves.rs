@@ -50,6 +50,8 @@ pub enum CurveId {
     Ss128,
     #[serde(rename = "ss-192")]
     Ss192,
+    #[serde(rename = "bn-96")]
+    Bn96,
     #[serde(rename = "ss-256")]
     Ss256,
     #[serde(rename = "mnt4-126")]
@@ -97,6 +99,7 @@ impl CurveId {
             CurveId::Ss52 => "ss-52",
             CurveId::Ss128 => "ss-128",
             CurveId::Ss192 => "ss-192",
+            CurveId::Bn96 => "bn-96",
             CurveId::Ss256 => "ss-256",
             CurveId::Mnt4126 => "mnt4-126",
             CurveId::Ss320 => "ss-320",
@@ -135,6 +138,7 @@ impl CurveId {
             "ss-52" => Some(CurveId::Ss52),
             "ss-128" => Some(CurveId::Ss128),
             "ss-192" => Some(CurveId::Ss192),
+            "bn-96" => Some(CurveId::Bn96),
             "ss-256" => Some(CurveId::Ss256),
             "mnt4-126" => Some(CurveId::Mnt4126),
             "ss-320" => Some(CurveId::Ss320),
@@ -593,6 +597,20 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "384-bit supersingular curve: 191-bit curve rho collapses to ~2^60 NFS precomp in 768-bit GF(p^2)",
+    },
+    CurveSpec {
+        id: CurveId::Bn96,
+        display_name: "BN-96",
+        alias: "Barreto-Naehrig k=12 (96b p, 1141b GF(p^12))",
+        tier: "stepping",
+        bits: 96,
+        coord_bytes: 12,
+        sig_bytes: 24,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^47 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Solvable k=12 BN stepping stone (u = 0x57e4b3): ~2^47 GLV+neg G1 rho vs. ~2^62 GT NFS",
     },
     CurveSpec {
         id: CurveId::Bn128,

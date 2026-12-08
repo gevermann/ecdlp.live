@@ -312,8 +312,8 @@ mod tests {
     use crate::curves::ALL_CURVES;
 
     #[test]
-    fn test_derive_all_33_curves_rfc9380_for_live_beacon() {
-        assert_eq!(ALL_CURVES.len(), 33);
+    fn test_derive_all_34_curves_rfc9380_for_live_beacon() {
+        assert_eq!(ALL_CURVES.len(), 34);
         let rand: [u8; 32] = hex::decode(
             "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1",
         )
@@ -337,6 +337,13 @@ mod tests {
             }
             if spec.id == CurveId::Ss192 {
                 assert_eq!(pk.compressed_hex, "034f094fca8fdd1ffb6aef47fe8088123b694b319134d05a03");
+            }
+            if spec.id == CurveId::Bn96 {
+                assert_eq!(pk.compressed_hex, "0213013b232aece08df8a8adbd");
+                assert_eq!(
+                    pk.uncompressed_hex.as_deref(),
+                    Some("0413013b232aece08df8a8adbd3bd8394da24db15b4c1dbd26")
+                );
             }
             if spec.id == CurveId::Ss256 {
                 assert_eq!(pk.compressed_hex, "03aa236f1560b9f1bea96f33d103c27c11663928d3cc5be81936f62380a8a05b83");

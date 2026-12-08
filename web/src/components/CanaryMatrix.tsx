@@ -57,8 +57,8 @@ export function CanaryMatrix({
     const workUnit = curve.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
     // Open-paper tier breath between Sprint -> Marathon and Marathon -> Legacy
     const isTierBoundary = isPairingTrack
-      ? curve.id === "ss-128" || curve.id === "ss-256"
-      : curve.id === "ecdlp-80" || curve.id === "secp112r1";
+      ? curve.id === "ss-128" || curve.id === "mnt4-126"
+      : curve.id === "ecdlp-80" || curve.id === "eccp-109";
 
     const meterTooltip = p.secondaryFrontLabel
       ? `Effective classical security: ${p.log2Work}-bit on shared /${SHARED_LOG2_SCALE_MAX} log2 scale (${p.secondaryFrontLabel}).`

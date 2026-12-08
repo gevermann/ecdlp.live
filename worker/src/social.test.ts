@@ -847,7 +847,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       round: 35981812,
       curveCount: ALL_CURVES.length,
       primeCount: 20,
-      pairingCount: 13,
+      pairingCount: 14,
       hardestPrimeName: "P-521",
       u6: "Still unbroken: ECCp-109, secp112r1, P-160, P-192, MNT4-126, BN-128 + 6 production canaries.",
       u4: "Still unbroken: ECCp-109, secp112r1, P-160, P-192 +2 more + 6 production canaries.",
@@ -863,7 +863,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       countdown: "1 hour",
       round: 36010612,
       curveCount: ALL_CURVES.length,
-      debutNote: ", including 11 new curves",
+      debutNote: ", including 12 new curves",
       u5: "Still unbroken: ECCp-109, secp112r1, P-160, P-192, MNT4-126 +1 more + 6 production canaries.",
       u3: "Still unbroken: ECCp-109, secp112r1, P-160 +3 more + 6 production canaries.",
       origin: "https://ecdlp.live",
@@ -1278,7 +1278,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
     };
 
-    // 1. 1h reminder at 2026-12-08 23:00 UTC targeting 2026-12-09 (Challenge #4, 11 new curves debuting)
+    // 1. 1h reminder at 2026-12-08 23:00 UTC targeting 2026-12-09 (Challenge #4, 12 new curves debuting)
     const r1h = await runUpcomingReminderCron(
       env,
       "1h",
@@ -1289,7 +1289,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(r1h.xOutcome).toBe("posted");
     expect(r1h.text).toContain("Challenge #4");
     expect(r1h.text).toContain("1 hour");
-    expect(r1h.text).toContain("11 new curves");
+    expect(r1h.text).toContain("12 new curves");
     expect(r1h.text).not.toContain("—");
     expect(xWeightedLength(r1h.text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
 
@@ -1314,7 +1314,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(r10m.xOutcome).toBe("posted");
     expect(r10m.text).toContain("Challenge #4");
     expect(r10m.text).toMatch(/10|Ten/i);
-    expect(r10m.text).toContain("11 new curves");
+    expect(r10m.text).toContain("12 new curves");
     expect(r10m.text).not.toBe(r1h.text);
     expect(r10m.text).not.toContain("—");
     expect(xWeightedLength(r10m.text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);

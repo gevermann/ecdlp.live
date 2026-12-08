@@ -51,6 +51,10 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "Direct rho on SS-192 would cost 2^95 ops, yet the Tate pairing drops it to ~2^42 NFS precomp in 384-bit F_{p^2}* plus fast daily descent.",
     shortBenchmark: "384-bit F_{p^2}* NFS (~2^42 precomp + daily descent)",
   },
+  "bn-96": {
+    benchmarkNote: "First solvable Barreto-Naehrig k=12 curve on the ladder (96-bit p/r, 1,141-bit F_{p^12}*): k=12 keeps ~2^47 GLV+neg G1 rho below ~2^62 target-field NFS.",
+    shortBenchmark: "96-bit BN k=12 (~2^47 GLV+neg G1 rho vs ~2^62 GT NFS)",
+  },
   "ss-256": {
     benchmarkNote: "Direct rho on SS-256 would cost 2^127 ops like secp256k1, yet the Tate pairing drops it to ~2^49 NFS precomp in 512-bit F_{p^2}* plus daily descent.",
     shortBenchmark: "512-bit F_{p^2}* NFS (~2^49 precomp + daily descent)",

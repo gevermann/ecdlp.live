@@ -75,8 +75,19 @@ function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink 
   if (curveId === "ss-36") {
     return { to: "/curve/ss-52", label: "Next: SS-52 (~10s in browser)" };
   }
-  if (curveId === "eccp-109") {
-    return { to: "/curve/secp112r1", label: "Next: secp112r1" };
+  if (curveId === "ss-192") {
+    const nextMain = isCurveActiveOnDate("bn-96", todayDate)
+      ? { to: "/curve/bn-96", label: "Next: BN-96" }
+      : { to: "/curve/mnt4-126", label: "Next: MNT4-126" };
+    return {
+      ...nextMain,
+      secondary: { to: "/curve/ss-256", label: "or SS-256 (auxiliary)" },
+    };
+  }
+  if (curveId === "ss-256") {
+    return isCurveActiveOnDate("ss-320", todayDate)
+      ? { to: "/curve/ss-320", label: "Next: SS-320" }
+      : { to: "/curve/mnt4-126", label: "Next: MNT4-126" };
   }
   if (curveId === "ss-320") {
     return isCurveActiveOnDate("ss-384", todayDate)
@@ -85,15 +96,6 @@ function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink 
   }
   if (curveId === "ss-384") {
     return { to: "/curve/bn-128", label: "Next: BN-128" };
-  }
-  if (curveId === "ecdlp-96") {
-    return {
-      to: "/curve/secp112r1",
-      label: "Next: secp112r1",
-      secondary: isCurveActiveOnDate("eccp-109", todayDate)
-        ? { to: "/curve/eccp-109", label: "or ECCp-109 (auxiliary)" }
-        : undefined,
-    };
   }
   const meta = getCurveMeta(curveId);
   if (meta.belowProductionLine || meta.auxiliary) return undefined;

@@ -23,6 +23,7 @@ export type CurveId =
   | "ss-52"
   | "ss-128"
   | "ss-192"
+  | "bn-96"
   | "ss-256"
   | "mnt4-126"
   | "ss-320"
@@ -83,7 +84,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 33 curves (20 non-pairing + 13 Pairing-friendly; 28 main-ladder + 5 auxiliary), ordered by ascending difficulty within each track. */
+/** All 34 curves (20 non-pairing + 14 Pairing-friendly; 29 main-ladder + 5 auxiliary), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -177,7 +178,6 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "stepping",
     belowProductionLine: false,
-    auxiliary: true,
     bits: 109,
     effectiveSecurityBits: 54,
     coordBytes: 14,
@@ -437,7 +437,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     webcryptoNative: true,
     usageNote: "Maximum-margin NIST Mersenne prime (p = 2⁵²¹ - 1), high-assurance PKI",
   },
-  // Pairing-friendly parallel track (13 curves: 11 above Production Use Line + 2 canaries)
+  // Pairing-friendly parallel track (14 curves: 12 above Production Use Line + 2 canaries; 11 main-ladder + 3 auxiliary)
   {
     id: "ss-36",
     displayName: "SS-36",
@@ -523,12 +523,35 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "Supersingular k=2 · 384-bit target field",
   },
   {
+    id: "bn-96",
+    displayName: "BN-96",
+    alias: "Barreto-Naehrig k=12 (u = 0x57e4b3)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    startDate: "2026-12-09",
+    bits: 96,
+    effectiveSecurityBits: 47,
+    coordBytes: 12,
+    sigBytes: 24,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁴⁷ ops",
+    embeddingDegree: 12,
+    fieldBits: 96,
+    targetFieldBits: 1141,
+    limitingFront: "G1",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Barreto-Naehrig k=12 · G1-limited (1,141-bit target field)",
+  },
+  {
     id: "ss-256",
     displayName: "SS-256",
     alias: "Supersingular k=2 (SHA-256 NUMS p)",
     track: "pairing",
     tier: "stepping",
     belowProductionLine: false,
+    auxiliary: true,
     bits: 254,
     effectiveSecurityBits: 49,
     coordBytes: 32,
@@ -843,6 +866,7 @@ export type BigIntWeierstrassCurveId =
   | "ss-52"
   | "ss-128"
   | "ss-192"
+  | "bn-96"
   | "ss-256"
   | "mnt4-126"
   | "ss-320"
@@ -1185,6 +1209,20 @@ export const SMALL_AND_112_PARAMS: Record<
     gy: 0x27cc58d0b2b6f0ef1e7b37ca08eb4b342d81f3f2cf9670736e87ce747e8c9a547382ab5d6e82546290e932ebcb5b2e7fn,
     h2cMap: "svdw",
   },
+  "bn-96": {
+    id: "bn-96",
+    bits: 96,
+    coordBytes: 12,
+    scalarBytes: 12,
+    p: 0x800edc33324abaad30caa07bn,
+    a: 0n,
+    b: 3n,
+    n: 0x800edc33324a059dbcf2a185n,
+    h: 1n,
+    gx: 1n,
+    gy: 2n,
+    h2cMap: "svdw",
+  },
   "bn-128": {
     id: "bn-128",
     bits: 128,
@@ -1309,7 +1347,7 @@ export interface Rfc9380SuiteSpec {
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 33 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 34 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -1578,6 +1616,15 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     hash: "SHA-256",
     map: "SVDW",
     L: 64,
+    zSigned: 1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "bn-96": {
+    suiteId: "BN96G1_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-BN96G1_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 28,
     zSigned: 1,
     rfcSection: "RFC 9380 §6.6.1",
   },
