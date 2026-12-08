@@ -38,7 +38,7 @@ export function CanaryMatrix({
   const belowLine = sortedCurves.filter((c) => c.belowProductionLine);
   const anyProductionBreached = belowLine.some((c) => c.allTimeRecord !== null);
 
-  const renderRow = (curve: CurveOverviewItem, idx: number) => {
+  const renderRow = (curve: CurveOverviewItem, idx: number, isPreProductionRow = false) => {
     const p = CURVE_PRESENTATION[curve.id];
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
@@ -76,7 +76,7 @@ export function CanaryMatrix({
           className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 py-2.5 sm:py-[9px] px-3 sm:px-3.5"
         >
           {/* Mobile + Desktop Col 1: Real E(R) curve glyph, curve identity & context */}
-          <div className="min-w-0">
+          <div className={cn("min-w-0", isPreProductionRow && "min-[820px]:pr-[92px]")}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                 <CurveGlyph curveId={curve.id} color={p.accent} size={14} />
@@ -226,52 +226,36 @@ export function CanaryMatrix({
       </div>
 
       {/* Above Production Use Line — open-paper mineral washes separated by crisp 2px cotton-rag seams */}
-      <ul className="space-y-[2px]">{aboveLine.map(renderRow)}</ul>
+      <ul className="space-y-[2px]">
+        {aboveLine.map((curve, idx) => renderRow(curve, idx, idx === aboveLine.length - 1))}
+      </ul>
 
-      {/* Production Use Line — continuous dashed crimson wire with painterly finch perched directly on it */}
+      {/* Production Use Line — Concept 5 Tapered Gallery Wire with grid-anchored perched finch */}
       <div
         role="separator"
         aria-label={
           isPairingTrack
-            ? "Production use threshold — pairing curves below secure live Ethereum, Zcash, Filecoin, and drand consensus; first verified signature triggers a global breach alert"
-            : "Production use threshold — curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
+            ? "Production use line — pairing curves below secure live Ethereum, Zcash, Filecoin, and drand consensus; first verified signature triggers a global breach alert"
+            : "Production use line — curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
         }
         data-testid="production-use-line"
-        className="pt-2 pb-2 space-y-1"
+        className="relative z-10 pointer-events-none"
       >
-        <div className="flex items-end gap-3">
-          <span
-            className="font-editorial italic text-[14px] font-medium mb-[3px] shrink-0 leading-none"
-            style={{ color: lineColor }}
-          >
-            Production use line
-          </span>
-
-          <div
-            data-testid="production-line-canary"
-            className="flex-1 min-w-[116px]"
-          >
-            <WatchfulCanary
-              breached={anyProductionBreached}
-              lineColor={lineColor}
-            />
-          </div>
-
-          {anyProductionBreached && (
-            <span className="hidden sm:inline mb-[4px] text-xs font-semibold text-crimson shrink-0 leading-none">
-              Production curve breached
-            </span>
-          )}
+        <div data-testid="production-line-canary" className="w-full">
+          <WatchfulCanary
+            breached={anyProductionBreached}
+            lineColor={lineColor}
+          />
         </div>
         {anyProductionBreached && (
-          <p className="sm:hidden text-[11.5px] font-medium text-crimson leading-snug">
+          <p className="pt-1 text-center text-[11.5px] font-medium text-crimson leading-snug">
             A production curve below has a verified break.
           </p>
         )}
       </div>
 
       {/* Below Production Use Line — guarded load-bearing curves */}
-      <ul className="space-y-[2px]">{belowLine.map(renderRow)}</ul>
+      <ul className="space-y-[2px]">{belowLine.map((curve, idx) => renderRow(curve, idx))}</ul>
 
       {isPairingTrack && (
         <p className="pt-2.5 px-3 sm:px-3.5 text-[11.5px] leading-relaxed text-ink-muted">
