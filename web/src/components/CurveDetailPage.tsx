@@ -419,14 +419,13 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                 curveId={detail.curve.id}
                 color={pres.accent}
                 size={24}
-                className="translate-y-[1px]"
               />
-              <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] text-ink leading-none">
+              <h1 className="font-editorial text-[30px] sm:text-[38px] font-medium tracking-[-0.02em] text-ink leading-[1.06]">
                 {pres.curveName}
               </h1>
               <span
                 style={{ color: pres.accent }}
-                className="text-xs font-semibold"
+                className="text-xs font-medium translate-y-[2px]"
               >
                 {pres.bandLabel}
               </span>

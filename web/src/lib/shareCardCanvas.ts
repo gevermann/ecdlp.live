@@ -55,9 +55,9 @@ export function renderVerifiedResultShareCard(input: ShareCardInput): string {
   ctx.lineWidth = 1.5;
   ctx.strokeRect(36, 36, W - 72, H - 72);
 
-  // 2. Top Header Strip: Plus Jakarta Sans ECDLP + flat dark incandescent LIVE sign left + proof receipt right
+  // 2. Top Header Strip: Archivo ECDLP + flat dark incandescent LIVE sign left + proof receipt right
   ctx.fillStyle = "#1B1414";
-  ctx.font = '600 28px "Plus Jakarta Sans", "Archivo", "Helvetica Neue", sans-serif';
+  ctx.font = '600 28px "Archivo", "Helvetica Neue", sans-serif';
   ctx.fillText("ECDLP", 68, 86);
 
   const ecdlpW = ctx.measureText("ECDLP").width;

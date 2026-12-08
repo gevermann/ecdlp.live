@@ -234,7 +234,7 @@ export function SolverProfilePage({ onBreachedCanaries }: SolverProfilePageProps
                             {pres.curveName}
                           </Link>
                           {item.holdsAllTimeRecord && (
-                            <span className="font-editorial italic text-[12px] text-oxblood">
+                            <span className="text-[11.5px] leading-[1.25] font-medium text-oxblood">
                               Record
                             </span>
                           )}

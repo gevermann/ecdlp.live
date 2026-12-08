@@ -261,7 +261,9 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
         {/* Daily key derivation formula */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">Daily key derivation</h3>
+          <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
+            Daily key derivation
+          </h3>
           <div className="overflow-x-auto rounded-[3px] border border-ink/12 bg-paper-lift">
             <pre className="p-4 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
 {`round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
@@ -278,7 +280,9 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
 
         {/* Key & signature formats table */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">Key and signature formats</h3>
+          <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
+            Key and signature formats
+          </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20">
               <tbody className="divide-y divide-ink/8">
@@ -302,7 +306,9 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
 
         {/* REST API */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">REST API</h3>
+          <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
+            REST API
+          </h3>
           <ul className="divide-y divide-ink/8 border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20 bg-paper-lift/65">
             {API_ENDPOINTS.map((ep) => (
               <li key={ep.path} className="px-4 py-3 space-y-1">

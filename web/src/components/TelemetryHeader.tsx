@@ -23,7 +23,7 @@ interface IncandescentBulb {
   cls?: string;
 }
 
-// Treatment 01: Plus Jakarta Sans (SemiBold 600) "ECDLP" + clean, flat matte dark sign face
+// Treatment 01: Archivo (SemiBold 600) "ECDLP" + clean, flat matte dark sign face
 // (#171412, no decimal point, no visible frame or brass) with "LIVE" constructed exclusively
 // from 36 individual incandescent glass bulbs with visible glowing tungsten filaments,
 // asymmetric reflections, warm amber spill, and subtle natural variation.
@@ -171,14 +171,14 @@ export function TelemetryHeader({ width = "default" }: TelemetryHeaderProps) {
               </radialGradient>
             </defs>
 
-            {/* Contemporary editorial grotesk wordmark (flat matte ink, zero ornament) */}
+            {/* Contemporary editorial grotesk wordmark unified with Archivo UI sans */}
             <text
               x="6"
               y="179"
-              fontFamily='"Plus Jakarta Sans", "Archivo", system-ui, -apple-system, sans-serif'
+              fontFamily='"Archivo", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif'
               fontSize="184"
               fontWeight="600"
-              letterSpacing="2"
+              letterSpacing="1"
               fill="var(--ink-primary)"
             >
               E<tspan dx="1">C</tspan>
