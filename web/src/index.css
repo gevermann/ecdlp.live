@@ -608,6 +608,33 @@ textarea {
   transform: rotate(-3.2deg) translateY(-1px);
 }
 
+/* Tapered Production Use Line gallery wire: peak opacity follows the finch's talons across breakpoints */
+.prod-wire {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--wire-stroke) 22%, transparent) 10%,
+    var(--wire-stroke) 32%,
+    var(--wire-stroke) 86%,
+    color-mix(in srgb, var(--wire-stroke) 28%, transparent) 95%,
+    transparent 100%
+  );
+}
+
+@media (min-width: 640px) {
+  .prod-wire {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--wire-stroke) 22%, transparent) 12%,
+      var(--wire-stroke) 28%,
+      var(--wire-stroke) 56%,
+      color-mix(in srgb, var(--wire-stroke) 22%, transparent) 88%,
+      transparent 100%
+    );
+  }
+}
+
 .finch-day-img {
   display: block;
 }

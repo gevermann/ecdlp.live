@@ -76,10 +76,15 @@ export function CanaryMatrix({
             onOpenCurve(curve.id);
           }}
           style={washStyle}
-          className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 py-2.5 sm:py-[9px] px-3 sm:px-3.5"
+          className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_144px_148px] lg:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 py-2.5 sm:py-[9px] px-3 sm:px-3.5"
         >
           {/* Mobile + Desktop Col 1: Real E(R) curve glyph, curve identity & context */}
-          <div className={cn("min-w-0", isPreProductionRow && "min-[820px]:pr-[92px]")}>
+          <div
+            className={cn(
+              "min-w-0",
+              isPreProductionRow && "sm:pr-[74px] lg:pr-[92px]"
+            )}
+          >
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                 <CurveGlyph curveId={curve.id} color={p.accent} size={14} />
@@ -112,7 +117,12 @@ export function CanaryMatrix({
             <p className="hidden sm:block mt-0.5 pl-[22px] text-[12.5px] leading-[1.25] text-ink-body truncate">
               {p.useCase}
             </p>
-            <p className="sm:hidden mt-0.5 pl-[22px] text-[12.5px] text-ink-body leading-snug">
+            <p
+              className={cn(
+                "sm:hidden mt-0.5 pl-[22px] text-[12.5px] text-ink-body leading-snug",
+                isPreProductionRow && "pr-[68px]"
+              )}
+            >
               {p.mobileSummary}
             </p>
           </div>
@@ -155,7 +165,7 @@ export function CanaryMatrix({
 
           {/* Mobile + Desktop Col 3: All-time fastest verified proof */}
           <div className="mt-1.5 pt-0.5 pl-[22px] sm:mt-0 sm:pt-0 sm:pl-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
-            <div className="min-w-0">
+            <div className={cn("min-w-0", isPreProductionRow && "pr-[74px] sm:pr-0 overflow-hidden")}>
               {isBreachedProduction && best ? (
                 <>
                   <div className="text-xs font-semibold text-crimson tabular whitespace-nowrap">
@@ -200,7 +210,7 @@ export function CanaryMatrix({
       className="space-y-1"
     >
       {/* Clean column headers aligned flush with specimen ledger rows */}
-      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-3.5 pb-1.5 leading-4 text-xs font-medium text-ink-muted">
+      <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_144px_148px] lg:grid-cols-[minmax(0,1fr)_176px_200px] items-baseline gap-x-4 px-3.5 pb-1.5 leading-4 text-xs font-medium text-ink-muted">
         <h2 id="speedrun-ladder-heading" className="font-medium pl-[22px]">
           Curve
         </h2>
