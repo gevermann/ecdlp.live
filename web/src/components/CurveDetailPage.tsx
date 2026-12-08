@@ -462,7 +462,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
             {pres.pairingComparison && (
               <div
                 className="pt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
-                aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve rho (shared /192 scale)`}
+                aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve subgroup (shared /192 scale)`}
               >
                 <div
                   className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
@@ -484,7 +484,7 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
                     {pres.pairingComparison.targetBits}-bit {pres.pairingComparison.targetLabel}
                   </span>
                   <span className="mx-1.5 text-ink/35">·</span>
-                  <span>{pres.pairingComparison.groupBits}-bit curve rho</span>
+                  <span>{pres.pairingComparison.groupBits}-bit curve subgroup</span>
                 </span>
               </div>
             )}

@@ -204,7 +204,7 @@ export function CanaryMatrix({
           className="metric-dotted justify-self-start"
           title={
             isPairingTrack
-              ? "Effective classical work on the shared /192 log2 scale across both tracks: min(curve Pollard's rho, pairing target-field MOV/exTNFS)."
+              ? "Effective classical work on the shared /192 log2 scale across both tracks: min(curve subgroup, pairing target field)."
               : `Expected Pollard's rho operations (√n) on the shared /192 log2 scale across all ${sortedCurves.length} curves.`
           }
         >

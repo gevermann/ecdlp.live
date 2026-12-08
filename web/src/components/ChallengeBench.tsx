@@ -49,7 +49,7 @@ const NEXT_RUNG_LINKS: Partial<
   "ecdlp-36": {
     to: "/curve/ecdlp-52",
     label: "Next: ECDLP-52 (~8s in browser)",
-    secondary: { to: "/curve/ss-36", label: "or SS-36 (MOV attack)" },
+    secondary: { to: "/curve/ss-36", label: "or SS-36 (pairing track)" },
   },
   "ecdlp-52": {
     to: "/curve/ecdlp-64",
@@ -65,19 +65,19 @@ const NEXT_RUNG_LINKS: Partial<
   },
   "ss-52": {
     to: "/curve/ss-128",
-    label: "Next: SS-128 (MOV + NFS)",
+    label: "Next: SS-128",
   },
   "ss-128": {
     to: "/curve/ss-192",
-    label: "Next: SS-192 (384-bit MOV)",
+    label: "Next: SS-192",
   },
   "ss-192": {
     to: "/curve/ss-256",
-    label: "Next: SS-256 (512-bit MOV)",
+    label: "Next: SS-256",
   },
   "ss-256": {
     to: "/curve/mnt4-126",
-    label: "Next: MNT4-126 (4D exTNFS)",
+    label: "Next: MNT4-126",
   },
 };
 
