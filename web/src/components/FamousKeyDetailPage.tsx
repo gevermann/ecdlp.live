@@ -117,6 +117,16 @@ export function FamousKeyDetailPage({
   );
 
   useEffect(() => {
+    setSignatureHex("");
+    setUseCustomTestKey(false);
+    setCustomPubKeyHex("");
+    setCheckResult(null);
+    setSubmitError(null);
+    setSubmitSuccess(null);
+    setProofChecks({});
+  }, [validSlug]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void loadDetail(controller.signal);
     return () => controller.abort();
@@ -796,7 +806,7 @@ export function FamousKeyDetailPage({
                       {checkResult.valid ? (
                         <span>
                           Valid signature ({checkResult.engineLabel}, {checkResult.checkMs}ms)
-                          {useCustomTestKey ? " — dry run against custom key." : "."}
+                          {useCustomTestKey ? " (dry run against custom key)." : "."}
                         </span>
                       ) : (
                         <span>{checkResult.error ?? "Signature verification failed."}</span>

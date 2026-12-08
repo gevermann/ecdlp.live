@@ -89,8 +89,8 @@ export function WatchfulCanary({
         onClick={handleBirdTap}
         aria-label={
           breached
-            ? "Canary down — a load-bearing curve below this line has a validated break"
-            : "Production use line — still watching, guarding load-bearing curves below"
+            ? "Canary down: a production elliptic curve or famous public key has a validated break"
+            : "Production use line: still watching, guarding load-bearing curves below"
         }
         className="pointer-events-auto absolute bottom-0 left-1/2 -translate-x-1/2 min-[820px]:left-auto min-[820px]:translate-x-0 min-[820px]:right-[426px] min-[820px]:-bottom-[3px] w-[72px] h-[71px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood rounded-[2px]"
       >

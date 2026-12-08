@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatDurationMs } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import type { HallOfFameCurveRecord, LeaderboardEntry } from "@/lib/api";
@@ -113,13 +113,34 @@ export function HallOfFameScalingChart({
   const [basis, setBasis] = useState<TimeBasis>("elapsed");
   const [hoveredCurveId, setHoveredCurveId] = useState<CurveId | null>(null);
 
+  useEffect(() => {
+    setBasis("elapsed");
+    setHoveredCurveId(null);
+  }, [track]);
+
   const isPairing = track === "pairing";
   const trackCurves = isPairing ? PAIRING_CURVES : PRIME_CURVES;
-  const includeFloor = basis === "elapsed";
 
-  const { plotted, hasComputeData, xMin, xMax, yLogMin, yLogMax, prodBits, offAxisHorizon } =
+  const hasComputeData = useMemo(() => {
+    for (const meta of trackCurves) {
+      const rec = recordsById.get(meta.id);
+      if (!rec || rec.totalSolves === 0) continue;
+      const entries =
+        rec.topRecords && rec.topRecords.length > 0
+          ? rec.topRecords
+          : rec.fastestRecord
+            ? [rec.fastestRecord]
+            : [];
+      if (entries.some((e) => e.computeMs !== null && e.computeMs > 0)) return true;
+    }
+    return false;
+  }, [trackCurves, recordsById]);
+
+  const effectiveBasis: TimeBasis = basis === "compute" && hasComputeData ? "compute" : "elapsed";
+  const includeFloor = effectiveBasis === "elapsed";
+
+  const { plotted, xMin, xMax, yLogMin, yLogMax, prodBits, offAxisHorizon } =
     useMemo(() => {
-      let anyCompute = false;
       const items: PlottedCurve[] = [];
 
       for (const meta of trackCurves) {
@@ -134,8 +155,7 @@ export function HallOfFameScalingChart({
 
         const timed: Array<{ sec: number; entry: LeaderboardEntry }> = [];
         for (const e of entries) {
-          if (e.computeMs !== null && e.computeMs > 0) anyCompute = true;
-          const rawMs = basis === "compute" ? e.computeMs : e.solveMs;
+          const rawMs = effectiveBasis === "compute" ? e.computeMs : e.solveMs;
           if (rawMs === null || rawMs <= 0) continue;
           timed.push({ sec: rawMs / 1000, entry: e });
         }
@@ -179,17 +199,19 @@ export function HallOfFameScalingChart({
           : 102;
       const prodLineBits = isPairing ? 82 : 126;
 
-      // Y log10(seconds): -2.2 (~6ms) for compute or -0.55 (~0.28s) for elapsed, up to ~10^10 yr (universe age)
+      // Y log10(seconds): -2.2 (~6ms) for compute or adaptive below -0.55 (~0.28s) for elapsed
       const minDataLog = items.reduce(
         (m, it) => Math.min(m, Math.log10(Math.max(it.bestSec, 0.001))),
         0
       );
-      const yMin = basis === "compute" ? Math.min(-2.2, Math.floor(minDataLog) - 0.3) : -0.55;
+      const yMin =
+        effectiveBasis === "compute"
+          ? Math.min(-2.2, Math.floor(minDataLog) - 0.3)
+          : Math.min(-0.55, Math.floor(minDataLog * 2) / 2 - 0.2);
       const yMax = isPairing ? 19.2 : 18.2;
 
       return {
         plotted: items,
-        hasComputeData: anyCompute,
         xMin: xStart,
         xMax: xEnd,
         yLogMin: yMin,
@@ -197,7 +219,7 @@ export function HallOfFameScalingChart({
         prodBits: prodLineBits,
         offAxisHorizon: isPairing ? xEnd < 124 : xEnd < 126,
       };
-    }, [trackCurves, recordsById, basis, includeFloor, isPairing]);
+    }, [trackCurves, recordsById, effectiveBasis, includeFloor, isPairing]);
 
   // Keep chart quiet if fewer than 2 curves have data on this track
   if (plotted.length === 0) return null;
@@ -242,7 +264,7 @@ export function HallOfFameScalingChart({
       .join(" L ");
 
   const yTicks: Array<{ label: string; logSec: number; subtle?: string }> = [
-    ...(basis === "compute" ? [{ label: "10ms", logSec: -2 }] : []),
+    ...(effectiveBasis === "compute" ? [{ label: "10ms", logSec: -2 }] : []),
     { label: "1s", logSec: 0 },
     { label: "1m", logSec: Math.log10(60) },
     { label: "1h", logSec: Math.log10(3600) },
@@ -376,7 +398,7 @@ export function HallOfFameScalingChart({
               type="button"
               onClick={() => setBasis("elapsed")}
               className={`pb-0.5 border-b transition-colors cursor-pointer ${
-                basis === "elapsed"
+                effectiveBasis === "elapsed"
                   ? "border-oxblood text-ink font-semibold"
                   : "border-transparent text-ink-muted hover:text-ink"
               }`}
@@ -387,7 +409,7 @@ export function HallOfFameScalingChart({
               type="button"
               onClick={() => setBasis("compute")}
               className={`pb-0.5 border-b transition-colors cursor-pointer ${
-                basis === "compute"
+                effectiveBasis === "compute"
                   ? "border-oxblood text-ink font-semibold"
                   : "border-transparent text-ink-muted hover:text-ink"
               }`}

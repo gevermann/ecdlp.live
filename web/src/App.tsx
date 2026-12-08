@@ -116,8 +116,10 @@ export function App() {
       document.title = `${prefix}Hall of Fame | ecdlp.live`;
     } else if (pathname === "/famous" || pathname === "/special") {
       document.title = `${prefix}Famous Public Keys | ecdlp.live`;
-    } else if (pathname.startsWith("/famous/")) {
-      const seg = pathname.slice("/famous/".length);
+    } else if (pathname.startsWith("/famous/") || pathname.startsWith("/special/")) {
+      const seg = pathname.startsWith("/famous/")
+        ? pathname.slice("/famous/".length)
+        : pathname.slice("/special/".length);
       const label = isSpecialKeySlug(seg) ? getSpecialKeySpec(seg).name : seg;
       document.title = `${prefix}${label} | ecdlp.live`;
     } else if (pathname === "/admin") {
