@@ -403,7 +403,7 @@ export function ChallengeBench({
     return (
       <div
         role="alert"
-        className="rounded-[3px] border border-crimson/30 bg-crimson/6 px-3.5 py-2.5 text-xs text-ink space-y-1.5"
+        className="border-l-2 border-crimson/65 bg-crimson/[0.045] pl-3.5 pr-3 py-2.5 text-xs text-ink space-y-1.5"
       >
         <p className="text-crimson font-medium">{submitConflict.message}</p>
         {!submitConflict.isReusedNonce && (

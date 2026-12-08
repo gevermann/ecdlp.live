@@ -423,8 +423,8 @@ export function FamousKeyDetailPage({
 
             {provenanceOpen && (
               <div className="animate-reveal pt-3 border-t border-ink/12 space-y-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11.5px] font-medium text-ink bg-paper-lift/85 border border-ink/15 rounded-[2px] px-1.5 py-0.5">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <span className="font-mono text-[11.5px] font-medium text-ink">
                     {encoding.standard} · {encoding.formatFormula}
                   </span>
                   <span className="text-ink-secondary">
@@ -473,22 +473,22 @@ export function FamousKeyDetailPage({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div className="bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5 space-y-0.5">
-                        <div className="text-ink-muted">X coordinate</div>
-                        <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+                      <div className="border-l-2 border-ink/16 pl-3 py-0.5 space-y-0.5">
+                        <dt className="text-ink-muted">X coordinate</dt>
+                        <dd className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
                           0x{special.publicKey.xHex}
-                        </div>
+                        </dd>
                       </div>
                       {special.publicKey.yHex && (
-                        <div className="bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5 space-y-0.5">
-                          <div className="text-ink-muted">Y coordinate</div>
-                          <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                        <div className="border-l-2 border-ink/16 pl-3 py-0.5 space-y-0.5">
+                          <dt className="text-ink-muted">Y coordinate</dt>
+                          <dd className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
                             0x{special.publicKey.yHex}
-                          </div>
+                          </dd>
                         </div>
                       )}
-                    </div>
+                    </dl>
                   </>
                 )}
 
@@ -521,7 +521,7 @@ export function FamousKeyDetailPage({
                       {copiedKey === "cmd" ? "Copied" : "Copy command"}
                     </button>
                   </div>
-                  <pre className="font-mono text-[11.5px] leading-relaxed text-ink bg-paper-lift/90 border border-ink/12 rounded-[2px] px-2.5 py-2 overflow-x-auto select-all">
+                  <pre className="font-mono text-[11px] leading-relaxed text-ink border-y border-ink/12 bg-paper-lift/65 px-3 py-2 overflow-x-auto select-all">
                     {special.verifyCommand}
                   </pre>
                 </div>
@@ -533,7 +533,9 @@ export function FamousKeyDetailPage({
           <section aria-label="Verified proofs" className="space-y-3">
             {detail && detail.entries.length === 0 ? (
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                <h2 className="text-sm font-semibold text-ink">Verified proofs</h2>
+                <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
+                  Verified proofs
+                </h2>
                 <span className="text-ink-muted italic font-editorial">
                   No validated signature recorded.
                 </span>
@@ -541,7 +543,7 @@ export function FamousKeyDetailPage({
             ) : detail ? (
               <>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-crimson">
+                  <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-crimson">
                     Verified proofs ({detail.entries.length})
                   </h2>
                   <span className="text-xs text-ink-secondary">

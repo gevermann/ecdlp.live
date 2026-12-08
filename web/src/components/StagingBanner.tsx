@@ -23,7 +23,7 @@ export function StagingBanner() {
       role="region"
       aria-label="Staging environment notice"
       data-testid="staging-banner"
-      className="w-full bg-staging-bg border-t-2 border-t-ochre border-b border-b-ochre/35 text-ink-body"
+      className="w-full bg-staging-bg border-b border-b-ochre/35 text-ink-body"
     >
       <div className="mx-auto max-w-[920px] min-h-[30px] px-5 sm:px-8 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex items-center gap-2 min-w-0">

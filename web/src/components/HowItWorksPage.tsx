@@ -165,7 +165,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           <p>
             Given a curve generator G and target point Q = [d]G, finding d is the Elliptic Curve
             Discrete Logarithm Problem (ECDLP). To claim a solve without revealing d, use it to sign{" "}
-            <code className="rounded-[2px] border border-ink/14 bg-paper-lift px-1.5 py-0.5 font-mono text-[12.5px] text-oxblood break-all">
+            <code className="bg-paper-lift/80 px-1.5 py-0.5 font-mono text-[12.5px] text-oxblood break-all">
               ecdlp.live|v1|&lt;curve&gt;|&lt;round&gt;|&lt;handle&gt;
             </code>{" "}
             and submit the signature. Including your handle inside the message stops anyone from
@@ -264,8 +264,8 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           <h3 className="font-editorial italic text-[15.5px] font-medium text-ink-secondary">
             Daily key derivation
           </h3>
-          <div className="overflow-x-auto rounded-[3px] border border-ink/12 bg-paper-lift">
-            <pre className="p-4 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
+          <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65">
+            <pre className="px-3.5 py-3.5 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
 {`round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
 drand    = quicknet (bls-unchained-g1-rfc9380)
 chain    = ${DRAND_QUICKNET.chainHash}
@@ -334,8 +334,8 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
         </div>
 
         {/* Expandable parameter reference tables */}
-        <div className="space-y-2.5">
-          <details className="rounded-[3px] border border-ink/12 bg-paper-lift px-4 py-3 text-xs">
+        <div className="divide-y divide-ink/12 border-y border-ink/12">
+          <details className="py-3 text-xs">
             <summary className="cursor-pointer font-medium text-ink select-none">
               RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all {ALL_CURVES.length} curves)
             </summary>
@@ -386,7 +386,7 @@ payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`}
             </div>
           </details>
 
-          <details className="rounded-[3px] border border-ink/12 bg-paper-lift px-4 py-3 text-xs">
+          <details className="py-3 text-xs">
             <summary className="cursor-pointer font-medium text-ink select-none">
               Weierstrass curve parameters (prime &amp; pairing-friendly)
             </summary>

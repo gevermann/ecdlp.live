@@ -264,8 +264,10 @@ export function CurveDetailPage({
     >
       {detail.curve.totalCurveSolves === 0 ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-          <h2 className="text-sm font-semibold text-ink">Verified proofs</h2>
-          <span className="text-ink-muted">No verified solution yet.</span>
+          <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
+            Verified proofs
+          </h2>
+          <span className="font-editorial italic text-ink-muted">No verified solution yet.</span>
         </div>
       ) : (
         <>
