@@ -98,7 +98,7 @@ const API_ENDPOINTS: ReadonlyArray<{
     method: "POST",
     path: "/api/submissions",
     body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }",
-    summary: "Submit a verified break (publishes immediately below 2^60 work; returns HTTP 202 pending validation at or above 2^60 work or below the production line).",
+    summary: "Submit a verified break (publishes immediately below 2⁶⁰ work; returns HTTP 202 pending validation at or above 2⁶⁰ work or below the production line).",
   },
   {
     method: "GET",

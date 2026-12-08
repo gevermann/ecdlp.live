@@ -891,7 +891,7 @@ export function DrandHistoryPage({
 
                 {/* Collapsed Day Break Digest: hardest curve broken + other cracked curves at a glance */}
                 {!isOpen && digest.hardest && hardestPres && digest.hardest.fastestSolveMs !== null && (
-                  <div className="mt-2 pl-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
+                  <div className="mt-2 pl-0 sm:pl-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
                     <span className="text-ink-faint">Hardest:</span>
                     <Link
                       to={`/curve/${digest.hardest.curveId}?date=${day.utcDate}`}
