@@ -3,7 +3,12 @@ import { hmac } from "@noble/hashes/hmac";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
 import { createSqliteTestD1 } from "./testD1";
-import { createApp } from "./index";
+import type { DbClient } from "./db/types";
+import {
+  createApp,
+  resolveScheduledTargetUtcDate,
+  runDailyScheduledMaintenance,
+} from "./index";
 import {
   ALL_CURVES,
   canonicalMessage,
@@ -962,5 +967,121 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     });
     expect(milestone50).toContain("Challenge #50");
     expect(milestone50).not.toMatch(/[—–]/);
+  });
+
+  it("wakes early before 00:00 UTC, targets the upcoming day, sleeps until beacon drop, retries transient early 404s, and stays idempotent on fallback cron", async () => {
+    // 1. Target-date resolution across early-wake window & year rollover
+    expect(resolveScheduledTargetUtcDate(Date.UTC(2026, 11, 8, 23, 58, 0))).toBe("2026-12-09");
+    expect(resolveScheduledTargetUtcDate(Date.UTC(2026, 11, 8, 23, 59, 59, 999))).toBe("2026-12-09");
+    expect(resolveScheduledTargetUtcDate(Date.UTC(2026, 11, 9, 0, 0, 0, 0))).toBe("2026-12-09");
+    expect(resolveScheduledTargetUtcDate(Date.UTC(2026, 11, 9, 0, 2, 0, 0))).toBe("2026-12-09");
+    expect(resolveScheduledTargetUtcDate(Date.UTC(2026, 11, 8, 23, 54, 59, 999))).toBe("2026-12-08");
+    expect(resolveScheduledTargetUtcDate(Date.UTC(2026, 11, 31, 23, 58, 12))).toBe("2027-01-01");
+
+    // 2. End-to-end early cron run at 23:58:05 UTC targeting 2026-12-09
+    const { d1 } = createSqliteTestD1();
+    const targetAnchor = dailyAnchorForDate("2026-12-09");
+    let fakeNowMs = Date.UTC(2026, 11, 8, 23, 58, 5, 0);
+    const sleeps: number[] = [];
+    let fetchCalls = 0;
+    const postedTweets: string[] = [];
+
+    const mockXFetch: typeof fetch = async (_input, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as { text?: string };
+      postedTweets.push(parsed.text ?? "");
+      return new Response(
+        JSON.stringify({ data: { id: `cron_${postedTweets.length}`, text: parsed.text } }),
+        { status: 201, headers: { "content-type": "application/json" } }
+      );
+    };
+
+    const env = {
+      DB: d1,
+      ENVIRONMENT: "production",
+      PUBLIC_ORIGIN: "https://ecdlp.live",
+      X_POSTING_ENABLED: "true",
+      X_ACCOUNT_HANDLE: "ecdlplive",
+      X_API_KEY: TEST_X_CREDS.apiKey,
+      X_API_SECRET: TEST_X_CREDS.apiSecret,
+      X_ACCESS_TOKEN: TEST_X_CREDS.accessToken,
+      X_ACCESS_SECRET: TEST_X_CREDS.accessSecret,
+    };
+
+    const fakeBeaconFn = async (
+      db: DbClient,
+      round: number,
+      utcDate: string,
+      beaconTimeSec: number
+    ) => {
+      fetchCalls++;
+      if (fetchCalls === 1) {
+        throw new Error("HTTP 404: round not yet published");
+      }
+      const rand = "ef".repeat(32);
+      const sig = "ab".repeat(48);
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .bind(round, utcDate, beaconTimeSec, rand, sig, fakeNowMs)
+        .run();
+      return {
+        round,
+        utcDate,
+        beaconTimeSec,
+        randomnessHex: rand,
+        signatureHex: sig,
+        blsVerified: true,
+      };
+    };
+
+    const earlyRes = await runDailyScheduledMaintenance(
+      env,
+      { cron: "58 23 * * *", scheduledTime: Date.UTC(2026, 11, 8, 23, 58, 0) },
+      {
+        xFetchFn: mockXFetch,
+        nowFn: () => fakeNowMs,
+        sleepFn: async (ms) => {
+          sleeps.push(ms);
+          fakeNowMs += ms;
+        },
+        fetchBeaconFn: fakeBeaconFn,
+      }
+    );
+
+    const expectedInitialWait =
+      targetAnchor.beaconTimeSec * 1000 + 250 - Date.UTC(2026, 11, 8, 23, 58, 5, 0);
+    expect(earlyRes.utcDate).toBe("2026-12-09");
+    expect(earlyRes.round).toBe(targetAnchor.round);
+    expect(earlyRes.waitedMs).toBe(expectedInitialWait);
+    expect(earlyRes.beaconAttempts).toBe(2);
+    expect(earlyRes.materializedCurves).toBe(ALL_CURVES.length);
+    expect(earlyRes.xDropOutcome).toBe("posted");
+    expect(sleeps).toEqual([expectedInitialWait, 400]);
+    expect(postedTweets).toHaveLength(1);
+    expect(postedTweets[0]).toContain(`Challenge #${challengeNumberForDate("2026-12-09")}`);
+
+    // 3. Fallback cron at 00:02:00 UTC does zero wait and zero duplicate tweets
+    fakeNowMs = Date.UTC(2026, 11, 9, 0, 2, 0, 0);
+    const fallbackSleeps: number[] = [];
+    const fallbackRes = await runDailyScheduledMaintenance(
+      env,
+      { cron: "2 0 * * *", scheduledTime: Date.UTC(2026, 11, 9, 0, 2, 0) },
+      {
+        xFetchFn: mockXFetch,
+        nowFn: () => fakeNowMs,
+        sleepFn: async (ms) => {
+          fallbackSleeps.push(ms);
+          fakeNowMs += ms;
+        },
+        fetchBeaconFn: fakeBeaconFn,
+      }
+    );
+    expect(fallbackRes.utcDate).toBe("2026-12-09");
+    expect(fallbackRes.waitedMs).toBe(0);
+    expect(fallbackRes.xDropOutcome).toBe("duplicate");
+    expect(fallbackSleeps).toEqual([]);
+    expect(postedTweets).toHaveLength(1);
   });
 });

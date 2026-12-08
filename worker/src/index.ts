@@ -1790,38 +1790,108 @@ export function createApp(options: AppOptions = {}) {
 }
 
 /**
- * Daily 00:00 UTC scheduled maintenance:
- * 1. Pre-fetches, BLS12-381 verifies, and materializes today's drand beacon + all 22 daily_challenges keys.
- * 2. Prunes submitter network forensics older than 90 days without touching public proof records.
- * 3. Dispatches the daily challenge drop announcement to X (idempotent per UTC date; skips cleanly while disabled).
+ * Early-wake window for the scheduled daily cron (5 minutes before 00:00 UTC).
+ * Scheduling at `58 23 * * *` avoids Cloudflare's global `0 0 * * *` midnight stampede
+ * (which previously delayed `daily_drop` by ~35 seconds) while giving the Worker plenty
+ * of headroom to wake early and sleep at 0ms CPU until the exact drand round drops.
+ */
+export const SCHEDULED_EARLY_WAKE_WINDOW_MS = 5 * 60_000;
+const SCHEDULED_MAX_WAIT_MS = SCHEDULED_EARLY_WAKE_WINDOW_MS + 10_000;
+const SCHEDULED_BEACON_READY_OFFSET_MS = 250;
+const SCHEDULED_BEACON_RETRY_DELAYS_MS = [400, 800, 1200, 2000] as const;
+
+/**
+ * Resolves which UTC challenge date a scheduled cron invocation should materialize.
+ * If invoked within `earlyWindowMs` before 00:00 UTC (e.g. `23:58 UTC` or an early-firing
+ * midnight cron at `23:59:59 UTC`), targets the upcoming UTC day rather than yesterday.
+ */
+export function resolveScheduledTargetUtcDate(
+  nowMs: number = Date.now(),
+  earlyWindowMs: number = SCHEDULED_EARLY_WAKE_WINDOW_MS
+): string {
+  const curDate = todayUtcDate(nowMs);
+  const [y, m, d] = curDate.split("-").map(Number);
+  const nextMidnightMs = Date.UTC(y, m - 1, d + 1);
+  if (nextMidnightMs - nowMs <= earlyWindowMs) {
+    return todayUtcDate(nextMidnightMs);
+  }
+  return curDate;
+}
+
+/**
+ * Daily scheduled maintenance (primary `58 23 * * *` early wake + idempotent `2 0 * * *` fallback):
+ * 1. Resolves the target UTC day (advancing to the upcoming day when woken early before 00:00 UTC)
+ *    and sleeps cleanly at 0ms CPU until `anchor.beaconTimeSec + 250ms`.
+ * 2. Fetches (with short retry backoff at midnight), BLS12-381 verifies, and materializes the
+ *    drand beacon + all 22 daily_challenges keys.
+ * 3. Immediately dispatches the daily challenge drop announcement to X (idempotent per UTC date).
+ * 4. Prunes submitter network forensics older than 90 days without touching public proof records.
  */
 export async function runDailyScheduledMaintenance(
   env: Env,
   controller?: Pick<ScheduledController, "scheduledTime" | "cron">,
-  opts?: { xFetchFn?: typeof fetch }
+  opts?: {
+    xFetchFn?: typeof fetch;
+    nowFn?: () => number;
+    sleepFn?: (ms: number) => Promise<void>;
+    fetchBeaconFn?: typeof fetchAndVerifyDailyBeacon;
+    derivePublicKeyFn?: typeof derivePublicKey;
+  }
 ): Promise<{
   round: number;
   utcDate: string;
   materializedCurves: number;
   prunedForensics: number;
   xDropOutcome: string;
+  waitedMs: number;
+  beaconAttempts: number;
 }> {
-  const today = todayUtcDate();
-  const anchor = dailyAnchorForDate(today);
+  const nowFn = opts?.nowFn ?? Date.now;
+  const sleepFn =
+    opts?.sleepFn ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const fetchBeaconFn = opts?.fetchBeaconFn ?? fetchAndVerifyDailyBeacon;
+  const derivePkFn = opts?.derivePublicKeyFn ?? derivePublicKey;
 
-  const waitMs = Math.max(0, anchor.beaconTimeSec * 1000 + 1000 - Date.now());
-  if (waitMs > 0 && waitMs <= 5000) {
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  const targetUtcDate = resolveScheduledTargetUtcDate(nowFn());
+  const anchor = dailyAnchorForDate(targetUtcDate);
+
+  const rawWaitMs = Math.max(
+    0,
+    anchor.beaconTimeSec * 1000 + SCHEDULED_BEACON_READY_OFFSET_MS - nowFn()
+  );
+  const waitedMs = rawWaitMs > 0 && rawWaitMs <= SCHEDULED_MAX_WAIT_MS ? rawWaitMs : 0;
+  if (waitedMs > 0) {
+    await sleepFn(waitedMs);
   }
 
-  const beacon = await fetchAndVerifyDailyBeacon(
-    env.DB,
-    anchor.round,
-    anchor.utcDate,
-    anchor.beaconTimeSec
-  );
-  const challenges = await ensureDailyChallenges(env.DB, beacon, derivePublicKey, true);
-  const prunedForensics = await pruneAgedForensics(env.DB, 90);
+  let beacon: Awaited<ReturnType<typeof fetchAndVerifyDailyBeacon>> | null = null;
+  let beaconAttempts = 0;
+  let lastBeaconErr: unknown = null;
+  const maxAttempts = SCHEDULED_BEACON_RETRY_DELAYS_MS.length + 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    beaconAttempts = attempt;
+    try {
+      beacon = await fetchBeaconFn(
+        env.DB,
+        anchor.round,
+        anchor.utcDate,
+        anchor.beaconTimeSec
+      );
+      break;
+    } catch (err) {
+      lastBeaconErr = err;
+      if (attempt < maxAttempts) {
+        await sleepFn(SCHEDULED_BEACON_RETRY_DELAYS_MS[attempt - 1]);
+      }
+    }
+  }
+  if (!beacon) {
+    throw lastBeaconErr instanceof Error
+      ? lastBeaconErr
+      : new Error(`Failed to fetch drand beacon round ${anchor.round}`);
+  }
+
+  const challenges = await ensureDailyChallenges(env.DB, beacon, derivePkFn, true);
 
   const publicOrigin = (env.PUBLIC_ORIGIN ?? "https://ecdlp.live").replace(/\/+$/, "");
   const xConfig = extractXConfig(env, publicOrigin);
@@ -1845,12 +1915,16 @@ export async function runDailyScheduledMaintenance(
     );
   }
 
+  const prunedForensics = await pruneAgedForensics(env.DB, 90);
+
   console.log(
     JSON.stringify({
       event: "cron_daily_hygiene",
       cron: controller?.cron ?? "manual",
       utcDate: anchor.utcDate,
       round: beacon.round,
+      waitedMs,
+      beaconAttempts,
       materializedCurves: challenges.size,
       prunedForensics,
       xDropOutcome,
@@ -1863,6 +1937,8 @@ export async function runDailyScheduledMaintenance(
     materializedCurves: challenges.size,
     prunedForensics,
     xDropOutcome,
+    waitedMs,
+    beaconAttempts,
   };
 }
 
