@@ -20,24 +20,24 @@ interface HowItWorksPageProps {
 
 const FORMAT_ROWS: ReadonlyArray<{ label: string; spec: string }> = [
   {
-    label: `Public keys (Weierstrass, ${ALL_CURVES.length - 1} curves)`,
+    label: `Public keys (Weierstrass, ${ALL_CURVES.length - 2} curves)`,
     spec: "Compressed 02/03 || X (SEC 1 v2.0); uncompressed 04 || X || Y also accepted.",
   },
   {
-    label: "Public key (ed25519)",
-    spec: "32-byte compressed y with x sign bit (RFC 8032); X25519 u-coordinate also shown (RFC 7748).",
+    label: "Public keys (Ed25519 & Ed448)",
+    spec: "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032); X25519 / X448 u-coordinate also shown (RFC 7748).",
   },
   {
-    label: `ECDSA signatures (${ALL_CURVES.length - 1} curves)`,
+    label: `ECDSA signatures (${ALL_CURVES.length - 2} curves)`,
     spec: "Fixed-width IEEE P1363 r || s with low-s (1 ≤ s ≤ ⌊n/2⌋). ASN.1 DER rejected. Random or RFC 6979 nonces accepted.",
   },
   {
-    label: "Ed25519 signatures",
-    spec: "64-byte strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification).",
+    label: "EdDSA signatures (Ed25519 & Ed448)",
+    spec: "64-byte (Ed25519) or 114-byte (Ed448) strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification).",
   },
   {
     label: "Signed message",
-    spec: "ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b, SHA-384 on P-384).",
+    spec: "ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b, SHA-384 on P-384, SHA-512 on P-521, SHAKE256 on Ed448).",
   },
   {
     label: "Handle & deduplication",
@@ -155,7 +155,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two parallel
             tracks: {PRIME_CURVES.length} plain prime-field curves (from ECDLP-36 through GPU
             marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109 through P-192, and
-            production curves Ed25519, secp256k1, P-256, and P-384) and {PAIRING_CURVES.length}{" "}
+            production curves Ed25519, secp256k1, P-256, P-384, Ed448, and P-521) and {PAIRING_CURVES.length}{" "}
             <Link to="/pairings" className="editorial-link text-oxblood">
               pairing-friendly curves
             </Link>{" "}

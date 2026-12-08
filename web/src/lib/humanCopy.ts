@@ -8,12 +8,20 @@ export type CurveTone =
   | "amber"
   | "sienna"
   | "terracotta"
+  | "copper"
   | "vermilion"
+  | "cinnabar"
   | "carmine"
+  | "garnet"
   | "rose"
   | "burgundy"
   | "plum"
-  | "amethyst";
+  | "amethyst"
+  | "indigo"
+  | "prussian";
+
+/** Shared upper bound (in log2 effective classical ops) for vernier difficulty meters across both tracks. */
+export const SHARED_LOG2_SCALE_MAX = 264;
 
 export interface CurvePresentation {
   /** Primary curve name displayed first on every row and header */
@@ -42,7 +50,7 @@ export interface CurvePresentation {
   rhoShort: string;
   /** True when effective work is an asymptotic NFS/exTNFS estimate (prefixed with ~) */
   rhoApprox?: boolean;
-  /** Effective classical log2 work on the shared /192 log scale across both tracks */
+  /** Effective classical log2 work on the shared /264 log scale across both tracks */
   log2Work: number;
   /** Pairing embedding degree k (shown on curve detail masthead, omitted on ladder) */
   embeddingDegree?: number;
@@ -141,13 +149,45 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2⁵⁶",
     log2Work: 56,
   },
+  curve125: {
+    curveName: "Curve125",
+    specAlias: "p = 2¹²⁵ − 9",
+    useCase: "Montgomery / Edwards NUMS curve (A = 163634, h = 4)",
+    mobileSummary: "Montgomery / Edwards NUMS (h = 4)",
+    bandLabel: "Legacy",
+    ...toneTokens("copper", "#A2350D"),
+    rhoShort: "~2⁶¹",
+    rhoApprox: true,
+    log2Work: 61,
+  },
+  "eccp-131": {
+    curveName: "ECCp-131",
+    specAlias: "Certicom 1997",
+    useCase: "Certicom Level I challenge · unsolved in public literature",
+    mobileSummary: "Certicom 1997 (unsolved challenge)",
+    bandLabel: "Legacy",
+    ...toneTokens("vermilion", "#A32C12"),
+    rhoShort: "2⁶⁵",
+    log2Work: 65,
+  },
+  secp144k1: {
+    curveName: "secp144k1",
+    specAlias: "Koblitz GLV",
+    useCase: "Prime-field Koblitz y² = x³ + 7 (p = 2¹⁴⁴ − 1869, order-3 GLV)",
+    mobileSummary: "Koblitz y² = x³ + 7 (GLV)",
+    bandLabel: "Legacy",
+    ...toneTokens("cinnabar", "#A12517"),
+    rhoShort: "~2⁷¹",
+    rhoApprox: true,
+    log2Work: 71,
+  },
   p160: {
     curveName: "P-160",
     specAlias: "secp160r1",
     useCase: "Historic SEC 2 160-bit curve",
     mobileSummary: "Historic 160-bit SEC 2 curve",
     bandLabel: "Legacy",
-    ...toneTokens("vermilion", "#A32C12"),
+    ...toneTokens("carmine", "#9D1E1D"),
     rhoShort: "2⁸⁰",
     log2Work: 80,
   },
@@ -157,7 +197,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     useCase: "Retired NIST TLS curve",
     mobileSummary: "Retired NIST TLS curve",
     bandLabel: "Legacy",
-    ...toneTokens("carmine", "#9D1E1D"),
+    ...toneTokens("garnet", "#9A1920"),
     rhoShort: "2⁹⁶",
     log2Work: 96,
   },
@@ -200,6 +240,26 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     ...toneTokens("amethyst", "#441452"),
     rhoShort: "2¹⁹²",
     log2Work: 192,
+  },
+  ed448: {
+    curveName: "Ed448 / X448",
+    specAlias: "Curve448",
+    useCase: "TLS 1.3, Goldilocks EdDSA & X448 key exchange",
+    mobileSummary: "TLS 1.3 · Curve448 EdDSA / X448",
+    bandLabel: "Production",
+    ...toneTokens("indigo", "#2F1E5E"),
+    rhoShort: "2²²³",
+    log2Work: 223,
+  },
+  p521: {
+    curveName: "P-521",
+    specAlias: "NIST secp521r1",
+    useCase: "Mersenne prime p = 2⁵²¹ − 1, maximum-margin NIST PKI",
+    mobileSummary: "NIST Mersenne 521-bit PKI",
+    bandLabel: "Production",
+    ...toneTokens("prussian", "#1D2F5F"),
+    rhoShort: "2²⁶¹",
+    log2Work: 261,
   },
   // Pairing-friendly parallel track (11 curves: 9 above Production Use Line + 2 canaries)
   "ss-36": {

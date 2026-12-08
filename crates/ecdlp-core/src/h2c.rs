@@ -32,12 +32,17 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ecdlp96 => b"ECDLP.LIVE-V1-with-ECDLP96_XMD:SHA-256_SSWU_RO_",
         CurveId::Eccp109 => b"ECDLP.LIVE-V1-with-ECCp109_XMD:SHA-256_SSWU_RO_",
         CurveId::Secp112r1 => b"ECDLP.LIVE-V1-with-secp112r1_XMD:SHA-256_SSWU_RO_",
+        CurveId::Curve125 => b"ECDLP.LIVE-V1-with-CURVE125_XMD:SHA-256_SSWU_RO_",
+        CurveId::Eccp131 => b"ECDLP.LIVE-V1-with-ECCp131_XMD:SHA-256_SSWU_RO_",
+        CurveId::Secp144k1 => b"ECDLP.LIVE-V1-with-secp144k1_XMD:SHA-256_SVDW_RO_",
         CurveId::P160 => b"ECDLP.LIVE-V1-with-secp160r1_XMD:SHA-256_SSWU_RO_",
         CurveId::P192 => b"ECDLP.LIVE-V1-with-P192_XMD:SHA-256_SSWU_RO_",
         CurveId::Ed25519 => b"ECDLP.LIVE-V1-with-edwards25519_XMD:SHA-512_ELL2_RO_",
         CurveId::Secp256k1 => b"ECDLP.LIVE-V1-with-secp256k1_XMD:SHA-256_SSWU_RO_",
         CurveId::P256 => b"ECDLP.LIVE-V1-with-P256_XMD:SHA-256_SSWU_RO_",
         CurveId::P384 => b"ECDLP.LIVE-V1-with-P384_XMD:SHA-384_SSWU_RO_",
+        CurveId::Ed448 => b"ECDLP.LIVE-V1-with-edwards448_XOF:SHAKE256_ELL2_RO_",
+        CurveId::P521 => b"ECDLP.LIVE-V1-with-P521_XMD:SHA-512_SSWU_RO_",
         CurveId::Ss36 => b"ECDLP.LIVE-V1-with-SS36_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss52 => b"ECDLP.LIVE-V1-with-SS52_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss128 => b"ECDLP.LIVE-V1-with-SS128_XMD:SHA-256_SVDW_RO_",
@@ -523,12 +528,32 @@ mod full_curves_h2c {
         (x, y)
     }
 
-    /// Full RFC 9380 `hash_to_curve` (XMD:SHA-256 + SSWU + RO 2-point sum) for `secp112r1`, `p160`, `p192`
-    /// (and tested directly against official RFC 9380 Appendix J.1.1 P-256 test vectors).
-    pub fn hash_to_curve_big_sswu(
+    fn ec_mul_big_raw(
+        p: &BigUint,
+        a: &BigUint,
+        pt: Option<(BigUint, BigUint)>,
+        k: &BigUint,
+    ) -> Option<(BigUint, BigUint)> {
+        let mut k = k.clone();
+        let mut acc: Option<(BigUint, BigUint)> = None;
+        let mut cur = pt;
+        while !k.is_zero() {
+            if k.bit(0) {
+                acc = ec_add_big(p, a, acc, cur.clone());
+            }
+            cur = ec_add_big(p, a, cur.clone(), cur);
+            k >>= 1;
+        }
+        acc
+    }
+
+    /// Full RFC 9380 `hash_to_curve` (XMD:SHA-256 + SSWU + RO 2-point sum + optional `[h]P`)
+    /// for short-Weierstrass curves with a != 0, b != 0.
+    pub fn hash_to_curve_big_sswu_with_cofactor(
         p: &BigUint,
         a: &BigUint,
         b: &BigUint,
+        h: &BigUint,
         z_signed: i64,
         l_bytes: usize,
         msg: &[u8],
@@ -545,8 +570,51 @@ mod full_curves_h2c {
 
         let q0 = map_to_curve_sswu_big(p, a, b, &z, &u0);
         let q1 = map_to_curve_sswu_big(p, a, b, &z, &u1);
+        let sum = ec_add_big(p, a, Some(q0), Some(q1));
+        let cleared = if *h > BigUint::one() {
+            ec_mul_big_raw(p, a, sum, h)
+        } else {
+            sum
+        };
+        cleared.ok_or_else(|| "RFC 9380 hash_to_curve produced point at infinity".to_string())
+    }
+
+    /// Full RFC 9380 `hash_to_curve` (XMD:SHA-256 + SSWU + RO 2-point sum, h = 1).
+    pub fn hash_to_curve_big_sswu(
+        p: &BigUint,
+        a: &BigUint,
+        b: &BigUint,
+        z_signed: i64,
+        l_bytes: usize,
+        msg: &[u8],
+        dst: &[u8],
+    ) -> Result<(BigUint, BigUint), String> {
+        hash_to_curve_big_sswu_with_cofactor(p, a, b, &BigUint::one(), z_signed, l_bytes, msg, dst)
+    }
+
+    /// Full RFC 9380 §8.4 `hash_to_curve` (XMD:SHA-512 + SSWU + RO 2-point sum) for NIST P-521.
+    pub fn hash_to_curve_big_sswu_sha512(
+        p: &BigUint,
+        a: &BigUint,
+        b: &BigUint,
+        z_signed: i64,
+        l_bytes: usize,
+        msg: &[u8],
+        dst: &[u8],
+    ) -> Result<(BigUint, BigUint), String> {
+        let z = if z_signed >= 0 {
+            BigUint::from(z_signed as u64) % p
+        } else {
+            sub_m(&BigUint::zero(), &BigUint::from((-z_signed) as u64), p)
+        };
+        let uniform = expand_message_xmd_sha512(msg, dst, 2 * l_bytes);
+        let u0 = BigUint::from_bytes_be(&uniform[..l_bytes]) % p;
+        let u1 = BigUint::from_bytes_be(&uniform[l_bytes..2 * l_bytes]) % p;
+
+        let q0 = map_to_curve_sswu_big(p, a, b, &z, &u0);
+        let q1 = map_to_curve_sswu_big(p, a, b, &z, &u1);
         ec_add_big(p, a, Some(q0), Some(q1))
-            .ok_or_else(|| "RFC 9380 hash_to_curve produced point at infinity".to_string())
+            .ok_or_else(|| "RFC 9380 SHA-512 SSWU hash_to_curve produced point at infinity".to_string())
     }
 
     /// RFC 9380 §6.6.1 Shallue-van de Woestijne `map_to_curve_svdw(u)` for arbitrary prime p ≡ 3 (mod 4).
@@ -778,8 +846,8 @@ mod full_curves_h2c {
 
 #[cfg(feature = "full-curves")]
 pub use full_curves_h2c::{
-    hash_to_curve_big_sswu, hash_to_curve_big_svdw, hash_to_curve_bls12381_g1,
-    hash_to_curve_edwards25519,
+    hash_to_curve_big_sswu, hash_to_curve_big_sswu_sha512, hash_to_curve_big_sswu_with_cofactor,
+    hash_to_curve_big_svdw, hash_to_curve_bls12381_g1, hash_to_curve_edwards25519,
 };
 
 #[cfg(all(test, feature = "full-curves"))]
@@ -838,5 +906,18 @@ mod tests {
         let expected_ed = "31558a26887f23fb8218f143e69d5f0af2e7831130bd5b432ef23883b895839a";
         let pt_ed = hash_to_curve_edwards25519(b"abc", ed_dst).unwrap();
         assert_eq!(hex::encode(pt_ed.compress().to_bytes()), expected_ed);
+
+        // 5. P521_XMD:SHA-512_SSWU_RO_ ("abc")
+        let p521_c = crate::big_weierstrass::BigWeierstrassCurve::for_curve(CurveId::P521).unwrap();
+        let p521_dst = b"QUUX-V01-CS02-with-P521_XMD:SHA-512_SSWU_RO_";
+        let (x521, y521) =
+            hash_to_curve_big_sswu_sha512(&p521_c.p, &p521_c.a, &p521_c.b, -4, 98, b"abc", p521_dst)
+                .unwrap();
+        let mut comp521 = vec![if y521.bit(0) { 0x03u8 } else { 0x02u8 }];
+        comp521.extend_from_slice(&p521_c.encode_coord(&x521));
+        assert_eq!(
+            hex::encode(comp521),
+            "03002f89a1677b28054b50d15e1f81ed6669b5a2158211118ebdef8a6efc77f8ccaa528f698214e4340155abc1fa08f8f613ef14a043717503d57e267d57155cf784a4"
+        );
     }
 }

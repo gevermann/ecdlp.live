@@ -64,9 +64,21 @@ STANDARD_CURVES: dict[str, dict[str, Any]] = {
         "coord_bytes": 48,
         "scalar_bytes": 48,
     },
+    "p521": {
+        "p": 0x01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF,
+        "a": 0x01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC,
+        "b": 0x0051953EB9618E1C9A1F929A21A0B68540EEA2DA725B99B315F3B8B489918EF109E156193951EC7E937B1652C0BD3BB1BF073573DF883D2C34F1EF451FD46B503F00,
+        "n": 0x01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFA51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E91386409,
+        "h": 1,
+        "gx": 0x00C6858E06B70404E9CD9E3ECB662395B4429C648139053FB521F828AF606B4D3DBAA14B5E77EFE75928FE1DC127A2FFA8DE3348B3C1856A429BF97E7E31C2E5BD66,
+        "gy": 0x011839296A789A3BC0045C8A5FB42C7D1BD998F54449579B446817AFBD17273E662C97EE72995EF42640C550B9013FAD0761353C7086A272C24088BE94769FD16650,
+        "coord_bytes": 66,
+        "scalar_bytes": 66,
+    },
 }
 
 COFACTORS: dict[str, int] = {
+    "curve125": 4,
     "ss-36": 4,
     "ss-52": 4,
     "ss-128": 4,
@@ -367,6 +379,75 @@ def verify_ed25519_pure(pub_hex: str, msg: bytes, sig_hex: str) -> Tuple[bool, s
     return (lhs == rhs, "Cofactorless RFC 8032 + prime-order subgroup check passed" if lhs == rhs else "Ed25519 equation failed")
 
 
+def verify_ed448_pure(pub_hex: str, msg: bytes, sig_hex: str) -> Tuple[bool, str]:
+    p = (1 << 448) - (1 << 224) - 1
+    L = 0x3FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF7CCA23E9C44EDB49AED63690216CC2728DC58F552378C292AB5844F3
+    d = (-39081) % p
+    Bx = 0x4F1970C66BED0DED221D15A622BF36DA9E146570470F1767EA6DE324A3D3A46412AE1AF72AB66511433B80E18B00938E2626A82BC70CC05E
+    By = 0x693F46716EB6BC248876203756C9C7624BEA73736CA3984087789C1E05A0C2D73AD3FF1CE67C39C4FDBD132C4ED7C8AD9808795BF230FA14
+    B = (Bx, By)
+
+    def ed448_add(P: Tuple[int, int], Q: Tuple[int, int]) -> Tuple[int, int]:
+        x1, y1 = P
+        x2, y2 = Q
+        t = (d * x1 * x2 * y1 * y2) % p
+        x3 = ((x1 * y2 + x2 * y1) * pow(1 + t, -1, p)) % p
+        y3 = ((y1 * y2 - x1 * x2) * pow(1 - t, -1, p)) % p
+        return (x3, y3)
+
+    def ed448_mul(k: int, P: Tuple[int, int]) -> Tuple[int, int]:
+        acc = (0, 1)
+        cur = P
+        while k > 0:
+            if k & 1:
+                acc = ed448_add(acc, cur)
+            cur = ed448_add(cur, cur)
+            k >>= 1
+        return acc
+
+    def ed448_decode(raw: bytes) -> Tuple[int, int]:
+        if len(raw) != 57:
+            raise ValueError("Ed448 point must be 57 bytes")
+        if (raw[56] & 0x7F) != 0:
+            raise ValueError("Non-canonical Ed448 top byte padding")
+        sign = raw[56] >> 7
+        y_arr = bytearray(raw)
+        y_arr[56] &= 0x7F
+        y = int.from_bytes(y_arr, "little")
+        if y >= p:
+            raise ValueError("Non-canonical Ed448 y >= p")
+        y2 = (y * y) % p
+        rhs = ((1 - y2) * pow((1 - d * y2) % p, -1, p)) % p
+        x = pow(rhs, (p + 1) // 4, p)
+        if (x * x - rhs) % p != 0:
+            raise ValueError("Ed448 point not on curve")
+        if x == 0 and sign == 1:
+            raise ValueError("Non-canonical Ed448 x == 0 with sign bit 1")
+        if (x & 1) != sign:
+            x = (-x) % p
+        return (x, y)
+
+    pub_bytes = bytes.fromhex(pub_hex)
+    sig_bytes = bytes.fromhex(sig_hex)
+    if len(sig_bytes) != 114:
+        return False, f"Expected 114-byte Ed448 sig, got {len(sig_bytes)}"
+    R_bytes, S_bytes = sig_bytes[:57], sig_bytes[57:]
+    S = int.from_bytes(S_bytes, "little")
+    if S >= L:
+        return False, "Non-canonical Ed448 S >= L"
+    A = ed448_decode(pub_bytes)
+    if A == (0, 1) or ed448_mul(4, A) == (0, 1) or ed448_mul(L, A) != (0, 1):
+        return False, "Ed448 public key is NOT in prime-order subgroup"
+    R = ed448_decode(R_bytes)
+    if R == (0, 1) or ed448_mul(4, R) == (0, 1) or ed448_mul(L, R) != (0, 1):
+        return False, "Ed448 R point is NOT in prime-order subgroup"
+    dom4 = b"SigEd448\x00\x00"
+    k = int.from_bytes(hashlib.shake_256(dom4 + R_bytes + pub_bytes + msg).digest(114), "little") % L
+    lhs = ed448_mul(S, B)
+    rhs = ed448_add(R, ed448_mul(k, A))
+    return (lhs == rhs, "Cofactorless RFC 8032 §5.2 + prime-order subgroup check passed" if lhs == rhs else "Ed448 equation failed")
+
+
 def load_bundle(source: str) -> dict[str, Any]:
     if source == "-":
         return json.load(sys.stdin)
@@ -399,7 +480,7 @@ def resolve_weierstrass_params(cid: str, curve: dict[str, Any]) -> Tuple[int, in
         n = int(params_hex["n"], 16)
         gx = int(params_hex["gx"], 16)
         gy = int(params_hex["gy"], 16)
-        h = COFACTORS.get(cid, 1)
+        h = int(params_hex["h"], 16) if "h" in params_hex else COFACTORS.get(cid, 1)
         coord_bytes = (p.bit_length() + 7) // 8
         scalar_bytes = (n.bit_length() + 7) // 8
         return p, a, b, n, h, gx, gy, coord_bytes, scalar_bytes
@@ -440,11 +521,12 @@ def verify_ecdsa_p1363(
     assert 1 <= r < n, "ECDSA r out of range"
     assert 1 <= s <= n // 2, "ECDSA s failed strict low-s anti-malleability rule!"
 
-    digest = (
-        hashlib.sha384(expected_msg.encode("utf-8")).digest()
-        if sig_scheme == "ECDSA-SHA384"
-        else hashlib.sha256(expected_msg.encode("utf-8")).digest()
-    )
+    if sig_scheme == "ECDSA-SHA512":
+        digest = hashlib.sha512(expected_msg.encode("utf-8")).digest()
+    elif sig_scheme == "ECDSA-SHA384":
+        digest = hashlib.sha384(expected_msg.encode("utf-8")).digest()
+    else:
+        digest = hashlib.sha256(expected_msg.encode("utf-8")).digest()
     qlen = n.bit_length()
     blen = len(digest) * 8
     z_int = int.from_bytes(digest, "big")
@@ -504,6 +586,12 @@ def verify_special_bundle(bundle: dict[str, Any]) -> int:
         ok, note = verify_ed25519_pure(comp_hex, expected_msg.encode("utf-8"), sig_hex)
         assert ok, f"Ed25519 Vault verification FAILED: {note}"
         print(f"  [PASS] Pure-Python Ed25519 Vault signature VERIFIED ({note})")
+        print("\nVERDICT: INDEPENDENT VAULT AUDIT PASSED.")
+        return 0
+    if cid == "ed448":
+        ok, note = verify_ed448_pure(comp_hex, expected_msg.encode("utf-8"), sig_hex)
+        assert ok, f"Ed448 Vault verification FAILED: {note}"
+        print(f"  [PASS] Pure-Python Ed448 Vault signature VERIFIED ({note})")
         print("\nVERDICT: INDEPENDENT VAULT AUDIT PASSED.")
         return 0
 
@@ -583,6 +671,14 @@ def main() -> int:
         assert ok, f"Ed25519 verification FAILED: {note}"
         print(f"  [PASS] Pure-Python Ed25519 signature verification ({note})")
         print("  [INFO] Note: cross-check RFC 9380 §8.5 Elligator 2 Q independently (e.g. reference RFC 9380 Sage script) before canary broadcast.")
+        print("\nVERDICT: INDEPENDENT AUDIT PASSED.")
+        return 0
+    if cid == "ed448":
+        pub_hex = curve["derivedPublicKey"]["compressedHex"]
+        ok, note = verify_ed448_pure(pub_hex, expected_msg.encode("utf-8"), sig_hex)
+        assert ok, f"Ed448 verification FAILED: {note}"
+        print(f"  [PASS] Pure-Python Ed448 signature verification ({note})")
+        print("  [INFO] Note: cross-check RFC 9380 §8.6 Elligator 2 Q independently before canary broadcast.")
         print("\nVERDICT: INDEPENDENT AUDIT PASSED.")
         return 0
 

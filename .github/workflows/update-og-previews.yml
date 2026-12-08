@@ -1,4 +1,4 @@
-name: Update OG Previews (Minor / Major Releases)
+name: Update OG Previews (Every Release)
 
 on:
   push:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Force regenerate OG previews even if major.minor is unchanged"
+        description: "Force regenerate OG previews even if package.json version is unchanged"
         required: false
         default: false
         type: boolean
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   update-og-previews:
-    name: Sync 1200x630 OG previews on minor/major bump
+    name: Sync 1200x630 OG previews on every release
     runs-on: ubuntu-latest
     # Never loop on our own automation commits
     if: "!contains(github.event.head_commit.message, '[skip og-sync]')"
@@ -40,7 +40,7 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Check whether minor/major version advanced
+      - name: Check whether release version advanced
         id: check
         shell: bash
         run: |
@@ -105,6 +105,5 @@ jobs:
             exit 0
           fi
           VER=$(node -p 'require("./package.json").version')
-          MM=$(node -p 'require("./package.json").version.split(".").slice(0,2).join(".")')
-          git commit -m "chore(og): regenerate 1200x630 previews for v${VER} (?v=${MM}) [skip og-sync]"
+          git commit -m "chore(og): regenerate 1200x630 previews for v${VER} (?v=${VER}) [skip og-sync]"
           git push origin "HEAD:${GITHUB_REF_NAME}"

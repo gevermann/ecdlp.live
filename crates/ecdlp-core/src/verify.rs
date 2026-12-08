@@ -172,6 +172,8 @@ pub fn verify_signature(
             public_key: pk,
             error: if valid {
                 None
+            } else if curve_id == CurveId::P521 {
+                Some("P-521 ECDSA-SHA512 verification failed".to_string())
             } else {
                 Some(format!("{} ECDSA-SHA256 verification failed", curve_id.as_str()))
             },
@@ -410,6 +412,35 @@ pub fn verify_signature(
                 },
             })
         }
+        CurveId::Ed448 => {
+            let pk_bytes = hex::decode(&pk.compressed_hex).unwrap();
+            match crate::ed448::verify_strict_ed448(&pk_bytes, msg.as_bytes(), &sig_bytes) {
+                Ok(valid) => Ok(VerifyResult {
+                    valid,
+                    curve_id,
+                    round,
+                    handle: handle.to_string(),
+                    message: msg,
+                    normalized_signature_hex: hex::encode(&sig_bytes),
+                    public_key: pk,
+                    error: if valid {
+                        None
+                    } else {
+                        Some("Ed448 signature verification failed".to_string())
+                    },
+                }),
+                Err(err) => Ok(VerifyResult {
+                    valid: false,
+                    curve_id,
+                    round,
+                    handle: handle.to_string(),
+                    message: msg,
+                    normalized_signature_hex: hex::encode(&sig_bytes),
+                    public_key: pk,
+                    error: Some(err),
+                }),
+            }
+        }
         _ => unreachable!(),
     }
 }
@@ -522,6 +553,13 @@ pub fn sign_with_scalar(
             out[..32].copy_from_slice(&r_bytes);
             out[32..].copy_from_slice(&s.to_bytes());
             Ok(hex::encode(out))
+        }
+        CurveId::Ed448 => {
+            if raw.len() > 57 {
+                return Err("Ed448 scalar must be <= 57 bytes".to_string());
+            }
+            let sig = crate::ed448::sign_scalar_ed448(&raw, msg.as_bytes())?;
+            Ok(hex::encode(sig))
         }
         _ => unreachable!(),
     }

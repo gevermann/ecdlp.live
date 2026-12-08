@@ -605,7 +605,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     );
     expect(ov.status).toBe(200);
     const ovText = await ov.text();
-    expect(ovText.length).toBeLessThan(7500);
+    expect(ovText.length).toBeLessThan(9500);
 
     const r1 = await app.fetch(
       new Request("https://ecdlp.live/api/history?end=2026-12-05&days=1"),
@@ -1283,15 +1283,14 @@ describe("Database preservation & non-destructive migration invariants", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")
     ) as { version: string };
-    const majorMinor = pkg.version.split(".").slice(0, 2).join(".");
-    expect(OG_PRIME_IMAGE_PATH).toBe(`/og-image.png?v=${majorMinor}`);
-    expect(OG_PAIRING_IMAGE_PATH).toBe(`/og-pairings.png?v=${majorMinor}`);
-    expect(indexHtml).toContain(`https://ecdlp.live/og-image.png?v=${majorMinor}`);
+    expect(OG_PRIME_IMAGE_PATH).toBe(`/og-image.png?v=${pkg.version}`);
+    expect(OG_PAIRING_IMAGE_PATH).toBe(`/og-pairings.png?v=${pkg.version}`);
+    expect(indexHtml).toContain(`https://ecdlp.live/og-image.png?v=${pkg.version}`);
 
     const ogManifest = JSON.parse(
       fs.readFileSync(path.resolve(__dirname, "../../web/public/og-manifest.json"), "utf8")
-    ) as { majorMinor: string };
-    expect(ogManifest.majorMinor).toBe(majorMinor);
+    ) as { version: string };
+    expect(ogManifest.version).toBe(pkg.version);
 
     for (const file of ["og-image.png", "og-pairings.png"]) {
       const pngBuf = fs.readFileSync(path.resolve(__dirname, `../../web/public/${file}`));
@@ -1733,7 +1732,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(cargoVer).toBe(pkgJson.version);
     expect(health.version).toBe(pkgJson.version);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(24);
+    expect(health.curveCount).toBe(29);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -2667,7 +2666,12 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(meta?.title).toBe("Hatted_Magi | ecdlp.live");
     expect(meta?.canonicalUrl).toBe("https://ecdlp.live/solver/Hatted_Magi");
     expect(meta?.description).toContain("3 verified elliptic-curve breaks across 2 curves");
-    expect(meta?.imageUrl).toBe("https://ecdlp.live/api/solver/Hatted_Magi/og.png?v=1-3");
+    const solverPkg = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")
+    ) as { version: string };
+    expect(meta?.imageUrl).toBe(
+      `https://ecdlp.live/api/solver/Hatted_Magi/og.png?v=${solverPkg.version}-3`
+    );
 
     // Per-solver OG PNG endpoint returns 1200x630 PNG, ETag/304, Cache-Tag, and 404 for unknown handles
     const fontDir = path.resolve(process.cwd(), "web/public/og-fonts");
@@ -2691,7 +2695,9 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(ogRes.headers.get("Content-Type")).toBe("image/png");
     expect(ogRes.headers.get("Cache-Tag")).toContain("solver:hatted_magi");
     const etag = ogRes.headers.get("ETag");
-    expect(etag).toMatch(/^"solver-og-v1-hatted_magi-[0-9a-f]{8}"$/);
+    expect(etag).toMatch(
+      new RegExp(`^"solver-og-v1-${solverPkg.version.replace(/\./g, "\\.")}-hatted_magi-[0-9a-f]{8}"$`)
+    );
     const pngBytes = new Uint8Array(await ogRes.arrayBuffer());
     expect(pngBytes[0]).toBe(0x89);
     expect(pngBytes[1]).toBe(0x50);
@@ -2808,5 +2814,118 @@ describe("Database preservation & non-destructive migration invariants", () => {
       env
     );
     expect(badHandle.status).toBe(400);
+  });
+
+  it("applies migration 0020 in-place with zero data loss and unlocks curve125, eccp-131, secp144k1, ed448, and p521", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0019");
+    expect(pre).toHaveLength(19);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const seed112 = await recordVerifiedSubmission(d1, {
+      curveId: "secp112r1",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "ladder_v45",
+      signatureHex: "ab".repeat(28),
+      publicKeyHex: "02aea9108c4b18a0d8d3d2692cd66e",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 5000,
+      solveMs: 5000,
+      computeMs: 1200,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seed112.status).toBe("created");
+
+    // Pre-0020 trigger must reject all 5 new prime curves
+    for (const cid of ["curve125", "eccp-131", "secp144k1", "ed448", "p521"]) {
+      expect(() =>
+        rawDb
+          .prepare(
+            `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+             VALUES (?, ?, '2026-12-06', 'ladder_v45', 'deadbeef', '0200', 1796515209000, 9000)`
+          )
+          .run(cid, anchor.round)
+      ).toThrow(/Invalid curve_id/);
+    }
+
+    // Apply 0020 in-place (trigger swap only, zero table rebuild)
+    const applied0020 = applyMigrations("0020");
+    expect(applied0020).toEqual(["0020_add_five_prime_curves.sql"]);
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    const newSubs: Array<{
+      curveId: "curve125" | "eccp-131" | "secp144k1" | "ed448" | "p521";
+      sig: string;
+      pk: string;
+      ms: number;
+    }> = [
+      {
+        curveId: "curve125",
+        sig: "0484792158f40bbfe80b366a4d21377f0085d5eec80343b708b59c568b57c3a8",
+        pk: "031c788bbdf9b3a4a3a7d4f19fa1551ddb",
+        ms: 11000,
+      },
+      {
+        curveId: "eccp-131",
+        sig: "042d5832f61fb86918f65bc1f8f1afc45d01afe8bdfe8f16ee05c8ca7b79cebfe5e1",
+        pk: "02002a03e14c6b98f2f57d68f2a9f0c4fa11",
+        ms: 12000,
+      },
+      {
+        curveId: "secp144k1",
+        sig: "149a736a943bb54ea5817b99fc69b2f2961b3196cdf5548f377564fce48a042754b5d61f",
+        pk: "02bbeed949b4189f87789aa5ac2357386abb84",
+        ms: 13000,
+      },
+      {
+        curveId: "ed448",
+        sig: "71490399c36aea8fd30ca21383a97106ac868716ad80d5af32550704c016cd350043167ed9f000bafa671767167b8f4804a2e4b41f491c130025cf8c4eaab134ac0c3fa9200e2693a8e594580e35357772a43871a8315926d622a0927dfcfe2ace3f87f3f82c432db23a5ec9646587db3f00",
+        pk: "b557c0fe88a3b5f8c78bc7885fd4cb231be7a730c2635331969e72b0d35c531542a3096b890bc0f05deb682a77370d3127bfae3c4fa6f65080",
+        ms: 14000,
+      },
+      {
+        curveId: "p521",
+        sig: "010c75333080273298a9540fa6bd6d52d0586506c057f689b8bf84bf5e4eea92cee50c7917331a929b4f6fe058116668d87f2bc7ca53e6e2c89eb117c27eb3ef212000d86c3e6440cc1bd67305853707255dae41f572acf1b7f2741d084fbf3ce770a676d794c10d6ce5b1295b8095b89d8424fa192d9003db12d40401bfe36f4ecc286e",
+        pk: "0301fdba706d95b56da8b0c6bcb255cd491860bfccdbb2f4db2e8922f35a962d33b18e5a342f248f5c336f7c30f06abe9a2056ce6b12061281aa80d7ef6512205c4293",
+        ms: 15000,
+      },
+    ];
+
+    for (const item of newSubs) {
+      const rec = await recordVerifiedSubmission(d1, {
+        curveId: item.curveId,
+        round: anchor.round,
+        utcDate: "2026-12-06",
+        handle: "ladder_v45",
+        signatureHex: item.sig,
+        publicKeyHex: item.pk,
+        verifiedAtMs: anchor.beaconTimeSec * 1000 + item.ms,
+        solveMs: item.ms,
+        computeMs: Math.floor(item.ms / 2),
+        clientMeta: "rust-cli",
+        verifiedBy: item.curveId === "ed448" ? "ts-ed448" : "ts-ecdsa",
+        telemetry: {
+          ip: null, country: null, region: null, city: null, asn: null,
+          asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+        },
+      });
+      expect(rec.status, `${item.curveId} created`).toBe("created");
+    }
+
+    const stats = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'ladder_v45'")
+      .get();
+    // secp112r1 (bit 3 = 8) + curve125 (bit 24) + eccp-131 (bit 25) + secp144k1 (bit 26) + ed448 (bit 27) + p521 (bit 28)
+    expect(stats).toEqual({
+      curves_broken_mask: 8 | 16777216 | 33554432 | 67108864 | 134217728 | 268435456,
+      curves_broken_count: 6,
+    });
   });
 });

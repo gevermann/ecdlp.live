@@ -864,7 +864,7 @@ export function createApp(options: AppOptions = {}) {
       c,
       data.handle,
       fingerprint,
-      SOLVER_OG_TEMPLATE_VERSION
+      `${SOLVER_OG_TEMPLATE_VERSION}-${SERVICE_VERSION}`
     );
 
     const ifNoneMatch = c.req.header("if-none-match");
@@ -947,7 +947,7 @@ export function createApp(options: AppOptions = {}) {
       c,
       row.id,
       row.verified_at_ms,
-      PROOF_OG_TEMPLATE_VERSION
+      `${PROOF_OG_TEMPLATE_VERSION}-${SERVICE_VERSION}`
     );
 
     const ifNoneMatch = c.req.header("if-none-match");
@@ -1107,6 +1107,7 @@ export function createApp(options: AppOptions = {}) {
               a: "0x" + customParams.a.toString(16),
               b: "0x" + customParams.b.toString(16),
               n: "0x" + customParams.n.toString(16),
+              ...(customParams.h > 1n ? { h: "0x" + customParams.h.toString(16) } : {}),
               gx: "0x" + customParams.gx.toString(16),
               gy: "0x" + customParams.gy.toString(16),
             }
@@ -1195,6 +1196,7 @@ export function createApp(options: AppOptions = {}) {
               a: "0x" + customParams.a.toString(16),
               b: "0x" + customParams.b.toString(16),
               n: "0x" + customParams.n.toString(16),
+              ...(customParams.h > 1n ? { h: "0x" + customParams.h.toString(16) } : {}),
               gx: "0x" + customParams.gx.toString(16),
               gy: "0x" + customParams.gy.toString(16),
             }
@@ -1392,13 +1394,13 @@ export function createApp(options: AppOptions = {}) {
       if (!Number.isInteger(round) || round <= 0) {
         return c.json({ error: "round must be a positive integer" }, 400);
       }
-      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+      if (sigRaw.length > 512 || pubKeyRaw.length > 512) {
         return c.json({ error: "Hex input exceeds maximum length" }, 400);
       }
-      if (!isValidHexInput(sigRaw, 256)) {
+      if (!isValidHexInput(sigRaw, 512)) {
         return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
       }
-      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 512)) {
         return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
       }
 
@@ -1534,7 +1536,7 @@ export function createApp(options: AppOptions = {}) {
       const round = Number(body.round);
       const clientMeta = sanitizeClientMeta(clientMetaVal);
 
-      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+      if (sigRaw.length > 512 || pubKeyRaw.length > 512) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "bad_payload"));
         return c.json({ error: "Hex input exceeds maximum length" }, 400);
       }
@@ -1562,11 +1564,11 @@ export function createApp(options: AppOptions = {}) {
           400
         );
       }
-      if (!isValidHexInput(sigRaw, 256)) {
+      if (!isValidHexInput(sigRaw, 512)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_signature_format"));
         return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
       }
-      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 512)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_public_key"));
         return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
       }
@@ -2143,13 +2145,13 @@ export function createApp(options: AppOptions = {}) {
           400
         );
       }
-      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+      if (sigRaw.length > 512 || pubKeyRaw.length > 512) {
         return c.json({ error: "Hex input exceeds maximum length" }, 400);
       }
-      if (!isValidHexInput(sigRaw, 256)) {
+      if (!isValidHexInput(sigRaw, 512)) {
         return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
       }
-      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 512)) {
         return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
       }
 
@@ -2258,15 +2260,15 @@ export function createApp(options: AppOptions = {}) {
           400
         );
       }
-      if (sigRaw.length > 256 || pubKeyRaw.length > 256) {
+      if (sigRaw.length > 512 || pubKeyRaw.length > 512) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_bad_payload"));
         return c.json({ error: "Hex input exceeds maximum length" }, 400);
       }
-      if (!isValidHexInput(sigRaw, 256)) {
+      if (!isValidHexInput(sigRaw, 512)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_signature"));
         return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
       }
-      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 256)) {
+      if (pubKeyRaw && !isValidHexInput(pubKeyRaw, 512)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_invalid_public_key"));
         return c.json({ error: "public_key_hex must contain valid even-length hex bytes" }, 400);
       }
@@ -3546,7 +3548,7 @@ export function resolveScheduledTargetUtcDate(
  * 1. Resolves the target UTC day (advancing to the upcoming day when woken early before 00:00 UTC)
  *    and sleeps cleanly at 0ms CPU until `anchor.beaconTimeSec + 250ms`.
  * 2. Fetches (with short retry backoff at midnight), BLS12-381 verifies, and materializes the
- *    drand beacon + all 24 daily_challenges keys.
+ *    drand beacon + all 29 daily_challenges keys.
  * 3. Immediately dispatches the daily challenge drop announcement to X (idempotent per UTC date).
  * 4. Prunes submitter network forensics older than 90 days without touching public proof records.
  */

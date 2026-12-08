@@ -92,8 +92,15 @@ fn main() {
         (CurveId::Ecdlp96, "0123456789abcdef01234567"),
         (CurveId::Eccp109, "0d1e2f3a4b5c6d7e8f90a1b2c3d4"),
         (CurveId::Secp112r1, "7a1b2c3d4e5f60718293a4b5c6d7"),
+        (CurveId::Curve125, "05123456789abcdef0123456789abcde"),
+        (CurveId::Eccp131, "02a1b2c3d4e5f60718293a4b5c6d7e8f90"),
+        (CurveId::Secp144k1, "33445566778899aabbccddeeff0011223344"),
         (CurveId::P160, "00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4"),
         (CurveId::P192, "5566778899aabbccddeeff00112233445566778899aabbcc"),
+        (
+            CurveId::P521,
+            "00aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aa",
+        ),
         (CurveId::Ss128, "123456789abcdef0123456789abcdef1"),
         (CurveId::Ss192, "13579bdf2468ace013579bdf2468ace013579bdf2468ace1"),
         (CurveId::Ss256, "2468ace013579bdf2468ace013579bdf2468ace013579bdf2468ace013579bd1"),
@@ -154,6 +161,34 @@ fn main() {
             round,
             handle: handle.to_string(),
             message: canonical_message(CurveId::Ed25519, round, handle),
+            scalar_hex: d_hex.to_string(),
+            public_key_compressed_hex: hex::encode(q_bytes),
+            public_key_uncompressed_hex: None,
+            wrong_public_key_compressed_hex: hex::encode(w_bytes),
+            signature_hex: sig_hex,
+            malleated_signature_hex: hex::encode(mal_raw),
+        });
+    }
+
+    // ed448 (strict RFC 8032 prime-order subgroup scalar)
+    {
+        let d_hex = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071";
+        let a = BigUint::parse_bytes(d_hex.as_bytes(), 16).unwrap() % ecdlp_core::ed448::order_l();
+        let p448 = ecdlp_core::ed448::field_p();
+        let d448 = &p448 - BigUint::from(39081u32);
+        let b448 = ecdlp_core::ed448::basepoint();
+        let q_pt = ecdlp_core::ed448::ed448_scalar_mul(&b448, &a, &p448, &d448);
+        let w_pt = ecdlp_core::ed448::ed448_scalar_mul(&b448, &(&a + 1u32), &p448, &d448);
+        let q_bytes = ecdlp_core::ed448::encode_point(&q_pt);
+        let w_bytes = ecdlp_core::ed448::encode_point(&w_pt);
+        let sig_hex = sign_with_scalar(CurveId::Ed448, round, handle, d_hex).unwrap();
+        let mut mal_raw = hex::decode(&sig_hex).unwrap();
+        mal_raw[113] = 0xff;
+        vectors.push(CurveTestVector {
+            curve_id: "ed448".to_string(),
+            round,
+            handle: handle.to_string(),
+            message: canonical_message(CurveId::Ed448, round, handle),
             scalar_hex: d_hex.to_string(),
             public_key_compressed_hex: hex::encode(q_bytes),
             public_key_uncompressed_hex: None,

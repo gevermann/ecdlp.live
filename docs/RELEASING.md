@@ -6,14 +6,15 @@
 
 | Bump | Example | When to use | Automated side effects |
 | --- | --- | --- | --- |
-| **Major** | `4.0.0` | Breaking protocol/proof-bundle schema changes, major architecture/design milestones, or release-line resets | Updates `package.json`, `Cargo.toml`, `Cargo.lock`; regenerates `og-image.png` & `og-pairings.png` (`?v=X.0`); builds fresh `ecdlp-solver` GitHub Release on tag |
-| **Minor** | `4.1.0` | New curves, new pages/API endpoints, noticeable UI updates, or additive D1 migrations | Updates `package.json`, `Cargo.toml`, `Cargo.lock`; regenerates `og-image.png` & `og-pairings.png` (`?v=X.Y`); builds `ecdlp-solver` Release on tag |
-| **Patch** | `4.1.1` | Bug fixes, copy refinements, security hardening, cron/ops fixes | Updates `package.json`, `Cargo.toml`, `Cargo.lock`; skips OG PNG regeneration (`?v=X.Y` unchanged) |
+| **Major** | `4.0.0` | Breaking protocol/proof-bundle schema changes, major architecture/design milestones, or release-line resets | Updates `package.json`, `Cargo.toml`, `Cargo.lock`; regenerates `og-image.png` & `og-pairings.png` (`?v=X.0.0`); rotates dynamic proof/solver OG card cache keys; builds fresh `ecdlp-solver` GitHub Release on tag |
+| **Minor** | `4.1.0` | New curves, new pages/API endpoints, noticeable UI updates, or additive D1 migrations | Updates `package.json`, `Cargo.toml`, `Cargo.lock`; regenerates `og-image.png` & `og-pairings.png` (`?v=X.Y.0`); rotates dynamic proof/solver OG card cache keys; builds `ecdlp-solver` Release on tag |
+| **Patch** | `4.1.1` | Bug fixes, copy refinements, security hardening, cron/ops fixes | Updates `package.json`, `Cargo.toml`, `Cargo.lock`; regenerates `og-image.png` & `og-pairings.png` (`?v=X.Y.Z`); rotates dynamic proof/solver OG card cache keys; builds `ecdlp-solver` Release on tag |
 
 ### Enforced Invariants
-- `worker/src/index.ts` reads `SERVICE_VERSION` directly from `package.json` — it can never drift.
+- `worker/src/index.ts` reads `SERVICE_VERSION` directly from `package.json`, so it can never drift.
 - Both `scripts/safe-deploy.mjs` and `worker/src/db.test.ts` fail if `package.json` and `Cargo.toml` `[workspace.package] version` ever disagree.
-- `scripts/generate-og-previews.mjs --check` fails production deploys if `og-image.png`, `og-pairings.png`, or `?v=X.Y` references lag behind `package.json` `major.minor`.
+- `scripts/generate-og-previews.mjs --check` fails production deploys if `og-image.png`, `og-pairings.png`, `og-manifest.json`, or `?v=X.Y.Z` references lag behind `package.json` `version` (applies to every patch, minor, and major release).
+- Dynamic `/api/proof/:id/og.png` and `/api/solver/:handle/og.png` URLs and ETags bind directly to `package.json` `version`, busting CDN and social unfurler caches automatically on every release.
 
 ---
 
@@ -42,7 +43,7 @@ If the release includes a new D1 migration, rehearse it against a PII-stripped c
 
 ### Step 2: Bump version cleanly (single command)
 ```bash
-# Runs package.json + package-lock.json + Cargo.toml + Cargo.lock + OG sync (on minor/major)
+# Runs package.json + package-lock.json + Cargo.toml + Cargo.lock + OG preview regeneration (?v=X.Y.Z)
 npm run release:bump -- minor   # or patch | major | X.Y.Z
 
 # Verify JS/Worker tests, web build, and locked Rust build

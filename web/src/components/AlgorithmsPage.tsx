@@ -116,11 +116,11 @@ const ALGORITHMS: AlgoEntry[] = [
     ),
     notes: (
       <>
-        Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including secp256k1, BN254,
-        and BLS12-381) have a cheap algebraic symmetry that maps each point to two related
-        multiples. Combined with point negation, every 6 equivalent points collapse into one search
-        state, giving Pollard’s rho a constant √6 ≈ 2.45× speedup without changing its O(√n)
-        scaling.
+        Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including secp144k1,
+        secp256k1, BN254, and BLS12-381) have a cheap algebraic symmetry that maps each point to
+        two related multiples. Combined with point negation, every 6 equivalent points collapse
+        into one search state, giving Pollard’s rho a constant √6 ≈ 2.45× speedup without changing
+        its O(√n) scaling.
       </>
     ),
   },
@@ -251,6 +251,11 @@ export function AlgorithmsPage() {
                   {custom.b.toString(16)}, n=0x{custom.n.toString(16)}
                   {custom.h > 1n ? `, h=0x${custom.h.toString(16)}` : ""}
                 </div>
+                {c.id === "curve125" && (
+                  <div className="font-mono text-[10.5px] text-ink-secondary">
+                    Montgomery: v² = u³ + 163634u² + u over 2¹²⁵ − 9 (X = u + A/3)
+                  </div>
+                )}
                 <div className="font-mono text-[10.5px] text-ink-muted">
                   {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z=
                   {RFC9380_SPECS[c.id].zSigned}
@@ -595,7 +600,7 @@ export function AlgorithmsPage() {
         </div>
       </section>
 
-      {/* Complete 24-Curve Domain Parameter Ledger */}
+      {/* Complete 29-Curve Domain Parameter Ledger */}
       <section id="parameters" className="space-y-6 scroll-mt-20">
         <div className="max-w-[70ch] space-y-2">
           <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />

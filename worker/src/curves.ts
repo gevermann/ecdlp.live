@@ -6,12 +6,17 @@ export type CurveId =
   | "ecdlp-96"
   | "eccp-109"
   | "secp112r1"
+  | "curve125"
+  | "eccp-131"
+  | "secp144k1"
   | "p160"
   | "p192"
   | "ed25519"
   | "secp256k1"
   | "p256"
   | "p384"
+  | "ed448"
+  | "p521"
   | "ss-36"
   | "ss-52"
   | "ss-128"
@@ -42,7 +47,7 @@ export interface CurveMetadata {
   effectiveSecurityBits: number;
   coordBytes: number;
   sigBytes: number;
-  sigScheme: "ECDSA-SHA256" | "ECDSA-SHA384" | "Ed25519";
+  sigScheme: "ECDSA-SHA256" | "ECDSA-SHA384" | "ECDSA-SHA512" | "Ed25519" | "Ed448";
   expectedRhoOps: string;
   /** Pairing-only structural telemetry (undefined for prime curves with astronomical k ~ r). */
   embeddingDegree?: number;
@@ -70,7 +75,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 24 curves (13 Prime + 11 Pairing-friendly), ordered by ascending difficulty within each track. */
+/** All 29 curves (18 Prime + 11 Pairing-friendly), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -192,6 +197,58 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "Standardized cluster stepping stone (broken 2009 on 200 PS3s)",
   },
   {
+    id: "curve125",
+    displayName: "Curve125",
+    alias: "Montgomery / Twisted Edwards 125-bit NUMS",
+    track: "prime",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 123,
+    effectiveSecurityBits: 61,
+    coordBytes: 16,
+    sigBytes: 32,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁶¹ ops",
+    fieldBits: 125,
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "CFRG NUMS Montgomery/Edwards stepping stone (p = 2¹²⁵ - 9, A = 163634, cofactor 4)",
+  },
+  {
+    id: "eccp-131",
+    displayName: "ECCp-131",
+    alias: "Certicom 131-bit (1997, unsolved)",
+    track: "prime",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 131,
+    effectiveSecurityBits: 65,
+    coordBytes: 17,
+    sigBytes: 34,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2⁶⁵ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Certicom 1997 Level I Challenge (still unsolved in public literature)",
+  },
+  {
+    id: "secp144k1",
+    displayName: "secp144k1",
+    alias: "Koblitz 144-bit (y² = x³ + 7, GLV)",
+    track: "prime",
+    tier: "stepping",
+    belowProductionLine: false,
+    bits: 144,
+    effectiveSecurityBits: 71,
+    coordBytes: 18,
+    sigBytes: 36,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁷¹ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Prime-field Koblitz stepping stone (p = 2¹⁴⁴ - 1869, order-3 GLV endomorphism)",
+  },
+  {
     id: "p160",
     displayName: "P-160",
     alias: "secp160r1 / SEC 2 160-bit",
@@ -292,6 +349,40 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     browserSolvable: false,
     webcryptoNative: true,
     usageNote: "TLS, CNSA 1.0, high-assurance systems",
+  },
+  {
+    id: "ed448",
+    displayName: "Ed448 / X448",
+    alias: "Curve448 Goldilocks (RFC 8032 / RFC 7748)",
+    track: "prime",
+    tier: "canary",
+    belowProductionLine: true,
+    bits: 448,
+    effectiveSecurityBits: 223,
+    coordBytes: 57,
+    sigBytes: 114,
+    sigScheme: "Ed448",
+    expectedRhoOps: "2²²³ ops",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "TLS 1.3, high-margin EdDSA & X448 key exchange (446-bit prime subgroup)",
+  },
+  {
+    id: "p521",
+    displayName: "P-521",
+    alias: "NIST SP 800-186 / SEC 2 (secp521r1)",
+    track: "prime",
+    tier: "canary",
+    belowProductionLine: true,
+    bits: 521,
+    effectiveSecurityBits: 261,
+    coordBytes: 66,
+    sigBytes: 132,
+    sigScheme: "ECDSA-SHA512",
+    expectedRhoOps: "2²⁶¹ ops",
+    browserSolvable: false,
+    webcryptoNative: true,
+    usageNote: "Maximum-margin NIST Mersenne prime (p = 2⁵²¹ - 1), high-assurance PKI",
   },
   // Pairing-friendly parallel track (11 curves: 9 above Production Use Line + 2 canaries)
   {
@@ -575,6 +666,9 @@ export type BigIntWeierstrassCurveId =
   | "ecdlp-96"
   | "eccp-109"
   | "secp112r1"
+  | "curve125"
+  | "eccp-131"
+  | "secp144k1"
   | "p160"
   | "p192"
   | "ss-36"
@@ -690,6 +784,54 @@ export const SMALL_AND_112_PARAMS: Record<
     gx: 0x09487239995a5ee76b55f9c2f098n,
     gy: 0xa89ce5af8724c0a23e0e0ff77500n,
     h2cMap: "sswu",
+  },
+  // CFRG RFC 7748 NUMS Montgomery curve v^2 = u^3 + 163634 u^2 + u over F_{2^125 - 9}
+  // represented in birational short Weierstrass form X = u + A/3, Y = v (equiv. twisted Edwards -x^2 + y^2 = 1 + d x^2 y^2).
+  // Generator G is the smallest integer Montgomery u >= 2 of exact prime order n (u = 25, even v).
+  curve125: {
+    id: "curve125",
+    bits: 123,
+    coordBytes: 16,
+    scalarBytes: 16,
+    p: 0x1ffffffffffffffffffffffffffffff7n,
+    a: 0x15555555555555555555555341571e0fn,
+    b: 0x0f684bda12f684bda1308f79f3c0fd9bn,
+    n: 0x07fffffffffffffff86372349fbba0ebn,
+    h: 4n,
+    gx: 0x15555555555555555555555555562a79n,
+    gy: 0x0b976324a6df18ef4c6bca2f90249a7en,
+    h2cMap: "sswu",
+  },
+  // Certicom 1997 Level I Challenge ECCp-131 (unsolved)
+  "eccp-131": {
+    id: "eccp-131",
+    bits: 131,
+    coordBytes: 17,
+    scalarBytes: 17,
+    p: 0x048e1d43f293469e33194c43186b3abc0bn,
+    a: 0x041cb121ce2b31f608a76fc8f23d73cb66n,
+    b: 0x02f74f717e8dec90991e5ea9b2ff03da58n,
+    n: 0x048e1d43f293469e317f7ed728f6b8e6f1n,
+    h: 1n,
+    gx: 0x03df84a96b5688ef574fa91a32e197198an,
+    gy: 0x014721161917a44fb7b4626f36f0942e71n,
+    h2cMap: "sswu",
+  },
+  // Prime-field Koblitz curve y^2 = x^3 + 7 over F_{2^144 - 1869} (arXiv:2508.14011, GLV endomorphism)
+  // Basepoint G is Q_144 derived deterministically from SHA256("Challenge") with canonical y <= (p-1)/2.
+  secp144k1: {
+    id: "secp144k1",
+    bits: 144,
+    coordBytes: 18,
+    scalarBytes: 18,
+    p: 0xfffffffffffffffffffffffffffffffff8b3n,
+    a: 0n,
+    b: 7n,
+    n: 0xfffffffffffffffffe75f6f0f0c72fe841d1n,
+    h: 1n,
+    gx: 0xb33f4f69a88768a79d3f029c3928d61ff18dn,
+    gy: 0x29c5fdf724157d6b1bcca8a783ff6d7676c3n,
+    h2cMap: "svdw",
   },
   p160: {
     id: "p160",
@@ -910,6 +1052,17 @@ export function getPublicKeyEncodingSpec(curveId: CurveId): PublicKeyEncodingSpe
       uncompressedBytes: null,
     };
   }
+  if (curveId === "ed448") {
+    return {
+      standard: "IETF RFC 8032 §5.2.2",
+      shortLabel: "RFC 8032 compressed (57B)",
+      formatFormula: "LE(y) with sign(x) in bit 455",
+      explanation:
+        "Single 57-byte little-endian Edwards448 y-coordinate with the parity of x packed into the top bit, per RFC 8032 §5.2.2. Also shown below as the 4-isogenous X448 Montgomery u-coordinate (RFC 7748 §4.2, 56B LE).",
+      compressedBytes: 57,
+      uncompressedBytes: null,
+    };
+  }
   const meta = getCurveMeta(curveId);
   const compBytes = 1 + meta.coordBytes;
   const uncompBytes = 1 + 2 * meta.coordBytes;
@@ -926,14 +1079,14 @@ export function getPublicKeyEncodingSpec(curveId: CurveId): PublicKeyEncodingSpe
 export interface Rfc9380SuiteSpec {
   suiteId: string;
   dst: string;
-  hash: "SHA-256" | "SHA-384" | "SHA-512";
+  hash: "SHA-256" | "SHA-384" | "SHA-512" | "SHAKE256";
   map: "SSWU" | "SSWU + 3-isogeny" | "SSWU + 11-isogeny" | "SVDW" | "Elligator 2";
   L: number;
   zSigned: number;
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 24 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 29 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -998,6 +1151,33 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     zSigned: 14,
     rfcSection: "RFC 9380 §6.6.2",
   },
+  curve125: {
+    suiteId: "CURVE125_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-CURVE125_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 32,
+    zSigned: -2,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "eccp-131": {
+    suiteId: "ECCp131_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-ECCp131_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 33,
+    zSigned: 6,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  secp144k1: {
+    suiteId: "secp144k1_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-secp144k1_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 34,
+    zSigned: -1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
   p160: {
     suiteId: "secp160r1_XMD:SHA-256_SSWU_RO_",
     dst: "ECDLP.LIVE-V1-with-secp160r1_XMD:SHA-256_SSWU_RO_",
@@ -1051,6 +1231,24 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     L: 72,
     zSigned: -12,
     rfcSection: "RFC 9380 §8.3",
+  },
+  ed448: {
+    suiteId: "edwards448_XOF:SHAKE256_ELL2_RO_",
+    dst: "ECDLP.LIVE-V1-with-edwards448_XOF:SHAKE256_ELL2_RO_",
+    hash: "SHAKE256",
+    map: "Elligator 2",
+    L: 84,
+    zSigned: -1,
+    rfcSection: "RFC 9380 §8.6",
+  },
+  p521: {
+    suiteId: "P521_XMD:SHA-512_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-P521_XMD:SHA-512_SSWU_RO_",
+    hash: "SHA-512",
+    map: "SSWU",
+    L: 98,
+    zSigned: -4,
+    rfcSection: "RFC 9380 §8.4",
   },
   "ss-36": {
     suiteId: "SS36_XMD:SHA-256_SVDW_RO_",
@@ -1177,7 +1375,7 @@ export function validateHandle(handle: string): boolean {
  */
 export const HEX_INPUT_REGEX = /^(?:0x)?[0-9a-fA-F\s:]+$/;
 
-export function isValidHexInput(raw: string, maxLen = 256): boolean {
+export function isValidHexInput(raw: string, maxLen = 512): boolean {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || trimmed.length > maxLen) return false;
   if (!HEX_INPUT_REGEX.test(trimmed)) return false;

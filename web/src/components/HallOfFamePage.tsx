@@ -14,7 +14,7 @@ import {
   type LeaderboardEntry,
 } from "@/lib/api";
 import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
-import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import {
   isBelowProductionLine,
   PAIRING_CURVES,
@@ -30,6 +30,7 @@ interface HallOfFamePageProps {
 
 function shortColumnName(curveId: CurveId): string {
   if (curveId === "ed25519") return "Ed25519";
+  if (curveId === "ed448") return "Ed448";
   return CURVE_PRESENTATION[curveId].curveName;
 }
 
@@ -169,7 +170,7 @@ export function HallOfFamePage({
 
   function renderDesktopColumn(col: (typeof columns)[number]) {
     const isSolvedCurve = col.totalSolves > 0;
-    const scalePct = Math.max(10, Math.round((col.pres.log2Work / 192) * 100));
+    const scalePct = Math.min(100, Math.max(8, Math.round((col.pres.log2Work / SHARED_LOG2_SCALE_MAX) * 100)));
     const decExp = decimalOrderExp(col.pres.log2Work);
     const hPx = skirtHeightPx(col.remaining);
     const maskGrad =
@@ -190,17 +191,17 @@ export function HallOfFamePage({
               ? `color-mix(in srgb, ${col.pres.accent} 22%, var(--bg-paper-lift))`
               : `color-mix(in srgb, ${col.pres.accent} 5.5%, var(--bg-paper-lift))`,
           }}
-          className="group block px-2 py-2.5 transition-colors hover:brightness-[0.98]"
+          className="group block px-1.5 py-2.5 transition-colors hover:brightness-[0.98]"
         >
           <div
             className={cn(
-              "flex items-center gap-1 text-[12px] leading-tight tracking-[-0.015em] whitespace-nowrap transition-colors",
+              "flex items-center gap-1 text-[11px] xl:text-[11.5px] leading-tight tracking-[-0.02em] whitespace-nowrap transition-colors",
               isSolvedCurve
                 ? "font-semibold text-ink group-hover:text-oxblood"
                 : "font-medium text-ink-secondary group-hover:text-oxblood"
             )}
           >
-            <CurveGlyph curveId={col.curveId} color={col.pres.accent} size={11} />
+            <CurveGlyph curveId={col.curveId} color={col.pres.accent} size={10} />
             <span className="truncate">{shortColumnName(col.curveId)}</span>
           </div>
 
@@ -219,13 +220,23 @@ export function HallOfFamePage({
             </span>
           </div>
 
-          {/* Vernier log2 scale micro-bar (shared /192 scale) */}
+          {/* Vernier log2 scale micro-bar (shared /264 scale) */}
           <div
             aria-hidden="true"
             className="relative mt-1.5 h-[3px] w-full rounded-[1px] bg-ink/10 overflow-visible"
           >
-            <span className="pointer-events-none absolute left-1/3 -top-[1px] h-[5px] w-px bg-ink/16" />
-            <span className="pointer-events-none absolute left-2/3 -top-[1px] h-[5px] w-px bg-ink/16" />
+            <span
+              style={{ left: `${(64 / SHARED_LOG2_SCALE_MAX) * 100}%` }}
+              className="pointer-events-none absolute -top-[1px] h-[5px] w-px bg-ink/16"
+            />
+            <span
+              style={{ left: `${(128 / SHARED_LOG2_SCALE_MAX) * 100}%` }}
+              className="pointer-events-none absolute -top-[1px] h-[5px] w-px bg-ink/16"
+            />
+            <span
+              style={{ left: `${(192 / SHARED_LOG2_SCALE_MAX) * 100}%` }}
+              className="pointer-events-none absolute -top-[1px] h-[5px] w-px bg-ink/16"
+            />
             <div
               className="h-full rounded-[1px]"
               style={{
@@ -295,7 +306,7 @@ export function HallOfFamePage({
                 to={`/curve/${col.curveId}`}
                 data-hof-skirt-curve={col.curveId}
                 data-hof-remaining={col.remaining}
-                title={`${col.totalSolves.toLocaleString("en-US")} verified breaks total (${col.remaining.toLocaleString("en-US")} more beyond top 5) — click to inspect full ledger`}
+                title={`${col.totalSolves.toLocaleString("en-US")} verified breaks total (${col.remaining.toLocaleString("en-US")} more beyond top 5); click to inspect full ledger`}
                 className="group block focus-visible:outline-2 focus-visible:outline-oxblood"
               >
                 <div
@@ -438,43 +449,94 @@ export function HallOfFamePage({
         </div>
       ) : data ? (
         <div className="space-y-9">
-          {/* Desktop (>= lg): Open-paper mineral stalactite gallery — zero Excel gridlines */}
+          {/* Desktop (>= lg): Open-paper mineral stalactite gallery (two stacked bands when >13 curves so every curve name stays unclipped) */}
           <section
             aria-label="Fastest verified breaks gallery"
             data-testid="hof-desktop-gallery"
             className="hidden lg:block"
           >
-            <div className="flex items-stretch gap-[3px]">
-              {/* Pre-production curves */}
-              <div
-                className="grid gap-[3px] flex-1 min-w-0"
-                style={{
-                  gridTemplateColumns: `repeat(${aboveColumns.length}, minmax(0, 1fr))`,
-                }}
-              >
-                {aboveColumns.map(renderDesktopColumn)}
-              </div>
+            {columns.length > 13 ? (
+              <div className="space-y-4">
+                {/* Pre-production curves (12 columns across full width, zero truncation) */}
+                <div
+                  className="grid gap-[3px]"
+                  style={{
+                    gridTemplateColumns: `repeat(${aboveColumns.length}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {aboveColumns.map(renderDesktopColumn)}
+                </div>
 
-              {/* Tapered vertical Production Use Line — sibling of Concept 5 gallery wire */}
-              <div
-                aria-label="Production use line"
-                className="relative flex flex-col items-center px-1.5 shrink-0 select-none"
-                title="Production use line — curves to the right protect live infrastructure"
-              >
-                <span aria-hidden="true" style={prodWireStyle} className="w-[1.5px] flex-1" />
-              </div>
+                {/* Horizontal Production Use Line separating pre-production stepping stones from production canaries */}
+                <div
+                  aria-label="Production use line"
+                  className="flex items-center gap-3 pt-1 select-none"
+                  title="Production use line: curves below protect live internet infrastructure"
+                >
+                  <span
+                    className={cn(
+                      "font-editorial italic text-[13px] font-medium shrink-0",
+                      anyProdBreached ? "text-crimson" : "text-prod-line"
+                    )}
+                  >
+                    Production use line
+                  </span>
+                  <div
+                    aria-hidden="true"
+                    className="flex-1 h-[1.5px]"
+                    style={{
+                      background: `linear-gradient(90deg, ${
+                        anyProdBreached ? "var(--accent-crimson)" : "var(--accent-prod-line)"
+                      } 0%, ${
+                        anyProdBreached ? "var(--accent-crimson)" : "var(--accent-prod-line)"
+                      } 82%, transparent 100%)`,
+                    }}
+                  />
+                </div>
 
-              {/* Guarded production curves */}
-              <div
-                className="grid gap-[3px] shrink-0"
-                style={{
-                  width: `${Math.round((prodColumns.length / columns.length) * 100)}%`,
-                  gridTemplateColumns: `repeat(${prodColumns.length}, minmax(0, 1fr))`,
-                }}
-              >
-                {prodColumns.map(renderDesktopColumn)}
+                {/* Guarded production curves (6 columns across full width, zero clipping) */}
+                <div
+                  className="grid gap-[3px]"
+                  style={{
+                    gridTemplateColumns: `repeat(${prodColumns.length}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {prodColumns.map(renderDesktopColumn)}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex items-stretch gap-[3px]">
+                {/* Pre-production curves */}
+                <div
+                  className="grid gap-[3px] flex-1 min-w-0"
+                  style={{
+                    gridTemplateColumns: `repeat(${aboveColumns.length}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {aboveColumns.map(renderDesktopColumn)}
+                </div>
+
+                {/* Tapered vertical Production Use Line */}
+                <div
+                  aria-label="Production use line"
+                  className="relative flex flex-col items-center px-1.5 shrink-0 select-none"
+                  title="Production use line: curves to the right protect live infrastructure"
+                >
+                  <span aria-hidden="true" style={prodWireStyle} className="w-[1.5px] flex-1" />
+                </div>
+
+                {/* Guarded production curves */}
+                <div
+                  className="grid gap-[3px] shrink-0"
+                  style={{
+                    width: `${Math.round((prodColumns.length / columns.length) * 100)}%`,
+                    gridTemplateColumns: `repeat(${prodColumns.length}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {prodColumns.map(renderDesktopColumn)}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Mobile & Tablet (< lg): Open-paper scannable specimen ledger with tap-to-expand Top 5 */}

@@ -5,11 +5,12 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createSqliteTestD1 } from "./testD1";
 import { ed25519 } from "@noble/curves/ed25519";
-import { p256 } from "@noble/curves/p256";
-import { p384 } from "@noble/curves/p384";
+import { ed448 } from "@noble/curves/ed448";
+import { p256, p384, p521 } from "@noble/curves/nist";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { hmac } from "@noble/hashes/hmac";
 import { sha256 } from "@noble/hashes/sha256";
+import { shake256 } from "@noble/hashes/sha3";
 import { sha384, sha512 } from "@noble/hashes/sha512";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
@@ -62,12 +63,17 @@ const TEST_SCALARS: Record<CurveId, string> = {
   "ecdlp-96": "0123456789abcdef01234567",
   "eccp-109": "0d1e2f3a4b5c6d7e8f90a1b2c3d4",
   secp112r1: "4b7d9a1c3e5f708291a3b5c7d9e1",
+  curve125: "05123456789abcdef0123456789abcde",
+  "eccp-131": "02a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  secp144k1: "33445566778899aabbccddeeff0011223344",
   p160: "aa374ffc3ce144e6b073307972cb6d57b2a4e982",
   p192: "1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f70819",
   ed25519: "0c1d2e3f4a5b6c7d8e9f0123456789abcdef0123456789abcdef0123456789ab",
   secp256k1: "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
   p256: "223344556677889900aabbccddeeff11223344556677889900aabbccddeeff11",
   p384: "3344556677889900aabbccddeeff11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff1122",
+  ed448: "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071",
+  p521: "00aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aa",
   "ss-36": "0713579bdf",
   "ss-52": "06543210fedcab",
   "ss-128": "123456789abcdef0123456789abcdef1",
@@ -81,7 +87,7 @@ const TEST_SCALARS: Record<CurveId, string> = {
   "bls12-381": "2030405060708090a0b0c0d0e0f001122030405060708090a0b0c0d0e0f00112",
 };
 
-const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes: number }> = {
+const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519" | "ed448">, { n: bigint; scalarBytes: number }> = {
   "ecdlp-36": { n: SMALL_AND_112_PARAMS["ecdlp-36"].n, scalarBytes: 5 },
   "ecdlp-52": { n: SMALL_AND_112_PARAMS["ecdlp-52"].n, scalarBytes: 7 },
   "ecdlp-64": { n: SMALL_AND_112_PARAMS["ecdlp-64"].n, scalarBytes: 8 },
@@ -89,6 +95,9 @@ const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes
   "ecdlp-96": { n: SMALL_AND_112_PARAMS["ecdlp-96"].n, scalarBytes: 12 },
   "eccp-109": { n: SMALL_AND_112_PARAMS["eccp-109"].n, scalarBytes: 14 },
   secp112r1: { n: SMALL_AND_112_PARAMS.secp112r1.n, scalarBytes: 14 },
+  curve125: { n: SMALL_AND_112_PARAMS.curve125.n, scalarBytes: 16 },
+  "eccp-131": { n: SMALL_AND_112_PARAMS["eccp-131"].n, scalarBytes: 17 },
+  secp144k1: { n: SMALL_AND_112_PARAMS.secp144k1.n, scalarBytes: 18 },
   p160: { n: SMALL_AND_112_PARAMS.p160.n, scalarBytes: 21 },
   p192: { n: SMALL_AND_112_PARAMS.p192.n, scalarBytes: 24 },
   secp256k1: {
@@ -102,6 +111,10 @@ const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519">, { n: bigint; scalarBytes
   p384: {
     n: 0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973n,
     scalarBytes: 48,
+  },
+  p521: {
+    n: 0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409n,
+    scalarBytes: 66,
   },
   "ss-36": { n: SMALL_AND_112_PARAMS["ss-36"].n, scalarBytes: 5 },
   "ss-52": { n: SMALL_AND_112_PARAMS["ss-52"].n, scalarBytes: 7 },
@@ -225,6 +238,9 @@ function signTestScalar(
   if (curveId === "p384") {
     return p384.sign(sha384(msgBytes), skBytes, { lowS: true }).toCompactHex();
   }
+  if (curveId === "p521") {
+    return p521.sign(sha512(msgBytes), skBytes, { lowS: true }).toCompactHex();
+  }
   if (curveId === "ed25519") {
     const L = 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
     const a = mod(BigInt("0x" + scalarHex), L);
@@ -241,8 +257,34 @@ function signTestScalar(
     const s = mod(r + k * a, L);
     return bytesToHex(new Uint8Array([...rBytes, ...bigIntToBytesLE(s, 32)]));
   }
+  if (curveId === "ed448") {
+    const L =
+      0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffff7cca23e9c44edb49aed63690216cc2728dc58f552378c292ab5844f3n;
+    const dom4 = new Uint8Array([0x53, 0x69, 0x67, 0x45, 0x64, 0x34, 0x34, 0x38, 0x00, 0x00]);
+    const a = mod(BigInt("0x" + scalarHex), L);
+    const aBytes = ed448.ExtendedPoint.BASE.multiply(a).toRawBytes();
+    const prefix = shake256(
+      new Uint8Array([...new TextEncoder().encode("ecdlp-test-ed448:"), ...bigIntToBytesLE(a, 57)]),
+      { dkLen: 57 }
+    );
+    const r = mod(
+      bytesToBigIntLE(
+        shake256(new Uint8Array([...dom4, ...prefix, ...msgBytes]), { dkLen: 114 })
+      ),
+      L
+    );
+    const rBytes = ed448.ExtendedPoint.BASE.multiply(r).toRawBytes();
+    const k = mod(
+      bytesToBigIntLE(
+        shake256(new Uint8Array([...dom4, ...rBytes, ...aBytes, ...msgBytes]), { dkLen: 114 })
+      ),
+      L
+    );
+    const s = mod(r + k * a, L);
+    return bytesToHex(new Uint8Array([...rBytes, ...bigIntToBytesLE(s, 57)]));
+  }
 
-  // secp112r1, p160, p192 — deterministic RFC 6979 HMAC-SHA256 low-s ECDSA
+  // BigInt Weierstrass curves: deterministic RFC 6979 HMAC-SHA256 low-s ECDSA
   const c = SMALL_AND_112_PARAMS[curveId];
   const qlen = bitLength(c.n);
   const rlen = Math.ceil(qlen / 8);
@@ -350,6 +392,39 @@ function testPublicKeyForScalar(
     };
   }
 
+  if (curveId === "p521") {
+    const pt = p521.ProjectivePoint.BASE.multiply(BigInt("0x" + scalarHex));
+    const uncomp = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: pt.toHex(true),
+      uncompressedHex: uncomp,
+      xHex: uncomp.slice(2, 134),
+      yHex: uncomp.slice(134, 266),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "ed448") {
+    const L =
+      0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffff7cca23e9c44edb49aed63690216cc2728dc58f552378c292ab5844f3n;
+    const a = BigInt("0x" + scalarHex) % L;
+    const pt = ed448.ExtendedPoint.BASE.multiply(a);
+    const compHex = pt.toHex();
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: null,
+      xHex: compHex,
+      yHex: compHex,
+      x25519UHex: null,
+    };
+  }
+
   // Ed25519: Rust sign_with_scalar interprets raw scalar_hex as big-endian scalar mod L
   const L = 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
   const a = BigInt("0x" + scalarHex) % L;
@@ -393,8 +468,8 @@ function createTestD1(): D1Database {
 }
 
 describe("Difficulty sorting & Production Use Line invariants", () => {
-  it("orders 13 prime curves (9 above / 4 below) and 11 pairing-friendly curves (9 above / 2 below) strictly by ascending effective security", () => {
-    expect(ALL_CURVES).toHaveLength(24);
+  it("orders 18 prime curves (12 above / 6 below) and 11 pairing-friendly curves (9 above / 2 below) strictly by ascending effective security", () => {
+    expect(ALL_CURVES).toHaveLength(29);
     expect(PRIME_CURVES.map((c) => c.id)).toEqual([
       "ecdlp-36",
       "ecdlp-52",
@@ -403,12 +478,17 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "ecdlp-96",
       "eccp-109",
       "secp112r1",
+      "curve125",
+      "eccp-131",
+      "secp144k1",
       "p160",
       "p192",
       "ed25519",
       "secp256k1",
       "p256",
       "p384",
+      "ed448",
+      "p521",
     ]);
     expect(PAIRING_CURVES.map((c) => c.id)).toEqual([
       "ss-36",
@@ -445,6 +525,9 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "ecdlp-96",
       "eccp-109",
       "secp112r1",
+      "curve125",
+      "eccp-131",
+      "secp144k1",
       "p160",
       "p192",
       "ss-36",
@@ -457,12 +540,23 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "ss-384",
       "bn-128",
     ]);
-    expect(below).toEqual(["ed25519", "secp256k1", "p256", "p384", "bn254", "bls12-381"]);
+    expect(below).toEqual([
+      "ed25519",
+      "secp256k1",
+      "p256",
+      "p384",
+      "ed448",
+      "p521",
+      "bn254",
+      "bls12-381",
+    ]);
     expect(PRODUCTION_CURVE_IDS).toEqual([
       "ed25519",
       "secp256k1",
       "p256",
       "p384",
+      "ed448",
+      "p521",
       "bn254",
       "bls12-381",
     ]);
@@ -471,7 +565,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     for (const id of below) expect(isBelowProductionLine(id)).toBe(true);
   });
 
-  it("renders CanaryMatrix cleanly for both Prime (12) and Pairing-friendly (6) tracks with perched canary and zero 'Intact' labels", () => {
+  it("renders CanaryMatrix cleanly for both Prime (18) and Pairing-friendly (11) tracks with perched canary and zero 'Intact' labels", () => {
     const mockCurves = ALL_CURVES.map((meta) => ({
       ...meta,
       publicKey: derivePublicKey(meta.id, LIVE_BEACON.round, LIVE_BEACON.randomnessHex),
@@ -496,20 +590,30 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     expect(primeHtml).toContain("Production use line");
 
     const pos36 = primeHtml.indexOf('data-curve-id="ecdlp-36"');
-    const pos80 = primeHtml.indexOf('data-curve-id="ecdlp-80"');
-    const pos96 = primeHtml.indexOf('data-curve-id="ecdlp-96"');
+    const pos112 = primeHtml.indexOf('data-curve-id="secp112r1"');
+    const posCurve125 = primeHtml.indexOf('data-curve-id="curve125"');
+    const posEccp131 = primeHtml.indexOf('data-curve-id="eccp-131"');
+    const pos144k1 = primeHtml.indexOf('data-curve-id="secp144k1"');
+    const pos160 = primeHtml.indexOf('data-curve-id="p160"');
     const pos192 = primeHtml.indexOf('data-curve-id="p192"');
     const posLine = primeHtml.indexOf('data-testid="production-use-line"');
     const posEd = primeHtml.indexOf('data-curve-id="ed25519"');
     const pos384 = primeHtml.indexOf('data-curve-id="p384"');
+    const posEd448 = primeHtml.indexOf('data-curve-id="ed448"');
+    const pos521 = primeHtml.indexOf('data-curve-id="p521"');
 
     expect(pos36).toBeGreaterThan(-1);
-    expect(pos36).toBeLessThan(pos80);
-    expect(pos80).toBeLessThan(pos96);
-    expect(pos96).toBeLessThan(pos192);
+    expect(pos36).toBeLessThan(pos112);
+    expect(pos112).toBeLessThan(posCurve125);
+    expect(posCurve125).toBeLessThan(posEccp131);
+    expect(posEccp131).toBeLessThan(pos144k1);
+    expect(pos144k1).toBeLessThan(pos160);
+    expect(pos160).toBeLessThan(pos192);
     expect(pos192).toBeLessThan(posLine);
     expect(posLine).toBeLessThan(posEd);
     expect(posEd).toBeLessThan(pos384);
+    expect(pos384).toBeLessThan(posEd448);
+    expect(posEd448).toBeLessThan(pos521);
 
     // Pairing track renders 9 curves with Production use line between BN-128 and BN254 at Prime parity
     const pairingHtml = renderToStaticMarkup(
@@ -588,7 +692,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
   });
 });
 
-describe("Real cryptographic verification test vectors across all 24 curves", () => {
+describe("Real cryptographic verification test vectors across all 29 curves", () => {
   it.each(ALL_CURVES.map((c) => c.id))(
     "accepts canonical RFC 6979/8032 signature and rejects forged/malleated signatures on %s",
     async (curveId) => {
@@ -617,9 +721,10 @@ describe("Real cryptographic verification test vectors across all 24 curves", ()
       );
       expect(wrongHandle.valid).toBe(false);
 
-      // 3. Anti-malleability: ECDSA high-s (n - s) rejected; Ed25519 S >= L rejected
-      if (curveId === "ed25519") {
-        const nonCanonicalEd = sigHex.slice(0, 64) + "ff".repeat(32);
+      // 3. Anti-malleability: ECDSA high-s (n - s) rejected; Ed25519/Ed448 S >= L rejected
+      if (curveId === "ed25519" || curveId === "ed448") {
+        const halfBytes = curveId === "ed448" ? 57 : 32;
+        const nonCanonicalEd = sigHex.slice(0, halfBytes * 2) + "ff".repeat(halfBytes);
         const badEd = await verifySignatureWithPublicKey(
           curveId,
           LIVE_BEACON.round,
@@ -648,8 +753,8 @@ describe("Real cryptographic verification test vectors across all 24 curves", ()
         expect(malleated.error).toMatch(/high-s/i);
       }
 
-      // 4. ASN.1 DER rejected on standard 256/384-bit ECDSA curves
-      if (curveId === "secp256k1" || curveId === "p256" || curveId === "p384") {
+      // 4. ASN.1 DER rejected on standard 256/384/521-bit ECDSA curves
+      if (curveId === "secp256k1" || curveId === "p256" || curveId === "p384" || curveId === "p521") {
         const msgBytes = new TextEncoder().encode(
           canonicalMessage(curveId, LIVE_BEACON.round, "verifier_one")
         );
@@ -659,7 +764,9 @@ describe("Real cryptographic verification test vectors across all 24 curves", ()
             ? bytesToHex(secp256k1.sign(sha256(msgBytes), sk).toDERRawBytes())
             : curveId === "p256"
               ? bytesToHex(p256.sign(sha256(msgBytes), sk).toDERRawBytes())
-              : bytesToHex(p384.sign(sha384(msgBytes), sk).toDERRawBytes());
+              : curveId === "p384"
+                ? bytesToHex(p384.sign(sha384(msgBytes), sk).toDERRawBytes())
+                : bytesToHex(p521.sign(sha512(msgBytes), sk).toDERRawBytes());
         const derRes = await verifySignatureWithPublicKey(
           curveId,
           LIVE_BEACON.round,
@@ -723,12 +830,12 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     return { app, DB, env, postSubmission, approvePending, getJson };
   }
 
-  it("keeps banner OFF when validated signatures are submitted for ALL 18 curves above the production line", async () => {
+  it("keeps banner OFF when validated signatures are submitted for ALL 21 curves above the production line", async () => {
     const { postSubmission, approvePending, getJson } = createWiredTestHarness();
     const aboveLineCurves: CurveId[] = ALL_CURVES.filter((c) => !c.belowProductionLine).map(
       (c) => c.id
     );
-    expect(aboveLineCurves).toHaveLength(18);
+    expect(aboveLineCurves).toHaveLength(21);
 
     for (const curveId of aboveLineCurves) {
       const sig = signTestScalar(curveId, LIVE_BEACON.round, "speed_runner", TEST_SCALARS[curveId]);
@@ -764,7 +871,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       breachedCanaries: unknown[];
     }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
     expect(overview.status).toBe(200);
-    expect(overview.body.totalVerifiedBreaks).toBe(18);
+    expect(overview.body.totalVerifiedBreaks).toBe(21);
     expect(overview.body.breachedCanaries).toEqual([]);
 
     const history = await getJson<{ breachedCanaries: unknown[] }>(
@@ -790,7 +897,9 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
 
     for (const curveId of PRODUCTION_CURVE_IDS) {
       // 1. Bogus signature
-      const badResp = await postSubmission(curveId, "attacker", "11".repeat(curveId === "p384" ? 96 : 64));
+      const bogusBytes =
+        curveId === "p521" ? 132 : curveId === "ed448" ? 114 : curveId === "p384" ? 96 : 64;
+      const badResp = await postSubmission(curveId, "attacker", "11".repeat(bogusBytes));
       expect(badResp.status).toBe(422);
 
       // 2. Real signature with wrong handle
@@ -799,7 +908,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       expect(stolenResp.status).toBe(422);
 
       // 3. Malleated high-s signature on ECDSA production curves
-      if (curveId !== "ed25519") {
+      if (curveId !== "ed25519" && curveId !== "ed448") {
         const { n, scalarBytes } = CURVE_ORDERS[curveId];
         const hexChars = scalarBytes * 2;
         const sVal = BigInt("0x" + validSig.slice(hexChars));

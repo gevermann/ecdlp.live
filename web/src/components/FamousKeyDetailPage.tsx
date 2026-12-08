@@ -762,10 +762,10 @@ export function FamousKeyDetailPage({
                     <textarea
                       id="special-sig"
                       rows={2}
-                      maxLength={256}
+                      maxLength={512}
                       value={signatureHex}
                       onChange={(e) => {
-                        setSignatureHex(e.target.value.slice(0, 256));
+                        setSignatureHex(e.target.value.slice(0, 512));
                         setCheckResult(null);
                         setSubmitError(null);
                       }}
@@ -794,9 +794,9 @@ export function FamousKeyDetailPage({
                     {useCustomTestKey && (
                       <input
                         type="text"
-                        maxLength={256}
+                        maxLength={512}
                         value={customPubKeyHex}
-                        onChange={(e) => setCustomPubKeyHex(e.target.value.slice(0, 256))}
+                        onChange={(e) => setCustomPubKeyHex(e.target.value.slice(0, 512))}
                         placeholder="Paste test public key hex…"
                         autoComplete="off"
                         spellCheck={false}

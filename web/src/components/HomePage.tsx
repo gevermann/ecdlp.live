@@ -123,12 +123,13 @@ export function HomePage({
   );
 
   const isPairing = activeTrack === "pairing";
-  const skeletonAboveCount = isPairing ? 7 : 9;
-  const skeletonBelowCount = isPairing ? 2 : 4;
+  const trackMetaList = isPairing ? PAIRING_CURVES : PRIME_CURVES;
+  const skeletonAboveCount = trackMetaList.filter((c) => !c.belowProductionLine).length;
+  const skeletonBelowCount = trackMetaList.filter((c) => c.belowProductionLine).length;
 
-  // Select the single biggest verified achievement across all 24 curves:
+  // Select the single biggest verified achievement across all 29 curves:
   // production breaches take top priority; otherwise highest effective security work
-  // (shared /192 log2 scale), breaking ties by most recent verification timestamp, then bit width.
+  // (shared /264 log2 scale), breaking ties by most recent verification timestamp, then bit width.
   const latestBiggestAchievement = useMemo(() => {
     if (!overview) return null;
     const solved = overview.curves.filter(

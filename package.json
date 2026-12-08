@@ -1,6 +1,6 @@
 {
   "name": "ecdlp-live",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "build:web": "tsc --noEmit && vite build",
     "build": "npm run build:wasm && npm run build:web",
     "og:generate": "node scripts/generate-og-previews.mjs --force",
-    "og:sync": "node scripts/generate-og-previews.mjs --if-minor-or-major",
+    "og:sync": "node scripts/generate-og-previews.mjs --if-version-changed",
     "og:check": "node scripts/generate-og-previews.mjs --check",
     "db:migrate:local": "wrangler d1 migrations apply ecdlp-live-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply ecdlp-live-db --remote",

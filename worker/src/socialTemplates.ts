@@ -27,6 +27,18 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "EPFL and Microsoft Research's 2009 secp112r1 record took ~6 months (3.5 months continuous) on 200 PS3s.",
     shortBenchmark: "2009 EPFL/MSR record: ~6 months on 200 PS3s",
   },
+  curve125: {
+    benchmarkNote: "Curve125 (~2^61 ops, p = 2^125 - 9, A = 163634) is ~45x harder than secp112r1 and marks the first Montgomery/Edwards stepping stone past the 2009 record.",
+    shortBenchmark: "2^61 ops (~45x secp112r1, Montgomery/Edwards NUMS)",
+  },
+  "eccp-131": {
+    benchmarkNote: "Certicom's 1997 ECCp-131 Level I challenge (~2^65 ops, ~545x harder than secp112r1) has never been broken in public literature.",
+    shortBenchmark: "Certicom 1997 ECCp-131 (2^65 ops, never broken publicly)",
+  },
+  secp144k1: {
+    benchmarkNote: "secp144k1 (~2^71 ops with GLV endomorphism, y^2 = x^3 + 7 over p = 2^144 - 1869) sits ~38,000x past secp112r1 and has never been broken publicly.",
+    shortBenchmark: "2^71 GLV ops (y^2 = x^3 + 7 Koblitz, never broken)",
+  },
   p160: {
     benchmarkNote: "At 2^80 ops (~16.8M x harder than secp112r1), P-160 sits far beyond public classical hardware and has never been broken publicly.",
     shortBenchmark: "2^80 ops (~16.8M x secp112r1, never broken publicly)",
@@ -78,6 +90,16 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "NIST P-384 (~2^192 ops) secures CNSA 1.0 and high-assurance TLS.",
     shortBenchmark: "high-assurance TLS and CNSA 1.0",
     productionScope: "high-assurance TLS and CNSA 1.0",
+  },
+  ed448: {
+    benchmarkNote: "Ed448 / X448 (Curve448 Goldilocks, ~2^223 ops) secures TLS 1.3 and high-margin EdDSA/ECDH systems.",
+    shortBenchmark: "TLS 1.3 and high-margin Ed448/X448",
+    productionScope: "TLS 1.3 and high-margin Ed448/X448",
+  },
+  p521: {
+    benchmarkNote: "NIST P-521 (secp521r1, Mersenne prime p = 2^521 - 1, ~2^261 ops) is the highest-margin curve on the ladder.",
+    shortBenchmark: "high-assurance NIST P-521 PKI",
+    productionScope: "high-assurance NIST P-521 PKI",
   },
   bn254: {
     benchmarkNote: "BN254 (~2^100 exTNFS in 3,044-bit F_{p^12}*) powers Ethereum EIP-196/197 and Groth16 zk-SNARKs (pairing-specific; distinct from secp256k1/TLS).",
@@ -252,7 +274,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
     `${v.label} is live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
   (v) => [
-    `Clean slate at 00:00 UTC. ${v.label} is live from drand #${v.round}, from 36-bit browser warm-ups to P-384 and BLS12-381.\n\n${v.u6}\n\n${v.origin}`,
+    `Clean slate at 00:00 UTC. ${v.label} is live from drand #${v.round}, from 36-bit browser warm-ups to P-521 and BLS12-381.\n\n${v.u6}\n\n${v.origin}`,
     `Clean slate at 00:00 UTC. ${v.label} is live (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `Clean slate: ${v.label} (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],

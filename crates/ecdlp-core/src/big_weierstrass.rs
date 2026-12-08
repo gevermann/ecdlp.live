@@ -2,12 +2,13 @@ use crate::curves::CurveId;
 use crate::rfc6979::{bits2int, is_low_s, normalize_low_s, Rfc6979Sha256};
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 
 /// RFC 9380 map family used to derive NUMS challenge points on BigWeierstrassCurve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum H2cMapKind {
     Sswu,
+    SswuSha512,
     Svdw,
     Bls12381G1,
 }
@@ -134,6 +135,55 @@ impl BigWeierstrassCurve {
                 gx: from_hex("09487239995a5ee76b55f9c2f098"),
                 gy: from_hex("a89ce5af8724c0a23e0e0ff77500"),
             }),
+            // CFRG RFC 7748 NUMS Montgomery curve v^2 = u^3 + 163634 u^2 + u over F_{2^125 - 9}
+            // in birational short Weierstrass form (X = u + A/3, Y = v); cofactor h = 4; generator at u = 25.
+            CurveId::Curve125 => Some(Self {
+                id,
+                coord_bytes: 16,
+                scalar_bytes: 16,
+                h2c_map: H2cMapKind::Sswu,
+                z_signed: -2,
+                h2c_l_bytes: 32,
+                p: from_hex("1ffffffffffffffffffffffffffffff7"),
+                a: from_hex("15555555555555555555555341571e0f"),
+                b: from_hex("0f684bda12f684bda1308f79f3c0fd9b"),
+                n: from_hex("07fffffffffffffff86372349fbba0eb"),
+                h: BigUint::from(4u32),
+                gx: from_hex("15555555555555555555555555562a79"),
+                gy: from_hex("0b976324a6df18ef4c6bca2f90249a7e"),
+            }),
+            // Certicom 1997 Level I Challenge ECCp-131 (still unsolved)
+            CurveId::Eccp131 => Some(Self {
+                id,
+                coord_bytes: 17,
+                scalar_bytes: 17,
+                h2c_map: H2cMapKind::Sswu,
+                z_signed: 6,
+                h2c_l_bytes: 33,
+                p: from_hex("048e1d43f293469e33194c43186b3abc0b"),
+                a: from_hex("041cb121ce2b31f608a76fc8f23d73cb66"),
+                b: from_hex("02f74f717e8dec90991e5ea9b2ff03da58"),
+                n: from_hex("048e1d43f293469e317f7ed728f6b8e6f1"),
+                h: BigUint::one(),
+                gx: from_hex("03df84a96b5688ef574fa91a32e197198a"),
+                gy: from_hex("014721161917a44fb7b4626f36f0942e71"),
+            }),
+            // Prime-field Koblitz curve y^2 = x^3 + 7 over F_{2^144 - 1869} (arXiv:2508.14011, GLV)
+            CurveId::Secp144k1 => Some(Self {
+                id,
+                coord_bytes: 18,
+                scalar_bytes: 18,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: -1,
+                h2c_l_bytes: 34,
+                p: from_hex("fffffffffffffffffffffffffffffffff8b3"),
+                a: BigUint::zero(),
+                b: BigUint::from(7u32),
+                n: from_hex("fffffffffffffffffe75f6f0f0c72fe841d1"),
+                h: BigUint::one(),
+                gx: from_hex("b33f4f69a88768a79d3f029c3928d61ff18d"),
+                gy: from_hex("29c5fdf724157d6b1bcca8a783ff6d7676c3"),
+            }),
             CurveId::P160 => Some(Self {
                 id,
                 coord_bytes: 20,
@@ -163,6 +213,22 @@ impl BigWeierstrassCurve {
                 h: BigUint::one(),
                 gx: from_hex("188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012"),
                 gy: from_hex("07192b95ffc8da78631011ed6b24cdd573f977a11e794811"),
+            }),
+            // Production NIST P-521 (secp521r1): Mersenne prime p = 2^521 - 1, RFC 9380 §8.4 SSWU (SHA-512, Z = -4, L = 98)
+            CurveId::P521 => Some(Self {
+                id,
+                coord_bytes: 66,
+                scalar_bytes: 66,
+                h2c_map: H2cMapKind::SswuSha512,
+                z_signed: -4,
+                h2c_l_bytes: 98,
+                p: from_hex("01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+                a: from_hex("01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc"),
+                b: from_hex("0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00"),
+                n: from_hex("01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409"),
+                h: BigUint::one(),
+                gx: from_hex("00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66"),
+                gy: from_hex("011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650"),
             }),
             // Supersingular k=2 pairing curve with SHA-256 NUMS non-Crandall 128-bit prime p (GNFS target GF(p^2) = 256b)
             CurveId::Ss128 => Some(Self {
@@ -486,8 +552,13 @@ impl BigWeierstrassCurve {
     }
 
     pub fn hash_to_scalar(&self, msg: &[u8]) -> BigUint {
-        let digest = Sha256::digest(msg);
-        bits2int(&digest, self.n.bits() as usize) % &self.n
+        if self.id == CurveId::P521 {
+            let digest = Sha512::digest(msg);
+            bits2int(&digest, self.n.bits() as usize) % &self.n
+        } else {
+            let digest = Sha256::digest(msg);
+            bits2int(&digest, self.n.bits() as usize) % &self.n
+        }
     }
 
     pub fn sign(&self, d: &BigUint, msg: &[u8]) -> Result<(BigUint, BigUint), String> {
@@ -560,8 +631,12 @@ mod tests {
             (CurveId::Ecdlp96, 0xcafebabe87654321u64),
             (CurveId::Eccp109, 0x123456789abcdef0u64),
             (CurveId::Secp112r1, 0xdeadbeef12345678u64),
+            (CurveId::Curve125, 0x1122334455667789u64),
+            (CurveId::Eccp131, 0x2233445566778899u64),
+            (CurveId::Secp144k1, 0x33445566778899aau64),
             (CurveId::P160, 0x1122334455667788u64),
             (CurveId::P192, 0x5566778899aabbccu64),
+            (CurveId::P521, 0x778899aabbccddeeu64),
             (CurveId::Ss128, 0x123456789abcdef1u64),
             (CurveId::Ss192, 0x13579bdf2468ace1u64),
             (CurveId::Ss256, 0x2468ace113579bdfu64),

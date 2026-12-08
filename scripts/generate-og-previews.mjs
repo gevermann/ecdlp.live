@@ -6,12 +6,12 @@
  * from live typography, mineral-pigment gradients, or WatchfulCanary artwork.
  *
  * Modes:
- *   --if-minor-or-major  Regenerate only when package.json major.minor differs from
- *                        web/public/og-manifest.json (or a preview PNG is missing).
- *                        Patch bumps (e.g. 3.8.0 -> 3.8.1) exit 0 without touching previews.
+ *   --if-version-changed Regenerate whenever package.json version (X.Y.Z) differs from
+ *                        web/public/og-manifest.json (or a preview PNG / ?v= ref is stale).
+ *                        Applies to every release (patch, minor, and major).
  *   --force              Always regenerate og-image.png, og-pairings.png, manifest, and ?v= refs.
  *   --check              Zero-browser verification used by safe-deploy.mjs & CI. Exits non-zero
- *                        if previews, manifest, or ?v= references are stale for current major.minor.
+ *                        if previews, manifest, or ?v= references are stale for current X.Y.Z.
  *   --skip-build         Assume dist/ is already up to date.
  */
 import crypto from "node:crypto";
@@ -38,7 +38,10 @@ const OG_HEIGHT = 630;
 const argv = new Set(process.argv.slice(2));
 const MODE_CHECK = argv.has("--check");
 const MODE_FORCE = argv.has("--force");
-const MODE_IF_MINOR_MAJOR = argv.has("--if-minor-or-major") || (!MODE_CHECK && !MODE_FORCE);
+const MODE_IF_VERSION_CHANGED =
+  argv.has("--if-version-changed") ||
+  argv.has("--if-minor-or-major") ||
+  (!MODE_CHECK && !MODE_FORCE);
 const SKIP_BUILD = argv.has("--skip-build");
 
 const MIME_TYPES = {
@@ -98,15 +101,15 @@ function readManifest() {
 }
 
 export function checkOgFreshness(pkgVersion) {
-  const { majorMinor } = parseMajorMinor(pkgVersion);
+  const { majorMinor, full } = parseMajorMinor(pkgVersion);
   const issues = [];
 
   const manifest = readManifest();
   if (!manifest) {
     issues.push(`Missing ${path.relative(ROOT, MANIFEST_PATH)}`);
-  } else if (manifest.majorMinor !== majorMinor) {
+  } else if (manifest.version !== full) {
     issues.push(
-      `OG preview manifest major.minor (${manifest.majorMinor ?? "none"}) != package.json (${majorMinor})`
+      `OG preview manifest version (${manifest.version ?? "none"}) != package.json (${full})`
     );
   }
 
@@ -130,8 +133,8 @@ export function checkOgFreshness(pkgVersion) {
     }
   }
 
-  const expectedPrime = `/og-image.png?v=${majorMinor}`;
-  const expectedPairing = `/og-pairings.png?v=${majorMinor}`;
+  const expectedPrime = `/og-image.png?v=${full}`;
+  const expectedPairing = `/og-pairings.png?v=${full}`;
 
   const ogMeta = fs.readFileSync(OG_META_PATH, "utf8");
   if (!ogMeta.includes(`OG_PRIME_IMAGE_PATH = "${expectedPrime}"`)) {
@@ -150,7 +153,7 @@ export function checkOgFreshness(pkgVersion) {
     issues.push(`web/index.html og-image.png URLs are not synced to ${expectedAbsPrime}`);
   }
 
-  return { ok: issues.length === 0, majorMinor, manifest, issues };
+  return { ok: issues.length === 0, version: full, majorMinor, manifest, issues };
 }
 
 function findChromeBinary() {
@@ -207,16 +210,21 @@ async function buildMockOverviewPayload() {
     totalVerifiedProofs: 2475,
     totalCurves: curves.length,
     breachedCanaries: [],
+    breachedSpecialKeys: [],
+    pendingSpecialValidationCount: 0,
     curves,
   };
 }
 
 function buildOgCaptureCss(track) {
   const isPairing = track === "pairing";
-  const rowPadY = isPairing ? "7.5px" : "4.2px";
-  const birdHeight = isPairing ? "64px" : "50px";
-  const heroPadTop = isPairing ? "14px" : "10px";
-  const heroPadBottom = isPairing ? "8px" : "6px";
+  const headerHeight = isPairing ? "46px" : "38px";
+  const rowPadY = isPairing ? "6.8px" : "2.5px";
+  const birdHeight = isPairing ? "58px" : "42px";
+  const heroPadTop = isPairing ? "13px" : "6px";
+  const heroPadBottom = isPairing ? "7px" : "3px";
+  const nameFontSize = isPairing ? "14px" : "12.5px";
+  const useCaseFontSize = isPairing ? "12px" : "11px";
 
   return `
     html, body {
@@ -235,7 +243,7 @@ function buildOgCaptureCss(track) {
     }
 
     header > div {
-      height: 46px !important;
+      height: ${headerHeight} !important;
     }
 
     /* Compact editorial hero; hide volatile date/countdown row so cached OG cards never go stale */
@@ -245,7 +253,7 @@ function buildOgCaptureCss(track) {
     }
 
     main > section:first-of-type h1 {
-      font-size: ${isPairing ? "34px" : "31px"} !important;
+      font-size: ${isPairing ? "34px" : "27px"} !important;
       line-height: 1.06 !important;
     }
 
@@ -255,27 +263,28 @@ function buildOgCaptureCss(track) {
 
     main > section:first-of-type > svg {
       display: block !important;
-      top: 4px !important;
-      width: 212px !important;
-      height: 66px !important;
+      top: ${isPairing ? "4px" : "2px"} !important;
+      width: ${isPairing ? "212px" : "178px"} !important;
+      height: ${isPairing ? "66px" : "54px"} !important;
     }
 
     /* Compact track switcher */
     [data-testid="track-switcher"] {
-      margin-bottom: ${isPairing ? "10px" : "6px"} !important;
+      margin-bottom: ${isPairing ? "9px" : "4px"} !important;
     }
 
     [data-testid="track-switcher"] a[role="tab"] {
-      padding-bottom: 6px !important;
-      font-size: 13px !important;
+      padding-bottom: ${isPairing ? "6px" : "4px"} !important;
+      font-size: ${isPairing ? "13px" : "12.5px"} !important;
     }
 
     /* Ladder: omit volatile 3rd column (All-time best) and widen the vernier log2 meter */
     section[data-ladder-track] > div:first-of-type {
       grid-template-columns: minmax(0, 1fr) 268px !important;
-      padding-bottom: 3px !important;
+      padding-bottom: ${isPairing ? "3px" : "2px"} !important;
       padding-left: 14px !important;
       padding-right: 14px !important;
+      font-size: ${isPairing ? "11px" : "10px"} !important;
     }
 
     section[data-ladder-track] > div:first-of-type > span:nth-of-type(2) {
@@ -289,6 +298,7 @@ function buildOgCaptureCss(track) {
       padding-left: 14px !important;
       padding-right: 14px !important;
       gap: 18px !important;
+      ${isPairing ? "" : "margin-top: 1px !important;"}
     }
 
     /* Inline curve identity + concise use-case on one scannable line */
@@ -306,8 +316,8 @@ function buildOgCaptureCss(track) {
     a.ledger-specimen-row > div:first-child > p {
       margin-top: 0 !important;
       padding-left: 0 !important;
-      font-size: 12px !important;
-      line-height: 1.25 !important;
+      font-size: ${useCaseFontSize} !important;
+      line-height: 1.2 !important;
       color: var(--color-ink-muted) !important;
     }
 
@@ -317,7 +327,12 @@ function buildOgCaptureCss(track) {
     }
 
     a.ledger-specimen-row > div:first-child span.text-\\[15px\\] {
-      font-size: 14px !important;
+      font-size: ${nameFontSize} !important;
+      line-height: 1.15 !important;
+    }
+
+    a.ledger-specimen-row > div:nth-child(2) {
+      font-size: ${isPairing ? "12px" : "11px"} !important;
     }
 
     /* Hide volatile All-time best cell */
@@ -327,15 +342,25 @@ function buildOgCaptureCss(track) {
 
     /* Production Use Line + Audubon crimson finch proportions */
     [data-testid="production-use-line"] {
-      padding-top: ${isPairing ? "6px" : "2px"} !important;
-      padding-bottom: ${isPairing ? "6px" : "2px"} !important;
+      padding-top: ${isPairing ? "5px" : "1px"} !important;
+      padding-bottom: ${isPairing ? "5px" : "1px"} !important;
     }
 
     [data-testid="production-line-canary"] svg {
       height: ${birdHeight} !important;
     }
 
-    /* Hide achievement banner, proof drawer link & page footer below the 630px card frame */
+    /* Tighten tier-break spacing slightly on 18-row Prime OG card so P-521 has clean bottom paper margin */
+    ${
+      isPairing
+        ? ""
+        : `section[data-ladder-track] a.ledger-specimen-row.mt-2 {
+      margin-top: 3px !important;
+    }`
+    }
+
+    /* Hide Vault bar, achievement banner, proof drawer link & page footer below the 630px card frame */
+    [data-testid="famous-keys-bar"],
     [data-testid="latest-achievement-banner"],
     main > section:last-of-type,
     footer {
@@ -533,17 +558,17 @@ async function capturePreviews(baseUrl) {
   }
 }
 
-function updateCacheBusters(majorMinor) {
+function updateCacheBusters(versionTag) {
   // 1. worker/src/ogMeta.ts
   let ogMeta = fs.readFileSync(OG_META_PATH, "utf8");
   ogMeta = ogMeta
     .replace(
       /export const OG_PRIME_IMAGE_PATH = "\/og-image\.png\?v=[^"]+";/,
-      `export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=${majorMinor}";`
+      `export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=${versionTag}";`
     )
     .replace(
       /export const OG_PAIRING_IMAGE_PATH = "\/og-pairings\.png\?v=[^"]+";/,
-      `export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=${majorMinor}";`
+      `export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=${versionTag}";`
     );
   fs.writeFileSync(OG_META_PATH, ogMeta);
 
@@ -551,7 +576,7 @@ function updateCacheBusters(majorMinor) {
   let indexHtml = fs.readFileSync(INDEX_HTML_PATH, "utf8");
   indexHtml = indexHtml.replace(
     /https:\/\/ecdlp\.live\/og-image\.png(?:\?v=[^"'\s)]+)?/g,
-    `https://ecdlp.live/og-image.png?v=${majorMinor}`
+    `https://ecdlp.live/og-image.png?v=${versionTag}`
   );
   fs.writeFileSync(INDEX_HTML_PATH, indexHtml);
 
@@ -561,11 +586,11 @@ function updateCacheBusters(majorMinor) {
     llms = llms
       .replace(
         /https:\/\/ecdlp\.live\/og-image\.png(?:\?v=[^"'\s)]+)?/g,
-        `https://ecdlp.live/og-image.png?v=${majorMinor}`
+        `https://ecdlp.live/og-image.png?v=${versionTag}`
       )
       .replace(
         /https:\/\/ecdlp\.live\/og-pairings\.png(?:\?v=[^"'\s)]+)?/g,
-        `https://ecdlp.live/og-pairings.png?v=${majorMinor}`
+        `https://ecdlp.live/og-pairings.png?v=${versionTag}`
       );
     fs.writeFileSync(LLMS_FULL_PATH, llms);
   }
@@ -578,34 +603,30 @@ async function main() {
   if (MODE_CHECK) {
     const res = checkOgFreshness(pkg.version);
     if (!res.ok) {
-      console.error(`✗ OG preview check failed for v${ver.full} (major.minor ${ver.majorMinor}):`);
+      console.error(`✗ OG preview check failed for v${ver.full}:`);
       for (const issue of res.issues) {
         console.error(`  - ${issue}`);
       }
       console.error("  Run `npm run og:generate` to refresh previews and cache-busters.");
       process.exit(1);
     }
-    console.log(`✓ OG previews up to date for v${ver.full} (?v=${ver.majorMinor}, 1200x630).`);
+    console.log(`✓ OG previews up to date for v${ver.full} (?v=${ver.full}, 1200x630).`);
     return;
   }
 
-  if (MODE_IF_MINOR_MAJOR && !MODE_FORCE) {
+  if (MODE_IF_VERSION_CHANGED && !MODE_FORCE) {
     const status = checkOgFreshness(pkg.version);
     if (status.ok) {
-      console.log(
-        `OG previews already up to date for ${ver.majorMinor} (v${ver.full} — skipping patch/unchanged bump).`
-      );
+      console.log(`OG previews already up to date for v${ver.full} (?v=${ver.full}).`);
       return;
     }
-    console.log(
-      `Regenerating OG previews for minor/major release ${ver.majorMinor} (v${ver.full})...`
-    );
+    console.log(`Regenerating OG previews for release v${ver.full} (?v=${ver.full})...`);
   } else {
-    console.log(`Force-regenerating OG previews for v${ver.full} (?v=${ver.majorMinor})...`);
+    console.log(`Force-regenerating OG previews for v${ver.full} (?v=${ver.full})...`);
   }
 
   // Update ?v= references before building so dist/index.html matches immediately
-  updateCacheBusters(ver.majorMinor);
+  updateCacheBusters(ver.full);
 
   if (!SKIP_BUILD) {
     console.log("  Building fresh dist/ bundle...");
@@ -642,7 +663,7 @@ async function main() {
     },
   };
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n");
-  console.log(`  ✓ Updated ${path.relative(ROOT, MANIFEST_PATH)} & synced ?v=${ver.majorMinor}`);
+  console.log(`  ✓ Updated ${path.relative(ROOT, MANIFEST_PATH)} & synced ?v=${ver.full}`);
 }
 
 const isCliEntry = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

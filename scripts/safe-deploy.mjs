@@ -205,23 +205,23 @@ function checkPreflightGates(pkgVersion) {
     );
   }
 
-  // 3. OG preview freshness gate (auto-sync on minor/major staging bumps; hard gate on prod)
+  // 3. OG preview freshness gate (auto-sync on staging; hard gate on every prod release X.Y.Z)
   const ogStatus = checkOgFreshness(pkgVersion);
   if (!ogStatus.ok) {
     if (ENV_CFG.envName === "prod") {
       throw new Error(
-        `ABORT: OG previews are stale for minor/major release ${ogStatus.majorMinor}:\n` +
+        `ABORT: OG previews are stale for release v${ogStatus.version}:\n` +
           ogStatus.issues.map((i) => `  - ${i}`).join("\n") +
           `\nRun \`npm run og:generate\`, commit, and push before deploying production.`
       );
     } else if (!DRY_RUN) {
       console.log(
-        `  ↻ OG previews stale for ${ogStatus.majorMinor} — auto-regenerating for minor/major release...`
+        `  ↻ OG previews stale for v${ogStatus.version}, auto-regenerating...`
       );
-      runInherit("node", ["scripts/generate-og-previews.mjs", "--if-minor-or-major"]);
+      runInherit("node", ["scripts/generate-og-previews.mjs", "--if-version-changed"]);
     } else {
       console.warn(
-        `  ⚠ DRY RUN: OG previews stale for ${ogStatus.majorMinor} (would auto-regenerate via \`npm run og:sync\`).`
+        `  ⚠ DRY RUN: OG previews stale for v${ogStatus.version} (would auto-regenerate via \`npm run og:sync\`).`
       );
     }
   }

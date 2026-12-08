@@ -293,7 +293,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(dropTweet).toContain("Challenge #3");
     expect(dropTweet).not.toContain("2026-12-08");
     expect(dropTweet).not.toMatch(/[—–]/);
-    expect(dropTweet).toContain("6 production canaries");
+    expect(dropTweet).toContain("8 production canaries");
     expect(xWeightedLength(dropTweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
 
     // Consecutive 10 days produce 10 distinct daily drop messages, all <=280 chars & zero em-dashes
@@ -1012,7 +1012,23 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       expect(requiresManualXReview(autoCurve), `${autoCurve} should auto-post`).toBe(false);
     }
     // >= 60-bit and production canaries MUST hold for human verification
-    for (const heldCurve of ["ss-384", "bn-128", "p160", "p192", "ed25519", "secp256k1", "p256", "p384", "bn254", "bls12-381"] as const) {
+    for (const heldCurve of [
+      "curve125",
+      "eccp-131",
+      "secp144k1",
+      "ss-384",
+      "bn-128",
+      "p160",
+      "p192",
+      "ed25519",
+      "secp256k1",
+      "p256",
+      "p384",
+      "ed448",
+      "p521",
+      "bn254",
+      "bls12-381",
+    ] as const) {
       expect(requiresManualXReview(heldCurve), `${heldCurve} should require manual review`).toBe(true);
     }
 

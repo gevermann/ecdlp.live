@@ -1,10 +1,12 @@
 import { bls12_381 } from "@noble/curves/bls12-381";
 import { bn254 } from "@noble/curves/bn254";
 import { ed25519, ed25519_hasher } from "@noble/curves/ed25519";
-import { p256, p256_hasher, p384, p384_hasher } from "@noble/curves/nist";
+import { ed448, ed448_hasher } from "@noble/curves/ed448";
+import { p256, p256_hasher, p384, p384_hasher, p521, p521_hasher } from "@noble/curves/nist";
 import { secp256k1, secp256k1_hasher } from "@noble/curves/secp256k1";
 import { expand_message_xmd } from "@noble/curves/abstract/hash-to-curve";
 import { sha256 } from "@noble/hashes/sha256";
+import { shake256 } from "@noble/hashes/sha3";
 import { sha384, sha512 } from "@noble/hashes/sha512";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
@@ -52,7 +54,8 @@ export interface VerificationResult {
     | "noble-nist"
     | "noble-secp256k1"
     | "bigint-weierstrass"
-    | "noble-ed25519";
+    | "noble-ed25519"
+    | "noble-ed448";
   error?: string;
 }
 
@@ -254,8 +257,8 @@ function mapToCurveSswuBig(
 }
 
 /**
- * Full IETF RFC 9380 `hash_to_curve` (expand_message_xmd SHA-256 + SSWU + RO 2-point sum)
- * for prime-order short-Weierstrass curves with p ≡ 3 (mod 4), a ≠ 0, b ≠ 0, h = 1.
+ * Full IETF RFC 9380 `hash_to_curve` (expand_message_xmd SHA-256 + SSWU + RO 2-point sum + `[h]P`)
+ * for short-Weierstrass curves with a != 0, b != 0. Clears cofactor when h > 1 (e.g. Curve125 h = 4).
  */
 export function hashToCurveBigSswu(
   p: bigint,
@@ -264,7 +267,8 @@ export function hashToCurveBigSswu(
   zSigned: number,
   lBytes: number,
   msg: Uint8Array,
-  dst: string | Uint8Array
+  dst: string | Uint8Array,
+  h: bigint = 1n
 ): { x: bigint; y: bigint } {
   const z = mod(BigInt(zSigned), p);
   const uniform = expand_message_xmd(msg, dst, 2 * lBytes, sha256);
@@ -272,28 +276,30 @@ export function hashToCurveBigSswu(
   const u1 = bytesToBigInt(uniform.slice(lBytes, 2 * lBytes)) % p;
   const q0 = mapToCurveSswuBig(p, a, b, z, u0);
   const q1 = mapToCurveSswuBig(p, a, b, z, u1);
+  const curveStub: WeierstrassBigIntParams = {
+    id: "p192",
+    bits: 0,
+    coordBytes: 0,
+    scalarBytes: 0,
+    p,
+    a,
+    b,
+    n: 0n,
+    h,
+    gx: 0n,
+    gy: 0n,
+    h2cMap: "sswu",
+  };
   const sum = ecAddBig(
-    {
-      id: "p192",
-      bits: 0,
-      coordBytes: 0,
-      scalarBytes: 0,
-      p,
-      a,
-      b,
-      n: 0n,
-      h: 1n,
-      gx: 0n,
-      gy: 0n,
-      h2cMap: "sswu",
-    },
+    curveStub,
     { inf: false, x: q0.x, y: q0.y },
     { inf: false, x: q1.x, y: q1.y }
   );
-  if (sum.inf) {
+  const cleared = h > 1n ? ecMulBigRaw(curveStub, sum, h) : sum;
+  if (cleared.inf) {
     throw new Error("RFC 9380 hash_to_curve produced point at infinity");
   }
-  return { x: sum.x, y: sum.y };
+  return { x: cleared.x, y: cleared.y };
 }
 
 /** RFC 9380 §6.6.1 Shallue-van de Woestijne `map_to_curve_svdw(u)` for p ≡ 3 (mod 4). */
@@ -410,7 +416,7 @@ export function derivePublicKey(
     } else if (c.h2cMap === "svdw") {
       ({ x, y } = hashToCurveBigSvdw(c, spec.zSigned, spec.L, msg, spec.dst));
     } else {
-      ({ x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst));
+      ({ x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst, c.h));
     }
     if (x === c.gx && y === c.gy) {
       throw new Error(`RFC 9380 derived ${curveId} point equals generator`);
@@ -420,6 +426,13 @@ export function derivePublicKey(
     const prefix = (y & 1n) === 1n ? 0x03 : 0x02;
     const comp = concatBytes(new Uint8Array([prefix]), xb);
     const uncomp = concatBytes(new Uint8Array([0x04]), xb, yb);
+    let montgomeryUHex: string | null = null;
+    if (curveId === "curve125") {
+      // Birational inverse shift u = X - A/3 mod p on v^2 = u^3 + 163634 u^2 + u
+      const inv3 = modInv(3n, c.p)!;
+      const uVal = mod(x - 163634n * inv3, c.p);
+      montgomeryUHex = bytesToHex(bigIntToBytes(uVal, c.coordBytes));
+    }
     return {
       curveId,
       round,
@@ -429,7 +442,7 @@ export function derivePublicKey(
       uncompressedHex: bytesToHex(uncomp),
       xHex: bytesToHex(xb),
       yHex: bytesToHex(yb),
-      x25519UHex: null,
+      x25519UHex: montgomeryUHex,
     };
   }
 
@@ -505,6 +518,70 @@ export function derivePublicKey(
       xHex: uncompHex.slice(2, 98),
       yHex: uncompHex.slice(98, 194),
       x25519UHex: null,
+    };
+  }
+
+  if (curveId === "p521") {
+    const h2cPt = p521_hasher.hashToCurve(msg, { DST: spec.dst });
+    if (h2cPt.equals(p521.ProjectivePoint.ZERO)) {
+      throw new Error("RFC 9380 derived P-521 point is identity");
+    }
+    const pt = p521.ProjectivePoint.fromAffine(h2cPt.toAffine());
+    pt.assertValidity();
+    const compHex = pt.toHex(true);
+    if (compHex === p521.ProjectivePoint.BASE.toHex(true)) {
+      throw new Error("RFC 9380 derived P-521 point equals generator");
+    }
+    const uncompHex = pt.toHex(false);
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: uncompHex,
+      xHex: uncompHex.slice(2, 134),
+      yHex: uncompHex.slice(134, 266),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "ed448") {
+    // RFC 9380 §8.6 edwards448_XOF:SHAKE256_ELL2_RO_ (includes [4]P cofactor clearing)
+    const P448 = (1n << 448n) - (1n << 224n) - 1n;
+    const h2cPt = ed448_hasher.hashToCurve(msg, { DST: spec.dst });
+    if (h2cPt.equals(ed448.ExtendedPoint.ZERO)) {
+      throw new Error("RFC 9380 derived Ed448 point is identity");
+    }
+    const q = ed448.ExtendedPoint.fromAffine(h2cPt.toAffine());
+    if (q.isSmallOrder() || !q.isTorsionFree()) {
+      throw new Error("RFC 9380 derived Ed448 point failed prime-order subgroup check");
+    }
+    const compHex = q.toHex();
+    if (compHex === ed448.ExtendedPoint.BASE.toHex()) {
+      throw new Error("RFC 9380 derived Ed448 point equals generator");
+    }
+    const { x, y } = q.toAffine();
+    // RFC 7748 §4.2 4-isogeny from edwards448 to Curve448 X448: u = y^2 / x^2 mod p (56B LE)
+    const invX2 = modInv(mod(x * x, P448), P448);
+    const u = invX2 === null ? 0n : mod(mod(y * y, P448) * invX2, P448);
+    const uLe = new Uint8Array(56);
+    let tmp = u;
+    for (let i = 0; i < 56; i++) {
+      uLe[i] = Number(tmp & 0xffn);
+      tmp >>= 8n;
+    }
+    const x448UHex = bytesToHex(uLe);
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: null,
+      xHex: x448UHex,
+      yHex: compHex,
+      x25519UHex: x448UHex,
     };
   }
 
@@ -603,6 +680,12 @@ export function parsePublicKeyHex(
     const prefix = (y & 1n) === 1n ? 0x03 : 0x02;
     const comp = concatBytes(new Uint8Array([prefix]), xb);
     const uncomp = concatBytes(new Uint8Array([0x04]), xb, yb);
+    let montgomeryUHex: string | null = null;
+    if (curveId === "curve125") {
+      const inv3 = modInv(3n, c.p)!;
+      const uVal = mod(x - 163634n * inv3, c.p);
+      montgomeryUHex = bytesToHex(bigIntToBytes(uVal, c.coordBytes));
+    }
     return {
       curveId,
       round,
@@ -611,12 +694,12 @@ export function parsePublicKeyHex(
       uncompressedHex: bytesToHex(uncomp),
       xHex: bytesToHex(xb),
       yHex: bytesToHex(yb),
-      x25519UHex: null,
+      x25519UHex: montgomeryUHex,
     };
   }
 
-  if (curveId === "secp256k1" || curveId === "p256" || curveId === "p384") {
-    const coordBytes = curveId === "p384" ? 48 : 32;
+  if (curveId === "secp256k1" || curveId === "p256" || curveId === "p384" || curveId === "p521") {
+    const coordBytes = curveId === "p521" ? 66 : curveId === "p384" ? 48 : 32;
     if (
       !(
         (bytes.length === 1 + coordBytes && (bytes[0] === 0x02 || bytes[0] === 0x03)) ||
@@ -632,7 +715,9 @@ export function parsePublicKeyHex(
         ? secp256k1.ProjectivePoint.fromHex(bytes)
         : curveId === "p256"
           ? p256.ProjectivePoint.fromHex(bytes)
-          : p384.ProjectivePoint.fromHex(bytes);
+          : curveId === "p384"
+            ? p384.ProjectivePoint.fromHex(bytes)
+            : p521.ProjectivePoint.fromHex(bytes);
     pt.assertValidity();
     const compHex = pt.toHex(true);
     const uncompHex = pt.toHex(false);
@@ -646,6 +731,38 @@ export function parsePublicKeyHex(
       xHex: uncompHex.slice(2, 2 + coordHexLen),
       yHex: uncompHex.slice(2 + coordHexLen, 2 + coordHexLen * 2),
       x25519UHex: null,
+    };
+  }
+
+  if (curveId === "ed448") {
+    if (bytes.length !== 57) {
+      throw new Error(`Expected 57-byte canonical RFC 8032 Ed448 public key, got ${bytes.length} bytes`);
+    }
+    const pt = ed448.ExtendedPoint.fromHex(bytes);
+    if (pt.equals(ed448.ExtendedPoint.ZERO) || pt.isSmallOrder() || !pt.isTorsionFree()) {
+      throw new Error("Ed448 public key must be a non-identity prime-order subgroup point");
+    }
+    const compHex = pt.toHex();
+    const P448 = (1n << 448n) - (1n << 224n) - 1n;
+    const { x, y } = pt.toAffine();
+    const invX2 = modInv(mod(x * x, P448), P448);
+    const u = invX2 === null ? 0n : mod(mod(y * y, P448) * invX2, P448);
+    const uLe = new Uint8Array(56);
+    let tmp = u;
+    for (let i = 0; i < 56; i++) {
+      uLe[i] = Number(tmp & 0xffn);
+      tmp >>= 8n;
+    }
+    const x448UHex = bytesToHex(uLe);
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: null,
+      xHex: x448UHex,
+      yHex: compHex,
+      x25519UHex: x448UHex,
     };
   }
 
@@ -699,8 +816,15 @@ const P256_N =
   0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 const P384_N =
   0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973n;
+const P521_N =
+  0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409n;
 const ED25519_L =
   0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn;
+const ED448_L =
+  0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffff7cca23e9c44edb49aed63690216cc2728dc58f552378c292ab5844f3n;
+const ED448_DOM4_PREFIX = new Uint8Array([
+  0x53, 0x69, 0x67, 0x45, 0x64, 0x34, 0x34, 0x38, 0x00, 0x00,
+]); // "SigEd448" || 0x00 (PureEd448) || 0x00 (empty context)
 
 const HIGH_S_ERROR =
   "Non-canonical high-s signature rejected (malleability protection requires low-s: s <= floor(n/2))";
@@ -972,11 +1096,11 @@ export async function verifySignatureWithPublicKey(
     };
   }
 
-  if (curveId === "p256" || curveId === "p384") {
-    const coordBytes = curveId === "p256" ? 32 : 48;
-    const namedCurve = curveId === "p256" ? "P-256" : "P-384";
-    const hashName = curveId === "p256" ? "SHA-256" : "SHA-384";
-    const curveOrder = curveId === "p256" ? P256_N : P384_N;
+  if (curveId === "p256" || curveId === "p384" || curveId === "p521") {
+    const coordBytes = curveId === "p521" ? 66 : curveId === "p384" ? 48 : 32;
+    const namedCurve = curveId === "p521" ? "P-521" : curveId === "p384" ? "P-384" : "P-256";
+    const hashName = curveId === "p521" ? "SHA-512" : curveId === "p384" ? "SHA-384" : "SHA-256";
+    const curveOrder = curveId === "p521" ? P521_N : curveId === "p384" ? P384_N : P256_N;
     if (sigBytes.length !== coordBytes * 2) {
       return {
         valid: false,
@@ -1036,7 +1160,9 @@ export async function verifySignatureWithPublicKey(
       const valid =
         curveId === "p256"
           ? p256.verify(sigBytes, sha256(msgBytes), hexToBytes(pk.compressedHex), { lowS: true })
-          : p384.verify(sigBytes, sha384(msgBytes), hexToBytes(pk.compressedHex), { lowS: true });
+          : curveId === "p384"
+            ? p384.verify(sigBytes, sha384(msgBytes), hexToBytes(pk.compressedHex), { lowS: true })
+            : p521.verify(sigBytes, sha512(msgBytes), hexToBytes(pk.compressedHex), { lowS: true });
       return {
         valid,
         curveId,
@@ -1049,6 +1175,115 @@ export async function verifySignatureWithPublicKey(
         error: valid ? undefined : `${namedCurve} ECDSA verification failed`,
       };
     }
+  }
+
+  if (curveId === "ed448") {
+    // PureEd448 strict RFC 8032 §5.2.7 cofactorless verification: [S]B == R + [k]A
+    if (sigBytes.length !== 114) {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed448",
+        error: `Expected canonical 114-byte RFC 8032 Ed448 signature, got ${sigBytes.length} bytes`,
+      };
+    }
+    const sScalar = bytesToBigIntLE(sigBytes.slice(57, 114));
+    if (sScalar >= ED448_L) {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed448",
+        error: "Non-canonical Ed448 scalar S >= L rejected (RFC 8032 §5.2.7 malleability protection)",
+      };
+    }
+    const pubBytes = new Uint8Array(hexToBytes(pk.compressedHex));
+    const rBytes = sigBytes.slice(0, 57);
+    let rPoint;
+    try {
+      rPoint = ed448.ExtendedPoint.fromHex(rBytes);
+    } catch {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed448",
+        error: "Non-canonical Ed448 R point encoding rejected (RFC 8032)",
+      };
+    }
+    if (rPoint.isSmallOrder() || !rPoint.isTorsionFree()) {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed448",
+        error: "Non-prime-order Ed448 R point rejected (torsion malleability protection)",
+      };
+    }
+    let aPoint;
+    try {
+      aPoint = ed448.ExtendedPoint.fromHex(pubBytes);
+    } catch {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed448",
+        error: "Invalid Ed448 public key",
+      };
+    }
+    if (aPoint.isSmallOrder() || !aPoint.isTorsionFree()) {
+      return {
+        valid: false,
+        curveId,
+        round,
+        handle,
+        message,
+        normalizedSignatureHex: bytesToHex(sigBytes),
+        publicKey: pk,
+        verifiedBy: "noble-ed448",
+        error: "Non-prime-order Ed448 public key rejected",
+      };
+    }
+    const hDigest = shake256(concatBytes(ED448_DOM4_PREFIX, rBytes, pubBytes, msgBytes), {
+      dkLen: 114,
+    });
+    const h = mod(bytesToBigIntLE(hDigest), ED448_L);
+    const lhs = ed448.ExtendedPoint.BASE.multiply(sScalar);
+    const rhs = h === 0n ? rPoint : rPoint.add(aPoint.multiply(h));
+    const strictValid = lhs.equals(rhs);
+    return {
+      valid: strictValid,
+      curveId,
+      round,
+      handle,
+      message,
+      normalizedSignatureHex: bytesToHex(sigBytes),
+      publicKey: pk,
+      verifiedBy: "noble-ed448",
+      error: strictValid ? undefined : "Strict cofactorless RFC 8032 Ed448 verification failed",
+    };
   }
 
   // ed25519 (strict RFC 8032 §5.1.7 canonical anti-malleability enforcement)

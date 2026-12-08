@@ -9,7 +9,7 @@ import { createApp } from "./index";
 import { createSqliteTestD1 } from "./testD1";
 import { canonicalMessage, type CurveId } from "./curves";
 import { specialCanonicalMessage } from "./specialKeys";
-import type { DerivedPublicKey } from "./crypto";
+import { parsePublicKeyHex, type DerivedPublicKey } from "./crypto";
 
 const LIVE_BEACON = {
   round: 34541812,
@@ -447,5 +447,136 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
     );
     expect(pyOut).toContain("prime-order subgroup check passed");
     expect(pyOut).toContain("VERDICT: INDEPENDENT VAULT AUDIT PASSED.");
+  });
+
+  it("verifies curve125, eccp-131, secp144k1, ed448, and p521 pending bundles independently through scripts/independent-verify-bundle.py", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    // Seed 2026-12-06 beacon (round 34570612 matching Rust vectors)
+    const round = 34570612;
+    rawDb
+      .prepare(
+        `INSERT INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        round,
+        "2026-12-06",
+        1796515200,
+        "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1",
+        "b353277a0870e90bb2ad5b19b2e078c31676d34a1f62141a036c6f16d47076e5ba9a62ef0870396605717fc65c372159",
+        1796515200000
+      );
+
+    const rustVecs: Record<
+      "curve125" | "eccp-131" | "secp144k1" | "ed448" | "p521",
+      { pubHex: string; sigHex: string; drandDerivedHex: string }
+    > = {
+      curve125: {
+        pubHex: "031c788bbdf9b3a4a3a7d4f19fa1551ddb",
+        sigHex: "0484792158f40bbfe80b366a4d21377f0085d5eec80343b708b59c568b57c3a8",
+        drandDerivedHex: "0210dc394ee9cb304a90fe192e93c14ea8",
+      },
+      "eccp-131": {
+        pubHex: "02002a03e14c6b98f2f57d68f2a9f0c4fa11",
+        sigHex: "042d5832f61fb86918f65bc1f8f1afc45d01afe8bdfe8f16ee05c8ca7b79cebfe5e1",
+        drandDerivedHex: "020099470a3b490566e5d6b6345ce702fe80",
+      },
+      secp144k1: {
+        pubHex: "02bbeed949b4189f87789aa5ac2357386abb84",
+        sigHex: "149a736a943bb54ea5817b99fc69b2f2961b3196cdf5548f377564fce48a042754b5d61f",
+        drandDerivedHex: "03d78f44a09afa674fb205064c758366542078",
+      },
+      ed448: {
+        pubHex: "b557c0fe88a3b5f8c78bc7885fd4cb231be7a730c2635331969e72b0d35c531542a3096b890bc0f05deb682a77370d3127bfae3c4fa6f65080",
+        sigHex: "71490399c36aea8fd30ca21383a97106ac868716ad80d5af32550704c016cd350043167ed9f000bafa671767167b8f4804a2e4b41f491c130025cf8c4eaab134ac0c3fa9200e2693a8e594580e35357772a43871a8315926d622a0927dfcfe2ace3f87f3f82c432db23a5ec9646587db3f00",
+        drandDerivedHex: "a057ccbdf1d942b9e4645bb8be2060d0589db87f8a7bece05786b8299372b269bda4dab3a2df8ea5f653dbb61d0cea920f359195cad3840400",
+      },
+      p521: {
+        pubHex: "0301fdba706d95b56da8b0c6bcb255cd491860bfccdbb2f4db2e8922f35a962d33b18e5a342f248f5c336f7c30f06abe9a2056ce6b12061281aa80d7ef6512205c4293",
+        sigHex: "010c75333080273298a9540fa6bd6d52d0586506c057f689b8bf84bf5e4eea92cee50c7917331a929b4f6fe058116668d87f2bc7ca53e6e2c89eb117c27eb3ef212000d86c3e6440cc1bd67305853707255dae41f572acf1b7f2741d084fbf3ce770a676d794c10d6ce5b1295b8095b89d8424fa192d9003db12d40401bfe36f4ecc286e",
+        drandDerivedHex: "0201ae362fbbe08d7eaebb5ed94adfbc89ef64ae1dc4042904a4fd798e16627555018add216a4a50c54a5865e010534357d3142932ac1cdd7fa72d6e24602264d8e4b5",
+      },
+    };
+
+    const app = createApp({
+      derivePublicKeyFn: (curveId: CurveId, r: number) => {
+        if (curveId in rustVecs) {
+          const v = rustVecs[curveId as keyof typeof rustVecs];
+          return parsePublicKeyHex(curveId, v.pubHex, r);
+        }
+        throw new Error(`unexpected curve ${curveId}`);
+      },
+    });
+    const env = { DB: d1, ADMIN_TOKEN };
+    const pyScript = path.resolve(process.cwd(), "scripts/independent-verify-bundle.py");
+
+    for (const curveId of ["curve125", "eccp-131", "secp144k1", "ed448", "p521"] as const) {
+      const submitResp = await app.fetch(
+        new Request("https://ecdlp.live/api/submissions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: curveId,
+            round,
+            handle: "sig_test",
+            signature_hex: rustVecs[curveId].sigHex,
+          }),
+        }),
+        env
+      );
+      expect(submitResp.status, `${curveId} must quarantine as 202`).toBe(202);
+      const queued = (await submitResp.json()) as { receipt: { id: number } };
+
+      const bundleResp = await app.fetch(
+        new Request(`https://ecdlp.live/api/admin/pending/curve/${queued.receipt.id}/bundle`, {
+          headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+        }),
+        env
+      );
+      expect(bundleResp.status, `${curveId} admin bundle`).toBe(200);
+      const bundleText = await bundleResp.text();
+
+      if (curveId === "ed448") {
+        const pyOut = execFileSync("python3", [pyScript, "--no-drand", "-"], {
+          input: bundleText,
+          encoding: "utf8",
+        });
+        expect(pyOut).toContain("Pure-Python Ed448 signature verification");
+        expect(pyOut).toContain("VERDICT: INDEPENDENT AUDIT PASSED.");
+      } else {
+        // 1. CLI MUST independently recompute RFC 9380 Q matching Rust & TS byte-for-byte
+        //    and catch that our synthetic signing key differs from the drand-derived Q!
+        expect(() =>
+          execFileSync("python3", [pyScript, "--no-drand", "-"], {
+            input: bundleText,
+            encoding: "utf8",
+            stdio: ["pipe", "pipe", "pipe"],
+          })
+        ).toThrow(new RegExp(`RFC 9380 H2C mismatch! derived=${rustVecs[curveId].drandDerivedHex}`));
+
+        // 2. Verify domain params, cofactor/subgroup check, and P1363 low-s ECDSA directly in Python
+        const pyVerifyOut = execFileSync(
+          "python3",
+          [
+            "-B",
+            "-c",
+            [
+              "import importlib.util, json, sys",
+              `spec = importlib.util.spec_from_file_location('ivb', ${JSON.stringify(pyScript)})`,
+              "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)",
+              "b = json.loads(sys.stdin.read()); c = b['curve']; p_obj = b['proof']",
+              "p,a,b_,n,h,gx,gy,cb,sb = mod.resolve_weierstrass_params(c['id'], c)",
+              "assert mod.is_probable_prime(p) and mod.is_probable_prime(n)",
+              "Q = mod.parse_sec1_point(c['derivedPublicKey']['compressedHex'], p, a, b_, cb)",
+              "assert mod.ec_mul(p, a, n, Q) is None",
+              "mod.verify_ecdsa_p1363(p, a, n, gx, gy, Q, sb, c['sigScheme'], p_obj['canonicalMessage'], p_obj['signatureHex'])",
+              "print('PY_SIG_OK', c['id'], h)",
+            ].join("; "),
+          ],
+          { input: bundleText, encoding: "utf8" }
+        );
+        expect(pyVerifyOut.trim()).toBe(`PY_SIG_OK ${curveId} ${curveId === "curve125" ? 4 : 1}`);
+      }
+    }
   });
 });

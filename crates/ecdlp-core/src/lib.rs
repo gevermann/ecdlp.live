@@ -5,6 +5,8 @@ pub mod rfc6979;
 pub mod small_curve;
 #[cfg(feature = "full-curves")]
 pub mod big_weierstrass;
+#[cfg(feature = "full-curves")]
+pub mod ed448;
 pub mod keygen;
 pub mod verify;
 pub mod rho;

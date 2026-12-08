@@ -7,8 +7,8 @@ use crate::h2c::{
 };
 #[cfg(feature = "full-curves")]
 use crate::h2c::{
-    hash_to_curve_big_sswu, hash_to_curve_big_svdw, hash_to_curve_bls12381_g1,
-    hash_to_curve_edwards25519,
+    hash_to_curve_big_sswu_sha512, hash_to_curve_big_sswu_with_cofactor, hash_to_curve_big_svdw,
+    hash_to_curve_bls12381_g1, hash_to_curve_edwards25519,
 };
 use crate::small_curve::get_small_curve;
 #[cfg(feature = "full-curves")]
@@ -90,9 +90,38 @@ pub fn derive_public_key(
 
     #[cfg(feature = "full-curves")]
     if let Some(c) = BigWeierstrassCurve::for_curve(curve_id) {
-        let (xb, yb) = match c.h2c_map {
+        let (xb, yb, montgomery_u_hex) = match c.h2c_map {
             H2cMapKind::Sswu => {
-                let (x, y) = hash_to_curve_big_sswu(
+                let (x, y) = hash_to_curve_big_sswu_with_cofactor(
+                    &c.p,
+                    &c.a,
+                    &c.b,
+                    &c.h,
+                    c.z_signed,
+                    c.h2c_l_bytes,
+                    &msg,
+                    dst,
+                )?;
+                if x == c.gx && y == c.gy {
+                    return Err(format!("derived {} point equals generator", curve_id.as_str()));
+                }
+                let montgomery_u = if curve_id == CurveId::Curve125 {
+                    let inv3 = BigWeierstrassCurve::inv_mod(&num_bigint::BigUint::from(3u32), &c.p)
+                        .unwrap();
+                    let shift = BigWeierstrassCurve::mul_mod(
+                        &num_bigint::BigUint::from(163634u32),
+                        &inv3,
+                        &c.p,
+                    );
+                    let u_val = BigWeierstrassCurve::sub_mod(&x, &shift, &c.p);
+                    Some(hex::encode(c.encode_coord(&u_val)))
+                } else {
+                    None
+                };
+                (c.encode_coord(&x), c.encode_coord(&y), montgomery_u)
+            }
+            H2cMapKind::SswuSha512 => {
+                let (x, y) = hash_to_curve_big_sswu_sha512(
                     &c.p,
                     &c.a,
                     &c.b,
@@ -104,14 +133,14 @@ pub fn derive_public_key(
                 if x == c.gx && y == c.gy {
                     return Err(format!("derived {} point equals generator", curve_id.as_str()));
                 }
-                (c.encode_coord(&x), c.encode_coord(&y))
+                (c.encode_coord(&x), c.encode_coord(&y), None)
             }
             H2cMapKind::Svdw => {
                 let (x, y) = hash_to_curve_big_svdw(&c, &msg, dst)?;
                 if x == c.gx && y == c.gy {
                     return Err(format!("derived {} point equals generator", curve_id.as_str()));
                 }
-                (c.encode_coord(&x), c.encode_coord(&y))
+                (c.encode_coord(&x), c.encode_coord(&y), None)
             }
             H2cMapKind::Bls12381G1 => {
                 let (x_arr, y_arr) = hash_to_curve_bls12381_g1(&msg, dst)?;
@@ -120,7 +149,7 @@ pub fn derive_public_key(
                 if x_arr.as_slice() == gx_b.as_slice() && y_arr.as_slice() == gy_b.as_slice() {
                     return Err("derived bls12-381 point equals generator".to_string());
                 }
-                (x_arr.to_vec(), y_arr.to_vec())
+                (x_arr.to_vec(), y_arr.to_vec(), None)
             }
         };
         let (comp, uncomp) = encode_sec1(&xb, &yb);
@@ -133,7 +162,7 @@ pub fn derive_public_key(
             uncompressed_hex: Some(hex::encode(&uncomp)),
             x_hex: hex::encode(&xb),
             y_hex: Some(hex::encode(&yb)),
-            x25519_u_hex: None,
+            x25519_u_hex: montgomery_u_hex,
         });
     }
 
@@ -234,6 +263,28 @@ pub fn derive_public_key(
                 x25519_u_hex: Some(hex::encode(x25519_u)),
             })
         }
+        CurveId::Ed448 => {
+            let q = crate::ed448::hash_to_curve_edwards448(&msg, dst)?;
+            if crate::ed448::is_identity(&q) || q == crate::ed448::basepoint() {
+                return Err("derived Ed448 point is identity or generator".to_string());
+            }
+            if !crate::ed448::is_prime_order_point(&q) {
+                return Err("derived Ed448 point failed prime-order subgroup check".to_string());
+            }
+            let comp = crate::ed448::encode_point(&q);
+            let x448_u = crate::ed448::to_x448_u_bytes(&q);
+            Ok(DerivedPublicKey {
+                curve_id,
+                round,
+                derivation_version: H2C_DERIVATION_VERSION.to_string(),
+                counter: 0,
+                compressed_hex: hex::encode(comp),
+                uncompressed_hex: None,
+                x_hex: hex::encode(x448_u),
+                y_hex: Some(hex::encode(comp)),
+                x25519_u_hex: Some(hex::encode(x448_u)),
+            })
+        }
         _ => unreachable!(),
     }
 }
@@ -244,8 +295,8 @@ mod tests {
     use crate::curves::ALL_CURVES;
 
     #[test]
-    fn test_derive_all_24_curves_rfc9380_for_live_beacon() {
-        assert_eq!(ALL_CURVES.len(), 24);
+    fn test_derive_all_29_curves_rfc9380_for_live_beacon() {
+        assert_eq!(ALL_CURVES.len(), 29);
         let rand: [u8; 32] = hex::decode(
             "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1",
         )

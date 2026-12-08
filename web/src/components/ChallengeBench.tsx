@@ -62,6 +62,34 @@ const NEXT_RUNG_LINKS: Partial<
     to: "/curve/ecdlp-80",
     label: "Next: ECDLP-80",
   },
+  "ecdlp-80": {
+    to: "/curve/ecdlp-96",
+    label: "Next: ECDLP-96",
+  },
+  "ecdlp-96": {
+    to: "/curve/eccp-109",
+    label: "Next: ECCp-109",
+  },
+  "eccp-109": {
+    to: "/curve/secp112r1",
+    label: "Next: secp112r1",
+  },
+  secp112r1: {
+    to: "/curve/curve125",
+    label: "Next: Curve125",
+  },
+  curve125: {
+    to: "/curve/eccp-131",
+    label: "Next: ECCp-131",
+  },
+  "eccp-131": {
+    to: "/curve/secp144k1",
+    label: "Next: secp144k1",
+  },
+  secp144k1: {
+    to: "/curve/p160",
+    label: "Next: P-160",
+  },
   "ss-36": {
     to: "/curve/ss-52",
     label: "Next: SS-52 (~10s in browser)",
@@ -774,9 +802,9 @@ export function ChallengeBench({
                   <textarea
                     id="ecdlp-sig"
                     rows={2}
-                    maxLength={256}
+                    maxLength={512}
                     value={signatureHex}
-                    onChange={(e) => setSignatureHex(e.target.value.slice(0, 256))}
+                    onChange={(e) => setSignatureHex(e.target.value.slice(0, 512))}
                     placeholder={`Paste ${curve.sigBytes * 2}-char hex signature…`}
                     autoComplete="off"
                     spellCheck={false}
@@ -818,9 +846,9 @@ export function ChallengeBench({
                       <input
                         id="ecdlp-test-pk"
                         type="text"
-                        maxLength={256}
+                        maxLength={512}
                         value={customPubKeyHex}
-                        onChange={(e) => setCustomPubKeyHex(e.target.value.slice(0, 256))}
+                        onChange={(e) => setCustomPubKeyHex(e.target.value.slice(0, 512))}
                         placeholder={
                           curve.id === "ed25519"
                             ? "Paste 64-char Ed25519 public key hex…"

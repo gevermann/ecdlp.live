@@ -4,7 +4,7 @@ import { CurveGlyph } from "@/components/CurveGlyph";
 import { Pow2 } from "@/components/MathText";
 import { WatchfulCanary } from "@/components/WatchfulCanary";
 import { cn, formatDurationMs, formatReadableUtcDate } from "@/lib/format";
-import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import type { CurveOverviewItem } from "@/lib/api";
 import {
   PAIRING_CURVES,
@@ -45,7 +45,7 @@ export function CanaryMatrix({
     const p = CURVE_PRESENTATION[curve.id];
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
-    const logWidthPct = Math.max(9, Math.round((p.log2Work / 192) * 100));
+    const logWidthPct = Math.min(100, Math.max(7, Math.round((p.log2Work / SHARED_LOG2_SCALE_MAX) * 100)));
     const workUnit = curve.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
     // Open-paper tier breath between Sprint -> Marathon and Marathon -> Legacy
     const isTierBoundary = isPairingTrack
@@ -53,8 +53,8 @@ export function CanaryMatrix({
       : curve.id === "ecdlp-80" || curve.id === "eccp-109";
 
     const meterTooltip = p.secondaryFrontLabel
-      ? `Effective classical security: ${p.log2Work}-bit on shared /192 log2 scale (${p.secondaryFrontLabel}).`
-      : `Estimated Pollard's rho work: ${p.log2Work}-bit on shared /192 log2 scale (not a completion or safety percentage)`;
+      ? `Effective classical security: ${p.log2Work}-bit on shared /${SHARED_LOG2_SCALE_MAX} log2 scale (${p.secondaryFrontLabel}).`
+      : `Estimated Pollard's rho work: ${p.log2Work}-bit on shared /${SHARED_LOG2_SCALE_MAX} log2 scale (not a completion or safety percentage)`;
 
     const washStyle = {
       "--row-wash": p.rowWash,
@@ -127,28 +127,35 @@ export function CanaryMatrix({
             </p>
           </div>
 
-          {/* Desktop Col 2: Vernier drafting log2 work scale (shared /192 scale across both tracks) */}
+          {/* Desktop Col 2: Vernier drafting log2 work scale (shared /264 scale across both tracks) */}
           <div className="hidden sm:flex items-center gap-2.5" title={meterTooltip}>
             <div
               role="meter"
               aria-label={
                 isPairingTrack
-                  ? `Effective classical security: ${p.log2Work}-bit (shared /192 log2 scale)`
-                  : `Estimated Pollard's rho work: ${p.log2Work}-bit (shared /192 log2 scale)`
+                  ? `Effective classical security: ${p.log2Work}-bit (shared /${SHARED_LOG2_SCALE_MAX} log2 scale)`
+                  : `Estimated Pollard's rho work: ${p.log2Work}-bit (shared /${SHARED_LOG2_SCALE_MAX} log2 scale)`
               }
               aria-valuemin={0}
-              aria-valuemax={192}
+              aria-valuemax={SHARED_LOG2_SCALE_MAX}
               aria-valuenow={p.log2Work}
               className="relative flex-1 h-[5px] rounded-[1px] bg-ink/12 overflow-visible"
             >
-              {/* Delicate vernier calibration hairlines at 2^64 (33.3%) and 2^128 (66.7%) */}
+              {/* Delicate vernier calibration hairlines at 2^64 (24.2%), 2^128 (48.5%), and 2^192 (72.7%) */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/3 -top-[2px] h-[9px] w-px bg-ink/16"
+                style={{ left: `${(64 / SHARED_LOG2_SCALE_MAX) * 100}%` }}
+                className="pointer-events-none absolute -top-[2px] h-[9px] w-px bg-ink/16"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2/3 -top-[2px] h-[9px] w-px bg-ink/16"
+                style={{ left: `${(128 / SHARED_LOG2_SCALE_MAX) * 100}%` }}
+                className="pointer-events-none absolute -top-[2px] h-[9px] w-px bg-ink/16"
+              />
+              <span
+                aria-hidden="true"
+                style={{ left: `${(192 / SHARED_LOG2_SCALE_MAX) * 100}%` }}
+                className="pointer-events-none absolute -top-[2px] h-[9px] w-px bg-ink/16"
               />
               <div
                 className="relative h-full rounded-[1px] transition-all duration-300"
@@ -158,7 +165,7 @@ export function CanaryMatrix({
                 }}
               />
             </div>
-            <span className="text-xs font-semibold text-ink tabular w-12 text-right shrink-0">
+            <span className="text-xs font-semibold text-ink tabular w-[52px] text-right shrink-0 whitespace-nowrap">
               <Pow2 exp={p.log2Work} approx={p.rhoApprox} />
             </span>
           </div>
@@ -222,8 +229,8 @@ export function CanaryMatrix({
           className="metric-dotted justify-self-start"
           title={
             isPairingTrack
-              ? "Effective classical work on the shared /192 log2 scale: min(curve subgroup rho, one-time target-field NFS precomputation)."
-              : `Expected Pollard's rho operations (√n) on the shared /192 log2 scale across all ${sortedCurves.length} curves.`
+              ? `Effective classical work on the shared /${SHARED_LOG2_SCALE_MAX} log2 scale: min(curve subgroup rho, one-time target-field NFS precomputation).`
+              : `Expected Pollard's rho operations (√n) on the shared /${SHARED_LOG2_SCALE_MAX} log2 scale across all ${sortedCurves.length} curves.`
           }
         >
           {isPairingTrack ? "Expected work" : "Expected ops"}

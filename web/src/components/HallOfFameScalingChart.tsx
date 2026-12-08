@@ -70,7 +70,7 @@ function formatLongDurationSec(sec: number): string {
 }
 
 function formatOpsRate(opsPerSec: number): string {
-  if (!Number.isFinite(opsPerSec) || opsPerSec <= 0) return "—";
+  if (!Number.isFinite(opsPerSec) || opsPerSec <= 0) return "-";
   const exp = Math.floor(Math.log10(opsPerSec));
   const mant = opsPerSec / Math.pow(10, exp);
   return `${mant.toFixed(1)}×10${formatSuperscriptInt(exp)} ops/s`;
@@ -78,6 +78,7 @@ function formatOpsRate(opsPerSec: number): string {
 
 function shortLabel(curveId: CurveId): string {
   if (curveId === "ed25519") return "Ed25519";
+  if (curveId === "ed448") return "Ed448";
   return CURVE_PRESENTATION[curveId].curveName;
 }
 
@@ -274,8 +275,27 @@ export function HallOfFameScalingChart({
     { label: "10¹⁰ yr", logSec: Math.log10(SEC_PER_YEAR) + 10, subtle: "universe age" },
   ].filter((t) => t.logSec >= yLogMin - 0.1 && t.logSec <= yLogMax + 0.1);
 
-  // Selected x-axis ticks corresponding to real curves on this track
-  const xTickCurves = trackCurves.filter((c) => c.effectiveSecurityBits <= xMax);
+  // Selected x-axis ticks corresponding to real curves on this track, de-collided on desktop (>= 48px apart)
+  const rawXTickCurves = trackCurves.filter((c) => c.effectiveSecurityBits <= xMax);
+  const xTickCurves: typeof rawXTickCurves = [];
+  let lastDesktopTickX = -Infinity;
+  for (const c of rawXTickCurves) {
+    const cx = xOf(c.effectiveSecurityBits);
+    const isSolved = (recordsById.get(c.id)?.totalSolves ?? 0) > 0;
+    const isAnchor = isSolved || c.id === "secp112r1" || c.id === "p192" || c.id === "bn254";
+    if (cx - lastDesktopTickX >= 48 || isAnchor) {
+      if (cx - lastDesktopTickX < 48 && xTickCurves.length > 0) {
+        const prevIsSolved = (recordsById.get(xTickCurves[xTickCurves.length - 1].id)?.totalSolves ?? 0) > 0;
+        if (!prevIsSolved) {
+          xTickCurves.pop();
+        } else if (!isSolved) {
+          continue;
+        }
+      }
+      xTickCurves.push(c);
+      lastDesktopTickX = cx;
+    }
+  }
 
   // Subtle connecting line across observed fastest breaks
   const observedPath =
@@ -288,10 +308,10 @@ export function HallOfFameScalingChart({
     (hoveredCurveId ? plotted.find((p) => p.curveId === hoveredCurveId) : null) ??
     plotted[plotted.length - 1];
 
-  // Unbroken future milestones shown as faint hollow guides right along the 10^12 centerline
+  // Quietly label only two well-spaced future milestones along the 10^12 centerline so the plot stays uncluttered
   const milestoneIds: CurveId[] = isPairing
-    ? ["ss-384", "bn-128", "bn254", "bls12-381"]
-    : ["p160", "p192"];
+    ? ["bn-128", "bn254"]
+    : ["secp112r1", "p192"];
   const unbrokenMilestones = milestoneIds
     .filter((id) => {
       const rec = recordsById.get(id);
@@ -766,7 +786,7 @@ export function HallOfFameScalingChart({
             <span className="font-editorial italic text-prod-line">Off-chart horizon:</span>{" "}
             {isPairing
               ? "BLS12-381 (~2¹²⁴, ~10¹⁸ yr)"
-              : "Ed25519 (2¹²⁶), secp256k1 & P-256 (2¹²⁸, ~10¹⁹ yr), P-384 (2¹⁹², ~10³⁸ yr)"}
+              : "Ed25519 through P-521 (2¹²⁶–2²⁶¹ ops, ~10¹⁹–10⁵⁹ yr)"}
           </p>
         )}
       </div>
@@ -1059,50 +1079,31 @@ export function HallOfFameScalingChart({
                   </text>
                   <text
                     x={w - padR + 18}
-                    y={padT + 30}
+                    y={padT + 31}
+                    fill="var(--ink-body)"
+                    fontSize="9.5"
+                    fontFamily="Archivo, sans-serif"
+                  >
+                    Ed25519 → P-521
+                  </text>
+                  <text
+                    x={w - padR + 18}
+                    y={padT + 46}
                     fill="var(--ink-muted)"
                     fontSize="9.5"
                     fontFamily="Archivo, sans-serif"
                   >
-                    Ed25519 · 2¹²⁶
+                    2¹²⁶ – 2²⁶¹ ops
                   </text>
                   <text
                     x={w - padR + 18}
-                    y={padT + 44}
-                    fill="var(--ink-muted)"
-                    fontSize="9.5"
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    P-256 · 2¹²⁸
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 58}
+                    y={padT + 61}
                     fill="var(--ink-faint)"
                     fontSize="9.5"
                     fontStyle="italic"
                     fontFamily="Newsreader, Georgia, serif"
                   >
-                    ~10¹⁹ yr off-chart
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 78}
-                    fill="var(--ink-muted)"
-                    fontSize="9.5"
-                    fontFamily="Archivo, sans-serif"
-                  >
-                    P-384 · 2¹⁹²
-                  </text>
-                  <text
-                    x={w - padR + 18}
-                    y={padT + 92}
-                    fill="var(--ink-faint)"
-                    fontSize="9.5"
-                    fontStyle="italic"
-                    fontFamily="Newsreader, Georgia, serif"
-                  >
-                    ~10³⁸ yr off-chart
+                    ~10¹⁹–10⁵⁹ yr off-chart
                   </text>
                 </>
               )}

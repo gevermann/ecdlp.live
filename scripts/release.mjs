@@ -3,7 +3,7 @@
  * Unified SemVer release bumper for ecdlp.live.
  *
  * Keeps package.json (source of truth), package-lock.json, Cargo.toml, Cargo.lock,
- * and (on minor/major bumps) the 1200x630 OG preview PNGs + ?v=X.Y cache-busters in lockstep.
+ * and the 1200x630 OG preview PNGs + ?v=X.Y.Z cache-busters in lockstep on every release.
  *
  * Usage:
  *   npm run release:bump -- patch
@@ -53,9 +53,6 @@ if (positional.length !== 1) {
 const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
 const prevVersion = pkg.version;
 const nextVersion = resolveNextVersion(prevVersion, positional[0]);
-const [prevMaj, prevMin] = parseSemver(prevVersion);
-const [nextMaj, nextMin] = parseSemver(nextVersion);
-const minorOrMajorChanged = prevMaj !== nextMaj || prevMin !== nextMin;
 
 console.log(`Bumping ecdlp.live: ${prevVersion} -> ${nextVersion}`);
 
@@ -114,10 +111,10 @@ if (cargoSynced) {
   console.log("  ✓ Synced Cargo.lock");
 }
 
-// 5. Regenerate 1200x630 OG previews on minor/major bumps (unless --skip-og)
-if (minorOrMajorChanged && !flags.has("--skip-og")) {
-  console.log(`  ↻ Minor/major version changed (${prevMaj}.${prevMin} -> ${nextMaj}.${nextMin}) — syncing OG previews...`);
-  execFileSync("node", ["scripts/generate-og-previews.mjs", "--if-minor-or-major"], {
+// 5. Regenerate 1200x630 OG previews on every release (patch, minor, or major, unless --skip-og)
+if (!flags.has("--skip-og")) {
+  console.log(`  ↻ Regenerating 1200x630 OG previews for v${nextVersion} (?v=${nextVersion})...`);
+  execFileSync("node", ["scripts/generate-og-previews.mjs", "--force"], {
     cwd: ROOT,
     stdio: "inherit",
   });

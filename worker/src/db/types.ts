@@ -137,7 +137,7 @@ export interface PublicLeaderboardEntry {
 }
 
 /**
- * Append-only curve bitmask (NEVER renumber existing bits 0..11 in persisted solver_stats rows).
+ * Append-only curve bitmask (NEVER renumber existing bits 0..23 in persisted solver_stats rows).
  */
 export const CURVE_BITMASK: Readonly<Record<CurveId, number>> = {
   "ecdlp-36": 1,
@@ -164,6 +164,11 @@ export const CURVE_BITMASK: Readonly<Record<CurveId, number>> = {
   "mnt4-126": 2097152,
   "ss-320": 4194304,
   "ss-384": 8388608,
+  curve125: 16777216,
+  "eccp-131": 33554432,
+  secp144k1: 67108864,
+  ed448: 134217728,
+  p521: 268435456,
 };
 
 export function curveBit(curveId: CurveId): number {

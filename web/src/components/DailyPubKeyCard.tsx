@@ -38,7 +38,8 @@ export function DailyPubKeyCard({
   const encoding = getPublicKeyEncodingSpec(pk.curveId);
   const mapVersion = pk.derivationVersion ?? H2C_DERIVATION_VERSION;
 
-  const isOddY = pk.curveId !== "ed25519" && pk.compressedHex.startsWith("03");
+  const isEdwardsNative = pk.curveId === "ed25519" || pk.curveId === "ed448";
+  const isOddY = !isEdwardsNative && pk.compressedHex.startsWith("03");
 
   return (
     <section
@@ -147,7 +148,7 @@ export function DailyPubKeyCard({
           <p className="text-ink-secondary leading-relaxed">
             Derived from the {utcDate} 00:00 UTC drand beacon; no private key was generated or is known.{" "}
             {encoding.explanation}
-            {pk.curveId !== "ed25519" && (
+            {!isEdwardsNative && (
               <>
                 {" "}Prefix <code className="font-mono text-ink">{isOddY ? "03" : "02"}</code>{" "}
                 indicates <span className="font-medium text-ink">{isOddY ? "odd y" : "even y"}</span>.
@@ -205,7 +206,13 @@ export function DailyPubKeyCard({
           {pk.x25519UHex && (
             <div className="space-y-1">
               <div className="flex items-center justify-between text-xs text-ink-muted">
-                <span>X25519 Montgomery u (IETF RFC 7748 §4.1 · 32B LE)</span>
+                <span>
+                  {pk.curveId === "ed448"
+                    ? "X448 Montgomery u (IETF RFC 7748 §4.2 4-isogeny · 56B LE)"
+                    : pk.curveId === "curve125"
+                      ? "Montgomery u = X - A/3 (v² = u³ + 163634u² + u · 16B BE)"
+                      : "X25519 Montgomery u (IETF RFC 7748 §4.1 · 32B LE)"}
+                </span>
                 <button
                   type="button"
                   onClick={() => copy("x25519", pk.x25519UHex!)}

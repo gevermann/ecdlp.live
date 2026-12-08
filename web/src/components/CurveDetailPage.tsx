@@ -14,7 +14,7 @@ import {
   type CurveHistoryPoint,
 } from "@/lib/api";
 import { cn, formatDurationMs, formatReadableUtcDate, formatSolveCount } from "@/lib/format";
-import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import {
   DRAND_QUICKNET,
   getCurveMeta,
@@ -498,7 +498,7 @@ export function CurveDetailPage({
               <div className="pt-1.5 space-y-1">
                 <div
                   className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
-                  aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve subgroup (shared /192 scale)`}
+                  aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve subgroup (shared /${SHARED_LOG2_SCALE_MAX} scale)`}
                 >
                   <div
                     className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
@@ -508,8 +508,8 @@ export function CurveDetailPage({
                       className="h-full rounded-full"
                       style={{
                         width: `${Math.max(
-                          9,
-                          Math.round((pres.pairingComparison.targetBits / 192) * 100)
+                          7,
+                          Math.round((pres.pairingComparison.targetBits / SHARED_LOG2_SCALE_MAX) * 100)
                         )}%`,
                         backgroundColor: pres.accent,
                       }}
