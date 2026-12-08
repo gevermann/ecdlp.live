@@ -12,8 +12,8 @@ import {
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import type { CurveOverviewItem } from "@/lib/api";
 import {
-  PAIRING_CURVES,
-  PRIME_CURVES,
+  PAIRING_LADDER_CURVES,
+  PRIME_LADDER_CURVES,
   type CurveId,
   type CurveTrack,
 } from "@worker/curves";
@@ -33,7 +33,7 @@ export function CanaryMatrix({
 }: CanaryMatrixProps) {
   const isPairingTrack = track === "pairing";
   const trackOrder: readonly CurveId[] = (
-    isPairingTrack ? PAIRING_CURVES : PRIME_CURVES
+    isPairingTrack ? PAIRING_LADDER_CURVES : PRIME_LADDER_CURVES
   ).map((c) => c.id);
 
   const byId = new Map<CurveId, CurveOverviewItem>(curves.map((c) => [c.id, c]));
@@ -43,7 +43,10 @@ export function CanaryMatrix({
 
   const aboveLine = sortedCurves.filter((c) => !c.belowProductionLine);
   const belowLine = sortedCurves.filter((c) => c.belowProductionLine);
-  const anyProductionBreached = belowLine.some((c) => c.allTimeRecord !== null);
+  // Check ALL production curves on this track (including auxiliary production canaries like FourQ & BrainpoolP256r1)
+  const anyProductionBreached = curves.some(
+    (c) => c.track === track && c.belowProductionLine && c.allTimeRecord !== null
+  );
   const anyCanaryBreached = anyProductionBreached || anySpecialBreached;
 
   const renderRow = (curve: CurveOverviewItem, idx: number, isPreProductionRow = false) => {
@@ -55,7 +58,7 @@ export function CanaryMatrix({
     // Open-paper tier breath between Sprint -> Marathon and Marathon -> Legacy
     const isTierBoundary = isPairingTrack
       ? curve.id === "ss-128" || curve.id === "ss-256"
-      : curve.id === "ecdlp-80" || curve.id === "eccp-109";
+      : curve.id === "ecdlp-80" || curve.id === "secp112r1";
 
     const meterTooltip = p.secondaryFrontLabel
       ? `Effective classical security: ${p.log2Work}-bit on shared /${SHARED_LOG2_SCALE_MAX} log2 scale (${p.secondaryFrontLabel}).`

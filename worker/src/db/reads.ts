@@ -178,6 +178,7 @@ export async function getOverviewData(
       bits: meta.bits,
       effectiveSecurityBits: meta.effectiveSecurityBits,
       belowProductionLine: meta.belowProductionLine,
+      ...(meta.auxiliary ? { auxiliary: true } : {}),
       expectedRhoOps: meta.expectedRhoOps,
       ...(meta.embeddingDegree !== undefined ? { embeddingDegree: meta.embeddingDegree } : {}),
       ...(meta.targetFieldBits !== undefined ? { targetFieldBits: meta.targetFieldBits } : {}),

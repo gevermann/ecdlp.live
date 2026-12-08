@@ -596,7 +596,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     expect(body.history[29].solveCount).toBe(55);
   });
 
-  it("materializes all 32 daily_challenges keys on /api/history and serves slim /api/overview (<10.5 KB)", async () => {
+  it("materializes all 33 daily_challenges keys on /api/history and serves slim /api/overview (<11.5 KB)", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     seedBeacon(rawDb, "2026-12-05");
 
@@ -607,7 +607,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     );
     expect(ov.status).toBe(200);
     const ovText = await ov.text();
-    expect(ovText.length).toBeLessThan(10500);
+    expect(ovText.length).toBeLessThan(11500);
 
     const r1 = await app.fetch(
       new Request("https://ecdlp.live/api/history?end=2026-12-05&days=1"),
@@ -1771,7 +1771,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(cargoVer).toBe(pkgJson.version);
     expect(health.version).toBe(pkgJson.version);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(32);
+    expect(health.curveCount).toBe(33);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -3078,9 +3078,81 @@ describe("Database preservation & non-destructive migration invariants", () => {
       "mnt6-159",
     ]);
 
-    // Verify all 32 curves decode cleanly from a full 32-bit mask (including bit 31 = 2^31)
+    // Verify all 33 curves decode cleanly from a full 33-bit mask (including bit 32 = 2^32 for fourq)
     const allMask = Object.values(CURVE_BITMASK).reduce((acc, bit) => acc + bit, 0);
     expect(decodeCurveBitmask(allMask)).toHaveLength(ALL_CURVES.length);
+  });
+
+  it("applies migration 0023 in-place with zero data loss, unlocks fourq, and decodes bit 32 safely", async () => {
+    const { d1, rawDb, applyMigrations } = createSqliteTestD1({ applyAllMigrations: false });
+    const pre = applyMigrations("0022");
+    expect(pre).toHaveLength(22);
+
+    const anchor = seedBeacon(rawDb, "2026-12-06");
+    const seed36 = await recordVerifiedSubmission(d1, {
+      curveId: "ecdlp-36",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "fourq_mig",
+      signatureHex: "ab".repeat(10),
+      publicKeyHex: "030a32fd4c1f",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 2000,
+      solveMs: 2000,
+      computeMs: 50,
+      clientMeta: "rust-cli",
+      verifiedBy: "ts-ecdsa",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(seed36.status).toBe("created");
+
+    // Pre-0023 trigger must reject 'fourq'
+    expect(() =>
+      rawDb
+        .prepare(
+          `INSERT INTO submissions (curve_id, round, utc_date, handle, signature_hex, public_key_hex, verified_at_ms, solve_ms)
+           VALUES ('fourq', ?, '2026-12-06', 'fourq_mig', 'deadbeef', '7d9f', 1796515209000, 9000)`
+        )
+        .run(anchor.round)
+    ).toThrow(/Invalid curve_id/);
+
+    // Apply 0023 in-place (trigger swap only, zero table rebuild)
+    const applied0023 = applyMigrations("0023");
+    expect(applied0023).toEqual(["0023_add_fourq.sql"]);
+    expect(rawDb.prepare("PRAGMA foreign_key_check;").all()).toEqual([]);
+    expect(rawDb.prepare("PRAGMA integrity_check;").get()?.integrity_check).toBe("ok");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM submissions").get()?.c).toBe(1);
+
+    const recFourQ = await recordVerifiedSubmission(d1, {
+      curveId: "fourq",
+      round: anchor.round,
+      utcDate: "2026-12-06",
+      handle: "fourq_mig",
+      signatureHex: "088e7421caf792951925d61675408641b78d17b398ef7104d28d18f9b78591a03193d52fd5ec0160c774664dc907a9648c4be138bcd71a142cb4319c69aa1900",
+      publicKeyHex: "7d9f8030bbe56472ed8f7dd0891b061cea195bf4211b6ece5c1fcaf0aa423b38",
+      verifiedAtMs: anchor.beaconTimeSec * 1000 + 8000,
+      solveMs: 8000,
+      computeMs: 4000,
+      clientMeta: "rust-cli",
+      verifiedBy: "bigint-fourq",
+      telemetry: {
+        ip: null, country: null, region: null, city: null, asn: null,
+        asOrg: null, colo: null, tls: null, userAgent: null, origin: null, rayId: null,
+      },
+    });
+    expect(recFourQ.status).toBe("created");
+
+    const stats = rawDb
+      .prepare("SELECT curves_broken_mask, curves_broken_count FROM solver_stats WHERE handle = 'fourq_mig'")
+      .get() as { curves_broken_mask: number; curves_broken_count: number };
+    expect(stats).toEqual({
+      curves_broken_mask: CURVE_BITMASK["ecdlp-36"] + CURVE_BITMASK.fourq,
+      curves_broken_count: 2,
+    });
+    expect(CURVE_BITMASK.fourq).toBe(4294967296);
+    expect(decodeCurveBitmask(stats.curves_broken_mask)).toEqual(["ecdlp-36", "fourq"]);
   });
 
   it("applies migration 0022 with zero row deletions and automatically regenerates cached cp3-240 & mnt6-159 keys", async () => {

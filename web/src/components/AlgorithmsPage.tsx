@@ -119,8 +119,9 @@ const ALGORITHMS: AlgoEntry[] = [
         Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including secp144k1,
         secp256k1, BN254, and BLS12-381) have a cheap algebraic symmetry that maps each point to
         two related multiples. Combined with point negation, every 6 equivalent points collapse
-        into one search state, giving Pollard’s rho a constant √6 ≈ 2.45× speedup without changing
-        its O(√n) scaling.
+        into one search state (a √6 ≈ 2.45× speedup). FourQ over 𝔽<Sub>p²</Sub> goes further with
+        two commuting endomorphisms (ψ and φ, 4D GLV-GLS) that collapse 4-point orbits, trimming
+        roughly 1 bit from generic rho without changing its O(√n) scaling.
       </>
     ),
   },
@@ -227,6 +228,9 @@ export function AlgorithmsPage() {
               >
                 <CurveGlyph curveId={c.id} color={pres.accent} size={14} />
                 <span className="font-semibold">{pres.curveName}</span>
+                {c.auxiliary && (
+                  <span className="text-[10px] font-normal text-ink-faint">aux</span>
+                )}
               </Link>
             </td>
           <td className="py-3 px-3 text-ink-body tabular whitespace-nowrap align-top">
@@ -259,6 +263,18 @@ export function AlgorithmsPage() {
                 <div className="font-mono text-[10.5px] text-ink-muted">
                   {RFC9380_SPECS[c.id].suiteId} · L={RFC9380_SPECS[c.id].L}B · Z=
                   {RFC9380_SPECS[c.id].zSigned}
+                </div>
+              </div>
+            ) : c.id === "fourq" ? (
+              <div className="space-y-0.5">
+                <div className="font-mono text-[11px] text-ink break-words [overflow-wrap:anywhere]">
+                  −x² + y² = 1 + d·x²y² over GF((2¹²⁷ − 1)²), d = 0xe400000000000142 +
+                  0x5e472f846657e0fcb3821488f1fc0c8d·i, N =
+                  0x29cbc14e5e0a72f05397829cbc14e5dfbd004dfe0f79992fb2540ec7768ce7, h = 392
+                </div>
+                <div className="font-mono text-[10.5px] text-ink-muted">
+                  {RFC9380_SPECS[c.id].rfcSection}: {RFC9380_SPECS[c.id].suiteId} · L=
+                  {RFC9380_SPECS[c.id].L}B · Z={RFC9380_SPECS[c.id].zSigned}
                 </div>
               </div>
             ) : (

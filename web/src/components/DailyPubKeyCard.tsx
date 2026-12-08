@@ -38,8 +38,26 @@ export function DailyPubKeyCard({
   const encoding = getPublicKeyEncodingSpec(pk.curveId);
   const mapVersion = pk.derivationVersion ?? H2C_DERIVATION_VERSION;
 
-  const isEdwardsNative = pk.curveId === "ed25519" || pk.curveId === "ed448";
+  const isEdwardsNative =
+    pk.curveId === "ed25519" || pk.curveId === "ed448" || pk.curveId === "fourq";
   const isOddY = !isEdwardsNative && pk.compressedHex.startsWith("03");
+
+  function decodeFourQCoordHex(le32Hex: string): { c0: string; c1: string } | null {
+    const clean = le32Hex.trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(clean)) return null;
+    const rev16 = (h: string) => {
+      const pairs = h.match(/../g);
+      if (!pairs) return "0";
+      return pairs.reverse().join("").replace(/^0+/, "") || "0";
+    };
+    return {
+      c0: rev16(clean.slice(0, 32)),
+      c1: rev16(clean.slice(32, 64)),
+    };
+  }
+
+  const fourQX = pk.curveId === "fourq" && pk.xHex ? decodeFourQCoordHex(pk.xHex) : null;
+  const fourQY = pk.curveId === "fourq" && pk.yHex ? decodeFourQCoordHex(pk.yHex) : null;
 
   return (
     <section
@@ -223,6 +241,29 @@ export function DailyPubKeyCard({
               </div>
               <div className="font-mono text-[11.5px] text-ink-body [overflow-wrap:anywhere] select-all">
                 {pk.x25519UHex}
+              </div>
+            </div>
+          )}
+
+          {fourQX && fourQY && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-l-2 border-ink/18 pl-3.5 text-xs">
+              <div className="space-y-0.5">
+                <div className="text-ink-muted">x = x₀ + x₁·i in GF((2¹²⁷ − 1)²)</div>
+                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                  x₀ = 0x{fourQX.c0}
+                </div>
+                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                  x₁ = 0x{fourQX.c1}
+                </div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-ink-muted">y = y₀ + y₁·i in GF((2¹²⁷ − 1)²)</div>
+                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                  y₀ = 0x{fourQY.c0}
+                </div>
+                <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">
+                  y₁ = 0x{fourQY.c1}
+                </div>
               </div>
             </div>
           )}

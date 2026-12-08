@@ -293,7 +293,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(dropTweet).toContain("Challenge #3");
     expect(dropTweet).not.toContain("2026-12-08");
     expect(dropTweet).not.toMatch(/[—–]/);
-    expect(dropTweet).toContain("9 production canaries");
+    expect(dropTweet).toContain("10 production canaries");
     expect(dropTweet).not.toMatch(/sext/i);
     expect(xWeightedLength(dropTweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
 

@@ -11,6 +11,7 @@ export type CurveId =
   | "secp144k1"
   | "p160"
   | "p192"
+  | "fourq"
   | "ed25519"
   | "secp256k1"
   | "p256"
@@ -44,13 +45,15 @@ export interface CurveMetadata {
   tier: CurveTier;
   /** True for curves below the Production Use Line; first validated signature raises global alert banner. */
   belowProductionLine: boolean;
+  /** True for extra/specialized curves displayed in the quiet Auxiliary Challenges section below The Vault. */
+  auxiliary?: boolean;
   /** Prime subgroup order bit length (log2 r). */
   bits: number;
   /** Effective classical security level in bits: min(G1 Pollard's rho, GT MOV/NFS/exTNFS). */
   effectiveSecurityBits: number;
   coordBytes: number;
   sigBytes: number;
-  sigScheme: "ECDSA-SHA256" | "ECDSA-SHA384" | "ECDSA-SHA512" | "Ed25519" | "Ed448";
+  sigScheme: "ECDSA-SHA256" | "ECDSA-SHA384" | "ECDSA-SHA512" | "Ed25519" | "Ed448" | "SchnorrQ";
   expectedRhoOps: string;
   /** Pairing-only structural telemetry (undefined for prime curves with astronomical k ~ r). */
   embeddingDegree?: number;
@@ -78,7 +81,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 32 curves (19 Prime + 13 Pairing-friendly), ordered by ascending difficulty within each track. */
+/** All 33 curves (20 non-pairing + 13 Pairing-friendly; 28 main-ladder + 5 auxiliary), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -168,10 +171,11 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "eccp-109",
     displayName: "ECCp-109",
-    alias: "Certicom 109-bit (1997)",
+    alias: "Certicom 1997 (109-bit)",
     track: "prime",
     tier: "stepping",
     belowProductionLine: false,
+    auxiliary: true,
     bits: 109,
     effectiveSecurityBits: 54,
     coordBytes: 14,
@@ -286,6 +290,25 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "Legacy NIST 192-bit stepping stone (FIPS 186-4 / deprecated from TLS)",
   },
   {
+    id: "fourq",
+    displayName: "FourQ",
+    alias: "Costello-Longa GF(p²) Q-curve (p = 2¹²⁷ - 1, h = 392)",
+    track: "prime",
+    tier: "canary",
+    belowProductionLine: true,
+    auxiliary: true,
+    bits: 246,
+    effectiveSecurityBits: 122,
+    coordBytes: 32,
+    sigBytes: 64,
+    sigScheme: "SchnorrQ",
+    expectedRhoOps: "~2¹²² ops",
+    fieldBits: 254,
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Microsoft Research GF(p²) twisted Edwards Q-curve (4D GLV-GLS, SchnorrQ, cofactor 392)",
+  },
+  {
     id: "ed25519",
     displayName: "Ed25519 / X25519",
     alias: "Curve25519 (RFC 8032 / RFC 7748)",
@@ -343,6 +366,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "canary",
     belowProductionLine: true,
+    auxiliary: true,
     bits: 256,
     effectiveSecurityBits: 128,
     coordBytes: 32,
@@ -538,6 +562,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "pairing",
     tier: "stepping",
     belowProductionLine: false,
+    auxiliary: true,
     bits: 318,
     effectiveSecurityBits: 55,
     coordBytes: 40,
@@ -601,6 +626,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "pairing",
     tier: "stepping",
     belowProductionLine: false,
+    auxiliary: true,
     bits: 382,
     effectiveSecurityBits: 60,
     coordBytes: 48,
@@ -687,6 +713,25 @@ export const PRIME_CURVES: readonly CurveMetadata[] = ALL_CURVES.filter(
 export const PAIRING_CURVES: readonly CurveMetadata[] = ALL_CURVES.filter(
   (c) => c.track === "pairing"
 );
+
+/** Curated incremental main-ladder curves on the Prime track (diverse curve types). */
+export const PRIME_LADDER_CURVES: readonly CurveMetadata[] = PRIME_CURVES.filter(
+  (c) => !c.auxiliary
+);
+
+/** Curated incremental main-ladder curves on the Pairing-friendly track (diverse embedding degrees). */
+export const PAIRING_LADDER_CURVES: readonly CurveMetadata[] = PAIRING_CURVES.filter(
+  (c) => !c.auxiliary
+);
+
+/** Extra/specialized curves surfaced quietly below The Vault, ordered by ascending effective work. */
+export const AUXILIARY_CURVES: readonly CurveMetadata[] = ALL_CURVES.filter(
+  (c) => Boolean(c.auxiliary)
+).sort((a, b) => a.effectiveSecurityBits - b.effectiveSecurityBits || a.bits - b.bits);
+
+export function isAuxiliaryCurve(id: CurveId): boolean {
+  return Boolean(getCurveMeta(id).auxiliary);
+}
 
 export const DIFFICULTY_ORDER: readonly CurveId[] = [...ALL_CURVES]
   .sort((a, b) => a.effectiveSecurityBits - b.effectiveSecurityBits || a.bits - b.bits)
@@ -1148,6 +1193,17 @@ export interface PublicKeyEncodingSpec {
 
 /** Exact public key wire-format standard for every curve (SEC 1 v2.0 §2.3.3 or IETF RFC 8032 §5.1.2). */
 export function getPublicKeyEncodingSpec(curveId: CurveId): PublicKeyEncodingSpec {
+  if (curveId === "fourq") {
+    return {
+      standard: "FourQlib / Costello-Longa (2015)",
+      shortLabel: "FourQ compressed (32B)",
+      formatFormula: "LE(y0, 16B) || LE(y1, 16B) with msb126(x) in bit 255",
+      explanation:
+        "32-byte little-endian GF(p²) Edwards y-coordinate (y = y0 + y1·i, p = 2¹²⁷ - 1, bit 127 = 0, y0 < p, y1 < p) with bit 255 holding bit 126 of x0 (or x1 if x0 = 0), matching Microsoft FourQlib encode/decode. Strict verification also enforces prime-order subgroup membership ([N]Q = O) and 0 <= S < N.",
+      compressedBytes: 32,
+      uncompressedBytes: null,
+    };
+  }
   if (curveId === "ed25519") {
     return {
       standard: "IETF RFC 8032 §5.1.2",
@@ -1189,11 +1245,11 @@ export interface Rfc9380SuiteSpec {
   hash: "SHA-256" | "SHA-384" | "SHA-512" | "SHAKE256";
   map: "SSWU" | "SSWU + 3-isogeny" | "SSWU + 11-isogeny" | "SVDW" | "Elligator 2";
   L: number;
-  zSigned: number;
+  zSigned: number | string;
   rfcSection: string;
 }
 
-/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 32 curves (exact Rust <-> TS parity). */
+/** Canonical IETF RFC 9380 hash-to-curve suite parameters across all 33 curves (exact Rust <-> TS parity). */
 export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
   "ecdlp-36": {
     suiteId: "ECDLP36_XMD:SHA-256_SSWU_RO_",
@@ -1302,6 +1358,15 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     L: 40,
     zSigned: -5,
     rfcSection: "RFC 9380 §6.6.2",
+  },
+  fourq: {
+    suiteId: "FOURQ_XMD:SHA-512_ELL2_RO_",
+    dst: "ECDLP.LIVE-V1-with-FOURQ_XMD:SHA-512_ELL2_RO_",
+    hash: "SHA-512",
+    map: "Elligator 2",
+    L: 32,
+    zSigned: "2+i",
+    rfcSection: "RFC 9380 §6.7.1",
   },
   ed25519: {
     suiteId: "edwards25519_XMD:SHA-512_ELL2_RO_",

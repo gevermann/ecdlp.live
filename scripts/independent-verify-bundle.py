@@ -461,6 +461,210 @@ def verify_ed448_pure(pub_hex: str, msg: bytes, sig_hex: str) -> Tuple[bool, str
     return (lhs == rhs, "Cofactorless RFC 8032 §5.2 + prime-order subgroup check passed" if lhs == rhs else "Ed448 equation failed")
 
 
+def verify_fourq_pure(
+    pub_hex: str, msg: bytes, sig_hex: str, h2c_msg: Optional[bytes] = None, h2c_dst: Optional[bytes] = None
+) -> Tuple[bool, str]:
+    """
+    Independent zero-dependency pure-Python verifier for FourQ (Costello & Longa 2015 / SchnorrQ):
+    - GF(p^2) with p = 2^127 - 1, i^2 = -1; -x^2 + y^2 = 1 + d*x^2*y^2; #E = 392 * N
+    - Verifies primality of p & N, basepoint G on curve and [N]G = O
+    - Optionally recomputes RFC 9380 §6.7.1 FOURQ_XMD:SHA-512_ELL2_RO_ (L=32, Z=2+i, [392]P) byte-for-byte
+    - Enforces strict canonical 32B encoding (bit 127 = 0, y0 < p, y1 < p, x=0 => sign=0),
+      strict prime-order subgroup ([392]P != O, [N]P == O) on both A and R,
+      strict canonical scalar 0 <= S < N (blocking FourQlib's N <= S < 2^246 malleability window),
+      low-32B LE SHA-512 challenge h = LE(SHA-512(R || A || M)[0..32]) mod N,
+      and strict cofactorless verification [S]G + [h]A == R.
+    """
+    p = (1 << 127) - 1
+    N = 0x0029CBC14E5E0A72F05397829CBC14E5DFBD004DFE0F79992FB2540EC7768CE7
+    H = 392
+    d = (0x00000000000000E40000000000000142, 0x5E472F846657E0FCB3821488F1FC0C8D)
+    G = (
+        (0x1A3472237C2FB305286592AD7B3833AA, 0x1E1F553F2878AA9C96869FB360AC77F6),
+        (0x0E3FEE9BA120785AB924A2462BCBB287, 0x6E1C4AF8630E024249A7C344844C8B5C),
+    )
+    ZERO, ONE = (0, 0), (1, 0)
+    ID = (ZERO, ONE)
+
+    def f2_add(a, b): return ((a[0] + b[0]) % p, (a[1] + b[1]) % p)
+    def f2_sub(a, b): return ((a[0] - b[0]) % p, (a[1] - b[1]) % p)
+    def f2_neg(a): return ((-a[0]) % p, (-a[1]) % p)
+    def f2_mul(a, b): return ((a[0] * b[0] - a[1] * b[1]) % p, (a[0] * b[1] + a[1] * b[0]) % p)
+    def f2_sq(a): return ((a[0] * a[0] - a[1] * a[1]) % p, (2 * a[0] * a[1]) % p)
+    def f2_inv(a):
+        norm = (a[0] * a[0] + a[1] * a[1]) % p
+        if norm == 0:
+            raise ValueError("GF(p^2) zero inverse")
+        inv = pow(norm, -1, p)
+        return ((a[0] * inv) % p, (-a[1] * inv) % p)
+    def f2_sqrt(a):
+        a0, a1 = a
+        if a0 == 0 and a1 == 0:
+            return ZERO
+        exp = (p + 1) // 4
+        if a1 == 0:
+            r = pow(a0, exp, p)
+            if (r * r) % p == a0:
+                return (r, 0)
+            r2 = pow((-a0) % p, exp, p)
+            if (r2 * r2) % p == (-a0) % p:
+                return (0, r2)
+            return None
+        norm = (a0 * a0 + a1 * a1) % p
+        alpha = pow(norm, exp, p)
+        if (alpha * alpha) % p != norm:
+            return None
+        inv2 = (p + 1) // 2
+        delta = ((a0 + alpha) * inv2) % p
+        x0 = pow(delta, exp, p)
+        if (x0 * x0) % p != delta:
+            delta = ((a0 - alpha) * inv2) % p
+            x0 = pow(delta, exp, p)
+            if (x0 * x0) % p != delta:
+                return None
+        x1 = (a1 * pow((2 * x0) % p, -1, p)) % p
+        res = (x0, x1)
+        return res if f2_sq(res) == a else None
+
+    def on_curve(P):
+        x, y = P
+        x2, y2 = f2_sq(x), f2_sq(y)
+        return f2_sub(y2, x2) == f2_add(ONE, f2_mul(d, f2_mul(x2, y2)))
+
+    two_d = f2_add(d, d)
+    def ext_add(P1, P2):
+        X1, Y1, Z1, T1 = P1
+        X2, Y2, Z2, T2 = P2
+        A_ = f2_mul(f2_sub(Y1, X1), f2_sub(Y2, X2))
+        B_ = f2_mul(f2_add(Y1, X1), f2_add(Y2, X2))
+        C_ = f2_mul(two_d, f2_mul(T1, T2))
+        D_ = f2_mul((2, 0), f2_mul(Z1, Z2))
+        E_ = f2_sub(B_, A_)
+        F_ = f2_sub(D_, C_)
+        G_ = f2_add(D_, C_)
+        H_ = f2_add(B_, A_)
+        return (f2_mul(E_, F_), f2_mul(G_, H_), f2_mul(F_, G_), f2_mul(E_, H_))
+
+    def to_ext(P): return (P[0], P[1], ONE, f2_mul(P[0], P[1]))
+    def to_aff(P):
+        iz = f2_inv(P[2])
+        return (f2_mul(P[0], iz), f2_mul(P[1], iz))
+    def fq_add(P, Q): return to_aff(ext_add(to_ext(P), to_ext(Q)))
+    def fq_mul(k, P):
+        acc, cur = (ZERO, ONE, ONE, ZERO), to_ext(P)
+        while k > 0:
+            if k & 1:
+                acc = ext_add(acc, cur)
+            cur = ext_add(cur, cur)
+            k >>= 1
+        return to_aff(acc)
+
+    def sign_bit(x):
+        v = x[1] if x[0] == 0 else x[0]
+        return (v >> 126) & 1
+
+    def fq_encode(P):
+        (x0, x1), (y0, y1) = P
+        b = bytearray(y0.to_bytes(16, "little") + y1.to_bytes(16, "little"))
+        b[31] |= sign_bit((x0, x1)) << 7
+        return bytes(b)
+
+    def fq_decode(raw: bytes):
+        if len(raw) != 32:
+            raise ValueError("FourQ point must be 32 bytes")
+        if raw[15] & 0x80:
+            raise ValueError("Non-canonical FourQ point (bit 127 != 0)")
+        sign = raw[31] >> 7
+        y0 = int.from_bytes(raw[:16], "little")
+        y1_arr = bytearray(raw[16:32])
+        y1_arr[15] &= 0x7F
+        y1 = int.from_bytes(y1_arr, "little")
+        if y0 >= p or y1 >= p:
+            raise ValueError("Non-canonical FourQ coordinate y >= p")
+        y = (y0, y1)
+        y2 = f2_sq(y)
+        x2 = f2_mul(f2_sub(y2, ONE), f2_inv(f2_add(f2_mul(d, y2), ONE)))
+        x = f2_sqrt(x2)
+        if x is None:
+            raise ValueError("FourQ point not on curve")
+        if x == ZERO and sign == 1:
+            raise ValueError("Non-canonical FourQ x == 0 with sign bit 1")
+        if sign_bit(x) != sign:
+            x = f2_neg(x)
+        pt = (x, y)
+        if not on_curve(pt):
+            raise ValueError("Decoded FourQ point failed curve equation")
+        return pt
+
+    assert is_probable_prime(p) and is_probable_prime(N), "FourQ domain primes invalid!"
+    assert on_curve(G) and fq_mul(N, G) == ID, "FourQ generator G invalid!"
+
+    if h2c_msg is not None and h2c_dst is not None:
+        J = f2_mul((2, 0), f2_mul(f2_sub(ONE, d), f2_inv(f2_add(ONE, d))))
+        K = f2_mul((p - 4, 0), f2_inv(f2_add(ONE, d)))
+        c1 = f2_mul(J, f2_inv(K))
+        c2 = f2_inv(f2_sq(K))
+        Z = (2, 1)
+        sgn0 = lambda a: (a[0] & 1) if a[0] != 0 else (a[1] & 1)
+
+        def map_ell2(u_in):
+            x1 = f2_mul(f2_neg(c1), f2_inv(f2_add(ONE, f2_mul(Z, f2_sq(u_in)))))
+            gx1 = f2_add(f2_mul(x1, f2_sq(x1)), f2_add(f2_mul(c1, f2_sq(x1)), f2_mul(c2, x1)))
+            x2 = f2_sub(f2_neg(x1), c1)
+            gx2 = f2_add(f2_mul(x2, f2_sq(x2)), f2_add(f2_mul(c1, f2_sq(x2)), f2_mul(c2, x2)))
+            y1 = f2_sqrt(gx1)
+            if y1 is not None:
+                ux, vy = x1, (y1 if sgn0(y1) == 0 else f2_neg(y1))
+            else:
+                y2 = f2_sqrt(gx2)
+                assert y2 is not None
+                ux, vy = x2, (y2 if sgn0(y2) == 1 else f2_neg(y2))
+            s = f2_mul(K, ux)
+            t = f2_mul(K, vy)
+            return (f2_mul(s, f2_inv(t)), f2_mul(f2_sub(s, ONE), f2_inv(f2_add(s, ONE))))
+
+        uniform = expand_message_xmd(h2c_msg, h2c_dst, 128, "SHA-512")
+        u0 = (int.from_bytes(uniform[0:32], "big") % p, int.from_bytes(uniform[32:64], "big") % p)
+        u1 = (int.from_bytes(uniform[64:96], "big") % p, int.from_bytes(uniform[96:128], "big") % p)
+        q_derived = fq_mul(H, fq_add(map_ell2(u0), map_ell2(u1)))
+        derived_hex = fq_encode(q_derived).hex()
+        if derived_hex != pub_hex.lower():
+            return False, f"RFC 9380 FourQ H2C mismatch! derived={derived_hex}, bundle={pub_hex}"
+
+    pub_bytes = bytes.fromhex(pub_hex)
+    sig_bytes = bytes.fromhex(sig_hex)
+    if len(sig_bytes) != 64:
+        return False, f"Expected 64-byte SchnorrQ sig, got {len(sig_bytes)}"
+    R_bytes, S_bytes = sig_bytes[:32], sig_bytes[32:]
+    S = int.from_bytes(S_bytes, "little")
+    if S >= N:
+        return False, "Non-canonical SchnorrQ S >= N rejected"
+    try:
+        A = fq_decode(pub_bytes)
+    except ValueError as err:
+        return False, f"Invalid FourQ public key: {err}"
+    if A == ID or fq_mul(H, A) == ID or fq_mul(N, A) != ID:
+        return False, "FourQ public key is NOT in prime-order subgroup ([N]A != O)"
+    try:
+        R = fq_decode(R_bytes)
+    except ValueError as err:
+        return False, f"Invalid FourQ R point: {err}"
+    if R == ID or fq_mul(H, R) == ID or fq_mul(N, R) != ID:
+        return False, "FourQ R point is NOT in prime-order subgroup ([N]R != O)"
+    h = int.from_bytes(hashlib.sha512(R_bytes + pub_bytes + msg).digest()[:32], "little") % N
+    R_check = fq_add(fq_mul(S, G), fq_mul(h, A))
+    ok = (R_check == R) and (fq_encode(R_check) == R_bytes)
+    return (
+        ok,
+        "Cofactorless SchnorrQ (0<=S<N, low-32B SHA-512, [N]A=[N]R=O, RFC 9380 H2C) passed"
+        if ok
+        else "SchnorrQ equation ([S]G + [h]A == R) failed",
+    )
+
+
+FOURQ_N = 0x0029CBC14E5E0A72F05397829CBC14E5DFBD004DFE0F79992FB2540EC7768CE7
+
+
 def load_bundle(source: str) -> dict[str, Any]:
     if source == "-":
         return json.load(sys.stdin)
@@ -607,6 +811,12 @@ def verify_special_bundle(bundle: dict[str, Any]) -> int:
         print(f"  [PASS] Pure-Python Ed448 Vault signature VERIFIED ({note})")
         print("\nVERDICT: INDEPENDENT VAULT AUDIT PASSED.")
         return 0
+    if cid == "fourq":
+        ok, note = verify_fourq_pure(comp_hex, expected_msg.encode("utf-8"), sig_hex)
+        assert ok, f"FourQ Vault verification FAILED: {note}"
+        print(f"  [PASS] Pure-Python FourQ SchnorrQ Vault signature VERIFIED ({note})")
+        print("\nVERDICT: INDEPENDENT VAULT AUDIT PASSED.")
+        return 0
 
     p, a, b, n, h, gx, gy, coord_bytes, scalar_bytes = resolve_weierstrass_params(cid, curve)
     assert is_probable_prime(p), "Curve prime p failed primality check!"
@@ -692,6 +902,15 @@ def main() -> int:
         assert ok, f"Ed448 verification FAILED: {note}"
         print(f"  [PASS] Pure-Python Ed448 signature verification ({note})")
         print("  [INFO] Note: cross-check RFC 9380 §8.6 Elligator 2 Q independently before canary broadcast.")
+        print("\nVERDICT: INDEPENDENT AUDIT PASSED.")
+        return 0
+    if cid == "fourq":
+        pub_hex = curve["derivedPublicKey"]["compressedHex"]
+        h2c_msg = f"ecdlp.live:v1:round:{rnd}:".encode("utf-8") + bytes.fromhex(drand["randomnessHex"])
+        h2c_dst = deriv["dst"].encode("utf-8")
+        ok, note = verify_fourq_pure(pub_hex, expected_msg.encode("utf-8"), sig_hex, h2c_msg, h2c_dst)
+        assert ok, f"FourQ verification FAILED: {note}"
+        print(f"  [PASS] Pure-Python FourQ RFC 9380 H2C + SchnorrQ verification ({note})")
         print("\nVERDICT: INDEPENDENT AUDIT PASSED.")
         return 0
 

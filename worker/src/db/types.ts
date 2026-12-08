@@ -172,6 +172,7 @@ export const CURVE_BITMASK: Readonly<Record<CurveId, number>> = {
   brainpoolp256r1: 536870912,
   "cp3-240": 1073741824,
   "mnt6-159": 2147483648,
+  fourq: 4294967296,
 };
 
 export function curveBit(curveId: CurveId): number {

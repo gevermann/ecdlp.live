@@ -166,7 +166,11 @@ export async function checkSignatureInBrowser(
         ? "Noble secp256k1"
         : res.verifiedBy === "noble-ed25519"
           ? "Noble Ed25519"
-          : "TypeScript BigInt";
+          : res.verifiedBy === "noble-ed448"
+            ? "Noble Ed448"
+            : res.verifiedBy === "bigint-fourq"
+              ? "TypeScript BigInt (FourQ)"
+              : "TypeScript BigInt";
   return {
     ...res,
     engineLabel,
@@ -203,7 +207,11 @@ export async function checkSpecialSignatureInBrowser(
         ? "Noble secp256k1"
         : res.verifiedBy === "noble-ed25519"
           ? "Noble Ed25519"
-          : "TypeScript BigInt";
+          : res.verifiedBy === "noble-ed448"
+            ? "Noble Ed448"
+            : res.verifiedBy === "bigint-fourq"
+              ? "TypeScript BigInt (FourQ)"
+              : "TypeScript BigInt";
   return {
     ...res,
     engineLabel,

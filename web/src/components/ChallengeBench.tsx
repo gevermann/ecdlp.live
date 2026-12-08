@@ -67,8 +67,9 @@ const NEXT_RUNG_LINKS: Partial<
     label: "Next: ECDLP-96",
   },
   "ecdlp-96": {
-    to: "/curve/eccp-109",
-    label: "Next: ECCp-109",
+    to: "/curve/secp112r1",
+    label: "Next: secp112r1",
+    secondary: { to: "/curve/eccp-109", label: "or ECCp-109 (auxiliary)" },
   },
   "eccp-109": {
     to: "/curve/secp112r1",
@@ -111,8 +112,16 @@ const NEXT_RUNG_LINKS: Partial<
     label: "Next: MNT4-126",
   },
   "mnt4-126": {
-    to: "/curve/ss-320",
-    label: "Next: SS-320",
+    to: "/curve/cp3-240",
+    label: "Next: CP3-240",
+  },
+  "cp3-240": {
+    to: "/curve/mnt6-159",
+    label: "Next: MNT6-159",
+  },
+  "mnt6-159": {
+    to: "/curve/bn-128",
+    label: "Next: BN-128",
   },
   "ss-320": {
     to: "/curve/ss-384",
@@ -775,13 +784,35 @@ export function ChallengeBench({
                   </button>
                 </div>
 
+                {curve.id === "fourq" && (
+                  <p className="text-[11.5px] leading-relaxed text-ink-secondary">
+                    <span className="font-medium text-ink">Strict SchnorrQ rules:</span> 64-byte{" "}
+                    <code className="font-mono text-ink">R || S</code> where{" "}
+                    <code className="font-mono text-ink">R = [r]G</code> is 32B FourQlib compressed
+                    (prime-order subgroup <code className="font-mono text-ink">[N]R = O</code>, bit
+                    127 clear, <code className="font-mono text-ink">y0, y1 &lt; 2¹²⁷−1</code>),{" "}
+                    <code className="font-mono text-ink">
+                      h = LE(SHA-512(R || Q || msg)[0..32]) mod N
+                    </code>
+                    , and{" "}
+                    <code className="font-mono text-ink">S = (r − h·a) mod N</code> (32B LE,
+                    strictly <code className="font-mono text-ink">0 ≤ S &lt; N</code>), verified
+                    cofactorless via{" "}
+                    <code className="font-mono text-ink">[S]G + [h]Q = R</code>.
+                  </p>
+                )}
+
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <label htmlFor="ecdlp-sig" className="text-ink-subtle">
                       Signature hex (
                       {curve.id === "ed25519"
                         ? "64B canonical RFC 8032 R||S"
-                        : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
+                        : curve.id === "ed448"
+                          ? "114B canonical RFC 8032 PureEd448 R||S"
+                          : curve.id === "fourq"
+                            ? "64B strict SchnorrQ R||S, 0 <= S < N"
+                            : `${curve.sigBytes}B IEEE P1363 r||s, low-s`}
                       )
                     </label>
                     <span
@@ -838,9 +869,13 @@ export function ChallengeBench({
                         Test public key Q (
                         {curve.id === "ed25519"
                           ? "32B RFC 8032 compressed hex"
-                          : curve.id === "bls12-381"
-                            ? "SEC 1 compressed 02/03 (49B), IETF 48B compressed, or uncompressed 04 (97B) hex"
-                            : "SEC 1 compressed 02/03 or uncompressed 04 hex"}
+                          : curve.id === "ed448"
+                            ? "57B RFC 8032 compressed hex"
+                            : curve.id === "fourq"
+                              ? "32B canonical FourQlib compressed hex"
+                              : curve.id === "bls12-381"
+                                ? "SEC 1 compressed 02/03 (49B), IETF 48B compressed, or uncompressed 04 (97B) hex"
+                                : "SEC 1 compressed 02/03 or uncompressed 04 hex"}
                         )
                       </label>
                       <input
@@ -852,7 +887,11 @@ export function ChallengeBench({
                         placeholder={
                           curve.id === "ed25519"
                             ? "Paste 64-char Ed25519 public key hex…"
-                            : "Paste compressed (02/03…) or uncompressed (04…) SEC 1 hex…"
+                            : curve.id === "ed448"
+                              ? "Paste 114-char Ed448 public key hex…"
+                              : curve.id === "fourq"
+                                ? "Paste 64-char FourQ compressed public key hex…"
+                                : "Paste compressed (02/03…) or uncompressed (04…) SEC 1 hex…"
                         }
                         autoComplete="off"
                         spellCheck={false}

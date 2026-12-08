@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "ecdlp-core"
-version = "4.6.2"
+version = "4.7.0"
 dependencies = [
  "bls12_381",
  "curve25519-dalek",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "ecdlp-solver"
-version = "4.6.2"
+version = "4.7.0"
 dependencies = [
  "bls12_381",
  "chrono",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "ecdlp-wasm"
-version = "4.6.2"
+version = "4.7.0"
 dependencies = [
  "ecdlp-core",
  "hex",

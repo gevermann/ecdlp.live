@@ -461,15 +461,22 @@ export function CurveDetailPage({
               >
                 {pres.bandLabel}
               </span>
+              {staticMeta.auxiliary && (
+                <span className="text-[11px] text-ink-muted border border-ink/15 rounded-[2px] px-1.5 py-0.5 translate-y-[1px]">
+                  Auxiliary
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs text-ink-muted">
               <span>
-                {isPairingCurve &&
-                detail.curve.fieldBits &&
-                detail.curve.fieldBits !== detail.curve.bits
-                  ? `${detail.curve.bits}-bit order`
-                  : `${detail.curve.bits}-bit`}
+                {curveId === "fourq"
+                  ? "246-bit order (GF(p²))"
+                  : isPairingCurve &&
+                      detail.curve.fieldBits &&
+                      detail.curve.fieldBits !== detail.curve.bits
+                    ? `${detail.curve.bits}-bit order`
+                    : `${detail.curve.bits}-bit`}
               </span>
               {isPairingCurve && detail.curve.embeddingDegree !== undefined && (
                 <>

@@ -79,6 +79,11 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "With k=12 pushing the target field to 1,536 bits, 2^64 curve rho is the bottleneck again, 14 bits past 2017's 114-bit BN prime-field world record.",
     shortBenchmark: "2^64 curve rho, 14 bits past 2017's 114-bit BN record",
   },
+  fourq: {
+    benchmarkNote: "FourQ (~2^122.5 ops, Microsoft Research GF(p^2) twisted Edwards Q-curve over p = 2^127 - 1 with 4D GLV-GLS endomorphisms) targets the 128-bit security tier.",
+    shortBenchmark: "FourQ GF(p^2) Q-curve (~2^122.5 ops, 4D GLV-GLS)",
+    productionScope: "FourQ / SchnorrQ high-speed ECC implementations",
+  },
   ed25519: {
     benchmarkNote: "Curve25519 / Ed25519 (~2^126 ops) secures SSH, Signal, WireGuard, and TLS key exchange.",
     shortBenchmark: "SSH, Signal, WireGuard, and TLS",

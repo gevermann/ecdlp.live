@@ -24,6 +24,13 @@ import {
   validateHandle,
   type CurveId,
 } from "./curves";
+import {
+  FOURQ_COFACTOR,
+  FOURQ_D,
+  FOURQ_G,
+  FOURQ_N,
+  FOURQ_P,
+} from "./fourq";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
 import { resolveSolarThemeFromRequest } from "./solar";
 import {
@@ -1101,17 +1108,31 @@ export function createApp(options: AppOptions = {}) {
         alias: curveMeta.alias,
         bits: curveMeta.bits,
         sigScheme: curveMeta.sigScheme,
-        parametersHex: customParams
-          ? {
-              p: "0x" + customParams.p.toString(16),
-              a: "0x" + customParams.a.toString(16),
-              b: "0x" + customParams.b.toString(16),
-              n: "0x" + customParams.n.toString(16),
-              ...(customParams.h > 1n ? { h: "0x" + customParams.h.toString(16) } : {}),
-              gx: "0x" + customParams.gx.toString(16),
-              gy: "0x" + customParams.gy.toString(16),
-            }
-          : "standard-named-curve",
+        parametersHex:
+          curveMeta.id === "fourq"
+            ? {
+                equation: "-x^2 + y^2 = 1 + d*x^2*y^2 over GF(p^2), i^2 = -1",
+                p: "0x" + FOURQ_P.toString(16),
+                d0: "0x" + FOURQ_D[0].toString(16),
+                d1: "0x" + FOURQ_D[1].toString(16),
+                n: "0x" + FOURQ_N.toString(16),
+                h: "0x" + FOURQ_COFACTOR.toString(16),
+                gx0: "0x" + FOURQ_G.x[0].toString(16),
+                gx1: "0x" + FOURQ_G.x[1].toString(16),
+                gy0: "0x" + FOURQ_G.y[0].toString(16),
+                gy1: "0x" + FOURQ_G.y[1].toString(16),
+              }
+            : customParams
+              ? {
+                  p: "0x" + customParams.p.toString(16),
+                  a: "0x" + customParams.a.toString(16),
+                  b: "0x" + customParams.b.toString(16),
+                  n: "0x" + customParams.n.toString(16),
+                  ...(customParams.h > 1n ? { h: "0x" + customParams.h.toString(16) } : {}),
+                  gx: "0x" + customParams.gx.toString(16),
+                  gy: "0x" + customParams.gy.toString(16),
+                }
+              : "standard-named-curve",
         derivedPublicKey: params.derivedPk,
       },
       proof: {

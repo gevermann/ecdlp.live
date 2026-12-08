@@ -5,6 +5,7 @@ export type CurveFamilyId =
   | "weierstrass_a3"
   | "weierstrass_general"
   | "edwards"
+  | "fourq_fp2"
   | "koblitz_j0"
   | "supersingular_k2"
   | "cp3_k3"
@@ -37,6 +38,12 @@ const CURVE_FAMILIES: Record<CurveFamilyId, CurveFamilyMeta> = {
     label: "Twisted Edwards / Montgomery",
     equation: "−x² + y² = 1 + dx²y²",
     tooltip: "Twisted Edwards / Montgomery: −x² + y² = 1 + dx²y²",
+  },
+  fourq_fp2: {
+    id: "fourq_fp2",
+    label: "Twisted Edwards Q-curve over GF(p²)",
+    equation: "−x² + y² = 1 + dx²y² over GF((2¹²⁷ − 1)²)",
+    tooltip: "FourQ twisted Edwards Q-curve over GF(p²) (4D GLV-GLS, h = 392)",
   },
   koblitz_j0: {
     id: "koblitz_j0",
@@ -89,6 +96,7 @@ const CURVE_TO_FAMILY: Record<CurveId, CurveFamilyId> = {
   secp144k1: "koblitz_j0",
   p160: "weierstrass_a3",
   p192: "weierstrass_a3",
+  fourq: "fourq_fp2",
   ed25519: "edwards",
   secp256k1: "koblitz_j0",
   p256: "weierstrass_a3",
@@ -288,6 +296,19 @@ export function CurveGlyph({
             strokeWidth="1.45"
             strokeLinejoin="round"
           />
+        )}
+
+        {family.id === "fourq_fp2" && (
+          <>
+            <path
+              d={PATH_EDWARDS_REAL}
+              fill="none"
+              stroke={color}
+              strokeWidth="1.45"
+              strokeLinejoin="round"
+            />
+            <polygon points="8,5.7 10.3,8 8,10.3 5.7,8" fill={color} />
+          </>
         )}
 
         {family.id === "koblitz_j0" && (

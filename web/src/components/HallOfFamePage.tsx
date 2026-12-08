@@ -36,6 +36,7 @@ interface HallOfFamePageProps {
 function shortColumnName(curveId: CurveId): string {
   if (curveId === "ed25519") return "Ed25519";
   if (curveId === "ed448") return "Ed448";
+  if (curveId === "fourq") return "FourQ";
   if (curveId === "brainpoolp256r1") return "BP256r1";
   return CURVE_PRESENTATION[curveId].curveName;
 }

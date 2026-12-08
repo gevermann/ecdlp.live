@@ -18,6 +18,14 @@ import {
   validateHandle,
   WeierstrassBigIntParams,
 } from "./curves";
+import {
+  decodeFourQPointStrict,
+  encodeFourQFieldElem,
+  encodeFourQPoint,
+  hashToCurveFourQ,
+  isInFourQPrimeSubgroup,
+  verifySchnorrQStrict,
+} from "./fourq";
 export { verifyDrandQuicknetBeacon } from "./drandVerify";
 
 export interface VerifiedBeacon {
@@ -54,6 +62,7 @@ export interface VerificationResult {
     | "noble-nist"
     | "noble-secp256k1"
     | "bigint-weierstrass"
+    | "bigint-fourq"
     | "noble-ed25519"
     | "noble-ed448";
   error?: string;
@@ -414,8 +423,14 @@ export function derivePublicKey(
       x = aff.x;
       y = aff.y;
     } else if (c.h2cMap === "svdw") {
+      if (typeof spec.zSigned !== "number") {
+        throw new Error(`Expected integer Z parameter for SVDW curve ${curveId}`);
+      }
       ({ x, y } = hashToCurveBigSvdw(c, spec.zSigned, spec.L, msg, spec.dst));
     } else {
+      if (typeof spec.zSigned !== "number") {
+        throw new Error(`Expected integer Z parameter for SSWU curve ${curveId}`);
+      }
       ({ x, y } = hashToCurveBigSswu(c.p, c.a, c.b, spec.zSigned, spec.L, msg, spec.dst, c.h));
     }
     if (x === c.gx && y === c.gy) {
@@ -542,6 +557,23 @@ export function derivePublicKey(
       uncompressedHex: uncompHex,
       xHex: uncompHex.slice(2, 134),
       yHex: uncompHex.slice(134, 266),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "fourq") {
+    // RFC 9380 §6.7.1 FOURQ_XMD:SHA-512_ELL2_RO_ over GF(p^2) with [392]P cofactor clearing
+    const q = hashToCurveFourQ(msg, spec.dst);
+    const compHex = bytesToHex(encodeFourQPoint(q));
+    return {
+      curveId,
+      round,
+      derivationVersion: H2C_DERIVATION_VERSION,
+      counter: 0,
+      compressedHex: compHex,
+      uncompressedHex: null,
+      xHex: bytesToHex(encodeFourQFieldElem(q.x)),
+      yHex: bytesToHex(encodeFourQFieldElem(q.y)),
       x25519UHex: null,
     };
   }
@@ -730,6 +762,23 @@ export function parsePublicKeyHex(
       uncompressedHex: uncompHex,
       xHex: uncompHex.slice(2, 2 + coordHexLen),
       yHex: uncompHex.slice(2 + coordHexLen, 2 + coordHexLen * 2),
+      x25519UHex: null,
+    };
+  }
+
+  if (curveId === "fourq") {
+    const pt = decodeFourQPointStrict(bytes);
+    if (!isInFourQPrimeSubgroup(pt)) {
+      throw new Error("FourQ public key must be a non-identity prime-order subgroup point ([N]Q == O)");
+    }
+    return {
+      curveId,
+      round,
+      counter: 0,
+      compressedHex: bytesToHex(encodeFourQPoint(pt)),
+      uncompressedHex: null,
+      xHex: bytesToHex(encodeFourQFieldElem(pt.x)),
+      yHex: bytesToHex(encodeFourQFieldElem(pt.y)),
       x25519UHex: null,
     };
   }
@@ -1175,6 +1224,25 @@ export async function verifySignatureWithPublicKey(
         error: valid ? undefined : `${namedCurve} ECDSA verification failed`,
       };
     }
+  }
+
+  if (curveId === "fourq") {
+    // Strict cofactorless SchnorrQ verification over GF(p^2):
+    // 64B = R (32B canonical prime-order point) || S (32B LE scalar, 0 <= S < N),
+    // h = LE_int(SHA-512(R || A || M)[0..32]) mod N, [S]G + [h]A == R.
+    const pubBytes = new Uint8Array(hexToBytes(pk.compressedHex));
+    const check = verifySchnorrQStrict(pubBytes, msgBytes, sigBytes);
+    return {
+      valid: check.valid,
+      curveId,
+      round,
+      handle,
+      message,
+      normalizedSignatureHex: bytesToHex(sigBytes),
+      publicKey: pk,
+      verifiedBy: "bigint-fourq",
+      error: check.valid ? undefined : check.error,
+    };
   }
 
   if (curveId === "ed448") {

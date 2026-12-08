@@ -1337,7 +1337,7 @@ export function HallOfFameScalingChart({
                     fontSize="9.5"
                     fontFamily="Archivo, sans-serif"
                   >
-                    Ed25519 → P-521
+                    FourQ → P-521
                   </text>
                   <text
                     x={w - padR + 18}
@@ -1346,7 +1346,7 @@ export function HallOfFameScalingChart({
                     fontSize="9.5"
                     fontFamily="Archivo, sans-serif"
                   >
-                    2¹²⁶ – 2²⁶¹ ops
+                    ~2¹²² – 2²⁶¹ ops
                   </text>
                   <text
                     x={w - padR + 18}
@@ -1356,7 +1356,7 @@ export function HallOfFameScalingChart({
                     fontStyle="italic"
                     fontFamily="Newsreader, Georgia, serif"
                   >
-                    ~10¹⁹–10⁵⁹ yr off-chart
+                    ~10¹⁸–10⁵⁹ yr off-chart
                   </text>
                 </>
               )}

@@ -202,6 +202,17 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoShort: "2⁹⁶",
     log2Work: 96,
   },
+  fourq: {
+    curveName: "FourQ",
+    specAlias: "Costello-Longa · h=392",
+    useCase: "Twisted Edwards Q-curve over GF((2¹²⁷ − 1)²), 4D GLV-GLS",
+    mobileSummary: "GF(p²) Q-curve · 4D GLV-GLS · SchnorrQ",
+    bandLabel: "Production",
+    ...toneTokens("garnet", "#88162B"),
+    rhoShort: "~2¹²²",
+    rhoApprox: true,
+    log2Work: 122,
+  },
   ed25519: {
     curveName: "Ed25519 / X25519",
     specAlias: "Curve25519",

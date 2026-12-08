@@ -37,6 +37,7 @@ type CurveFamilyId =
   | "weierstrass_a3"
   | "weierstrass_general"
   | "edwards"
+  | "fourq_fp2"
   | "koblitz_j0"
   | "supersingular_k2"
   | "cp3_k3"
@@ -63,6 +64,7 @@ export const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
   secp144k1: { accentHex: "#A32A14", bandLabel: "Legacy", family: "koblitz_j0" },
   p160: { accentHex: "#A32C12", bandLabel: "Legacy", family: "weierstrass_a3" },
   p192: { accentHex: "#9D1E1D", bandLabel: "Legacy", family: "weierstrass_a3" },
+  fourq: { accentHex: "#88162B", bandLabel: "Production", family: "fourq_fp2" },
   ed25519: { accentHex: "#961524", bandLabel: "Production", family: "edwards" },
   secp256k1: { accentHex: "#7F1226", bandLabel: "Production", family: "koblitz_j0" },
   p256: { accentHex: "#64123C", bandLabel: "Production", family: "weierstrass_a3" },
@@ -239,6 +241,11 @@ export function renderCurveGlyphShapes(
       );
     case "edwards":
       return `<path d="${PATH_EDWARDS_REAL}" fill="none" stroke="${color}" stroke-width="${sw(1.45)}" stroke-linejoin="round"/>`;
+    case "fourq_fp2":
+      return (
+        `<path d="${PATH_EDWARDS_REAL}" fill="none" stroke="${color}" stroke-width="${sw(1.45)}" stroke-linejoin="round"/>` +
+        `<polygon points="8,5.7 10.3,8 8,10.3 5.7,8" fill="${color}"/>`
+      );
     case "koblitz_j0":
       return (
         `<path d="${PATH_J0_CUBIC}" fill="none" stroke="${color}" stroke-width="${sw(1.55)}" stroke-linecap="round" stroke-linejoin="round"/>` +

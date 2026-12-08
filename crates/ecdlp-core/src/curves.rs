@@ -26,6 +26,8 @@ pub enum CurveId {
     P160,
     #[serde(rename = "p192")]
     P192,
+    #[serde(rename = "fourq")]
+    FourQ,
     #[serde(rename = "secp256k1")]
     Secp256k1,
     #[serde(rename = "p256")]
@@ -83,6 +85,7 @@ impl CurveId {
             CurveId::Secp144k1 => "secp144k1",
             CurveId::P160 => "p160",
             CurveId::P192 => "p192",
+            CurveId::FourQ => "fourq",
             CurveId::Secp256k1 => "secp256k1",
             CurveId::P256 => "p256",
             CurveId::BrainpoolP256r1 => "brainpoolp256r1",
@@ -120,6 +123,7 @@ impl CurveId {
             "secp144k1" => Some(CurveId::Secp144k1),
             "p160" => Some(CurveId::P160),
             "p192" => Some(CurveId::P192),
+            "fourq" => Some(CurveId::FourQ),
             "secp256k1" => Some(CurveId::Secp256k1),
             "p256" => Some(CurveId::P256),
             "brainpoolp256r1" => Some(CurveId::BrainpoolP256r1),
@@ -336,6 +340,20 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Legacy NIST 192-bit stepping stone (deprecated from TLS)",
+    },
+    CurveSpec {
+        id: CurveId::FourQ,
+        display_name: "FourQ",
+        alias: "Costello-Longa GF(p^2) Q-curve (p = 2^127 - 1, h = 392)",
+        tier: "canary",
+        bits: 246,
+        coord_bytes: 32,
+        sig_bytes: 64,
+        sig_scheme: "SchnorrQ",
+        expected_rho_ops: "~2^122 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Microsoft Research GF(p^2) twisted Edwards Q-curve (4D GLV-GLS, SchnorrQ)",
     },
     CurveSpec {
         id: CurveId::Ed25519,

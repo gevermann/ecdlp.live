@@ -263,6 +263,23 @@ pub fn derive_public_key(
                 x25519_u_hex: Some(hex::encode(x25519_u)),
             })
         }
+        CurveId::FourQ => {
+            let q = crate::fourq::hash_to_curve_fourq(&msg, dst)?;
+            let comp = crate::fourq::encode_point(&q);
+            let x_le = crate::fourq::encode_field_elem(&q.0);
+            let y_le = crate::fourq::encode_field_elem(&q.1);
+            Ok(DerivedPublicKey {
+                curve_id,
+                round,
+                derivation_version: H2C_DERIVATION_VERSION.to_string(),
+                counter: 0,
+                compressed_hex: hex::encode(comp),
+                uncompressed_hex: None,
+                x_hex: hex::encode(x_le),
+                y_hex: Some(hex::encode(y_le)),
+                x25519_u_hex: None,
+            })
+        }
         CurveId::Ed448 => {
             let q = crate::ed448::hash_to_curve_edwards448(&msg, dst)?;
             if crate::ed448::is_identity(&q) || q == crate::ed448::basepoint() {
@@ -295,8 +312,8 @@ mod tests {
     use crate::curves::ALL_CURVES;
 
     #[test]
-    fn test_derive_all_32_curves_rfc9380_for_live_beacon() {
-        assert_eq!(ALL_CURVES.len(), 32);
+    fn test_derive_all_33_curves_rfc9380_for_live_beacon() {
+        assert_eq!(ALL_CURVES.len(), 33);
         let rand: [u8; 32] = hex::decode(
             "d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1",
         )

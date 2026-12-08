@@ -195,6 +195,7 @@ async function buildMockOverviewPayload() {
     effectiveSecurityBits: c.effectiveSecurityBits,
     expectedRhoOps: c.expectedRhoOps,
     belowProductionLine: c.belowProductionLine,
+    auxiliary: Boolean(c.auxiliary),
     browserSolvable: c.browserSolvable,
     sigScheme: c.sigScheme,
     usageNote: c.usageNote,
@@ -218,12 +219,12 @@ async function buildMockOverviewPayload() {
 
 function buildOgCaptureCss(track) {
   const isPairing = track === "pairing";
-  const headerHeight = isPairing ? "42px" : "36px";
-  const rowPadY = isPairing ? "4.4px" : "1.75px";
-  const birdHeight = isPairing ? "52px" : "40px";
-  const heroPadTop = isPairing ? "10px" : "5px";
-  const heroPadBottom = isPairing ? "4px" : "2px";
-  const nameFontSize = isPairing ? "13.5px" : "12px";
+  const headerHeight = isPairing ? "44px" : "38px";
+  const rowPadY = isPairing ? "6.2px" : "2.5px";
+  const birdHeight = isPairing ? "54px" : "42px";
+  const heroPadTop = isPairing ? "12px" : "6px";
+  const heroPadBottom = isPairing ? "6px" : "3px";
+  const nameFontSize = isPairing ? "14px" : "12.5px";
   const useCaseFontSize = isPairing ? "11.5px" : "10.5px";
 
   return `
@@ -359,8 +360,10 @@ function buildOgCaptureCss(track) {
     }`
     }
 
-    /* Hide Vault bar, achievement banner, proof drawer link & page footer below the 630px card frame */
+    /* Hide Vault bar, Auxiliary section, achievement banner, proof drawer link & page footer below the 630px card frame */
     [data-testid="famous-keys-bar"],
+    [data-testid="auxiliary-challenges-section"],
+    [data-testid="auxiliary-challenges-bar"],
     [data-testid="latest-achievement-banner"],
     main > section:last-of-type,
     footer {

@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
   ALL_CURVES,
+  AUXILIARY_CURVES,
   DRAND_QUICKNET,
   H2C_DERIVATION_VERSION,
   PAIRING_CURVES,
+  PAIRING_LADDER_CURVES,
   PRIME_CURVES,
+  PRIME_LADDER_CURVES,
   RFC9380_SPECS,
   SMALL_AND_112_PARAMS,
   type BigIntWeierstrassCurveId,
@@ -22,24 +25,24 @@ interface HowItWorksPageProps {
 
 const FORMAT_ROWS: ReadonlyArray<{ label: string; spec: string }> = [
   {
-    label: `Public keys (Weierstrass, ${ALL_CURVES.length - 2} curves)`,
+    label: `Public keys (Weierstrass, ${ALL_CURVES.length - 3} curves)`,
     spec: "Compressed 02/03 || X (SEC 1 v2.0); uncompressed 04 || X || Y also accepted.",
   },
   {
-    label: "Public keys (Ed25519 & Ed448)",
-    spec: "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032); X25519 / X448 u-coordinate also shown (RFC 7748).",
+    label: "Public keys (Ed25519, Ed448 & FourQ)",
+    spec: "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748); 32-byte canonical FourQlib compressed y0 || y1 with bit-126 sign bit (bit 127 clear, y0, y1 < 2^127 - 1) for FourQ.",
   },
   {
-    label: `ECDSA signatures (${ALL_CURVES.length - 2} curves)`,
+    label: `ECDSA signatures (${ALL_CURVES.length - 3} curves)`,
     spec: "Fixed-width IEEE P1363 r || s with low-s (1 ≤ s ≤ ⌊n/2⌋). ASN.1 DER rejected. Random or RFC 6979 nonces accepted.",
   },
   {
-    label: "EdDSA signatures (Ed25519 & Ed448)",
-    spec: "64-byte (Ed25519) or 114-byte (Ed448) strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification).",
+    label: "EdDSA & SchnorrQ signatures",
+    spec: "64-byte (Ed25519) or 114-byte (Ed448) strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification); 64-byte strict SchnorrQ R || S on FourQ (0 ≤ S < N, low-32B LE SHA-512 challenge, cofactorless [S]G + [h]Q = R with prime-order R and Q).",
   },
   {
     label: "Signed message",
-    spec: "ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b, SHA-384 on P-384, SHA-512 on P-521, SHAKE256 on Ed448).",
+    spec: "ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b ECDSA, SHA-384 on P-384, SHA-512 on P-521/Ed25519/FourQ, SHAKE256 on Ed448).",
   },
   {
     label: "Handle & deduplication",
@@ -129,7 +132,7 @@ chain    = ${DRAND_QUICKNET.chainHash}
 map_ver  = ${H2C_DERIVATION_VERSION}
 h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B_hex
 Q        = RFC9380_hash_to_curve(h2c_msg, "ECDLP.LIVE-V1-with-<SUITE_ID>")
-pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q)
+pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q) | FourQ_32B_compressed(Q)
 payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
 
 export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) {
@@ -185,16 +188,16 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
           <p>
             Every day at 00:00 UTC, <span className="font-medium text-ink">ecdlp.live</span>{" "}
-            publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two parallel
-            tracks: {PRIME_CURVES.length} plain prime-field curves (from ECDLP-36 through GPU
-            marathons ECDLP-80 and ECDLP-96, legacy stepping stones ECCp-109, secp112r1, Curve125,
-            ECCp-131, secp144k1, P-160, and P-192, and production curves Ed25519, secp256k1, P-256,
-            BrainpoolP256r1, P-384, Ed448, and P-521) and {PAIRING_CURVES.length}{" "}
+            publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two curated main
+            ladders ({PRIME_LADDER_CURVES.length} prime-field curves from ECDLP-36 through P-521 and{" "}
+            {PAIRING_LADDER_CURVES.length}{" "}
             <Link to="/pairings" className="editorial-link text-oxblood">
               pairing-friendly curves
             </Link>{" "}
-            (from SS-36 through SS-384, MNT4-126, CP3-240, MNT6-159, and BN-128 to production
-            canaries BN254 and BLS12-381).
+            from SS-36 through BLS12-381) plus {AUXILIARY_CURVES.length} auxiliary challenges
+            (ECCp-109, SS-320, SS-384, FourQ over GF((2¹²⁷ − 1)²), and BrainpoolP256r1) tucked
+            beneath The Vault. Across both tracks, {PRIME_CURVES.length} curves target prime/extension
+            generic ECDLP and {PAIRING_CURVES.length} target pairing-friendly two-front security.
           </p>
 
           <p>
@@ -459,8 +462,11 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
                 BLS12-381 G<Sub>1</Sub>) use official §8 suites; other prime curves, BrainpoolP256r1,
                 MNT4-126, CP3-240, and MNT6-159 use §6.6.2 SSWU (with cofactor clearing{" "}
                 <code className="font-mono">[h]P</code> where <code className="font-mono">h &gt; 1</code>
-                ), while <code className="font-mono">secp144k1</code> (
-                <code className="font-mono">a = 0</code>) and the supersingular and BN curves use
+                ), while <code className="font-mono">FourQ</code> uses §6.7.1 Elligator 2 over{" "}
+                <code className="font-mono">GF(p²)</code> with <code className="font-mono">Z = 2+i</code>{" "}
+                and <code className="font-mono">[392]P</code> cofactor clearing, and{" "}
+                <code className="font-mono">secp144k1</code> (
+                <code className="font-mono">a = 0</code>) plus the supersingular and BN curves use
                 §6.6.1 SVDW with cofactor clearing <code className="font-mono">[h]P</code>.
               </p>
             </div>

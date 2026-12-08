@@ -5,15 +5,27 @@ import { p256 } from "@noble/curves/p256";
 import { p384 } from "@noble/curves/p384";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { sha256 } from "@noble/hashes/sha256";
-import { sha384 } from "@noble/hashes/sha512";
-import { bytesToHex } from "@noble/hashes/utils";
+import { sha384, sha512 } from "@noble/hashes/sha512";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
   ALL_CURVES,
+  AUXILIARY_CURVES,
+  PAIRING_LADDER_CURVES,
+  PRIME_LADDER_CURVES,
   SMALL_AND_112_PARAMS,
   dailyAnchorForDate,
   roundToUtcDateAnchor,
   validateHandle,
 } from "./curves";
+import {
+  FOURQ_G,
+  FOURQ_N,
+  encodeFourQPoint,
+  fourQAdd,
+  fourQScalarMulRaw,
+  hashToCurveFourQ,
+  signSchnorrQWithScalar,
+} from "./fourq";
 import {
   TOY_PAIRING_CURVES,
   runMovTransferBenchmark,
@@ -94,9 +106,18 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker parity & 32-curve coverage", () => {
-  it("derives valid NUMS public keys on all 32 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
-    expect(ALL_CURVES.length).toBe(32);
+describe("Rust WASM <-> TypeScript Worker parity & 33-curve coverage", () => {
+  it("derives valid NUMS public keys on all 33 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
+    expect(ALL_CURVES.length).toBe(33);
+    expect(PRIME_LADDER_CURVES.length).toBe(17);
+    expect(PAIRING_LADDER_CURVES.length).toBe(11);
+    expect(AUXILIARY_CURVES.map((c) => c.id)).toEqual([
+      "eccp-109",
+      "ss-320",
+      "ss-384",
+      "fourq",
+      "brainpoolp256r1",
+    ]);
     expect(ALL_CURVES.some((c) => c.id === "ecdlp-80")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ecdlp-96")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "curve125")).toBe(true);
@@ -104,6 +125,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 32-curve coverage", () => {
     expect(ALL_CURVES.some((c) => c.id === "secp144k1")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p160")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p192")).toBe(true);
+    expect(ALL_CURVES.some((c) => c.id === "fourq")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "brainpoolp256r1")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ed448")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "p521")).toBe(true);
@@ -152,7 +174,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 32-curve coverage", () => {
     }
   });
 
-  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 32 curves and official Appendix J.1.1 P-256", () => {
+  it("matches native Rust ecdlp-core RFC 9380 hash_to_curve byte-for-byte across ALL 33 curves and official Appendix J.1.1 P-256", () => {
     // 1. Official RFC 9380 Appendix J.1.1 P-256 test vector ("abc") via our generic BigInt SSWU implementation
     const p256P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
     const p256A = p256P - 3n;
@@ -421,6 +443,14 @@ describe("Rust WASM <-> TypeScript Worker parity & 32-curve coverage", () => {
         uncompressedHex: "048e327df05cfdfc78ced58a9d7e5a0fe7b62989f60536cf9c432d81fd6d2f76b1bf4f97792b94c2a84f0dd4a49ec374eb29496e3d12cc5aaab2d00b23",
         xHex: "8e327df05cfdfc78ced58a9d7e5a0fe7b62989f60536cf9c432d81fd6d2f",
         yHex: "76b1bf4f97792b94c2a84f0dd4a49ec374eb29496e3d12cc5aaab2d00b23",
+        x25519UHex: null,
+      },
+      {
+        curveId: "fourq" as const,
+        compressedHex: "d817795b7fe91400b4680ee31b0ddf6f5ae7ba455c67977ca499524ca7c65f55",
+        uncompressedHex: null,
+        xHex: "7fe74bee348637fd4f18b62082c0040b40955020c66c5446b41243340acc8c3a",
+        yHex: "d817795b7fe91400b4680ee31b0ddf6f5ae7ba455c67977ca499524ca7c65f55",
         x25519UHex: null,
       },
       {
@@ -1072,10 +1102,20 @@ const RUST_TWELVE_CURVE_TEST_VECTORS = [
     sigHex: "19a0c7087d778945588f1235e5147c65e73fd7150fc1f6820ecb5d3fafffa593b1a80740cb83dade",
     malSigHex: "19a0c7087d778945588f1235e5147c65e73fd71514c8c61add0134477746f1010ad764428fb0ec1f",
   },
+  {
+    curveId: "fourq" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "7d9f8030bbe56472ed8f7dd0891b061cea195bf4211b6ece5c1fcaf0aa423b38",
+    pubUncomp: null,
+    wrongPubComp: "fb7f16237e3bcb4f215b3ae961c15f08037f09a0280aab02e65b5ce658515e1e",
+    sigHex: "088e7421caf792951925d61675408641b78d17b398ef7104d28d18f9b78591a03193d52fd5ec0160c774664dc907a9648c4be138bcd71a142cb4319c69aa1900",
+    malSigHex: "088e7421caf792951925d61675408641b78d17b398ef7104d28d18f9b78591a018204cf7e340b48f60ee754b1708664472609dd53e6f6e049fbe8fea2a764300",
+  },
 ];
 
-describe("All 32 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
-  it("validates every curve (32/32) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
+describe("All 33 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
+  it("validates every curve (33/33) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
     expect(RUST_TWELVE_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
 
     for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {
@@ -1237,6 +1277,152 @@ describe("All 32 curves: real Rust-signed test vectors verified against explicit
       expect(dailyJson.valid, `${v.curveId} /api/verify daily Q must reject test sig`).toBe(false);
       expect(dailyJson.matchesDailyChallengeKey).toBe(true);
     }
+  });
+});
+
+describe("FourQ (GF((2^127-1)^2)) hardened SchnorrQ proof security", () => {
+  function encodeLe32(v: bigint): Uint8Array {
+    const out = new Uint8Array(32);
+    let rem = v;
+    for (let i = 0; i < 32; i++) {
+      out[i] = Number(rem & 0xffn);
+      rem >>= 8n;
+    }
+    return out;
+  }
+
+  function decodeLe(bytes: Uint8Array): bigint {
+    let v = 0n;
+    for (let i = bytes.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(bytes[i]);
+    return v;
+  }
+
+  it("enforces strict anti-malleable, torsion-free, low-32B-hash SchnorrQ verification", async () => {
+    const round = 34570612;
+    const handle = "fourq_audit";
+    const msgBytes = new TextEncoder().encode(`ecdlp.live|v1|fourq|${round}|${handle}`);
+    const a = 0x13579bdf2468ace013579bdf2468ace013579bdf2468ace013579bdf2468acen % FOURQ_N;
+
+    // Pick a deterministic nonce r where S < 2^246 - N so S' = S + N is STILL < 2^246
+    // (exposing FourQlib schnorrq.c's exact malleability window!).
+    const TWO_246 = 1n << 246n;
+    let chosenNonce = 1000n;
+    let sigPack = signSchnorrQWithScalar(a, msgBytes, chosenNonce);
+    for (let tries = 0; tries < 64; tries++) {
+      const candidate = signSchnorrQWithScalar(a, msgBytes, 1000n + BigInt(tries) * 999983n);
+      const sCand = decodeLe(candidate.signatureBytes.slice(32, 64));
+      if (sCand + FOURQ_N < TWO_246) {
+        chosenNonce = 1000n + BigInt(tries) * 999983n;
+        sigPack = candidate;
+        break;
+      }
+    }
+
+    const sOrig = decodeLe(sigPack.signatureBytes.slice(32, 64));
+    expect(sOrig + FOURQ_N < TWO_246).toBe(true);
+    const pubHex = bytesToHex(sigPack.publicKeyBytes);
+    const sigHex = bytesToHex(sigPack.signatureBytes);
+    const pk = parsePublicKeyHex("fourq", pubHex, round);
+
+    // 1. Canonical SchnorrQ signature verifies via bigint-fourq
+    const ok = await verifySignatureWithPublicKey("fourq", round, pk, handle, sigHex);
+    expect(ok.valid).toBe(true);
+    expect(ok.verifiedBy).toBe("bigint-fourq");
+
+    // 2. Reject FourQlib's N <= S < 2^246 malleability window (S' = S + N < 2^246)
+    const malS = new Uint8Array(sigPack.signatureBytes);
+    malS.set(encodeLe32(sOrig + FOURQ_N), 32);
+    const resMalS = await verifySignatureWithPublicKey("fourq", round, pk, handle, bytesToHex(malS));
+    expect(resMalS.valid).toBe(false);
+    expect(resMalS.error).toMatch(/S >= N|malleability/i);
+
+    // 3. Reject bit 127 set on R (bytes[15] |= 0x80) and on public key Q
+    const badBit127R = new Uint8Array(sigPack.signatureBytes);
+    badBit127R[15] |= 0x80;
+    const resBit127R = await verifySignatureWithPublicKey("fourq", round, pk, handle, bytesToHex(badBit127R));
+    expect(resBit127R.valid).toBe(false);
+    expect(resBit127R.error).toMatch(/bit 127/i);
+
+    const badBit127Pub = new Uint8Array(sigPack.publicKeyBytes);
+    badBit127Pub[15] |= 0x80;
+    expect(() => parsePublicKeyHex("fourq", bytesToHex(badBit127Pub), round)).toThrow(/bit 127/i);
+
+    // 4. Reject non-canonical y0 = p = 2^127 - 1 and y1 = p = 2^127 - 1
+    const nonCanonY0 = "ff".repeat(15) + "7f" + "00".repeat(16);
+    expect(() => parsePublicKeyHex("fourq", nonCanonY0, round)).toThrow(/non-canonical|>= 2\^127/i);
+    const nonCanonY1 = "01" + "00".repeat(15) + "ff".repeat(15) + "7f";
+    expect(() => parsePublicKeyHex("fourq", nonCanonY1, round)).toThrow(/non-canonical|>= 2\^127/i);
+
+    // 5. Reject identity (0, 1) and x == 0 with sign bit == 1
+    const identityHex = "01" + "00".repeat(31);
+    expect(() => parsePublicKeyHex("fourq", identityHex, round)).toThrow(/identity|prime-order/i);
+    const zeroXSign1 = "01" + "00".repeat(30) + "80";
+    expect(() => parsePublicKeyHex("fourq", zeroXSign1, round)).toThrow(/sign bit|x == 0/i);
+
+    // 6. Reject torsion-perturbed R + T and Q + T (cofactor 392 = 2^3 * 7^2 torsion protection!)
+    // Construct a real non-trivial torsion point T on FourQ via an un-cleared point multiplied by N.
+    // Any affine point (x, y) on -x^2 + y^2 = 1 + d*x^2*y^2 not in E[N] yields [N]P != O of order | 392.
+    // Find a small-order torsion point by testing y = (k, 0) for k = 2..40 until we get [N]P != O.
+    const { decodeFourQPointStrict, FOURQ_COFACTOR } = await import("./fourq");
+    let torsionPt: ReturnType<typeof decodeFourQPointStrict> | null = null;
+    for (let k = 2; k <= 80 && !torsionPt; k++) {
+      const candidateBytes = new Uint8Array(32);
+      candidateBytes[0] = k;
+      try {
+        const pt = decodeFourQPointStrict(candidateBytes);
+        const t = fourQScalarMulRaw(pt, FOURQ_N);
+        if (!(t.x[0] === 0n && t.x[1] === 0n && t.y[0] === 1n && t.y[1] === 0n)) {
+          // Verify [392]t == O so t is a genuine non-identity torsion point
+          const cleared = fourQScalarMulRaw(t, FOURQ_COFACTOR);
+          expect(cleared.x[0] === 0n && cleared.x[1] === 0n && cleared.y[0] === 1n && cleared.y[1] === 0n).toBe(true);
+          torsionPt = t;
+        }
+      } catch {
+        // y not on curve, try next
+      }
+    }
+    expect(torsionPt).not.toBeNull();
+
+    const rPoint = fourQScalarMulRaw(FOURQ_G, chosenNonce);
+    const rPolluted = encodeFourQPoint(fourQAdd(rPoint, torsionPt!));
+    const pollutedSig = new Uint8Array(64);
+    pollutedSig.set(rPolluted, 0);
+    pollutedSig.set(sigPack.signatureBytes.slice(32, 64), 32);
+    const resTorsionR = await verifySignatureWithPublicKey("fourq", round, pk, handle, bytesToHex(pollutedSig));
+    expect(resTorsionR.valid).toBe(false);
+    expect(resTorsionR.error).toMatch(/torsion|prime-order/i);
+
+    const aPoint = fourQScalarMulRaw(FOURQ_G, a);
+    const qPolluted = encodeFourQPoint(fourQAdd(aPoint, torsionPt!));
+    expect(() => parsePublicKeyHex("fourq", bytesToHex(qPolluted), round)).toThrow(/torsion|prime-order/i);
+
+    // 7. Reject EdDSA-style addition S = (r + h*a) mod N (must be SchnorrQ subtraction r - h*a)
+    const rBytes = sigPack.signatureBytes.slice(0, 32);
+    const hHash = sha512(new Uint8Array([...rBytes, ...sigPack.publicKeyBytes, ...msgBytes]));
+    const hLow32 = decodeLe(hHash.slice(0, 32)) % FOURQ_N;
+    const sWrongSign = (chosenNonce + hLow32 * a) % FOURQ_N;
+    const wrongSignSig = new Uint8Array(64);
+    wrongSignSig.set(rBytes, 0);
+    wrongSignSig.set(encodeLe32(sWrongSign), 32);
+    const resWrongSign = await verifySignatureWithPublicKey("fourq", round, pk, handle, bytesToHex(wrongSignSig));
+    expect(resWrongSign.valid).toBe(false);
+
+    // 8. Reject full 64-byte SHA-512 challenge reduction H_64 mod N (must be low-32B H[0..32] mod N)
+    const hFull64 = decodeLe(hHash) % FOURQ_N;
+    expect(hFull64).not.toBe(hLow32);
+    const sFull64 = (((chosenNonce - (hFull64 * a) % FOURQ_N) % FOURQ_N) + FOURQ_N) % FOURQ_N;
+    const full64Sig = new Uint8Array(64);
+    full64Sig.set(rBytes, 0);
+    full64Sig.set(encodeLe32(sFull64), 32);
+    const resFull64 = await verifySignatureWithPublicKey("fourq", round, pk, handle, bytesToHex(full64Sig));
+    expect(resFull64.valid).toBe(false);
+
+    // Sanity: H2C golden point is in prime subgroup and matches Rust/Python
+    const rand = hexToBytes("d4d4d8ddd26e605073576945d3d7601fe0fd1030a640502b3d7f777345f6bfe1");
+    const h2cIn = new Uint8Array([...new TextEncoder().encode("ecdlp.live:v1:round:34570612:"), ...rand]);
+    expect(bytesToHex(encodeFourQPoint(hashToCurveFourQ(h2cIn, "ECDLP.LIVE-V1-with-FOURQ_XMD:SHA-512_ELL2_RO_")))).toBe(
+      "d817795b7fe91400b4680ee31b0ddf6f5ae7ba455c67977ca499524ca7c65f55"
+    );
   });
 });
 

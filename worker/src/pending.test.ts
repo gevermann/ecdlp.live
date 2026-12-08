@@ -449,7 +449,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
     expect(pyOut).toContain("VERDICT: INDEPENDENT VAULT AUDIT PASSED.");
   });
 
-  it("verifies curve125, eccp-131, secp144k1, ed448, and p521 pending bundles independently through scripts/independent-verify-bundle.py", async () => {
+  it("verifies curve125, eccp-131, secp144k1, fourq, ed448, p521, brainpoolp256r1, cp3-240, and mnt6-159 bundles independently through scripts/independent-verify-bundle.py", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     // Seed 2026-12-06 beacon (round 34570612 matching Rust vectors)
     const round = 34570612;
@@ -468,7 +468,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
       );
 
     const rustVecs: Record<
-      "curve125" | "eccp-131" | "secp144k1" | "ed448" | "p521" | "brainpoolp256r1" | "cp3-240" | "mnt6-159",
+      "curve125" | "eccp-131" | "secp144k1" | "fourq" | "ed448" | "p521" | "brainpoolp256r1" | "cp3-240" | "mnt6-159",
       { pubHex: string; sigHex: string; drandDerivedHex: string; expectedStatus: 201 | 202; cofactor: bigint }
     > = {
       curve125: {
@@ -491,6 +491,13 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
         drandDerivedHex: "03d78f44a09afa674fb205064c758366542078",
         expectedStatus: 202,
         cofactor: 1n,
+      },
+      fourq: {
+        pubHex: "7d9f8030bbe56472ed8f7dd0891b061cea195bf4211b6ece5c1fcaf0aa423b38",
+        sigHex: "088e7421caf792951925d61675408641b78d17b398ef7104d28d18f9b78591a03193d52fd5ec0160c774664dc907a9648c4be138bcd71a142cb4319c69aa1900",
+        drandDerivedHex: "d817795b7fe91400b4680ee31b0ddf6f5ae7ba455c67977ca499524ca7c65f55",
+        expectedStatus: 202,
+        cofactor: 392n,
       },
       ed448: {
         pubHex: "b557c0fe88a3b5f8c78bc7885fd4cb231be7a730c2635331969e72b0d35c531542a3096b890bc0f05deb682a77370d3127bfae3c4fa6f65080",
@@ -545,6 +552,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
       "curve125",
       "eccp-131",
       "secp144k1",
+      "fourq",
       "ed448",
       "p521",
       "brainpoolp256r1",
@@ -593,6 +601,42 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
         });
         expect(pyOut).toContain("Pure-Python Ed448 signature verification");
         expect(pyOut).toContain("VERDICT: INDEPENDENT AUDIT PASSED.");
+      } else if (curveId === "fourq") {
+        // 1. CLI MUST independently recompute RFC 9380 FOURQ_XMD:SHA-512_ELL2_RO_ Q matching Rust & TS
+        //    and catch that our synthetic signing key differs from the drand-derived Q!
+        expect(() =>
+          execFileSync("python3", [pyScript, "--no-drand", "-"], {
+            input: bundleText,
+            encoding: "utf8",
+            stdio: ["pipe", "pipe", "pipe"],
+          })
+        ).toThrow(new RegExp(`RFC 9380 FourQ H2C mismatch! derived=${vec.drandDerivedHex}`));
+
+        // 2. Verify FourQ strict SchnorrQ (and confirm it rejects S+N malleability & bit-127 tampering) directly in Python
+        const pyFourQOut = execFileSync(
+          "python3",
+          [
+            "-B",
+            "-c",
+            [
+              "import importlib.util, json, sys",
+              `spec = importlib.util.spec_from_file_location('ivb', ${JSON.stringify(pyScript)})`,
+              "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)",
+              "b = json.loads(sys.stdin.read()); c = b['curve']; p_obj = b['proof']",
+              "ok, note = mod.verify_fourq_pure(c['derivedPublicKey']['compressedHex'], p_obj['canonicalMessage'].encode('utf-8'), p_obj['signatureHex'])",
+              "assert ok, note",
+              "sig_b = bytearray.fromhex(p_obj['signatureHex'])",
+              "bad_bit127 = bytearray(sig_b); bad_bit127[15] |= 0x80",
+              "assert not mod.verify_fourq_pure(c['derivedPublicKey']['compressedHex'], p_obj['canonicalMessage'].encode('utf-8'), bad_bit127.hex())[0]",
+              "s_orig = int.from_bytes(sig_b[32:], 'little')",
+              "bad_s = bytearray(sig_b); bad_s[32:] = (s_orig + mod.FOURQ_N).to_bytes(32, 'little')",
+              "assert not mod.verify_fourq_pure(c['derivedPublicKey']['compressedHex'], p_obj['canonicalMessage'].encode('utf-8'), bad_s.hex())[0]",
+              "print('PY_FOURQ_OK', c['id'])",
+            ].join("; "),
+          ],
+          { input: bundleText, encoding: "utf8" }
+        );
+        expect(pyFourQOut.trim()).toBe("PY_FOURQ_OK fourq");
       } else {
         // 1. CLI MUST independently recompute RFC 9380 Q matching Rust & TS byte-for-byte
         //    and catch that our synthetic signing key differs from the drand-derived Q!

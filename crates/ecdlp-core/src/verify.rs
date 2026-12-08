@@ -412,6 +412,35 @@ pub fn verify_signature(
                 },
             })
         }
+        CurveId::FourQ => {
+            let pk_bytes = hex::decode(&pk.compressed_hex).unwrap();
+            match crate::fourq::verify_strict_schnorrq(&pk_bytes, msg.as_bytes(), &sig_bytes) {
+                Ok(valid) => Ok(VerifyResult {
+                    valid,
+                    curve_id,
+                    round,
+                    handle: handle.to_string(),
+                    message: msg,
+                    normalized_signature_hex: hex::encode(&sig_bytes),
+                    public_key: pk,
+                    error: if valid {
+                        None
+                    } else {
+                        Some("Strict cofactorless SchnorrQ verification failed".to_string())
+                    },
+                }),
+                Err(err) => Ok(VerifyResult {
+                    valid: false,
+                    curve_id,
+                    round,
+                    handle: handle.to_string(),
+                    message: msg,
+                    normalized_signature_hex: hex::encode(&sig_bytes),
+                    public_key: pk,
+                    error: Some(err),
+                }),
+            }
+        }
         CurveId::Ed448 => {
             let pk_bytes = hex::decode(&pk.compressed_hex).unwrap();
             match crate::ed448::verify_strict_ed448(&pk_bytes, msg.as_bytes(), &sig_bytes) {
@@ -553,6 +582,13 @@ pub fn sign_with_scalar(
             out[..32].copy_from_slice(&r_bytes);
             out[32..].copy_from_slice(&s.to_bytes());
             Ok(hex::encode(out))
+        }
+        CurveId::FourQ => {
+            if raw.len() > 32 {
+                return Err("FourQ scalar must be <= 32 bytes".to_string());
+            }
+            let sig = crate::fourq::sign_scalar_fourq(&raw, msg.as_bytes())?;
+            Ok(hex::encode(sig))
         }
         CurveId::Ed448 => {
             if raw.len() > 57 {

@@ -22,11 +22,12 @@ import {
   formatDurationMs,
   formatReadableUtcDate,
 } from "@/lib/format";
-import { CURVE_PRESENTATION } from "@/lib/humanCopy";
+import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
-  PAIRING_CURVES,
-  PRIME_CURVES,
+  AUXILIARY_CURVES,
+  PAIRING_LADDER_CURVES,
+  PRIME_LADDER_CURVES,
   todayUtcDate,
   type CurveId,
   type CurveTrack,
@@ -56,6 +57,7 @@ export function HomePage({
   const [loadingOverview, setLoadingOverview] = useState<boolean>(true);
 
   const [ledgerOpen, setLedgerOpen] = useState<boolean>(false);
+  const [auxOpen, setAuxOpen] = useState<boolean>(false);
   const [lbScope, setLbScope] = useState<"daily" | "alltime">("daily");
   const [lbCurve, setLbCurve] = useState<CurveId | "all">("all");
   const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
@@ -128,7 +130,7 @@ export function HomePage({
   );
 
   const isPairing = activeTrack === "pairing";
-  const trackMetaList = isPairing ? PAIRING_CURVES : PRIME_CURVES;
+  const trackMetaList = isPairing ? PAIRING_LADDER_CURVES : PRIME_LADDER_CURVES;
   const skeletonAboveCount = trackMetaList.filter((c) => !c.belowProductionLine).length;
   const skeletonBelowCount = trackMetaList.filter((c) => c.belowProductionLine).length;
 
@@ -242,7 +244,7 @@ export function HomePage({
           >
             <span>Prime curves</span>
             <span className="text-xs text-ink-muted tabular">
-              ({PRIME_CURVES.length})
+              ({PRIME_LADDER_CURVES.length})
             </span>
           </Link>
 
@@ -260,7 +262,7 @@ export function HomePage({
           >
             <span>Pairing-friendly</span>
             <span className="text-xs text-ink-muted tabular">
-              ({PAIRING_CURVES.length})
+              ({PAIRING_LADDER_CURVES.length})
             </span>
           </Link>
         </div>
@@ -364,6 +366,244 @@ export function HomePage({
                   <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                 </span>
               </Link>
+            );
+          })()}
+
+          {/* Very subtle collapsible Auxiliary Challenges drawer directly below The Vault */}
+          {(() => {
+            const byId = new Map<CurveId, CurveOverviewItem>(
+              overview.curves.map((c) => [c.id, c])
+            );
+            const auxItems = AUXILIARY_CURVES.map((m) => byId.get(m.id)).filter(
+              (c): c is CurveOverviewItem => Boolean(c)
+            );
+            if (auxItems.length === 0) return null;
+
+            const auxBreachedCanaryCount = auxItems.filter(
+              (c) => c.belowProductionLine && c.allTimeRecord !== null
+            ).length;
+            const auxPendingCount = auxItems.reduce(
+              (acc, c) => acc + (c.pendingValidationCount ?? 0),
+              0
+            );
+            const auxSolvedCount = auxItems.filter((c) => c.allTimeRecord !== null).length;
+            const isExpanded = auxOpen || auxBreachedCanaryCount > 0;
+            const auxLegacy = auxItems.filter((c) => !c.belowProductionLine);
+            const auxCanaries = auxItems.filter((c) => c.belowProductionLine);
+
+            const renderAuxRow = (curve: CurveOverviewItem) => {
+              const p = CURVE_PRESENTATION[curve.id];
+              const best = curve.allTimeRecord;
+              const isBreachedProd = curve.belowProductionLine && best !== null;
+              const logWidthPct = Math.min(
+                100,
+                Math.max(7, Math.round((p.log2Work / SHARED_LOG2_SCALE_MAX) * 100))
+              );
+              const workUnit = curve.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
+              const washStyle = {
+                "--row-wash": p.rowWash,
+                "--row-wash-hover": p.rowWashHover,
+              } as CSSProperties;
+
+              return (
+                <li
+                  key={curve.id}
+                  data-curve-id={curve.id}
+                  data-auxiliary="true"
+                  data-production={curve.belowProductionLine ? "true" : "false"}
+                >
+                  <a
+                    href={`/curve/${curve.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openCurve(curve.id);
+                    }}
+                    style={washStyle}
+                    className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_144px_148px] lg:grid-cols-[minmax(0,1fr)_176px_200px] sm:items-center gap-x-4 py-2 sm:py-[8px] px-3 sm:px-3.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                          <CurveGlyph curveId={curve.id} color={p.accent} size={13} />
+                          <span className="text-[14px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink group-hover:text-oxblood transition-colors">
+                            {p.curveName}
+                          </span>
+                          <span
+                            style={{ color: p.accent }}
+                            className="text-[11px] leading-[1.25] font-medium whitespace-nowrap"
+                          >
+                            {p.bandLabel}
+                          </span>
+                          {p.specAlias && (
+                            <span className="hidden md:inline text-[11.5px] leading-[1.25] text-ink-muted">
+                              · {p.specAlias}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className="sm:hidden text-xs font-semibold tabular shrink-0"
+                          style={{ color: p.accent }}
+                        >
+                          <Pow2 exp={p.log2Work} approx={p.rhoApprox} suffix={workUnit} />
+                        </span>
+                      </div>
+                      <p className="hidden sm:block mt-0.5 pl-[21px] text-[12px] leading-[1.25] text-ink-body truncate">
+                        {p.useCase}
+                      </p>
+                      <p className="sm:hidden mt-0.5 pl-[21px] text-[12px] text-ink-body leading-snug">
+                        {p.mobileSummary}
+                      </p>
+                    </div>
+
+                    <div className="hidden sm:flex items-center gap-2.5">
+                      <div className="relative flex-1 h-[4px] rounded-[1px] bg-ink/12 overflow-hidden">
+                        <div
+                          className="h-full rounded-[1px]"
+                          style={{ width: `${logWidthPct}%`, backgroundColor: p.accent }}
+                        />
+                      </div>
+                      <span className="text-[11px] font-medium text-ink-secondary tabular w-[52px] text-right shrink-0 whitespace-nowrap">
+                        <Pow2 exp={p.log2Work} approx={p.rhoApprox} />
+                      </span>
+                    </div>
+
+                    <div className="mt-1 pt-0.5 pl-[21px] sm:mt-0 sm:pt-0 sm:pl-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0 sm:text-right">
+                      <div className="min-w-0">
+                        {isBreachedProd && best ? (
+                          <>
+                            <div
+                              title={`Exact elapsed: ${formatDurationMs(best.solveMs)}`}
+                              className="text-xs font-semibold text-crimson tabular whitespace-nowrap"
+                            >
+                              Breached · {formatCompactDurationMs(best.solveMs)}
+                            </div>
+                            <div className="text-[11px] text-ink-body whitespace-nowrap">
+                              {best.handle} · {formatReadableUtcDate(best.utcDate)}
+                            </div>
+                          </>
+                        ) : best ? (
+                          <>
+                            <div
+                              title={`Exact elapsed: ${formatDurationMs(best.solveMs)}`}
+                              className="text-[13px] leading-[1.25] font-semibold text-ink tabular whitespace-nowrap"
+                            >
+                              {formatCompactDurationMs(best.solveMs)}
+                            </div>
+                            <div className="mt-0.5 text-[11px] leading-[1.25] text-ink-body whitespace-nowrap">
+                              <span>{best.handle}</span>
+                              {" · "}
+                              <span className="text-ink-muted">
+                                {formatReadableUtcDate(best.utcDate)}
+                              </span>
+                            </div>
+                          </>
+                        ) : (curve.pendingValidationCount ?? 0) > 0 ? (
+                          <div className="text-xs text-ochre italic font-editorial whitespace-nowrap">
+                            Pending validation
+                          </div>
+                        ) : (
+                          <div className="text-xs text-ink-muted italic font-editorial whitespace-nowrap">
+                            Unbroken
+                          </div>
+                        )}
+                      </div>
+                      <ArrowRight className="h-3.5 w-3.5 text-ink-muted/75 group-hover:text-oxblood transition-transform duration-150 group-hover:translate-x-0.5 shrink-0" />
+                    </div>
+                  </a>
+                </li>
+              );
+            };
+
+            return (
+              <section
+                aria-label="Auxiliary challenges"
+                data-testid="auxiliary-challenges-section"
+                className="border-b border-ink/10"
+              >
+                <button
+                  type="button"
+                  data-testid="auxiliary-challenges-bar"
+                  aria-expanded={isExpanded}
+                  onClick={() => setAuxOpen((v) => !v)}
+                  className={cn(
+                    "group w-full flex items-center justify-between gap-4 px-3 sm:px-3.5 py-2 text-left transition-colors cursor-pointer",
+                    auxBreachedCanaryCount > 0
+                      ? "bg-crimson/[0.06] hover:bg-crimson/[0.1]"
+                      : auxPendingCount > 0
+                        ? "bg-ochre/[0.05] hover:bg-ochre/[0.09]"
+                        : "hover:bg-linen/35"
+                  )}
+                >
+                  <span className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+                    <span className="font-editorial italic text-[13.5px] text-ink-secondary group-hover:text-oxblood transition-colors shrink-0">
+                      Auxiliary challenges
+                    </span>
+                    <span aria-hidden="true" className="hidden sm:inline text-[11.5px] text-ink-muted">
+                      ·
+                    </span>
+                    <span className="text-[11.5px] text-ink-muted truncate">
+                      FourQ, BrainpoolP256r1, ECCp-109, SS-320, SS-384
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 text-[11.5px] tabular shrink-0 transition-colors",
+                      auxBreachedCanaryCount > 0
+                        ? "font-semibold text-crimson"
+                        : auxPendingCount > 0
+                          ? "font-medium text-ochre"
+                          : "text-ink-muted group-hover:text-oxblood"
+                    )}
+                  >
+                    <span>
+                      {auxBreachedCanaryCount > 0
+                        ? `${auxBreachedCanaryCount} canary breached`
+                        : auxPendingCount > 0
+                          ? `${auxPendingCount} pending`
+                          : auxSolvedCount > 0
+                            ? `${auxItems.length} curves · ${auxSolvedCount} broken`
+                            : `${auxItems.length} curves`}
+                    </span>
+                    {isExpanded ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                </button>
+
+                {isExpanded && (
+                  <div
+                    data-testid="auxiliary-challenges-list"
+                    className="animate-reveal pb-3 pt-1.5 space-y-2"
+                  >
+                    <p className="px-3 sm:px-3.5 text-[11.5px] leading-relaxed text-ink-muted">
+                      Additional live daily challenges outside the main incremental ladders.
+                      FourQ and BrainpoolP256r1 sit below the production canary line and enter
+                      offline validation before publishing.
+                    </p>
+                    <ul className="space-y-[2px]">
+                      {auxLegacy.map((curve) => renderAuxRow(curve))}
+                    </ul>
+                    {auxCanaries.length > 0 && (
+                      <>
+                        <div className="flex items-center gap-2.5 px-3 sm:px-3.5 pt-1">
+                          <span className="font-editorial italic text-[11px] text-prod-line/85 whitespace-nowrap">
+                            Production canaries
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="h-px flex-1 border-b border-dashed border-prod-line/35"
+                          />
+                        </div>
+                        <ul className="space-y-[2px]">
+                          {auxCanaries.map((curve) => renderAuxRow(curve))}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
+              </section>
             );
           })()}
         </>
