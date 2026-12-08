@@ -259,8 +259,8 @@ export function CanaryMatrix({
         role="separator"
         aria-label={
           isPairingTrack
-            ? "Production use line — pairing curves below secure live Ethereum, Zcash, Filecoin, and drand consensus; first verified signature triggers a global breach alert"
-            : "Production use line — curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
+            ? "Production use line: pairing curves below secure live Ethereum, Zcash, Filecoin, and drand consensus; first verified signature triggers a global breach alert"
+            : "Production use line: curves below protect live internet infrastructure; first verified signature triggers a global breach alert"
         }
         data-testid="production-use-line"
         className="relative z-10 pointer-events-none"

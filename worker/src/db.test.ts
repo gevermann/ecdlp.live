@@ -23,6 +23,7 @@ import {
   proofOgImagePath,
   resolveRouteMetaTags,
 } from "./ogMeta";
+import { SPECIAL_KEYS } from "./specialKeys";
 import { buildSolutionEmail, sendSolutionNotificationEmail } from "./notify";
 import { derivePublicKey, type DerivedPublicKey } from "./crypto";
 import { recordVerifiedSubmission } from "./db/submissions";
@@ -1270,7 +1271,44 @@ describe("Database preservation & non-destructive migration invariants", () => {
     const adminMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/admin"), d1);
     expect(adminMeta?.robots).toBe("noindex, nofollow");
 
+    // Enforce zero em-dashes across ALL route preview titles, headings, descriptions, and alt text
+    const previewRoutes = [
+      "/",
+      "/pairings",
+      "/vault",
+      "/hall-of-fame",
+      "/how-it-works",
+      "/algorithms",
+      "/history",
+      "/admin",
+      `/proof/${created.submission.id}`,
+      "/solver/og_tester",
+      ...ALL_CURVES.map((c) => `/curve/${c.id}`),
+      ...SPECIAL_KEYS.map((k) => `/vault/${k.slug}`),
+    ];
+    for (const route of previewRoutes) {
+      for (const opts of [
+        { twitterHandle: "ecdlplive" },
+        { publicOrigin: "https://staging.ecdlp.live", isStaging: true },
+      ]) {
+        const m = await resolveRouteMetaTags(new URL(`https://ecdlp.live${route}`), d1, opts);
+        if (!m) continue;
+        for (const field of [m.title, m.description, m.heading, m.imageAlt]) {
+          if (field) {
+            expect(field, `em-dash forbidden in preview meta on ${route}`).not.toContain("—");
+          }
+        }
+      }
+    }
+
     const indexHtml = fs.readFileSync(path.resolve(__dirname, "../../web/index.html"), "utf8");
+    expect(indexHtml, "em-dash forbidden in web/index.html").not.toContain("—");
+    const appTsx = fs.readFileSync(path.resolve(__dirname, "../../web/src/App.tsx"), "utf8");
+    for (const line of appTsx.split("\n")) {
+      if (line.includes("document.title")) {
+        expect(line, "em-dash forbidden in App.tsx document.title").not.toContain("—");
+      }
+    }
     const ldMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     expect(ldMatch).toBeTruthy();
     const ld = JSON.parse(ldMatch![1]) as { "@graph": Array<{ "@type": string }> };

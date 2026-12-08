@@ -168,7 +168,7 @@ export function buildSolverOgSvg(input: SolverOgCardInput): string {
     col3Label = "Fastest solve";
     col3Value = Number.isFinite(fastestOverallMs)
       ? formatCompactDuration(fastestOverallMs)
-      : "\u2014";
+      : "-";
     col3Sub = "elapsed since 00:00 UTC";
   }
 

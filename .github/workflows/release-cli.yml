@@ -162,7 +162,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.value }}
         run: |
           NOTES=$(cat <<EOF
-          Prebuilt native \`ecdlp-solver\` executables for **${TAG}** — multi-threaded Crandall-batched Pollard's rho & MOV solver plus offline 22-curve BLS12-381 proof verifier for [ecdlp.live](https://ecdlp.live).
+          Prebuilt native \`ecdlp-solver\` executables for **${TAG}**: multi-threaded Crandall-batched Pollard's rho & MOV solver plus offline 29-curve BLS12-381 proof verifier for [ecdlp.live](https://ecdlp.live).
 
           ### Downloads
           | Platform | Archive |

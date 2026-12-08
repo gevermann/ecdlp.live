@@ -109,7 +109,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     expectedRhoOps: "2²⁶ ops",
     browserSolvable: true,
     webcryptoNative: false,
-    usageNote: "Daily CPU sprint — Rust / C++ / Go solver arena",
+    usageNote: "Daily CPU sprint (Rust / C++ / Go solver arena)",
   },
   {
     id: "ecdlp-64",
