@@ -354,6 +354,8 @@ export function buildProofOgSvg(input: ProofOgCardInput): string {
   const durationFontSize = solveStr.length <= 9 ? 64 : solveStr.length <= 12 ? 56 : 48;
 
   const trackLabel = meta.track === "pairing" ? "pairing curve" : "prime curve";
+  const workPrefix = meta.expectedRhoOps.startsWith("~") ? "~" : "";
+  const workUnit = meta.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
   const verb = isBreach ? "breached" : "solved";
   const schemeShort =
     input.curveId === "ed25519" ? "Ed25519 (RFC 8032)" : "ECDSA low-s (P1363)";
@@ -462,7 +464,7 @@ export function buildProofOgSvg(input: ProofOgCardInput): string {
   <g transform="translate(64, 140) scale(1.62)">
     ${glyphEyebrow}
   </g>
-  <text x="102" y="160" font-family="Archivo" font-weight="600" font-size="21" fill="#1B1414">${escapeXml(meta.displayName)}<tspan dx="10" fill="#84736D" font-weight="400">&#183;</tspan><tspan dx="10" fill="${accent}" font-weight="600" font-size="18.5">${escapeXml(visual.bandLabel)}</tspan><tspan dx="10" fill="#84736D" font-weight="400">&#183;</tspan><tspan dx="10" fill="#524541" font-weight="600" font-size="18.5">2</tspan><tspan dy="-6" fill="#524541" font-weight="600" font-size="13">${meta.effectiveSecurityBits}</tspan><tspan dy="6" dx="4" fill="#524541" font-weight="400" font-size="17.5">ops</tspan></text>
+  <text x="102" y="160" font-family="Archivo" font-weight="600" font-size="21" fill="#1B1414">${escapeXml(meta.displayName)}<tspan dx="10" fill="#84736D" font-weight="400">&#183;</tspan><tspan dx="10" fill="${accent}" font-weight="600" font-size="18.5">${escapeXml(visual.bandLabel)}</tspan><tspan dx="10" fill="#84736D" font-weight="400">&#183;</tspan><tspan dx="10" fill="#524541" font-weight="600" font-size="18.5">${workPrefix}2</tspan><tspan dy="-6" fill="#524541" font-weight="600" font-size="13">${meta.effectiveSecurityBits}</tspan><tspan dy="6" dx="4" fill="#524541" font-weight="400" font-size="17.5">${escapeXml(workUnit)}</tspan></text>
 
   <!-- Solver Handle in Newsreader Editorial Display -->
   <text x="64" y="238" font-family="Newsreader" font-weight="500" font-size="${handleFontSize}" letter-spacing="-1.2" fill="#1B1414">${escapeXml(input.handle)}</text>

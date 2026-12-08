@@ -48,7 +48,8 @@ export interface ResolveMetaOptions {
 
 function formatWorkAscii(meta: ReturnType<typeof getCurveMeta>): string {
   const approx = meta.expectedRhoOps.startsWith("~") ? "~" : "";
-  return `${approx}2^${meta.effectiveSecurityBits} ops`;
+  const unit = meta.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
+  return `${approx}2^${meta.effectiveSecurityBits} ${unit}`;
 }
 
 function formatDurationCompact(ms: number): string {

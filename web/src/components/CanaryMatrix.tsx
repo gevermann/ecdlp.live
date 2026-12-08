@@ -43,6 +43,7 @@ export function CanaryMatrix({
     const best = curve.allTimeRecord;
     const isBreachedProduction = curve.belowProductionLine && best !== null;
     const logWidthPct = Math.max(9, Math.round((p.log2Work / 192) * 100));
+    const workUnit = curve.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
     // Open-paper tier breath between Sprint -> Marathon and Marathon -> Legacy
     const isTierBoundary = isPairingTrack
       ? curve.id === "ss-128" || curve.id === "ss-256"
@@ -101,7 +102,7 @@ export function CanaryMatrix({
                 style={{ color: p.accent }}
                 title={meterTooltip}
               >
-                <Pow2 exp={p.log2Work} approx={p.rhoApprox} suffix="ops" />
+                <Pow2 exp={p.log2Work} approx={p.rhoApprox} suffix={workUnit} />
               </span>
             </div>
 
@@ -204,11 +205,11 @@ export function CanaryMatrix({
           className="metric-dotted justify-self-start"
           title={
             isPairingTrack
-              ? "Effective classical work on the shared /192 log2 scale across both tracks: min(curve subgroup, pairing target field)."
+              ? "Effective classical work on the shared /192 log2 scale: min(curve subgroup rho, one-time target-field NFS precomputation)."
               : `Expected Pollard's rho operations (√n) on the shared /192 log2 scale across all ${sortedCurves.length} curves.`
           }
         >
-          Expected ops
+          {isPairingTrack ? "Expected work" : "Expected ops"}
         </span>
         <span
           className="metric-dotted text-right justify-self-end pr-6"
@@ -271,6 +272,15 @@ export function CanaryMatrix({
 
       {/* Below Production Use Line — guarded load-bearing curves */}
       <ul className="space-y-[2px]">{belowLine.map(renderRow)}</ul>
+
+      {isPairingTrack && (
+        <p className="pt-2.5 px-3 sm:px-3.5 text-[11.5px] leading-relaxed text-ink-muted">
+          Target-field NFS estimates (<span className="font-mono text-[11px]">~2ᵏ</span>) measure
+          one-time precomputation for a fixed prime <span className="font-mono text-[11px]">p</span>{" "}
+          in curve-op-equivalent scale; once precomputed, daily keys require only the shorter
+          online descent.
+        </p>
+      )}
     </section>
   );
 }

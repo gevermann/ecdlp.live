@@ -849,7 +849,8 @@ export function countSocialTemplates(): number {
 export function formatWorkAsciiForCurve(curveId: CurveId): string {
   const meta = getCurveMeta(curveId);
   const approx = meta.expectedRhoOps.startsWith("~") ? "~" : "";
-  return `${approx}2^${meta.effectiveSecurityBits} ops`;
+  const unit = meta.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
+  return `${approx}2^${meta.effectiveSecurityBits} ${unit}`;
 }
 
 export function buildSubmissionTemplateVars(opts: {

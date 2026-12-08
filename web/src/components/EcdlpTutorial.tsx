@@ -1649,7 +1649,8 @@ export function EcdlpTutorial() {
                 , sub-exponential finite-field index calculus (NFS) replaces{" "}
                 <code className="font-mono text-ink">O(√r)</code> curve search—collapsing{" "}
                 <code className="font-mono text-ink">SS-256</code> from <Pow2 exp={127} /> curve ops
-                down to <Pow2 exp={56} /> field ops.
+                down to <Pow2 exp={49} approx suffix="NFS" /> precomputation (and minutes of
+                per-key descent).
               </p>
             </div>
           )}

@@ -455,36 +455,50 @@ export function CurveDetailPage({ onBreachedCanaries }: CurveDetailPageProps) {
               )}
               <span className="text-ink/35">·</span>
               <span className="font-medium text-ink tabular">
-                <Pow2 exp={pres.log2Work} approx={pres.rhoApprox} suffix="ops" />
+                <Pow2
+                  exp={pres.log2Work}
+                  approx={pres.rhoApprox}
+                  suffix={detail.curve.expectedRhoOps.split(" ").slice(1).join(" ") || "ops"}
+                />
               </span>
             </div>
             {pres.pairingComparison && (
-              <div
-                className="pt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
-                aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve subgroup (shared /192 scale)`}
-              >
+              <div className="pt-1.5 space-y-1">
                 <div
-                  className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
-                  aria-hidden="true"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
+                  aria-label={`Security comparison: ${pres.pairingComparison.targetBits}-bit ${pres.pairingComparison.targetLabel} vs ${pres.pairingComparison.groupBits}-bit curve subgroup (shared /192 scale)`}
                 >
                   <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${Math.max(
-                        9,
-                        Math.round((pres.pairingComparison.targetBits / 192) * 100)
-                      )}%`,
-                      backgroundColor: pres.accent,
-                    }}
-                  />
-                </div>
-                <span className="text-ink-muted tabular">
-                  <span className="font-medium text-ink">
-                    {pres.pairingComparison.targetBits}-bit {pres.pairingComparison.targetLabel}
+                    className="h-[6px] w-36 rounded-full bg-ink/12 overflow-hidden shrink-0"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.max(
+                          9,
+                          Math.round((pres.pairingComparison.targetBits / 192) * 100)
+                        )}%`,
+                        backgroundColor: pres.accent,
+                      }}
+                    />
+                  </div>
+                  <span className="text-ink-muted tabular">
+                    <span className="font-medium text-ink">
+                      {pres.rhoApprox ? "~" : ""}
+                      {pres.pairingComparison.targetBits}-bit {pres.pairingComparison.targetLabel}
+                    </span>
+                    <span className="mx-1.5 text-ink/35">·</span>
+                    <span>{pres.pairingComparison.groupBits}-bit curve subgroup</span>
                   </span>
-                  <span className="mx-1.5 text-ink/35">·</span>
-                  <span>{pres.pairingComparison.groupBits}-bit curve subgroup</span>
-                </span>
+                </div>
+                {detail.curve.limitingFront === "GT" && (
+                  <p className="text-[11.5px] text-ink-muted">
+                    One-time field precomputation for fixed{" "}
+                    <code className="font-mono text-[11px] text-ink">p</code>; daily keys require
+                    only online individual-log descent.
+                  </p>
+                )}
               </div>
             )}
           </section>

@@ -90,6 +90,8 @@ export function buildSolverOgSvg(input: SolverOgCardInput): string {
   const hardestCurveId: CurveId = hardest?.curveId ?? "ecdlp-36";
   const hardestMeta = getCurveMeta(hardestCurveId);
   const hardestVisual = CURVE_VISUALS[hardestCurveId];
+  const hardestWorkPrefix = hardestMeta.expectedRhoOps.startsWith("~") ? "~" : "";
+  const hardestWorkUnit = hardestMeta.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
   const hasCanaryBreach = input.curveBests.some((b) => isBelowProductionLine(b.curveId));
 
   const accent = hasCanaryBreach ? "#961524" : hardestVisual.accentHex;
@@ -301,7 +303,7 @@ export function buildSolverOgSvg(input: SolverOgCardInput): string {
   <g transform="translate(64, 140) scale(1.62)">
     ${glyphEyebrow}
   </g>
-  <text x="102" y="160" font-family="Archivo" font-weight="400" font-size="18" fill="#6E5F5A">Hardest break<tspan dx="10" fill="#84736D">&#183;</tspan><tspan dx="10" fill="#1B1414" font-weight="600" font-size="20">${escapeXml(hardestMeta.displayName)}</tspan><tspan dx="10" fill="#84736D">&#183;</tspan><tspan dx="10" fill="${accent}" font-weight="600" font-size="18">${escapeXml(hardestVisual.bandLabel)}</tspan><tspan dx="10" fill="#84736D">&#183;</tspan><tspan dx="10" fill="#524541" font-weight="600" font-size="18">2</tspan><tspan dy="-6" fill="#524541" font-weight="600" font-size="12.5">${hardestMeta.effectiveSecurityBits}</tspan><tspan dy="6" dx="4" fill="#524541" font-weight="400" font-size="17">ops</tspan></text>
+  <text x="102" y="160" font-family="Archivo" font-weight="400" font-size="18" fill="#6E5F5A">Hardest break<tspan dx="10" fill="#84736D">&#183;</tspan><tspan dx="10" fill="#1B1414" font-weight="600" font-size="20">${escapeXml(hardestMeta.displayName)}</tspan><tspan dx="10" fill="#84736D">&#183;</tspan><tspan dx="10" fill="${accent}" font-weight="600" font-size="18">${escapeXml(hardestVisual.bandLabel)}</tspan><tspan dx="10" fill="#84736D">&#183;</tspan><tspan dx="10" fill="#524541" font-weight="600" font-size="18">${hardestWorkPrefix}2</tspan><tspan dy="-6" fill="#524541" font-weight="600" font-size="12.5">${hardestMeta.effectiveSecurityBits}</tspan><tspan dy="6" dx="4" fill="#524541" font-weight="400" font-size="17">${escapeXml(hardestWorkUnit)}</tspan></text>
 
   <!-- Solver Handle in Newsreader Editorial Display -->
   <text x="64" y="236" font-family="Newsreader" font-weight="500" font-size="${handleFontSize}" letter-spacing="-1.2" fill="#1B1414">${escapeXml(input.handle)}</text>

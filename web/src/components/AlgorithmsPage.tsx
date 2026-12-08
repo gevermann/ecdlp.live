@@ -513,7 +513,8 @@ export function AlgorithmsPage() {
               <code className="font-mono text-[11px]">
                 <FieldStar exp="2" />
               </code>{" "}
-              discrete log solved in minutes with CADO-NFS (<Pow2 exp={56} />).
+              discrete log (<Pow2 exp={49} approx suffix="NFS" /> one-time precomputation, then
+              minutes of per-key descent).
             </p>
           </div>
 
