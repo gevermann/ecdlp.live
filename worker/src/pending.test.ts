@@ -544,6 +544,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
         }
         throw new Error(`unexpected curve ${curveId}`);
       },
+      ignoreCurveStartDate: true,
     });
     const env = { DB: d1, ADMIN_TOKEN };
     const pyScript = path.resolve(process.cwd(), "scripts/independent-verify-bundle.py");

@@ -37,13 +37,14 @@ import {
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
-  ALL_CURVES,
   DRAND_QUICKNET,
+  getActiveCurves,
+  getActivePairingCurves,
+  getActivePrimeCurves,
   getCurveMeta,
   isBelowProductionLine,
+  isCurveActiveOnDate,
   isCurveId,
-  PAIRING_CURVES,
-  PRIME_CURVES,
   todayUtcDate,
   type CurveId,
   type CurveTrack,
@@ -53,9 +54,6 @@ interface DrandHistoryPageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
   onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
-
-const PRIME_IDS: readonly CurveId[] = PRIME_CURVES.map((c) => c.id);
-const PAIRING_IDS: readonly CurveId[] = PAIRING_CURVES.map((c) => c.id);
 
 function secondaryCoordMeta(curveId: CurveId): { label: string; title: string } {
   if (curveId === "ed448") {
@@ -133,6 +131,11 @@ export function DrandHistoryPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const dateInputRef = useRef<HTMLInputElement | null>(null);
   const todayDate = todayUtcDate();
+  const activeCurves = getActiveCurves(todayDate);
+  const activePrimeCurves = getActivePrimeCurves(todayDate);
+  const activePairingCurves = getActivePairingCurves(todayDate);
+  const activePrimeIds: readonly CurveId[] = activePrimeCurves.map((c) => c.id);
+  const activePairingIds: readonly CurveId[] = activePairingCurves.map((c) => c.id);
 
   const rawEnd = searchParams.get("end")?.trim();
   const activeEndDate =
@@ -145,7 +148,11 @@ export function DrandHistoryPage({
 
   const rawCurveParam = searchParams.get("curve")?.trim().toLowerCase();
   const initialCurveFilter: CurveId | "all" =
-    rawCurveParam && isCurveId(rawCurveParam) ? rawCurveParam : "all";
+    rawCurveParam &&
+    isCurveId(rawCurveParam) &&
+    isCurveActiveOnDate(rawCurveParam, todayDate)
+      ? rawCurveParam
+      : "all";
 
   const [meta, setMeta] = useState<Omit<DrandHistoryResponse, "days"> | null>(null);
   const [days, setDays] = useState<HistoryDayItem[]>([]);
@@ -353,10 +360,10 @@ export function DrandHistoryPage({
 
   const visibleCurveCount =
     trackFilter === "prime"
-      ? PRIME_CURVES.length
+      ? activePrimeCurves.length
       : trackFilter === "pairing"
-        ? PAIRING_CURVES.length
-        : ALL_CURVES.length;
+        ? activePairingCurves.length
+        : activeCurves.length;
 
   function selectTrackFilter(next: "all" | CurveTrack) {
     setTrackFilter(next);
@@ -402,15 +409,15 @@ export function DrandHistoryPage({
         .filter((c): c is HistoryChallengeItem => Boolean(c));
 
     if (trackFilter === "prime") {
-      return [{ key: "prime", heading: null, rows: pickIds(PRIME_IDS) }];
+      return [{ key: "prime", heading: null, rows: pickIds(activePrimeIds) }];
     }
     if (trackFilter === "pairing") {
-      return [{ key: "pairing", heading: null, rows: pickIds(PAIRING_IDS) }];
+      return [{ key: "pairing", heading: null, rows: pickIds(activePairingIds) }];
     }
 
     const groups: Array<{ key: string; heading: string | null; rows: HistoryChallengeItem[] }> = [];
-    const primeRows = pickIds(PRIME_IDS);
-    const pairingRows = pickIds(PAIRING_IDS);
+    const primeRows = pickIds(activePrimeIds);
+    const pairingRows = pickIds(activePairingIds);
     if (primeRows.length > 0) {
       groups.push({
         key: "prime",
@@ -589,7 +596,7 @@ export function DrandHistoryPage({
           </h1>
           <p className="text-sm leading-relaxed text-ink-secondary">
             Daily 00:00 UTC drand quicknet beacons and derived public keys across all{" "}
-            {ALL_CURVES.length} curves. Select any day to inspect derived keys and seeds.
+            {activeCurves.length} curves. Select any day to inspect derived keys and seeds.
           </p>
         </div>
 
@@ -682,9 +689,9 @@ export function DrandHistoryPage({
         >
           {(
             [
-              { id: "all", label: "All", count: ALL_CURVES.length },
-              { id: "prime", label: "Prime curves", count: PRIME_CURVES.length },
-              { id: "pairing", label: "Pairing-friendly", count: PAIRING_CURVES.length },
+              { id: "all", label: "All", count: activeCurves.length },
+              { id: "prime", label: "Prime curves", count: activePrimeCurves.length },
+              { id: "pairing", label: "Pairing-friendly", count: activePairingCurves.length },
             ] as const
           ).map((t) => (
             <button
@@ -739,15 +746,15 @@ export function DrandHistoryPage({
               <option value="all">All ({visibleCurveCount})</option>
               {trackFilter === "all" ? (
                 <>
-                  <optgroup label={`Prime curves (${PRIME_CURVES.length})`}>
-                    {PRIME_IDS.map((id) => (
+                  <optgroup label={`Prime curves (${activePrimeCurves.length})`}>
+                    {activePrimeIds.map((id) => (
                       <option key={id} value={id}>
                         {CURVE_PRESENTATION[id].curveName}
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label={`Pairing-friendly (${PAIRING_CURVES.length})`}>
-                    {PAIRING_IDS.map((id) => (
+                  <optgroup label={`Pairing-friendly (${activePairingCurves.length})`}>
+                    {activePairingIds.map((id) => (
                       <option key={id} value={id}>
                         {CURVE_PRESENTATION[id].curveName}
                       </option>
@@ -755,7 +762,7 @@ export function DrandHistoryPage({
                   </optgroup>
                 </>
               ) : (
-                (trackFilter === "prime" ? PRIME_IDS : PAIRING_IDS).map((id) => (
+                (trackFilter === "prime" ? activePrimeIds : activePairingIds).map((id) => (
                   <option key={id} value={id}>
                     {CURVE_PRESENTATION[id].curveName}
                   </option>

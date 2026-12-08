@@ -186,7 +186,10 @@ function findChromeBinary() {
 
 async function buildMockOverviewPayload() {
   const curvesMod = await import("../worker/src/curves.ts");
-  const curves = curvesMod.ALL_CURVES.map((c) => ({
+  const today = process.env.OG_UTC_DATE || curvesMod.todayUtcDate();
+  const anchor = curvesMod.dailyAnchorForDate(today);
+  const activeCurves = curvesMod.getActiveCurves(today);
+  const curves = activeCurves.map((c) => ({
     id: c.id,
     displayName: c.displayName,
     alias: c.alias,
@@ -196,19 +199,30 @@ async function buildMockOverviewPayload() {
     expectedRhoOps: c.expectedRhoOps,
     belowProductionLine: c.belowProductionLine,
     auxiliary: Boolean(c.auxiliary),
+    ...(c.startDate ? { startDate: c.startDate } : {}),
     browserSolvable: c.browserSolvable,
     sigScheme: c.sigScheme,
     usageNote: c.usageNote,
-    todaySolves: 0,
-    todayFastest: null,
+    dailySolveCount: 0,
+    dailyFastestMs: null,
+    dailyFirstBlood: null,
     allTimeRecord: null,
+    totalCurveSolves: 0,
   }));
 
   return {
-    utcDate: "2026-12-08",
-    round: 34628212,
-    nextDropSec: 43200,
-    totalVerifiedProofs: 2475,
+    beacon: {
+      round: anchor.round,
+      utcDate: anchor.utcDate,
+      beaconTimeSec: anchor.beaconTimeSec,
+      randomnessHex: "0".repeat(64),
+      signatureHex: "0".repeat(96),
+      blsVerified: true,
+    },
+    utcDate: anchor.utcDate,
+    round: anchor.round,
+    nextDropSec: anchor.midnightSec + 86400,
+    totalVerifiedBreaks: 0,
     totalCurves: curves.length,
     breachedCanaries: [],
     breachedSpecialKeys: [],
@@ -217,15 +231,21 @@ async function buildMockOverviewPayload() {
   };
 }
 
-function buildOgCaptureCss(track) {
+function buildOgCaptureCss(track, rowCount = 12) {
   const isPairing = track === "pairing";
-  const headerHeight = isPairing ? "44px" : "38px";
-  const rowPadY = isPairing ? "6.2px" : "2.5px";
-  const birdHeight = isPairing ? "54px" : "42px";
-  const heroPadTop = isPairing ? "12px" : "6px";
-  const heroPadBottom = isPairing ? "6px" : "3px";
-  const nameFontSize = isPairing ? "14px" : "12.5px";
-  const useCaseFontSize = isPairing ? "11.5px" : "10.5px";
+  const isDense = rowCount > 13;
+  const isRoomy = rowCount <= 9;
+  const headerHeight = isDense ? "38px" : "44px";
+  const rowPadY = isDense ? "2.5px" : isRoomy ? "8.5px" : "5.2px";
+  const birdHeight = isDense ? "42px" : isRoomy ? "58px" : "50px";
+  const heroPadTop = isDense ? "6px" : "12px";
+  const heroPadBottom = isDense ? "3px" : "6px";
+  const nameFontSize = isDense ? "12.5px" : isRoomy ? "14px" : "13.5px";
+  const useCaseFontSize = isDense ? "10.5px" : "11.5px";
+  const heroH1Size = isDense ? "27px" : "33px";
+  const tabMarginBottom = isDense ? "4px" : "9px";
+  const tabPadBottom = isDense ? "4px" : "6px";
+  const prodPadY = isDense ? "1px" : "5px";
 
   return `
     html, body {
@@ -254,7 +274,7 @@ function buildOgCaptureCss(track) {
     }
 
     main > section:first-of-type h1 {
-      font-size: ${isPairing ? "34px" : "27px"} !important;
+      font-size: ${heroH1Size} !important;
       line-height: 1.06 !important;
     }
 
@@ -264,28 +284,28 @@ function buildOgCaptureCss(track) {
 
     main > section:first-of-type > svg {
       display: block !important;
-      top: ${isPairing ? "4px" : "2px"} !important;
-      width: ${isPairing ? "212px" : "178px"} !important;
-      height: ${isPairing ? "66px" : "54px"} !important;
+      top: ${isDense ? "2px" : "4px"} !important;
+      width: ${isDense ? "178px" : "212px"} !important;
+      height: ${isDense ? "54px" : "66px"} !important;
     }
 
     /* Compact track switcher */
     [data-testid="track-switcher"] {
-      margin-bottom: ${isPairing ? "9px" : "4px"} !important;
+      margin-bottom: ${tabMarginBottom} !important;
     }
 
     [data-testid="track-switcher"] a[role="tab"] {
-      padding-bottom: ${isPairing ? "6px" : "4px"} !important;
-      font-size: ${isPairing ? "13px" : "12.5px"} !important;
+      padding-bottom: ${tabPadBottom} !important;
+      font-size: ${isDense ? "12.5px" : "13px"} !important;
     }
 
     /* Ladder: omit volatile 3rd column (All-time best) and widen the vernier log2 meter */
     section[data-ladder-track] > div:first-of-type {
       grid-template-columns: minmax(0, 1fr) 268px !important;
-      padding-bottom: ${isPairing ? "3px" : "2px"} !important;
+      padding-bottom: ${isDense ? "2px" : "3px"} !important;
       padding-left: 14px !important;
       padding-right: 14px !important;
-      font-size: ${isPairing ? "11px" : "10px"} !important;
+      font-size: ${isDense ? "10px" : "11px"} !important;
     }
 
     section[data-ladder-track] > div:first-of-type > span:nth-of-type(2) {
@@ -299,7 +319,7 @@ function buildOgCaptureCss(track) {
       padding-left: 14px !important;
       padding-right: 14px !important;
       gap: 18px !important;
-      ${isPairing ? "" : "margin-top: 1px !important;"}
+      ${isDense ? "margin-top: 1px !important;" : ""}
     }
 
     /* Inline curve identity + concise use-case on one scannable line */
@@ -333,7 +353,7 @@ function buildOgCaptureCss(track) {
     }
 
     a.ledger-specimen-row > div:nth-child(2) {
-      font-size: ${isPairing ? "12px" : "11px"} !important;
+      font-size: ${isDense ? "11px" : "12px"} !important;
     }
 
     /* Hide volatile All-time best cell */
@@ -343,21 +363,21 @@ function buildOgCaptureCss(track) {
 
     /* Production Use Line + Audubon crimson finch proportions */
     [data-testid="production-use-line"] {
-      padding-top: ${isPairing ? "5px" : "1px"} !important;
-      padding-bottom: ${isPairing ? "5px" : "1px"} !important;
+      padding-top: ${prodPadY} !important;
+      padding-bottom: ${prodPadY} !important;
     }
 
     [data-testid="production-line-canary"] svg {
       height: ${birdHeight} !important;
     }
 
-    /* Tighten tier-break spacing slightly on 18-row Prime OG card so P-521 has clean bottom paper margin */
+    /* Tighten tier-break spacing slightly on dense Prime OG card so bottom curve has clean paper margin */
     ${
-      isPairing
-        ? ""
-        : `section[data-ladder-track] a.ledger-specimen-row.mt-2 {
+      isDense && !isPairing
+        ? `section[data-ladder-track] a.ledger-specimen-row.mt-2 {
       margin-top: 3px !important;
     }`
+        : ""
     }
 
     /* Hide Vault bar, Auxiliary section, achievement banner, proof drawer link & page footer below the 630px card frame */
@@ -490,12 +510,11 @@ async function capturePreviews(baseUrl) {
     for (const target of targets) {
       await cdp("Page.navigate", { url: `${baseUrl}${target.route}` });
       await sleep(900);
-      await cdp("Runtime.evaluate", {
+      const evalRes = await cdp("Runtime.evaluate", {
         expression: `(() => {
           return new Promise((resolve) => {
             const check = () => {
-              const rows = document.querySelectorAll('a.ledger-specimen-row');
-              const imgs = [...document.querySelectorAll('image, img')];
+              const rows = document.querySelectorAll('section[data-ladder-track] a.ledger-specimen-row');
               if (rows.length > 0) {
                 resolve(rows.length);
               } else {
@@ -506,9 +525,11 @@ async function capturePreviews(baseUrl) {
           });
         })()`,
         awaitPromise: true,
+        returnByValue: true,
       });
+      const rowCount = Number(evalRes?.result?.value) || 12;
 
-      const css = buildOgCaptureCss(target.track);
+      const css = buildOgCaptureCss(target.track, rowCount);
       await cdp("Runtime.evaluate", {
         expression: `(() => {
           const prev = document.getElementById('__ecdlp_og_capture_css');

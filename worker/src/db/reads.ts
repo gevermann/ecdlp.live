@@ -1,12 +1,15 @@
 import {
   ALL_CURVES,
   DIFFICULTY_ORDER,
+  getActiveCurves,
   getCurveMeta,
   H2C_DERIVATION_VERSION,
   isBelowProductionLine,
+  isCurveActiveOnDate,
   isCurveId,
   isLedgerFastestOnlyCurve,
   LEDGER_FASTEST_ONLY_CURVE_IDS,
+  todayUtcDate,
   type CurveId,
 } from "../curves";
 import { derivePublicKey, type DerivedPublicKey, type VerifiedBeacon } from "../crypto";
@@ -90,7 +93,8 @@ export async function queryBreachedCanaries(db: DbClient): Promise<BreachedCanar
  */
 export async function getOverviewData(
   db: DbClient,
-  anchor: { round: number; utcDate: string; beaconTimeSec: number }
+  anchor: { round: number; utcDate: string; beaconTimeSec: number },
+  ignoreStartDate = false
 ) {
   const [batchRes, breachedSpecialKeys, pendingSummary] = await Promise.all([
     db.batch([
@@ -160,14 +164,17 @@ export async function getOverviewData(
   const dailyMap = new Map(dailyWinnerRows.map((r) => [r.curve_id, r]));
   const allTimeMap = new Map(curveRecordRows.map((r) => [r.curve_id, r]));
 
+  const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(anchor.utcDate);
+  const activeCurveIds = new Set<CurveId>(activeCurves.map((c) => c.id));
+
   let totalVerifiedBreaks = 0;
   for (const r of curveRecordRows) {
-    if (isCurveId(r.curve_id)) {
+    if (isCurveId(r.curve_id) && activeCurveIds.has(r.curve_id)) {
       totalVerifiedBreaks += r.total_solves;
     }
   }
 
-  const curves = ALL_CURVES.map((meta) => {
+  const curves = activeCurves.map((meta) => {
     const daily = dailyMap.get(meta.id);
     const rec = allTimeMap.get(meta.id);
 
@@ -179,6 +186,7 @@ export async function getOverviewData(
       effectiveSecurityBits: meta.effectiveSecurityBits,
       belowProductionLine: meta.belowProductionLine,
       ...(meta.auxiliary ? { auxiliary: true } : {}),
+      ...(meta.startDate ? { startDate: meta.startDate } : {}),
       expectedRhoOps: meta.expectedRhoOps,
       ...(meta.embeddingDegree !== undefined ? { embeddingDegree: meta.embeddingDegree } : {}),
       ...(meta.targetFieldBits !== undefined ? { targetFieldBits: meta.targetFieldBits } : {}),
@@ -420,7 +428,8 @@ export async function getHistoryPageData(
   anchors: ReadonlyArray<{ round: number; utcDate: string; beaconTimeSec: number }>,
   derivePkFn: typeof derivePublicKey = derivePublicKey,
   usePersisted = true,
-  maxUncachedFetches = 2
+  maxUncachedFetches = 2,
+  ignoreStartDate = false
 ) {
   const rounds = anchors.map((a) => a.round);
   if (rounds.length === 0) {
@@ -491,7 +500,8 @@ export async function getHistoryPageData(
     beacons,
     derivePkFn,
     usePersisted,
-    prefetchedChallenges
+    prefetchedChallenges,
+    ignoreStartDate
   );
 
   const statsMap = new Map<
@@ -513,7 +523,11 @@ export async function getHistoryPageData(
  * Loads `/api/hall-of-fame` directly from materialized `curve_records`, `solver_stats`,
  * and `canary_breaches` in 1 D1 batch (<= 90 rows read total — zero full-table scans!).
  */
-export async function getHallOfFameData(db: DbClient) {
+export async function getHallOfFameData(
+  db: DbClient,
+  utcDate: string = todayUtcDate(),
+  ignoreStartDate = false
+) {
   const [batchRes, breachedSpecialKeys, pendingSummary] = await Promise.all([
     db.batch([
       db.prepare(
@@ -646,8 +660,11 @@ export async function getHallOfFameData(db: DbClient) {
 
   const recByCurve = new Map(recRows.map((r) => [r.curve_id, r]));
 
+  const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(utcDate);
+  const activeCurveIds = new Set<CurveId>(activeCurves.map((c) => c.id));
+
   let totalVerifiedBreaks = 0;
-  const curveRecords = ALL_CURVES.map((meta) => {
+  const curveRecords = activeCurves.map((meta) => {
     const r = recByCurve.get(meta.id);
     const topRecords = topByCurve.get(meta.id) ?? [];
     if (!r || r.total_solves === 0) {
@@ -728,7 +745,7 @@ export async function getHallOfFameData(db: DbClient) {
     handle: s.handle,
     dailyWins: s.daily_wins,
     totalSolves: s.total_solves,
-    curvesBroken: decodeCurveBitmask(s.curves_broken_mask),
+    curvesBroken: decodeCurveBitmask(s.curves_broken_mask).filter((id) => activeCurveIds.has(id)),
     fastestSolveMs: s.fastest_solve_ms,
     firstSeenUtcDate: s.first_seen_utc_date,
   }));
@@ -740,7 +757,7 @@ export async function getHallOfFameData(db: DbClient) {
       totalVerifiedBreaks,
       uniqueSolvers: uniqueRow?.unique_solvers ?? topSolvers.length,
       curvesEverBroken: curveRecords.filter((r) => r.totalSolves > 0).length,
-      totalCurves: ALL_CURVES.length,
+      totalCurves: activeCurves.length,
     },
     curveRecords,
     topSolvers,
@@ -775,7 +792,9 @@ export async function getLeaderboardEntries(
   db: DbClient,
   scope: "daily" | "alltime",
   curve: "all" | CurveId,
-  anchorRound: number | null
+  anchorRound: number | null,
+  utcDate: string = todayUtcDate(),
+  ignoreStartDate = false
 ): Promise<PublicLeaderboardEntry[]> {
   if (scope === "daily" && anchorRound === null) return [];
 
@@ -904,7 +923,11 @@ export async function getLeaderboardEntries(
     rows = batchRes.flatMap((r) => (r?.results ?? []) as PublicSubmissionRow[]);
   }
 
-  rows.sort((a, b) => {
+  const filteredRows = ignoreStartDate
+    ? rows
+    : rows.filter((r) => isCurveId(r.curve_id) && isCurveActiveOnDate(r.curve_id, utcDate));
+
+  filteredRows.sort((a, b) => {
     const diffA = DIFFICULTY_RANK_BY_ID.get(a.curve_id) ?? -1;
     const diffB = DIFFICULTY_RANK_BY_ID.get(b.curve_id) ?? -1;
     if (diffB !== diffA) return diffB - diffA;
@@ -914,7 +937,7 @@ export async function getLeaderboardEntries(
   });
 
   const perCurveRank = new Map<string, number>();
-  return rows.map((row) => {
+  return filteredRows.map((row) => {
     const nextRank = (perCurveRank.get(row.curve_id) ?? 0) + 1;
     perCurveRank.set(row.curve_id, nextRank);
     return mapPublicSubmissionRow(row, nextRank);
@@ -1052,7 +1075,9 @@ export interface FeedSubmissionItem {
  */
 export async function getRecentFeedItems(
   db: DbClient,
-  limit = 30
+  limit = 30,
+  utcDate: string = todayUtcDate(),
+  ignoreStartDate = false
 ): Promise<FeedSubmissionItem[]> {
   const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
   const nonTrivialCurveIds = ALL_CURVES.filter((c) => c.bits >= 64).map((c) => c.id);
@@ -1111,6 +1136,7 @@ export async function getRecentFeedItems(
   const items: FeedSubmissionItem[] = [];
   for (const row of res.results ?? []) {
     if (!isCurveId(row.curve_id)) continue;
+    if (!ignoreStartDate && !isCurveActiveOnDate(row.curve_id, utcDate)) continue;
     items.push({
       id: row.id,
       curveId: row.curve_id,
@@ -1222,7 +1248,13 @@ export async function getSolverMetaSummary(
 export async function getSolverHistoryData(
   db: DbClient,
   rawHandle: string,
-  opts?: { curveId?: CurveId; limit?: number; offset?: number }
+  opts?: {
+    curveId?: CurveId;
+    limit?: number;
+    offset?: number;
+    utcDate?: string;
+    ignoreStartDate?: boolean;
+  }
 ): Promise<SolverHistoryData | null> {
   const statsRow = await resolveSolverStatsRow(db, rawHandle);
   if (!statsRow || statsRow.total_solves <= 0) {
@@ -1308,10 +1340,13 @@ export async function getSolverHistoryData(
 
   const recordMap = new Map(recordRows.map((r) => [r.curve_id, r]));
 
+  const activeUtcDate = opts?.utcDate ?? todayUtcDate();
+  const ignoreStartDate = Boolean(opts?.ignoreStartDate);
   const curveBests: SolverCurveBest[] = [];
   let lastSeenUtcDate = statsRow.first_seen_utc_date;
   for (const r of bestRows) {
     if (!isCurveId(r.curve_id)) continue;
+    if (!ignoreStartDate && !isCurveActiveOnDate(r.curve_id, activeUtcDate)) continue;
     const rec = recordMap.get(r.curve_id);
     if (r.last_utc_date > lastSeenUtcDate) {
       lastSeenUtcDate = r.last_utc_date;
@@ -1345,7 +1380,7 @@ export async function getSolverHistoryData(
   const hasMore = historyRows.length > safeLimit;
   const pageRows = hasMore ? historyRows.slice(0, safeLimit) : historyRows;
   const entries = pageRows
-    .filter((r) => isCurveId(r.curve_id))
+    .filter((r) => isCurveId(r.curve_id) && (ignoreStartDate || isCurveActiveOnDate(r.curve_id, activeUtcDate)))
     .map((r, i) => mapPublicSubmissionRow(r, safeOffset + i + 1));
 
   return {

@@ -1,5 +1,5 @@
 import {
-  ALL_CURVES,
+  getActiveCurves,
   getCurveMeta,
   isBelowProductionLine,
   type CurveId,
@@ -34,6 +34,7 @@ export interface SolverOgCardInput {
   lastSeenUtcDate: string;
   curveBests: SolverCurveBest[];
   publicOrigin?: string;
+  totalCurves?: number;
 }
 
 function formatCompactDuration(ms: number): string {
@@ -95,7 +96,7 @@ export function buildSolverOgSvg(input: SolverOgCardInput): string {
   const hasCanaryBreach = input.curveBests.some((b) => isBelowProductionLine(b.curveId));
 
   const accent = hasCanaryBreach ? "#961524" : hardestVisual.accentHex;
-  const totalCurves = ALL_CURVES.length;
+  const totalCurves = input.totalCurves ?? getActiveCurves().length;
 
   let primeCount = 0;
   let pairingCount = 0;

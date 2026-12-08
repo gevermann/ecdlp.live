@@ -21,9 +21,10 @@ import {
 } from "@/lib/format";
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import {
+  getActivePairingCurves,
+  getActivePrimeCurves,
   isBelowProductionLine,
-  PAIRING_CURVES,
-  PRIME_CURVES,
+  todayUtcDate,
   type CurveId,
   type CurveTrack,
 } from "@worker/curves";
@@ -115,12 +116,16 @@ export function HallOfFamePage({
     }
   }
 
+  const today = todayUtcDate();
+  const activePrimeCurves = getActivePrimeCurves(today);
+  const activePairingCurves = getActivePairingCurves(today);
+
   const byId = new Map<CurveId, HallOfFameCurveRecord>(
     (data?.curveRecords ?? []).map((r) => [r.curveId, r])
   );
 
   const trackCurveIds: readonly CurveId[] = (
-    activeTrack === "pairing" ? PAIRING_CURVES : PRIME_CURVES
+    activeTrack === "pairing" ? activePairingCurves : activePrimeCurves
   ).map((c) => c.id);
 
   const columns = trackCurveIds.map((id) => {
@@ -407,7 +412,7 @@ export function HallOfFamePage({
             )}
           >
             <span>Prime curves</span>
-            <span className="text-xs text-ink-muted tabular">({PRIME_CURVES.length})</span>
+            <span className="text-xs text-ink-muted tabular">({activePrimeCurves.length})</span>
           </button>
           <button
             type="button"
@@ -423,7 +428,7 @@ export function HallOfFamePage({
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="text-xs text-ink-muted tabular">({PAIRING_CURVES.length})</span>
+            <span className="text-xs text-ink-muted tabular">({activePairingCurves.length})</span>
           </button>
         </div>
 

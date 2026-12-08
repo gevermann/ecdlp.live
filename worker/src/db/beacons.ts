@@ -1,7 +1,9 @@
 import {
   ALL_CURVES,
   DRAND_QUICKNET,
+  getActiveCurves,
   H2C_DERIVATION_VERSION,
+  isCurveActiveOnDate,
   isCurveId,
   type CurveId,
 } from "../curves";
@@ -317,18 +319,22 @@ export async function ensureDailyChallengesBatch(
   beacons: readonly VerifiedBeacon[],
   derivePkFn: typeof derivePublicKey = derivePublicKey,
   usePersisted = true,
-  prefetchedRows?: readonly DailyChallengeRow[]
+  prefetchedRows?: readonly DailyChallengeRow[],
+  ignoreStartDate = false
 ): Promise<Map<number, Map<CurveId, DerivedPublicKey>>> {
   const byRound = new Map<number, Map<CurveId, DerivedPublicKey>>();
+  const beaconDateByRound = new Map<number, string>();
   for (const b of beacons) {
     byRound.set(b.round, new Map<CurveId, DerivedPublicKey>());
+    beaconDateByRound.set(b.round, b.utcDate);
   }
   if (beacons.length === 0) return byRound;
 
   if (!usePersisted) {
     for (const b of beacons) {
       const curveMap = byRound.get(b.round)!;
-      for (const meta of ALL_CURVES) {
+      const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(b.utcDate);
+      for (const meta of activeCurves) {
         curveMap.set(meta.id, derivePkFn(meta.id, b.round, b.randomnessHex));
       }
     }
@@ -353,8 +359,10 @@ export async function ensureDailyChallengesBatch(
   }
 
   for (const row of existingRows) {
+    const rowUtcDate = beaconDateByRound.get(row.round);
     if (
       isCurveId(row.curve_id) &&
+      (ignoreStartDate || !rowUtcDate || isCurveActiveOnDate(row.curve_id, rowUtcDate)) &&
       (!row.derivation_version || row.derivation_version === H2C_DERIVATION_VERSION)
     ) {
       byRound.get(row.round)?.set(row.curve_id, challengeRowToDerivedPublicKey(row));
@@ -372,7 +380,8 @@ export async function ensureDailyChallengesBatch(
 
   for (const b of beacons) {
     const curveMap = byRound.get(b.round)!;
-    for (const meta of ALL_CURVES) {
+    const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(b.utcDate);
+    for (const meta of activeCurves) {
       if (!curveMap.has(meta.id)) {
         const pk = derivePkFn(meta.id, b.round, b.randomnessHex);
         curveMap.set(meta.id, pk);
@@ -407,8 +416,16 @@ export async function ensureDailyChallenges(
   db: DbClient,
   beacon: VerifiedBeacon,
   derivePkFn: typeof derivePublicKey = derivePublicKey,
-  usePersisted = true
+  usePersisted = true,
+  ignoreStartDate = false
 ): Promise<Map<CurveId, DerivedPublicKey>> {
-  const map = await ensureDailyChallengesBatch(db, [beacon], derivePkFn, usePersisted);
+  const map = await ensureDailyChallengesBatch(
+    db,
+    [beacon],
+    derivePkFn,
+    usePersisted,
+    undefined,
+    ignoreStartDate
+  );
   return map.get(beacon.round) ?? new Map<CurveId, DerivedPublicKey>();
 }

@@ -10,6 +10,7 @@ import {
   ALL_CURVES,
   canonicalMessage,
   dailyAnchorForDate,
+  getActiveCurves,
   H2C_DERIVATION_VERSION,
   isValidHexInput,
   sanitizeClientMeta,
@@ -618,7 +619,7 @@ describe("Atomic Submissions, Rollup Consistency, Pagination Bugs & PII Isolatio
     const materializedCount = rawDb
       .prepare("SELECT COUNT(*) AS cnt FROM daily_challenges WHERE round = ?")
       .get(LIVE_BEACON.round);
-    expect(materializedCount?.cnt).toBe(ALL_CURVES.length);
+    expect(materializedCount?.cnt).toBe(getActiveCurves("2026-12-05").length);
 
     // Confirm persisted key matches live deterministic derivePublicKey
     const storedP256 = rawDb
@@ -1771,7 +1772,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     expect(cargoVer).toBe(pkgJson.version);
     expect(health.version).toBe(pkgJson.version);
     expect(health.environment).toBe("production");
-    expect(health.curveCount).toBe(33);
+    expect(health.curveCount).toBe(getActiveCurves(todayUtcDate()).length);
 
     const unauth = await app.fetch(
       new Request("https://ecdlp.live/api/admin/cache/purge", { method: "POST" }),
@@ -3175,7 +3176,7 @@ describe("Database preservation & non-destructive migration invariants", () => {
     // Zero rows deleted
     expect(rawDb.prepare("SELECT COUNT(*) AS c FROM daily_challenges").get()?.c).toBe(2);
 
-    const app = createApp();
+    const app = createApp({ ignoreCurveStartDate: true });
     for (const cid of ["cp3-240", "mnt6-159"] as const) {
       const resp = await app.fetch(
         new Request(`https://ecdlp.live/api/curve/${cid}?date=2026-12-06`),

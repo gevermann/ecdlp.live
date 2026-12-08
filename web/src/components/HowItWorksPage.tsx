@@ -5,16 +5,18 @@ import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import {
-  ALL_CURVES,
-  AUXILIARY_CURVES,
   DRAND_QUICKNET,
+  getActiveAuxiliaryCurves,
+  getActiveCurves,
+  getActivePairingCurves,
+  getActivePairingLadderCurves,
+  getActivePrimeCurves,
+  getActivePrimeLadderCurves,
   H2C_DERIVATION_VERSION,
-  PAIRING_CURVES,
-  PAIRING_LADDER_CURVES,
-  PRIME_CURVES,
-  PRIME_LADDER_CURVES,
+  isCurveActiveOnDate,
   RFC9380_SPECS,
   SMALL_AND_112_PARAMS,
+  todayUtcDate,
   type BigIntWeierstrassCurveId,
 } from "@worker/curves";
 import { SPECIAL_KEYS } from "@worker/specialKeys";
@@ -23,121 +25,162 @@ interface HowItWorksPageProps {
   scrollProtocol?: boolean;
 }
 
-const FORMAT_ROWS: ReadonlyArray<{ label: string; spec: string }> = [
-  {
-    label: `Public keys (Weierstrass, ${ALL_CURVES.length - 3} curves)`,
-    spec: "Compressed 02/03 || X (SEC 1 v2.0); uncompressed 04 || X || Y also accepted.",
-  },
-  {
-    label: "Public keys (Ed25519, Ed448 & FourQ)",
-    spec: "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748); 32-byte canonical FourQlib compressed y0 || y1 with bit-126 sign bit (bit 127 clear, y0, y1 < 2^127 - 1) for FourQ.",
-  },
-  {
-    label: `ECDSA signatures (${ALL_CURVES.length - 3} curves)`,
-    spec: "Fixed-width IEEE P1363 r || s with low-s (1 ≤ s ≤ ⌊n/2⌋). ASN.1 DER rejected. Random or RFC 6979 nonces accepted.",
-  },
-  {
-    label: "EdDSA & SchnorrQ signatures",
-    spec: "64-byte (Ed25519) or 114-byte (Ed448) strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification); 64-byte strict SchnorrQ R || S on FourQ (0 ≤ S < N, low-32B LE SHA-512 challenge, cofactorless [S]G + [h]Q = R with prime-order R and Q).",
-  },
-  {
-    label: "Signed message",
-    spec: "ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b ECDSA, SHA-384 on P-384, SHA-512 on P-521/Ed25519/FourQ, SHAKE256 on Ed448).",
-  },
-  {
-    label: "Handle & deduplication",
-    spec: "^[A-Za-z0-9_]{1,15}$. One accepted proof per (curve_id, round, handle); reused r or R across handles rejected (409).",
-  },
-];
+export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) {
+  const navigate = useNavigate();
+  const { copiedKey, copy } = useCopyFeedback(1500);
 
-const API_ENDPOINTS: ReadonlyArray<{
-  method: "GET" | "POST";
-  path: string;
-  body?: string;
-  summary: string;
-}> = [
-  {
-    method: "GET",
-    path: "/api/overview?date=YYYY-MM-DD",
-    summary: `All ${ALL_CURVES.length} curves, verified drand beacon, all-time bests, and breach status.`,
-  },
-  {
-    method: "GET",
-    path: "/api/leaderboard?scope=daily|alltime&curve=all|<curve_id>&date=YYYY-MM-DD",
-    summary: "Tiered proof ledger (fastest only for ≤32-bit effective work: ECDLP-36/52/64, SS-36/52; all proofs for larger curves).",
-  },
-  {
-    method: "GET",
-    path: "/api/curve/<curve_id>?date=YYYY-MM-DD",
-    summary: "Single-curve public key Q, encodings, daily/all-time proofs, and 30-day history.",
-  },
-  {
-    method: "GET",
-    path: "/api/history?end=YYYY-MM-DD&days=N",
-    summary: "Past UTC days with drand beacons and derived challenge keys.",
-  },
-  {
-    method: "GET",
-    path: "/api/hall-of-fame",
-    summary: "Fastest verified breaks per curve, ranked by elapsed time since challenge published.",
-  },
-  {
-    method: "GET",
-    path: "/api/solver/<handle>?curve=all|<curve_id>&limit=100&offset=0",
-    summary: "Per-handle personal bests across curves and chronological verified proof history.",
-  },
-  {
-    method: "GET",
-    path: "/api/proof/<id>/bundle",
-    summary: "Standalone offline verification JSON bundle for any recorded proof.",
-  },
-  {
-    method: "POST",
-    path: "/api/verify",
-    body: "{ curve_id, round, handle, signature_hex, public_key_hex? }",
-    summary: `Stateless ${ALL_CURVES.length}-curve verifier for dry-running signatures against daily or custom keys.`,
-  },
-  {
-    method: "POST",
-    path: "/api/submissions",
-    body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }",
-    summary: "Submit a verified break (publishes immediately below 2⁶⁰ work; returns HTTP 202 pending validation at or above 2⁶⁰ work or below the production line).",
-  },
-  {
-    method: "GET",
-    path: "/api/special",
-    summary: `All ${SPECIAL_KEYS.length} tracked famous real-world public keys in The Vault, with breach and pending-validation status.`,
-  },
-  {
-    method: "GET",
-    path: "/api/special/<slug>",
-    summary: "Single Vault public key, source provenance, encodings, and verified breaks.",
-  },
-  {
-    method: "POST",
-    path: "/api/special/<slug>/submissions",
-    body: "{ handle, signature_hex, public_key_hex? }",
-    summary: "Submit a signature for a Vault key (always enters offline validation, HTTP 202, before publishing or flipping the global canary).",
-  },
-  {
-    method: "GET",
-    path: "/api/pending-status/<receipt_token>",
-    summary: "Poll private offline-validation status for a quarantined submission using its opaque receipt token.",
-  },
-];
+  const today = todayUtcDate();
+  const activeCurves = getActiveCurves(today);
+  const activePrimeCurves = getActivePrimeCurves(today);
+  const activePairingCurves = getActivePairingCurves(today);
+  const activePrimeLadder = getActivePrimeLadderCurves(today);
+  const activePairingLadder = getActivePairingLadderCurves(today);
+  const activeAuxiliary = getActiveAuxiliaryCurves(today);
 
-const DERIVATION_FORMULA = `round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
+  const hasFourQ = isCurveActiveOnDate("fourq", today);
+  const hasEd448 = isCurveActiveOnDate("ed448", today);
+  const hasP521 = isCurveActiveOnDate("p521", today);
+  const hasBp256 = isCurveActiveOnDate("brainpoolp256r1", today);
+  const hasCp3 = isCurveActiveOnDate("cp3-240", today);
+  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
+  const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today);
+
+  const hardestPrimeName =
+    activePrimeLadder[activePrimeLadder.length - 1]?.displayName ?? "P-384";
+  const weierstrassCount = activeCurves.filter(
+    (c) => c.id !== "ed25519" && c.id !== "ed448" && c.id !== "fourq"
+  ).length;
+  const activeCustomParamIds = (
+    Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]
+  ).filter((id) => isCurveActiveOnDate(id, today));
+
+  const formatRows: ReadonlyArray<{ label: string; spec: string }> = [
+    {
+      label: `Public keys (Weierstrass, ${weierstrassCount} curves)`,
+      spec: "Compressed 02/03 || X (SEC 1 v2.0); uncompressed 04 || X || Y also accepted.",
+    },
+    {
+      label: hasFourQ
+        ? "Public keys (Ed25519, Ed448 & FourQ)"
+        : hasEd448
+          ? "Public keys (Ed25519 & Ed448)"
+          : "Public keys (Ed25519)",
+      spec: hasFourQ
+        ? "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748); 32-byte canonical FourQlib compressed y0 || y1 with bit-126 sign bit (bit 127 clear, y0, y1 < 2^127 - 1) for FourQ."
+        : hasEd448
+          ? "32-byte (Ed25519) or 57-byte (Ed448) compressed y with x sign bit (RFC 8032; X25519 / X448 u-coordinate also shown per RFC 7748)."
+          : "32-byte compressed y with x sign bit (RFC 8032; X25519 u-coordinate also shown per RFC 7748).",
+    },
+    {
+      label: `ECDSA signatures (${weierstrassCount} curves)`,
+      spec: "Fixed-width IEEE P1363 r || s with low-s (1 ≤ s ≤ ⌊n/2⌋). ASN.1 DER rejected. Random or RFC 6979 nonces accepted.",
+    },
+    {
+      label: hasFourQ ? "EdDSA & SchnorrQ signatures" : "EdDSA signatures",
+      spec: hasFourQ
+        ? "64-byte (Ed25519) or 114-byte (Ed448) strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification); 64-byte strict SchnorrQ R || S on FourQ (0 ≤ S < N, low-32B LE SHA-512 challenge, cofactorless [S]G + [h]Q = R with prime-order R and Q)."
+        : hasEd448
+          ? "64-byte (Ed25519) or 114-byte (Ed448) strict RFC 8032 (S < L, canonical torsion-free R, cofactorless verification)."
+          : "64-byte strict RFC 8032 Ed25519 (S < L, canonical torsion-free R, cofactorless verification).",
+    },
+    {
+      label: "Signed message",
+      spec: `ecdlp.live|v1|<curve_id>|<round>|<handle> (UTF-8; SHA-256 on 36–256b ECDSA, SHA-384 on P-384, SHA-512 on ${[hasP521 ? "P-521" : null, "Ed25519", hasFourQ ? "FourQ" : null].filter(Boolean).join("/")}${hasEd448 ? ", SHAKE256 on Ed448" : ""}).`,
+    },
+    {
+      label: "Handle & deduplication",
+      spec: "^[A-Za-z0-9_]{1,15}$. One accepted proof per (curve_id, round, handle); reused r or R across handles rejected (409).",
+    },
+  ];
+
+  const apiEndpoints: ReadonlyArray<{
+    method: "GET" | "POST";
+    path: string;
+    body?: string;
+    summary: string;
+  }> = [
+    {
+      method: "GET",
+      path: "/api/overview?date=YYYY-MM-DD",
+      summary: `All ${activeCurves.length} curves, verified drand beacon, all-time bests, and breach status.`,
+    },
+    {
+      method: "GET",
+      path: "/api/leaderboard?scope=daily|alltime&curve=all|<curve_id>&date=YYYY-MM-DD",
+      summary: "Tiered proof ledger (fastest only for ≤32-bit effective work: ECDLP-36/52/64, SS-36/52; all proofs for larger curves).",
+    },
+    {
+      method: "GET",
+      path: "/api/curve/<curve_id>?date=YYYY-MM-DD",
+      summary: "Single-curve public key Q, encodings, daily/all-time proofs, and 30-day history.",
+    },
+    {
+      method: "GET",
+      path: "/api/history?end=YYYY-MM-DD&days=N",
+      summary: "Past UTC days with drand beacons and derived challenge keys.",
+    },
+    {
+      method: "GET",
+      path: "/api/hall-of-fame",
+      summary: "Fastest verified breaks per curve, ranked by elapsed time since challenge published.",
+    },
+    {
+      method: "GET",
+      path: "/api/solver/<handle>?curve=all|<curve_id>&limit=100&offset=0",
+      summary: "Per-handle personal bests across curves and chronological verified proof history.",
+    },
+    {
+      method: "GET",
+      path: "/api/proof/<id>/bundle",
+      summary: "Standalone offline verification JSON bundle for any recorded proof.",
+    },
+    {
+      method: "POST",
+      path: "/api/verify",
+      body: "{ curve_id, round, handle, signature_hex, public_key_hex? }",
+      summary: `Stateless ${activeCurves.length}-curve verifier for dry-running signatures against daily or custom keys.`,
+    },
+    {
+      method: "POST",
+      path: "/api/submissions",
+      body: "{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }",
+      summary: "Submit a verified break (publishes immediately below 2⁶⁰ work; returns HTTP 202 pending validation at or above 2⁶⁰ work or below the production line).",
+    },
+    {
+      method: "GET",
+      path: "/api/special",
+      summary: `All ${SPECIAL_KEYS.length} tracked famous real-world public keys in The Vault, with breach and pending-validation status.`,
+    },
+    {
+      method: "GET",
+      path: "/api/special/<slug>",
+      summary: "Single Vault public key, source provenance, encodings, and verified breaks.",
+    },
+    {
+      method: "POST",
+      path: "/api/special/<slug>/submissions",
+      body: "{ handle, signature_hex, public_key_hex? }",
+      summary: "Submit a signature for a Vault key (always enters offline validation, HTTP 202, before publishing or flipping the global canary).",
+    },
+    {
+      method: "GET",
+      path: "/api/pending-status/<receipt_token>",
+      summary: "Poll private offline-validation status for a quarantined submission using its opaque receipt token.",
+    },
+  ];
+
+  const derivationFormula = `round    = ceil((midnight_utc_sec - ${DRAND_QUICKNET.genesisTimeSec}) / 3) + 1
 drand    = quicknet (bls-unchained-g1-rfc9380)
 chain    = ${DRAND_QUICKNET.chainHash}
 map_ver  = ${H2C_DERIVATION_VERSION}
 h2c_msg  = "ecdlp.live:v1:round:" || round || ":" || randomness_32B_hex
 Q        = RFC9380_hash_to_curve(h2c_msg, "ECDLP.LIVE-V1-with-<SUITE_ID>")
-pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q) | FourQ_32B_compressed(Q)
+pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q)${hasFourQ ? " | FourQ_32B_compressed(Q)" : ""}
 payload  = ecdlp.live|v1|<curve_id>|<round>|<handle>`;
 
-export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) {
-  const navigate = useNavigate();
-  const { copiedKey, copy } = useCopyFeedback(1500);
+  const auxListText = activeAuxiliary
+    .map((c) => (c.id === "fourq" ? "FourQ over GF((2¹²⁷ − 1)²)" : c.displayName))
+    .join(", ");
 
   useEffect(() => {
     if (scrollProtocol) {
@@ -188,16 +231,24 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
 
           <p>
             Every day at 00:00 UTC, <span className="font-medium text-ink">ecdlp.live</span>{" "}
-            publishes {ALL_CURVES.length} fresh elliptic-curve public keys Q across two curated main
-            ladders ({PRIME_LADDER_CURVES.length} prime-field curves from ECDLP-36 through P-521 and{" "}
-            {PAIRING_LADDER_CURVES.length}{" "}
+            publishes {activeCurves.length} fresh elliptic-curve public keys Q across two curated main
+            ladders ({activePrimeLadder.length} prime-field curves from ECDLP-36 through{" "}
+            {hardestPrimeName} and {activePairingLadder.length}{" "}
             <Link to="/pairings" className="editorial-link text-oxblood">
               pairing-friendly curves
             </Link>{" "}
-            from SS-36 through BLS12-381) plus {AUXILIARY_CURVES.length} auxiliary challenges
-            (ECCp-109, SS-320, SS-384, FourQ over GF((2¹²⁷ − 1)²), and BrainpoolP256r1) tucked
-            beneath The Vault. Across both tracks, {PRIME_CURVES.length} curves target prime/extension
-            generic ECDLP and {PAIRING_CURVES.length} target pairing-friendly two-front security.
+            from SS-36 through BLS12-381)
+            {activeAuxiliary.length > 0 && (
+              <>
+                {" "}
+                plus {activeAuxiliary.length} auxiliary{" "}
+                {activeAuxiliary.length === 1 ? "challenge" : "challenges"} ({auxListText}) tucked
+                beneath The Vault
+              </>
+            )}
+            . Across both tracks, {activePrimeCurves.length} curves target{" "}
+            {hasFourQ ? "prime/extension" : "prime-field"} generic ECDLP and{" "}
+            {activePairingCurves.length} target pairing-friendly two-front security.
           </p>
 
           <p>
@@ -335,7 +386,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             </h3>
             <button
               type="button"
-              onClick={() => copy("derivation", DERIVATION_FORMULA)}
+              onClick={() => copy("derivation", derivationFormula)}
               className="inline-flex items-center gap-1 text-xs text-ink-secondary hover:text-oxblood transition-colors cursor-pointer"
             >
               {copiedKey === "derivation" ? (
@@ -353,7 +404,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           </div>
           <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65">
             <pre className="px-3.5 py-3.5 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
-              {DERIVATION_FORMULA}
+              {derivationFormula}
             </pre>
           </div>
         </div>
@@ -366,7 +417,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20">
               <tbody className="divide-y divide-ink/8">
-                {FORMAT_ROWS.map((row) => (
+                {formatRows.map((row) => (
                   <tr key={row.label} className="align-top">
                     <th
                       scope="row"
@@ -390,7 +441,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             REST API
           </h3>
           <ul className="divide-y divide-ink/8 border-t-[1.5px] border-t-ink/26 border-b border-b-ink/20 bg-paper-lift/65">
-            {API_ENDPOINTS.map((ep) => (
+            {apiEndpoints.map((ep) => (
               <li key={ep.path} className="px-4 py-3 space-y-1">
                 <div className="overflow-x-auto">
                   <div className="inline-flex items-baseline gap-2.5 font-mono text-[12px] whitespace-nowrap">
@@ -417,7 +468,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
         <div className="divide-y divide-ink/12 border-y border-ink/12">
           <details className="py-3 text-xs">
             <summary className="cursor-pointer font-medium text-ink select-none">
-              RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all {ALL_CURVES.length} curves)
+              RFC 9380 hash-to-curve suites, DSTs &amp; Z constants (all {activeCurves.length} curves)
             </summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left font-mono text-[11px]">
@@ -431,7 +482,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/8 text-ink">
-                  {ALL_CURVES.map((c) => {
+                  {activeCurves.map((c) => {
                     const s = RFC9380_SPECS[c.id];
                     return (
                       <tr key={c.id}>
@@ -458,16 +509,33 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
                 <code className="font-mono text-ink">
                   ECDLP.LIVE-V1-with-&lt;SUITE_ID&gt;
                 </code>
-                . Standard production curves (Ed25519, secp256k1, P-256, P-384, Ed448, P-521, and
-                BLS12-381 G<Sub>1</Sub>) use official §8 suites; other prime curves, BrainpoolP256r1,
-                MNT4-126, CP3-240, and MNT6-159 use §6.6.2 SSWU (with cofactor clearing{" "}
+                . Standard production curves (Ed25519, secp256k1, P-256, P-384
+                {hasEd448 ? ", Ed448" : ""}
+                {hasP521 ? ", P-521" : ""}, and BLS12-381 G<Sub>1</Sub>) use official §8 suites;
+                other prime curves
+                {hasBp256 ? ", BrainpoolP256r1" : ""}, MNT4-126
+                {hasCp3 ? ", CP3-240" : ""}
+                {hasMnt6 ? ", and MNT6-159" : ""} use §6.6.2 SSWU (with cofactor clearing{" "}
                 <code className="font-mono">[h]P</code> where <code className="font-mono">h &gt; 1</code>
-                ), while <code className="font-mono">FourQ</code> uses §6.7.1 Elligator 2 over{" "}
-                <code className="font-mono">GF(p²)</code> with <code className="font-mono">Z = 2+i</code>{" "}
-                and <code className="font-mono">[392]P</code> cofactor clearing, and{" "}
-                <code className="font-mono">secp144k1</code> (
-                <code className="font-mono">a = 0</code>) plus the supersingular and BN curves use
-                §6.6.1 SVDW with cofactor clearing <code className="font-mono">[h]P</code>.
+                ),
+                {hasFourQ && (
+                  <>
+                    {" "}
+                    while <code className="font-mono">FourQ</code> uses §6.7.1 Elligator 2 over{" "}
+                    <code className="font-mono">GF(p²)</code> with <code className="font-mono">Z = 2+i</code>{" "}
+                    and <code className="font-mono">[392]P</code> cofactor clearing,
+                  </>
+                )}{" "}
+                and{" "}
+                {hasSecp144k1 ? (
+                  <>
+                    <code className="font-mono">secp144k1</code> (
+                    <code className="font-mono">a = 0</code>) plus the supersingular and BN curves
+                  </>
+                ) : (
+                  <>the supersingular and BN curves</>
+                )}{" "}
+                use §6.6.1 SVDW with cofactor clearing <code className="font-mono">[h]P</code>.
               </p>
             </div>
           </details>
@@ -487,7 +555,7 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/8 text-ink">
-                  {(Object.keys(SMALL_AND_112_PARAMS) as BigIntWeierstrassCurveId[]).map((id) => {
+                  {activeCustomParamIds.map((id) => {
                     const c = SMALL_AND_112_PARAMS[id];
                     const aLabel = c.a === c.p - 3n ? "p−3" : `0x${c.a.toString(16)}`;
                     return (

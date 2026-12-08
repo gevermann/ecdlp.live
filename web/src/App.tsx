@@ -9,7 +9,13 @@ import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import type { BreachedCanaryAlert, BreachedSpecialKeyAlert } from "@/lib/api";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useSolarTheme } from "@/lib/solarTheme";
-import { ALL_CURVES, isCurveId, todayUtcDate, type CurveId } from "@worker/curves";
+import {
+  ALL_CURVES,
+  isCurveActiveOnDate,
+  isCurveId,
+  todayUtcDate,
+  type CurveId,
+} from "@worker/curves";
 import { getSpecialKeySpec, isSpecialKeySlug, type SpecialKeySlug } from "@worker/specialKeys";
 
 const HowItWorksPage = lazyWithRetry(() =>
@@ -149,10 +155,12 @@ export function App() {
       document.title = `${prefix}${decoded} | ecdlp.live`;
     } else if (pathname.startsWith("/curve/")) {
       const seg = pathname.slice("/curve/".length);
-      const label = isCurveId(seg)
-        ? (ALL_CURVES.find((c) => c.id === seg)?.displayName ?? seg)
-        : seg;
-      document.title = `${prefix}${label} | ecdlp.live`;
+      if (isCurveId(seg) && isCurveActiveOnDate(seg, todayUtcDate())) {
+        const label = ALL_CURVES.find((c) => c.id === seg)?.displayName ?? seg;
+        document.title = `${prefix}${label} | ecdlp.live`;
+      } else {
+        document.title = `${prefix}ecdlp.live | Elliptic Curve Speedrun Leaderboard`;
+      }
     } else {
       document.title = `${prefix}ecdlp.live | Elliptic Curve Speedrun Leaderboard`;
     }

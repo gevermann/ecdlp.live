@@ -912,6 +912,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     const app = createApp({
       derivePublicKeyFn: (curveId, round) =>
         testPublicKeyForScalar(curveId, round, TEST_SCALARS[curveId]),
+      ignoreCurveStartDate: true,
     });
 
     const postSubmission = async (

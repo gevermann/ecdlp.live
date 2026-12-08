@@ -1,4 +1,4 @@
-import { ALL_CURVES, PAIRING_CURVES, PRIME_CURVES, getCurveMeta, type CurveId } from "./curves";
+import { ALL_CURVES, getCurveMeta, type CurveId } from "./curves";
 import { formatNotifyDurationMs } from "./notify";
 
 export interface HistoricalBenchmarkContext {
@@ -157,6 +157,9 @@ export interface DailyDropTemplateVars {
   challengeNum: number | null;
   round: number;
   curveCount: number;
+  primeCount: number;
+  pairingCount: number;
+  hardestPrimeName: string;
   u6: string;
   u4: string;
   uShort: string;
@@ -262,7 +265,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
     `${v.label} is live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
   (v) => [
-    `${v.label} is ready (drand #${v.round}). ${PRIME_CURVES.length} prime-field curves, ${PAIRING_CURVES.length} pairing-friendly curves, 0 precomputed trapdoors.\n\n${v.u6}\n\n${v.origin}`,
+    `${v.label} is ready (drand #${v.round}). ${v.primeCount} prime-field curves, ${v.pairingCount} pairing-friendly curves, 0 precomputed trapdoors.\n\n${v.u6}\n\n${v.origin}`,
     `${v.label} is ready (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `${v.label} ready (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
@@ -292,7 +295,7 @@ export const DAILY_DROP_STANDARD_TEMPLATES: readonly TweetCandidateBuilder<Daily
     `${v.label} is live (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],
   (v) => [
-    `Clean slate at 00:00 UTC. ${v.label} is live from drand #${v.round}, from 36-bit browser warm-ups to P-521 and BLS12-381.\n\n${v.u6}\n\n${v.origin}`,
+    `Clean slate at 00:00 UTC. ${v.label} is live from drand #${v.round}, from 36-bit browser warm-ups to ${v.hardestPrimeName} and BLS12-381.\n\n${v.u6}\n\n${v.origin}`,
     `Clean slate at 00:00 UTC. ${v.label} is live (drand #${v.round}).\n\n${v.u4}\n\n${v.origin}`,
     `Clean slate: ${v.label} (drand #${v.round}). ${v.uShort}\n\n${v.origin}`,
   ],

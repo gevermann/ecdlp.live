@@ -8,11 +8,13 @@ import {
   canonicalMessage,
   dailyAnchorForDate,
   DRAND_QUICKNET,
+  getActiveCurves,
   getCurveMeta,
   getPublicKeyEncodingSpec,
   getWeierstrassBigIntParams,
   H2C_DERIVATION_VERSION,
   isBelowProductionLine,
+  isCurveActiveOnDate,
   isCurveId,
   isValidHexInput,
   requiresOfflineValidation,
@@ -24,6 +26,7 @@ import {
   validateHandle,
   type CurveId,
 } from "./curves";
+import { buildLlmsFullTxt, buildLlmsTxt, buildSitemapXml } from "./crawlDocs";
 import {
   FOURQ_COFACTOR,
   FOURQ_D,
@@ -125,6 +128,7 @@ import {
   purgeSpecialSubmissionCaches,
   purgeSubmissionCaches,
   safeWaitUntil,
+  secUntilNextUtcMidnight,
 } from "./cache";
 import {
   loadProofOgFontsFromAssets,
@@ -178,6 +182,10 @@ export interface AppOptions {
   xFetchFn?: typeof fetch;
   /** Override ONLY in automated verification tests to supply local OG TTF buffers without ASSETS. */
   loadProofOgFontsFn?: () => Promise<Uint8Array[]>;
+  /** Override ONLY in automated verification tests to simulate UTC clocks & midnight rollovers. */
+  nowFn?: () => number;
+  /** Override ONLY in legacy historical-round crypto vector tests; NEVER enabled in production. */
+  ignoreCurveStartDate?: boolean;
 }
 
 const SERVICE_VERSION = packageJson.version;
@@ -189,7 +197,10 @@ type ValidatedDateAnchorResult =
   | { ok: true; anchor: ReturnType<typeof dailyAnchorForDate> }
   | { ok: false; status: 400 | 425; retryAfterSec?: number; body: Record<string, unknown> };
 
-function resolveValidatedDateAnchor(dateParam: string): ValidatedDateAnchorResult {
+function resolveValidatedDateAnchor(
+  dateParam: string,
+  nowMs: number = Date.now()
+): ValidatedDateAnchorResult {
   if (!ISO_DATE_RE.test(dateParam)) {
     return {
       ok: false,
@@ -221,7 +232,7 @@ function resolveValidatedDateAnchor(dateParam: string): ValidatedDateAnchorResul
       body: { error: `Contest dates start at ${DRAND_QUICKNET.minContestDate}` },
     };
   }
-  const waitMs = anchor.beaconTimeSec * 1000 - Date.now();
+  const waitMs = anchor.beaconTimeSec * 1000 - nowMs;
   if (waitMs > 0) {
     const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000));
     return {
@@ -383,6 +394,11 @@ export function createApp(options: AppOptions = {}) {
   const resolveSpecialPkFn = options.resolveSpecialPublicKeyFn ?? getSpecialKeyPublicKey;
   const xFetchFn = options.xFetchFn ?? fetch;
   const usePersistedChallenges = !options.derivePublicKeyFn;
+  const getNowMs = () => (options.nowFn ? options.nowFn() : Date.now());
+  const getToday = () => todayUtcDate(getNowMs());
+  const ignoreStartDate = Boolean(options.ignoreCurveStartDate);
+  const isCurveActive = (id: CurveId, utcDate: string) =>
+    ignoreStartDate || isCurveActiveOnDate(id, utcDate);
   const app = new Hono<{ Bindings: Env }>();
 
   // Global staging anti-indexing header across all routes
@@ -439,8 +455,10 @@ export function createApp(options: AppOptions = {}) {
 
   app.get("/api/health", async (c) => {
     c.header("Cache-Control", "no-store");
-    const today = todayUtcDate();
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
     const anchor = dailyAnchorForDate(today);
+    const activeCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(today);
     let dbOk = false;
     try {
       await c.env.DB.prepare("SELECT 1").first();
@@ -453,11 +471,11 @@ export function createApp(options: AppOptions = {}) {
       service: "ecdlp.live",
       version: SERVICE_VERSION,
       environment: c.env.ENVIRONMENT ?? "production",
-      curveCount: ALL_CURVES.length,
+      curveCount: activeCurves.length,
       utcDate: today,
       dailyRound: anchor.round,
       beaconTimeSec: anchor.beaconTimeSec,
-      serverNowMs: Date.now(),
+      serverNowMs: nowMs,
     });
   });
 
@@ -492,8 +510,9 @@ export function createApp(options: AppOptions = {}) {
 
   app.get("/api/beacon/daily", async (c) => {
     const rawDate = c.req.query("date");
-    const dateParam = rawDate || todayUtcDate();
-    const resolved = resolveValidatedDateAnchor(dateParam);
+    const nowMs = getNowMs();
+    const dateParam = rawDate || todayUtcDate(nowMs);
+    const resolved = resolveValidatedDateAnchor(dateParam, nowMs);
     if (!resolved.ok) {
       c.header("Cache-Control", "no-store");
       if (resolved.retryAfterSec) c.header("Retry-After", String(resolved.retryAfterSec));
@@ -510,7 +529,7 @@ export function createApp(options: AppOptions = {}) {
       if (rawDate) {
         applyImmutableBeaconCache(c, beacon.round);
       } else {
-        applyDatelessDailyBeaconCache(c, beacon.round);
+        applyDatelessDailyBeaconCache(c, beacon.round, nowMs);
       }
       return c.json({
         beacon,
@@ -534,7 +553,7 @@ export function createApp(options: AppOptions = {}) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: "Round is not a valid daily anchor round" }, 400);
     }
-    const waitMs = anchor.beaconTimeSec * 1000 - Date.now();
+    const waitMs = anchor.beaconTimeSec * 1000 - getNowMs();
     if (waitMs > 0) {
       const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000));
       c.header("Cache-Control", "no-store");
@@ -570,9 +589,10 @@ export function createApp(options: AppOptions = {}) {
 
   app.get("/api/overview", async (c) => {
     const rawDate = c.req.query("date");
-    const today = todayUtcDate();
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
     const dateParam = rawDate || today;
-    const resolved = resolveValidatedDateAnchor(dateParam);
+    const resolved = resolveValidatedDateAnchor(dateParam, nowMs);
     if (!resolved.ok) {
       c.header("Cache-Control", "no-store");
       if (resolved.retryAfterSec) c.header("Retry-After", String(resolved.retryAfterSec));
@@ -581,11 +601,12 @@ export function createApp(options: AppOptions = {}) {
     const { anchor } = resolved;
     try {
       const { beacon, totalVerifiedBreaks, breachedCanaries, breachedSpecialKeys, curves } =
-        await getOverviewData(c.env.DB, anchor);
+        await getOverviewData(c.env.DB, anchor, ignoreStartDate);
 
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawDate || dateParam >= today,
         tags: ["overview", `round:${beacon.round}`, "canary"],
+        nowMs,
       });
 
       return c.json({
@@ -608,20 +629,29 @@ export function createApp(options: AppOptions = {}) {
   /** Dedicated per-curve detail endpoint: metadata, pubkey, daily + all-time leaderboards, latest 30-day trend */
   app.get("/api/curve/:id", async (c) => {
     const curveRaw = c.req.param("id");
-    if (!isCurveId(curveRaw)) {
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
+    if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today)) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: `Unknown curve: '${curveRaw}'` }, 404);
     }
     const rawDate = c.req.query("date");
-    const today = todayUtcDate();
     const dateParam = rawDate || today;
-    const resolved = resolveValidatedDateAnchor(dateParam);
+    const resolved = resolveValidatedDateAnchor(dateParam, nowMs);
     if (!resolved.ok) {
       c.header("Cache-Control", "no-store");
       if (resolved.retryAfterSec) c.header("Retry-After", String(resolved.retryAfterSec));
       return c.json(resolved.body, resolved.status);
     }
     const { anchor } = resolved;
+    if (!isCurveActive(curveRaw, anchor.utcDate)) {
+      const meta = getCurveMeta(curveRaw);
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        { error: `${meta.displayName} challenges start on ${meta.startDate} UTC` },
+        400
+      );
+    }
     try {
       const detail = await getCurveDetailData(
         c.env.DB,
@@ -634,6 +664,7 @@ export function createApp(options: AppOptions = {}) {
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawDate || dateParam >= today,
         tags: [`curve:${curveRaw}`, "canary"],
+        nowMs,
       });
 
       return c.json({
@@ -652,10 +683,13 @@ export function createApp(options: AppOptions = {}) {
   /** Hall of Fame: fastest record holders per curve, inaugural First Bloods, and career winners */
   app.get("/api/hall-of-fame", async (c) => {
     try {
-      const hof = await getHallOfFameData(c.env.DB);
+      const nowMs = getNowMs();
+      const today = todayUtcDate(nowMs);
+      const hof = await getHallOfFameData(c.env.DB, today, ignoreStartDate);
       applyMutableApiCache(c, {
         isTodayOrDateless: true,
         tags: ["hof", "canary"],
+        nowMs,
       });
       return c.json(hof);
     } catch (err) {
@@ -669,7 +703,8 @@ export function createApp(options: AppOptions = {}) {
 
   /** Daily drand quicknet history + slim materialized h2c-derived public keys */
   app.get("/api/history", async (c) => {
-    const today = todayUtcDate();
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
     const rawEnd = c.req.query("end");
     const endParam = rawEnd || today;
     const daysParamRaw = c.req.query("days");
@@ -719,14 +754,16 @@ export function createApp(options: AppOptions = {}) {
           anchors,
           derivePkFn,
           usePersistedChallenges,
-          3
+          3,
+          ignoreStartDate
         );
 
       const rounds = beacons.map((b) => b.round);
       const days = beacons.map((beacon) => {
         let totalBreaks = 0;
         const roundChallenges = challengesByRound.get(beacon.round);
-        const challenges = ALL_CURVES.map((meta) => {
+        const dayCurves = ignoreStartDate ? ALL_CURVES : getActiveCurves(beacon.utcDate);
+        const challenges = dayCurves.map((meta) => {
           const pk =
             roundChallenges?.get(meta.id) ??
             derivePkFn(meta.id, beacon.round, beacon.randomnessHex);
@@ -767,6 +804,7 @@ export function createApp(options: AppOptions = {}) {
       applyMutableApiCache(c, {
         isTodayOrDateless: !rawEnd || clampedEnd >= today,
         tags: [...rounds.map((r) => `round:${r}`), "canary"],
+        nowMs,
       });
 
       return c.json({
@@ -802,10 +840,12 @@ export function createApp(options: AppOptions = {}) {
       return c.json({ error: "Invalid handle" }, 400);
     }
 
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
     const rawCurve = c.req.query("curve")?.trim();
     let curveFilter: CurveId | undefined;
     if (rawCurve && rawCurve !== "all") {
-      if (!isCurveId(rawCurve)) {
+      if (!isCurveId(rawCurve) || !isCurveActive(rawCurve, today)) {
         c.header("Cache-Control", "no-store");
         return c.json({ error: "Unsupported curve filter" }, 400);
       }
@@ -821,6 +861,8 @@ export function createApp(options: AppOptions = {}) {
       curveId: curveFilter,
       limit: Number.isFinite(limit) ? limit : 100,
       offset: Number.isFinite(offset) ? offset : 0,
+      utcDate: today,
+      ignoreStartDate,
     });
 
     if (!data) {
@@ -831,6 +873,7 @@ export function createApp(options: AppOptions = {}) {
     applyMutableApiCache(c, {
       isTodayOrDateless: true,
       tags: [`solver:${data.handle.toLowerCase()}`, "canary"],
+      nowMs,
     });
 
     return c.json(data);
@@ -844,9 +887,12 @@ export function createApp(options: AppOptions = {}) {
       return c.text("Invalid solver handle", 400);
     }
 
+    const today = getToday();
     const data = await getSolverHistoryData(c.env.DB, rawHandle, {
       limit: 1,
       offset: 0,
+      utcDate: today,
+      ignoreStartDate,
     });
     if (!data) {
       c.header("Cache-Control", "no-store");
@@ -864,6 +910,7 @@ export function createApp(options: AppOptions = {}) {
       lastSeenUtcDate: data.lastSeenUtcDate,
       curveBests: data.curveBests,
       publicOrigin,
+      totalCurves: (ignoreStartDate ? ALL_CURVES : getActiveCurves(today)).length,
     };
 
     const fingerprint = computeSolverOgFingerprint(cardInput);
@@ -943,7 +990,7 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const record = await getProofBundleRecord(c.env.DB, id, usePersistedChallenges);
-    if (!record || !isCurveId(record.submission.curve_id)) {
+    if (!record || !isCurveId(record.submission.curve_id) || !isCurveActive(record.submission.curve_id, getToday())) {
       c.header("Cache-Control", "no-store");
       return c.text("Proof not found", 404);
     }
@@ -1249,7 +1296,7 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const record = await getProofBundleRecord(c.env.DB, id, usePersistedChallenges);
-    if (!record || !isCurveId(record.submission.curve_id)) {
+    if (!record || !isCurveId(record.submission.curve_id) || !isCurveActive(record.submission.curve_id, getToday())) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: `Proof #${id} not found` }, 404);
     }
@@ -1299,10 +1346,11 @@ export function createApp(options: AppOptions = {}) {
     const scope = c.req.query("scope") === "alltime" ? "alltime" : "daily";
     const curve = c.req.query("curve") || "all";
     const rawDate = c.req.query("date");
-    const today = todayUtcDate();
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
     const dateParam = rawDate || today;
 
-    if (curve !== "all" && !isCurveId(curve)) {
+    if (curve !== "all" && (!isCurveId(curve) || !isCurveActive(curve, today))) {
       c.header("Cache-Control", "no-store");
       return c.json({ error: `Unknown curve: ${curve}` }, 400);
     }
@@ -1311,11 +1359,14 @@ export function createApp(options: AppOptions = {}) {
       const anchor = scope === "daily" ? dailyAnchorForDate(dateParam) : null;
       const rawTrack = c.req.query("track")?.trim().toLowerCase();
       const trackFilter = rawTrack === "prime" || rawTrack === "pairing" ? rawTrack : null;
+      const activeCheckDate = scope === "daily" ? dateParam : today;
       const allEntries = await getLeaderboardEntries(
         c.env.DB,
         scope,
         curve,
-        anchor?.round ?? null
+        anchor?.round ?? null,
+        activeCheckDate,
+        ignoreStartDate
       );
       const entries =
         trackFilter && curve === "all"
@@ -1333,6 +1384,7 @@ export function createApp(options: AppOptions = {}) {
       applyMutableApiCache(c, {
         isTodayOrDateless: scope === "alltime" || !rawDate || dateParam >= today,
         tags,
+        nowMs,
       });
 
       return c.json({
@@ -1400,7 +1452,9 @@ export function createApp(options: AppOptions = {}) {
         : "";
       const round = Number(body.round);
 
-      if (!isCurveId(curveRaw)) {
+      const nowMs = getNowMs();
+      const today = todayUtcDate(nowMs);
+      if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today)) {
         return c.json({ error: "Unsupported curve_id" }, 400);
       }
       if (!validateHandle(handle)) {
@@ -1428,7 +1482,15 @@ export function createApp(options: AppOptions = {}) {
       // Resolve authoritative daily challenge public key when round is an emitted daily anchor
       let dailyPublicKey: DerivedPublicKey | null = null;
       const anchor = roundToUtcDateAnchor(round);
-      if (anchor && anchor.beaconTimeSec * 1000 <= Date.now()) {
+      if (anchor && !isCurveActive(curveRaw, anchor.utcDate)) {
+        if (!pubKeyRaw) {
+          const meta = getCurveMeta(curveRaw);
+          return c.json(
+            { error: `${meta.displayName} challenges start on ${meta.startDate} UTC` },
+            400
+          );
+        }
+      } else if (anchor && anchor.beaconTimeSec * 1000 <= nowMs) {
         try {
           const fetched = await fetchBeaconAndChallenge(
             c.env.DB,
@@ -1571,7 +1633,9 @@ export function createApp(options: AppOptions = {}) {
           ? Math.round(rawCompute)
           : null;
 
-      if (!isCurveId(curveRaw)) {
+      const nowMs = getNowMs();
+      const today = todayUtcDate(nowMs);
+      if (!isCurveId(curveRaw) || !isCurveActive(curveRaw, today)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "invalid_curve"));
         return c.json({ error: "Unsupported curve_id" }, 400);
       }
@@ -1601,10 +1665,18 @@ export function createApp(options: AppOptions = {}) {
           400
         );
       }
-      if (anchor.beaconTimeSec * 1000 > Date.now()) {
+      if (anchor.beaconTimeSec * 1000 > nowMs) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "future_round"));
         return c.json(
           { error: `Round ${round} (${anchor.utcDate}) has not been emitted yet` },
+          400
+        );
+      }
+      if (!isCurveActive(curveRaw, anchor.utcDate)) {
+        const meta = getCurveMeta(curveRaw);
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "pre_start_date"));
+        return c.json(
+          { error: `${meta.displayName} challenges start on ${meta.startDate} UTC` },
           400
         );
       }
@@ -1681,7 +1753,7 @@ export function createApp(options: AppOptions = {}) {
       }
 
       // 5. Offline validation quarantine for >=60-bit curves & production canaries
-      const verifiedAtMs = Date.now();
+      const verifiedAtMs = getNowMs();
       const solveMs = Math.max(0, verifiedAtMs - beacon.beaconTimeSec * 1000);
       const telemetry = extractSubmitterTelemetry(c.req.raw);
 
@@ -1977,7 +2049,7 @@ export function createApp(options: AppOptions = {}) {
         (async () => {
           // Ensure today's 00:00 UTC announcement always posts BEFORE any solve tweet
           // even when automated solvers submit before Cloudflare's scheduled cron fires.
-          if (anchor.utcDate === todayUtcDate() && xConfig.enabled) {
+          if (anchor.utcDate === getToday() && xConfig.enabled) {
             await ensureDailyDropPostedFirst(
               c.env.DB,
               xConfig,
@@ -3187,16 +3259,25 @@ export function createApp(options: AppOptions = {}) {
     const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
     const xConfig = extractXConfig(c.env, publicOrigin);
 
-    const [posts, monthlyPostedCount, unsolvedCurveIds, authStatus] = await Promise.all([
-      listRecentXPosts(c.env.DB, limit),
-      countPostedXPostsLast30Days(c.env.DB),
-      getUnsolvedNonBrowserCurves(c.env.DB),
-      resolveXAuthStatus(c.env.DB, xConfig),
-    ]);
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
+    const tomorrow = new Date(`${today}T00:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const nextUtcDate = tomorrow.toISOString().slice(0, 10);
+
+    const [posts, monthlyPostedCount, unsolvedCurveIds, nextUnsolvedCurveIds, authStatus] =
+      await Promise.all([
+        listRecentXPosts(c.env.DB, limit),
+        countPostedXPostsLast30Days(c.env.DB),
+        getUnsolvedNonBrowserCurves(c.env.DB, today),
+        getUnsolvedNonBrowserCurves(c.env.DB, nextUtcDate),
+        resolveXAuthStatus(c.env.DB, xConfig),
+      ]);
 
     const upcomingDraft = composeUpcomingChallengeDraft({
-      unsolvedCurveIds,
+      unsolvedCurveIds: nextUnsolvedCurveIds,
       publicOrigin,
+      nowMs,
     });
 
     return c.json({
@@ -3334,20 +3415,56 @@ export function createApp(options: AppOptions = {}) {
     return c.text("Not Found", 404);
   });
 
-  for (const crawlPath of ["/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
-    app.get(crawlPath, async (c) => {
-      const reqUrl = new URL(c.req.url);
-      if (isStagingEnv(c.env, reqUrl)) {
-        c.header("Cache-Control", "no-store");
-        c.header("X-Robots-Tag", "noindex, nofollow");
-        return c.text("Not Found", 404);
-      }
-      if (c.env.ASSETS) {
-        return c.env.ASSETS.fetch(c.req.raw);
-      }
+  app.get("/sitemap.xml", (c) => {
+    const reqUrl = new URL(c.req.url);
+    if (isStagingEnv(c.env, reqUrl)) {
+      c.header("Cache-Control", "no-store");
+      c.header("X-Robots-Tag", "noindex, nofollow");
       return c.text("Not Found", 404);
-    });
-  }
+    }
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
+    const origin = resolvePublicOrigin(c.env, reqUrl);
+    const sMaxAge = Math.min(3600, secUntilNextUtcMidnight(nowMs));
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
+    return c.body(buildSitemapXml(origin, today), 200);
+  });
+
+  app.get("/llms.txt", (c) => {
+    const reqUrl = new URL(c.req.url);
+    if (isStagingEnv(c.env, reqUrl)) {
+      c.header("Cache-Control", "no-store");
+      c.header("X-Robots-Tag", "noindex, nofollow");
+      return c.text("Not Found", 404);
+    }
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
+    const origin = resolvePublicOrigin(c.env, reqUrl);
+    const sMaxAge = Math.min(3600, secUntilNextUtcMidnight(nowMs));
+    c.header("Content-Type", "text/plain; charset=utf-8");
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
+    return c.body(buildLlmsTxt(origin, today), 200);
+  });
+
+  app.get("/llms-full.txt", (c) => {
+    const reqUrl = new URL(c.req.url);
+    if (isStagingEnv(c.env, reqUrl)) {
+      c.header("Cache-Control", "no-store");
+      c.header("X-Robots-Tag", "noindex, nofollow");
+      return c.text("Not Found", 404);
+    }
+    const nowMs = getNowMs();
+    const today = todayUtcDate(nowMs);
+    const origin = resolvePublicOrigin(c.env, reqUrl);
+    const sMaxAge = Math.min(3600, secUntilNextUtcMidnight(nowMs));
+    c.header("Content-Type", "text/plain; charset=utf-8");
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
+    return c.body(buildLlmsFullTxt(origin, today), 200);
+  });
 
   // Atom 1.0 feed for verified records, daily first solves, >=64-bit breaks, and canary alerts
   const feedPaths = ["/feed.xml", "/atom.xml", "/rss.xml", "/feed", "/feed/", "/rss"];
@@ -3356,7 +3473,7 @@ export function createApp(options: AppOptions = {}) {
       const reqUrl = new URL(c.req.url);
       const origin = resolvePublicOrigin(c.env, reqUrl);
       const staging = isStagingEnv(c.env, reqUrl);
-      const items = await getRecentFeedItems(c.env.DB, 30);
+      const items = await getRecentFeedItems(c.env.DB, 30, getToday(), ignoreStartDate);
       const latestMs =
         items.length > 0 ? items[0].verifiedAtMs : Date.now();
       const updatedIso = new Date(latestMs).toISOString();
@@ -3491,17 +3608,19 @@ export function createApp(options: AppOptions = {}) {
       if (c.req.method === "GET" && contentType.includes("text/html")) {
         const staging = isStagingEnv(c.env, reqUrl);
         const solar = resolveSolarThemeFromRequest(c.req.raw);
+        const today = getToday();
         let routeMeta = null;
         try {
           routeMeta = await resolveRouteMetaTags(reqUrl, c.env.DB, {
             publicOrigin: resolvePublicOrigin(c.env, reqUrl),
             isStaging: staging,
             twitterHandle: c.env.X_ACCOUNT_HANDLE ?? null,
+            todayDate: today,
           });
         } catch {
           // Fall back gracefully to default HTML metadata if D1 lookup fails
         }
-        const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta, solar);
+        const rewritten = rewriteHtmlWithMeta(assetRes, routeMeta, solar, today);
         const headers = new Headers(rewritten.headers);
         // Rewritten HTML varies per visitor's IP solar phase, so drop static ETag and prevent shared caching
         headers.delete("etag");

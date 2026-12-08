@@ -47,6 +47,8 @@ export interface CurveMetadata {
   belowProductionLine: boolean;
   /** True for extra/specialized curves displayed in the quiet Auxiliary Challenges section below The Vault. */
   auxiliary?: boolean;
+  /** Inclusive UTC start date (YYYY-MM-DD); curve stays completely hidden and inactive prior to 00:00 UTC on this date. */
+  startDate?: string;
   /** Prime subgroup order bit length (log2 r). */
   bits: number;
   /** Effective classical security level in bits: min(G1 Pollard's rho, GT MOV/NFS/exTNFS). */
@@ -210,6 +212,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "stepping",
     belowProductionLine: false,
+    startDate: "2026-12-09",
     bits: 123,
     effectiveSecurityBits: 61,
     coordBytes: 16,
@@ -228,6 +231,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "stepping",
     belowProductionLine: false,
+    startDate: "2026-12-09",
     bits: 131,
     effectiveSecurityBits: 65,
     coordBytes: 17,
@@ -245,6 +249,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "stepping",
     belowProductionLine: false,
+    startDate: "2026-12-09",
     bits: 144,
     effectiveSecurityBits: 71,
     coordBytes: 18,
@@ -297,6 +302,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     tier: "canary",
     belowProductionLine: true,
     auxiliary: true,
+    startDate: "2026-12-09",
     bits: 246,
     effectiveSecurityBits: 122,
     coordBytes: 32,
@@ -367,6 +373,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     tier: "canary",
     belowProductionLine: true,
     auxiliary: true,
+    startDate: "2026-12-09",
     bits: 256,
     effectiveSecurityBits: 128,
     coordBytes: 32,
@@ -401,6 +408,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "canary",
     belowProductionLine: true,
+    startDate: "2026-12-09",
     bits: 448,
     effectiveSecurityBits: 223,
     coordBytes: 57,
@@ -418,6 +426,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "prime",
     tier: "canary",
     belowProductionLine: true,
+    startDate: "2026-12-09",
     bits: 521,
     effectiveSecurityBits: 261,
     coordBytes: 66,
@@ -563,6 +572,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     tier: "stepping",
     belowProductionLine: false,
     auxiliary: true,
+    startDate: "2026-12-09",
     bits: 318,
     effectiveSecurityBits: 55,
     coordBytes: 40,
@@ -584,6 +594,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "pairing",
     tier: "stepping",
     belowProductionLine: false,
+    startDate: "2026-12-09",
     bits: 118,
     effectiveSecurityBits: 57,
     coordBytes: 30,
@@ -605,6 +616,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     track: "pairing",
     tier: "stepping",
     belowProductionLine: false,
+    startDate: "2026-12-09",
     bits: 158,
     effectiveSecurityBits: 58,
     coordBytes: 20,
@@ -627,6 +639,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     tier: "stepping",
     belowProductionLine: false,
     auxiliary: true,
+    startDate: "2026-12-09",
     bits: 382,
     effectiveSecurityBits: 60,
     coordBytes: 48,
@@ -731,6 +744,53 @@ export const AUXILIARY_CURVES: readonly CurveMetadata[] = ALL_CURVES.filter(
 
 export function isAuxiliaryCurve(id: CurveId): boolean {
   return Boolean(getCurveMeta(id).auxiliary);
+}
+
+/** Returns true if a curve is active on the given UTC date (YYYY-MM-DD), respecting optional `startDate`. */
+export function isCurveActiveOnDate(
+  curveOrId: CurveMetadata | CurveId,
+  utcDate: string = todayUtcDate()
+): boolean {
+  const meta = typeof curveOrId === "string" ? getCurveMeta(curveOrId) : curveOrId;
+  return !meta.startDate || utcDate >= meta.startDate;
+}
+
+/** Earliest valid UTC challenge date for a curve (respecting both drand quicknet genesis and curve `startDate`). */
+export function getCurveMinDate(curveOrId: CurveMetadata | CurveId): string {
+  const meta = typeof curveOrId === "string" ? getCurveMeta(curveOrId) : curveOrId;
+  return meta.startDate && meta.startDate > DRAND_QUICKNET.minContestDate
+    ? meta.startDate
+    : DRAND_QUICKNET.minContestDate;
+}
+
+export function getActiveCurves(utcDate: string = todayUtcDate()): readonly CurveMetadata[] {
+  return ALL_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+}
+
+export function getActivePrimeCurves(utcDate: string = todayUtcDate()): readonly CurveMetadata[] {
+  return PRIME_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+}
+
+export function getActivePairingCurves(utcDate: string = todayUtcDate()): readonly CurveMetadata[] {
+  return PAIRING_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+}
+
+export function getActivePrimeLadderCurves(
+  utcDate: string = todayUtcDate()
+): readonly CurveMetadata[] {
+  return PRIME_LADDER_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+}
+
+export function getActivePairingLadderCurves(
+  utcDate: string = todayUtcDate()
+): readonly CurveMetadata[] {
+  return PAIRING_LADDER_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
+}
+
+export function getActiveAuxiliaryCurves(
+  utcDate: string = todayUtcDate()
+): readonly CurveMetadata[] {
+  return AUXILIARY_CURVES.filter((c) => isCurveActiveOnDate(c, utcDate));
 }
 
 export const DIFFICULTY_ORDER: readonly CurveId[] = [...ALL_CURVES]

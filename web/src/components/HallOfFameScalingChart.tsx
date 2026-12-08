@@ -12,9 +12,10 @@ import {
 } from "@/lib/chartLabelLayout";
 import type { HallOfFameCurveRecord, LeaderboardEntry } from "@/lib/api";
 import {
+  getActivePairingCurves,
+  getActivePrimeCurves,
   getCurveMeta,
-  PAIRING_CURVES,
-  PRIME_CURVES,
+  todayUtcDate,
   type CurveId,
   type CurveTrack,
 } from "@worker/curves";
@@ -129,7 +130,29 @@ export function HallOfFameScalingChart({
   }, [track]);
 
   const isPairing = track === "pairing";
-  const trackCurves = isPairing ? PAIRING_CURVES : PRIME_CURVES;
+  const today = todayUtcDate();
+  const trackCurves = useMemo(
+    () => (isPairing ? getActivePairingCurves(today) : getActivePrimeCurves(today)),
+    [isPairing, today]
+  );
+  const primeProdHorizon = useMemo(() => {
+    const prod = getActivePrimeCurves(today).filter((c) => c.belowProductionLine);
+    const first = prod[0];
+    const last = prod[prod.length - 1];
+    const firstName = first ? shortLabel(first.id) : "Ed25519";
+    const lastName = last ? shortLabel(last.id) : "P-384";
+    const minBits = first?.effectiveSecurityBits ?? 126;
+    const maxBits = last?.effectiveSecurityBits ?? 192;
+    const minYrExp = Math.round(Math.log10(Math.pow(2, minBits) / (RATE_REF_OPS_PER_SEC * SEC_PER_YEAR)));
+    const maxYrExp = Math.round(Math.log10(Math.pow(2, maxBits) / (RATE_REF_OPS_PER_SEC * SEC_PER_YEAR)));
+    const approx = first?.expectedRhoOps.startsWith("~") ? "~" : "";
+    return {
+      arrowRange: `${firstName} → ${lastName}`,
+      proseRange: `${firstName} through ${lastName}`,
+      opsRange: `${approx}2${formatSuperscriptInt(minBits)} – 2${formatSuperscriptInt(maxBits)} ops`,
+      yearsRange: `~10${formatSuperscriptInt(minYrExp)}–10${formatSuperscriptInt(maxYrExp)} yr`,
+    };
+  }, [today]);
 
   const hasComputeData = useMemo(() => {
     for (const meta of trackCurves) {
@@ -1015,7 +1038,7 @@ export function HallOfFameScalingChart({
             <span className="font-editorial italic text-prod-line">Off-chart horizon:</span>{" "}
             {isPairing
               ? "BLS12-381 (~2¹²⁴, ~10¹⁸ yr)"
-              : "Ed25519 through P-521 (2¹²⁶–2²⁶¹ ops, ~10¹⁹–10⁵⁹ yr)"}
+              : `${primeProdHorizon.proseRange} (${primeProdHorizon.opsRange}, ${primeProdHorizon.yearsRange})`}
           </p>
         )}
       </div>
@@ -1337,7 +1360,7 @@ export function HallOfFameScalingChart({
                     fontSize="9.5"
                     fontFamily="Archivo, sans-serif"
                   >
-                    FourQ → P-521
+                    {primeProdHorizon.arrowRange}
                   </text>
                   <text
                     x={w - padR + 18}
@@ -1346,7 +1369,7 @@ export function HallOfFameScalingChart({
                     fontSize="9.5"
                     fontFamily="Archivo, sans-serif"
                   >
-                    ~2¹²² – 2²⁶¹ ops
+                    {primeProdHorizon.opsRange}
                   </text>
                   <text
                     x={w - padR + 18}
@@ -1356,7 +1379,7 @@ export function HallOfFameScalingChart({
                     fontStyle="italic"
                     fontFamily="Newsreader, Georgia, serif"
                   >
-                    ~10¹⁸–10⁵⁹ yr off-chart
+                    {primeProdHorizon.yearsRange} off-chart
                   </text>
                 </>
               )}

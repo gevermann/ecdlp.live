@@ -38,14 +38,14 @@
       property="og:description"
       content="A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381."
     />
-    <meta property="og:image" content="https://ecdlp.live/og-image.png?v=4.7.0" />
-    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png?v=4.7.0" />
+    <meta property="og:image" content="https://ecdlp.live/og-image.png?v=4.8.0" />
+    <meta property="og:image:secure_url" content="https://ecdlp.live/og-image.png?v=4.8.0" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="ecdlp.live daily elliptic-curve challenge ladder across 17 main prime curves (ECDLP-36 through P-521), 11 main pairing-friendly curves (SS-36 through BLS12-381), and 5 auxiliary challenges including FourQ."
+      content="ecdlp.live daily elliptic-curve challenge ladder across prime-field and pairing-friendly curves, from 36-bit browser warm-ups down to the Production Use Line."
     />
 
     <!-- Twitter / X Card -->
@@ -57,10 +57,10 @@
       name="twitter:description"
       content="A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381."
     />
-    <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=4.7.0" />
+    <meta name="twitter:image" content="https://ecdlp.live/og-image.png?v=4.8.0" />
     <meta
       name="twitter:image:alt"
-      content="ecdlp.live daily elliptic-curve challenge ladder across 17 main prime curves (ECDLP-36 through P-521), 11 main pairing-friendly curves (SS-36 through BLS12-381), and 5 auxiliary challenges including FourQ."
+      content="ecdlp.live daily elliptic-curve challenge ladder across prime-field and pairing-friendly curves, from 36-bit browser warm-ups down to the Production Use Line."
     />
 
     <!-- Watchful Canary Bird Icons & Web App Manifest -->
@@ -101,7 +101,7 @@
             "publisher": { "@id": "https://cryptography.consulting/#organization" },
             "image": {
               "@type": "ImageObject",
-              "url": "https://ecdlp.live/og-image.png?v=4.7.0",
+              "url": "https://ecdlp.live/og-image.png?v=4.8.0",
               "width": 1200,
               "height": 630
             }
@@ -121,7 +121,7 @@
             },
             "creator": { "@id": "https://cryptography.consulting/#organization" },
             "description": "A daily elliptic-curve speedrun and live canary tracking how fast prime and pairing-friendly curves can be broken, with live in-browser 36-bit Pollard's rho and Tate pairing MOV solvers.",
-            "screenshot": "https://ecdlp.live/og-image.png?v=4.7.0",
+            "screenshot": "https://ecdlp.live/og-image.png?v=4.8.0",
             "softwareHelp": "https://ecdlp.live/how-it-works"
           },
           {
@@ -133,7 +133,7 @@
                 "name": "What is ecdlp.live?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "ecdlp.live establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels (it does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists). Built by cryptography.consulting, it publishes thirty-three fresh public keys every day at 00:00 UTC across two curated main ladders (17 prime-field curves from ECDLP-36 through P-521 and 11 pairing-friendly curves from SS-36 through BLS12-381) plus 5 auxiliary challenges (ECCp-109, SS-320, SS-384, FourQ over GF((2^127 - 1)^2), and BrainpoolP256r1)."
+                  "text": "ecdlp.live establishes verifiable empirical upper bounds on how long it takes to break elliptic-curve cryptography across security levels (it does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists). Built by cryptography.consulting, it publishes fresh elliptic-curve public keys every day at 00:00 UTC across prime-field and pairing-friendly ladders, from 36-bit browser warm-ups down to the Production Use Line and auxiliary challenges."
                 }
               },
               {
@@ -141,7 +141,7 @@
                 "name": "How are daily public keys derived without anyone knowing the private key?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every curve via IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using the official §8 suites on Ed25519, secp256k1, P-256, P-384, Ed448, P-521, and BLS12-381 G1, §6.7.1 Elligator 2 over GF(p^2) with [392]P cofactor clearing on FourQ, §6.6.2 SSWU on the eleven smaller prime curves, BrainpoolP256r1, MNT4-126, CP3-240, and MNT6-159, and §6.6.1 SVDW on secp144k1 and the nine supersingular and BN curves. No private key is ever generated, stored, or known by the site operator."
+                  "text": "Each day's 00:00 UTC League of Entropy drand quicknet BLS12-381 randomness beacon is mapped directly onto every active curve via IETF RFC 9380 hash_to_curve (derivation version rfc9380-v1), using official §8 suites on standard production curves and RFC 9380 §6 SSWU, SVDW, or Elligator 2 maps with cofactor clearing where h > 1. No private key is ever generated, stored, or known by the site operator."
                 }
               },
               {
@@ -149,7 +149,7 @@
                 "name": "What is the Production Use Line canary?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "The Production Use Line separates educational and legacy curves from the ten load-bearing curves used across modern internet cryptography (Ed25519, secp256k1, P-256, P-384, Ed448, and P-521 on the prime ladder, BN254 and BLS12-381 on the pairing-friendly ladder, plus auxiliary production canaries FourQ and BrainpoolP256r1). Valid signatures at or above 2^60 effective work, below that line, or targeting The Vault enter offline validation before publishing or triggering the site-wide canary breach alert."
+                  "text": "The Production Use Line separates educational and legacy curves from the load-bearing curves used across modern internet cryptography (including Ed25519, secp256k1, P-256, P-384, BN254, and BLS12-381). Valid signatures at or above 2^60 effective work, below that line, or targeting The Vault enter offline validation before publishing or triggering the site-wide canary breach alert."
                 }
               },
               {
@@ -157,7 +157,7 @@
                 "name": "How do competitors prove a break without revealing the private key?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "After recovering scalar d such that Q = [d]G, a solver signs the handle-bound message ecdlp.live|v1|<curve_id>|<round>|<handle> using fixed-width IEEE P1363 low-s ECDSA (SHA-256, SHA-384, or SHA-512), strict RFC 8032 Ed25519 / Ed448, or strict anti-malleable SchnorrQ on FourQ (0 <= S < N, cofactorless prime-subgroup check). The server also enforces per-(curve, round) handle uniqueness and r/R nonce-reuse rejection so duplicate or key-leaking signatures are blocked."
+                  "text": "After recovering scalar d such that Q = [d]G, a solver signs the handle-bound message ecdlp.live|v1|<curve_id>|<round>|<handle> using fixed-width IEEE P1363 low-s ECDSA, strict RFC 8032 EdDSA, or strict Schnorr verification depending on the curve. The server also enforces per-(curve, round) handle uniqueness and r/R nonce-reuse rejection so duplicate or key-leaking signatures are blocked."
                 }
               },
               {
@@ -229,10 +229,10 @@
             A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381.
           </p>
           <p style="font-size:13px;margin:0 0 18px">
-            <a href="/" style="color:var(--ink-primary,#1B1414);font-weight:600;margin-right:16px">Prime curves (17)</a>
-            <a href="/pairings" style="color:var(--accent-oxblood,#6D2222);margin-right:16px">Pairing-friendly curves (11)</a>
+            <a href="/" style="color:var(--ink-primary,#1B1414);font-weight:600;margin-right:16px">Prime curves (<span data-seo-prime-count>12</span>)</a>
+            <a href="/pairings" style="color:var(--accent-oxblood,#6D2222);margin-right:16px">Pairing-friendly curves (<span data-seo-pairing-count>9</span>)</a>
             <a href="/vault" style="color:var(--ink-secondary,#524541);margin-right:16px">The Vault (11)</a>
-            <span style="color:var(--ink-muted,#574A45)">Auxiliary challenges (5)</span>
+            <span style="color:var(--ink-muted,#574A45)">Auxiliary challenges (<span data-seo-aux-count>1</span>)</span>
           </p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums">
             <thead>
@@ -251,29 +251,29 @@
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ecdlp-96" style="color:var(--ink-primary,#1B1414)">ECDLP-96</a></td><td style="padding:6px 8px">Multi-GPU marathon</td><td style="padding:6px 8px">2^48 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/eccp-109" style="color:var(--ink-primary,#1B1414)">ECCp-109</a></td><td style="padding:6px 8px">Certicom 1997 challenge</td><td style="padding:6px 8px">2^54 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp112r1" style="color:var(--ink-primary,#1B1414)">secp112r1</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^56 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/curve125" style="color:var(--ink-primary,#1B1414)">Curve125</a></td><td style="padding:6px 8px">Montgomery / Edwards stepping stone</td><td style="padding:6px 8px">~2^61 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [4]P</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/eccp-131" style="color:var(--ink-primary,#1B1414)">ECCp-131</a></td><td style="padding:6px 8px">Certicom 1997 unsolved challenge</td><td style="padding:6px 8px">2^65 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp144k1" style="color:var(--ink-primary,#1B1414)">secp144k1</a></td><td style="padding:6px 8px">Koblitz GLV stepping stone</td><td style="padding:6px 8px">~2^71 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/curve125" style="color:var(--ink-primary,#1B1414)">Curve125</a></td><td style="padding:6px 8px">Montgomery / Edwards stepping stone</td><td style="padding:6px 8px">~2^61 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [4]P</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/eccp-131" style="color:var(--ink-primary,#1B1414)">ECCp-131</a></td><td style="padding:6px 8px">Certicom 1997 unsolved challenge</td><td style="padding:6px 8px">2^65 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/secp144k1" style="color:var(--ink-primary,#1B1414)">secp144k1</a></td><td style="padding:6px 8px">Koblitz GLV stepping stone</td><td style="padding:6px 8px">~2^71 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p160" style="color:var(--ink-primary,#1B1414)">P-160</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^80 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p192" style="color:var(--ink-primary,#1B1414)">P-192</a></td><td style="padding:6px 8px">Legacy stepping stone</td><td style="padding:6px 8px">2^96 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/fourq" style="color:var(--accent-oxblood,#6D2222)">FourQ</a></td><td style="padding:6px 8px">Auxiliary production canary (GF(p²))</td><td style="padding:6px 8px">~2^122 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.7.1 Elligator 2 + [392]P</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/fourq" style="color:var(--accent-oxblood,#6D2222)">FourQ</a></td><td style="padding:6px 8px">Auxiliary production canary (GF(p²))</td><td style="padding:6px 8px">~2^122 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.7.1 Elligator 2 + [392]P</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ed25519" style="color:var(--accent-oxblood,#6D2222)">Ed25519</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^126 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.5 Elligator 2</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/secp256k1" style="color:var(--accent-oxblood,#6D2222)">secp256k1</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.7 SSWU + 3-isogeny</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p256" style="color:var(--accent-oxblood,#6D2222)">P-256</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/brainpoolp256r1" style="color:var(--accent-oxblood,#6D2222)">BrainpoolP256r1</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/brainpoolp256r1" style="color:var(--accent-oxblood,#6D2222)">BrainpoolP256r1</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^128 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p384" style="color:var(--accent-oxblood,#6D2222)">P-384</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^192 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.3 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ed448" style="color:var(--accent-oxblood,#6D2222)">Ed448 / X448</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^223 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.6 Elligator 2 (SHAKE256)</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/p521" style="color:var(--accent-oxblood,#6D2222)">P-521</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^261 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.4 SSWU (SHA-512)</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/ed448" style="color:var(--accent-oxblood,#6D2222)">Ed448 / X448</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^223 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.6 Elligator 2 (SHAKE256)</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/p521" style="color:var(--accent-oxblood,#6D2222)">P-521</a></td><td style="padding:6px 8px">Production canary</td><td style="padding:6px 8px">2^261 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.4 SSWU (SHA-512)</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-36" style="color:var(--ink-primary,#1B1414)">SS-36</a></td><td style="padding:6px 8px">Pairing warm-up (k=2)</td><td style="padding:6px 8px">2^18 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-52" style="color:var(--ink-primary,#1B1414)">SS-52</a></td><td style="padding:6px 8px">Pairing sprint (k=2)</td><td style="padding:6px 8px">2^26 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-128" style="color:var(--ink-primary,#1B1414)">SS-128</a></td><td style="padding:6px 8px">MOV bottleneck (k=2)</td><td style="padding:6px 8px">~2^34 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-192" style="color:var(--ink-primary,#1B1414)">SS-192</a></td><td style="padding:6px 8px">MOV marathon (k=2)</td><td style="padding:6px 8px">~2^42 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-256" style="color:var(--ink-primary,#1B1414)">SS-256</a></td><td style="padding:6px 8px">256-bit MOV (k=2)</td><td style="padding:6px 8px">~2^49 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/mnt4-126" style="color:var(--ink-primary,#1B1414)">MNT4-126</a></td><td style="padding:6px 8px">Ordinary pairing (k=4)</td><td style="padding:6px 8px">~2^52 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-320" style="color:var(--ink-primary,#1B1414)">SS-320</a></td><td style="padding:6px 8px">320-bit MOV (k=2)</td><td style="padding:6px 8px">~2^55 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/cp3-240" style="color:var(--ink-primary,#1B1414)">CP3-240</a></td><td style="padding:6px 8px">Cocks-Pinch (k=3)</td><td style="padding:6px 8px">~2^57 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [h]P</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/mnt6-159" style="color:var(--ink-primary,#1B1414)">MNT6-159</a></td><td style="padding:6px 8px">Ordinary pairing (k=6)</td><td style="padding:6px 8px">~2^58 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [3]P</td></tr>
-              <tr><td style="padding:6px 8px 6px 0"><a href="/curve/ss-384" style="color:var(--ink-primary,#1B1414)">SS-384</a></td><td style="padding:6px 8px">384-bit MOV (k=2)</td><td style="padding:6px 8px">~2^60 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/ss-320" style="color:var(--ink-primary,#1B1414)">SS-320</a></td><td style="padding:6px 8px">320-bit MOV (k=2)</td><td style="padding:6px 8px">~2^55 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/cp3-240" style="color:var(--ink-primary,#1B1414)">CP3-240</a></td><td style="padding:6px 8px">Cocks-Pinch (k=3)</td><td style="padding:6px 8px">~2^57 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [h]P</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/mnt6-159" style="color:var(--ink-primary,#1B1414)">MNT6-159</a></td><td style="padding:6px 8px">Ordinary pairing (k=6)</td><td style="padding:6px 8px">~2^58 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.2 SSWU + [3]P</td></tr>
+              <tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/ss-384" style="color:var(--ink-primary,#1B1414)">SS-384</a></td><td style="padding:6px 8px">384-bit MOV (k=2)</td><td style="padding:6px 8px">~2^60 NFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn-128" style="color:var(--ink-primary,#1B1414)">BN-128</a></td><td style="padding:6px 8px">Pairing stepping (k=12)</td><td style="padding:6px 8px">2^64 ops</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bn254" style="color:var(--accent-oxblood,#6D2222)">BN254</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^100 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §6.6.1 SVDW</td></tr>
               <tr><td style="padding:6px 8px 6px 0"><a href="/curve/bls12-381" style="color:var(--accent-oxblood,#6D2222)">BLS12-381</a></td><td style="padding:6px 8px">Production pairing canary</td><td style="padding:6px 8px">~2^124 exTNFS</td><td style="padding:6px 0 6px 8px">RFC 9380 §8.8.1 SSWU + 11-isogeny</td></tr>

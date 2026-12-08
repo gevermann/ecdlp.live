@@ -283,19 +283,32 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(challengeNumberForDate("2023-08-24")).toBeNull();
 
     const allUnsolved = ALL_CURVES.filter((c) => !c.browserSolvable).map((c) => c.id);
-    const dropTweet = composeDailyDropTweet({
+    const dropTweetDec8 = composeDailyDropTweet({
       utcDate: "2026-12-08",
       round: 34628212,
       unsolvedCurveIds: allUnsolved,
       publicOrigin: "https://ecdlp.live",
       currentUtcDate: "2026-12-08",
     });
-    expect(dropTweet).toContain("Challenge #3");
-    expect(dropTweet).not.toContain("2026-12-08");
-    expect(dropTweet).not.toMatch(/[—–]/);
-    expect(dropTweet).toContain("10 production canaries");
-    expect(dropTweet).not.toMatch(/sext/i);
-    expect(xWeightedLength(dropTweet)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+    expect(dropTweetDec8).toContain("Challenge #3");
+    expect(dropTweetDec8).not.toContain("2026-12-08");
+    expect(dropTweetDec8).not.toMatch(/[—–]/);
+    expect(dropTweetDec8).toContain("6 production canaries");
+    expect(dropTweetDec8).not.toMatch(/sext/i);
+    expect(xWeightedLength(dropTweetDec8)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+    const dropTweetDec9 = composeDailyDropTweet({
+      utcDate: "2026-12-09",
+      round: 34657012,
+      unsolvedCurveIds: allUnsolved,
+      publicOrigin: "https://ecdlp.live",
+      currentUtcDate: "2026-12-09",
+    });
+    expect(dropTweetDec9).toContain("Challenge #4");
+    expect(dropTweetDec9).not.toContain("2026-12-09");
+    expect(dropTweetDec9).not.toMatch(/[—–]/);
+    expect(dropTweetDec9).toContain("10 production canaries");
+    expect(xWeightedLength(dropTweetDec9)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
 
     // Consecutive 10 days produce 10 distinct daily drop messages, all <=280 chars & zero em-dashes
     const tenDayDrops = new Set<string>();
@@ -828,6 +841,9 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       challengeNum: 50,
       round: 35981812,
       curveCount: ALL_CURVES.length,
+      primeCount: 20,
+      pairingCount: 13,
+      hardestPrimeName: "P-521",
       u6: "Still unbroken: ECCp-109, secp112r1, P-160, P-192, MNT4-126, BN-128 + 6 production canaries.",
       u4: "Still unbroken: ECCp-109, secp112r1, P-160, P-192 +2 more + 6 production canaries.",
       uShort: "12 curves remain unbroken.",

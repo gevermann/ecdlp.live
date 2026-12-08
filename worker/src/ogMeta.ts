@@ -1,8 +1,12 @@
 import packageJson from "../../package.json";
 import {
-  ALL_CURVES,
-  DRAND_QUICKNET,
+  getActiveAuxiliaryCurves,
+  getActiveCurves,
+  getActivePairingLadderCurves,
+  getActivePrimeLadderCurves,
   getCurveMeta,
+  getCurveMinDate,
+  isCurveActiveOnDate,
   isCurveId,
   todayUtcDate,
   validateHandle,
@@ -12,8 +16,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.7.0";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.7.0";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.8.0";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.8.0";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
@@ -46,6 +50,7 @@ export interface ResolveMetaOptions {
   publicOrigin?: string;
   isStaging?: boolean;
   twitterHandle?: string | null;
+  todayDate?: string;
 }
 
 function formatWorkAscii(meta: ReturnType<typeof getCurveMeta>): string {
@@ -88,6 +93,8 @@ export async function resolveRouteMetaTags(
 ): Promise<RouteMetaTags | null> {
   const pathname = url.pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const origin = (opts?.publicOrigin || "https://ecdlp.live").replace(/\/+$/, "");
+  const today = opts?.todayDate ?? todayUtcDate();
+  const activeCurves = getActiveCurves(today);
 
   // 1. Canonical verified proof certificate: /proof/:id
   const proofMatch = pathname.match(/^\/proof\/(\d+)$/);
@@ -163,15 +170,15 @@ export async function resolveRouteMetaTags(
 
   // 3. Per-curve challenge page: /curve/:curveId(?date=YYYY-MM-DD)
   const curveMatch = pathname.match(/^\/curve\/([a-z0-9-]+)$/);
-  if (curveMatch && isCurveId(curveMatch[1])) {
+  if (curveMatch && isCurveId(curveMatch[1]) && isCurveActiveOnDate(curveMatch[1], today)) {
     const curveId = curveMatch[1];
     const meta = getCurveMeta(curveId);
+    const minCurveDate = getCurveMinDate(meta);
     const rawDate = url.searchParams.get("date")?.trim();
-    const today = todayUtcDate();
     const validDate =
       rawDate &&
       /^\d{4}-\d{2}-\d{2}$/.test(rawDate) &&
-      rawDate >= DRAND_QUICKNET.minContestDate &&
+      rawDate >= minCurveDate &&
       rawDate <= today
         ? rawDate
         : null;
@@ -233,7 +240,7 @@ export async function resolveRouteMetaTags(
     return applyEnvironmentMeta(
       {
         title: "Hall of Fame | ecdlp.live",
-        description: `Fastest verified elliptic-curve breaks across all ${ALL_CURVES.length} curves, ranked by elapsed time since challenge published.`,
+        description: `Fastest verified elliptic-curve breaks across all ${activeCurves.length} curves, ranked by elapsed time since challenge published.`,
         canonicalUrl: `${origin}/hall-of-fame`,
         heading: "Hall of Fame: Fastest Verified Breaks",
       },
@@ -272,16 +279,23 @@ export async function resolveRouteMetaTags(
     pathname === "/pairing-friendly" ||
     pathname === "/bls12-381"
   ) {
+    const pairingLadder = getActivePairingLadderCurves(today);
+    const nonProdNames = pairingLadder
+      .filter((c) => !c.belowProductionLine)
+      .map((c) => c.displayName);
+    const allNames = pairingLadder.map((c) => c.displayName);
+    const allNamesFormatted =
+      allNames.length > 1
+        ? `${allNames.slice(0, -1).join(", ")}, and ${allNames[allNames.length - 1]}`
+        : allNames[0] ?? "BLS12-381";
     return applyEnvironmentMeta(
       {
         title: "Pairing-Friendly Curves | ecdlp.live",
-        description:
-          "Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (SS-36 through SS-256, MNT4-126, CP3-240, MNT6-159, BN-128) to BN254 and BLS12-381 canaries on the shared log2 security scale.",
+        description: `Live daily pairing-friendly elliptic-curve challenges from warm-up Tate pairing MOV transfers (${nonProdNames.join(", ")}) to BN254 and BLS12-381 canaries on the shared log2 security scale.`,
         canonicalUrl: `${origin}/pairings`,
         heading: "Pairing-Friendly Elliptic Curves",
         imageUrl: `${origin}${OG_PAIRING_IMAGE_PATH}`,
-        imageAlt:
-          "ecdlp.live pairing-friendly elliptic-curve ladder across 11 main curves: SS-36, SS-52, SS-128, SS-192, SS-256, MNT4-126, CP3-240, MNT6-159, BN-128, BN254, and BLS12-381.",
+        imageAlt: `ecdlp.live pairing-friendly elliptic-curve ladder across ${pairingLadder.length} main curves: ${allNamesFormatted}.`,
       },
       opts
     );
@@ -291,7 +305,7 @@ export async function resolveRouteMetaTags(
     return applyEnvironmentMeta(
       {
         title: "Daily Challenge History | ecdlp.live",
-        description: `Archive of past daily challenges, public keys across all ${ALL_CURVES.length} curves, and verifiable drand randomness beacons.`,
+        description: `Archive of past daily challenges, public keys across all ${activeCurves.length} curves, and verifiable drand randomness beacons.`,
         canonicalUrl: `${origin}/history`,
         heading: "Daily Challenge & drand Beacon History",
       },
@@ -327,7 +341,15 @@ export async function resolveRouteMetaTags(
   }
 
   const rawHandle = (opts?.twitterHandle ?? "").trim().replace(/^@+/, "");
-  if (rawHandle && pathname === "/") {
+  if (pathname === "/") {
+    const primeLadder = getActivePrimeLadderCurves(today);
+    const pairingLadder = getActivePairingLadderCurves(today);
+    const auxCurves = getActiveAuxiliaryCurves(today);
+    const hardestPrime = primeLadder[primeLadder.length - 1]?.displayName ?? "P-384";
+    const auxPart =
+      auxCurves.length > 0
+        ? `, and ${auxCurves.length} auxiliary ${auxCurves.length === 1 ? "challenge" : "challenges"}${isCurveActiveOnDate("fourq", today) ? " including FourQ" : ""}`
+        : "";
     return applyEnvironmentMeta(
       {
         title: "ecdlp.live | Daily Elliptic Curve Speedrun Leaderboard & Canary",
@@ -335,10 +357,12 @@ export async function resolveRouteMetaTags(
           "A daily speedrun and live canary tracking how fast prime and pairing-friendly elliptic curves can actually be broken, from 36-bit browser solvers to TLS, Bitcoin, Ethereum, and BLS12-381.",
         canonicalUrl: `${origin}/`,
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: `ecdlp.live daily elliptic-curve challenge ladder across ${primeLadder.length} main prime curves (ECDLP-36 through ${hardestPrime}), ${pairingLadder.length} main pairing-friendly curves (SS-36 through BLS12-381)${auxPart}.`,
       },
       opts
     );
   }
+  void rawHandle;
 
   return null;
 }
@@ -352,13 +376,47 @@ export async function resolveRouteMetaTags(
 export function rewriteHtmlWithMeta(
   response: Response,
   meta: RouteMetaTags | null,
-  solar?: SolarThemeResolution
+  solar?: SolarThemeResolution,
+  todayDate: string = todayUtcDate()
 ): Response {
   if (typeof HTMLRewriter === "undefined") {
     return response;
   }
 
-  let rewriter = new HTMLRewriter();
+  const activeTotalCount = getActiveCurves(todayDate).length;
+  const activePrimeLadderCount = getActivePrimeLadderCurves(todayDate).length;
+  const activePairingLadderCount = getActivePairingLadderCurves(todayDate).length;
+  const activeAuxCount = getActiveAuxiliaryCurves(todayDate).length;
+
+  let rewriter = new HTMLRewriter()
+    .on("[data-curve-start]", {
+      element(el) {
+        const startDate = el.getAttribute("data-curve-start");
+        if (startDate && startDate > todayDate) {
+          el.remove();
+        }
+      },
+    })
+    .on("[data-seo-total-count]", {
+      element(el) {
+        el.setInnerContent(String(activeTotalCount));
+      },
+    })
+    .on("[data-seo-prime-count]", {
+      element(el) {
+        el.setInnerContent(String(activePrimeLadderCount));
+      },
+    })
+    .on("[data-seo-pairing-count]", {
+      element(el) {
+        el.setInnerContent(String(activePairingLadderCount));
+      },
+    })
+    .on("[data-seo-aux-count]", {
+      element(el) {
+        el.setInnerContent(String(activeAuxCount));
+      },
+    });
 
   if (solar) {
     rewriter = rewriter

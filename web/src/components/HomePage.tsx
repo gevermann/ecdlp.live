@@ -25,9 +25,9 @@ import {
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
-  AUXILIARY_CURVES,
-  PAIRING_LADDER_CURVES,
-  PRIME_LADDER_CURVES,
+  getActiveAuxiliaryCurves,
+  getActivePairingLadderCurves,
+  getActivePrimeLadderCurves,
   todayUtcDate,
   type CurveId,
   type CurveTrack,
@@ -130,7 +130,11 @@ export function HomePage({
   );
 
   const isPairing = activeTrack === "pairing";
-  const trackMetaList = isPairing ? PAIRING_LADDER_CURVES : PRIME_LADDER_CURVES;
+  const effectiveDate = overview?.beacon?.utcDate ?? today;
+  const activePrimeLadder = getActivePrimeLadderCurves(effectiveDate);
+  const activePairingLadder = getActivePairingLadderCurves(effectiveDate);
+  const activeAuxiliary = getActiveAuxiliaryCurves(effectiveDate);
+  const trackMetaList = isPairing ? activePairingLadder : activePrimeLadder;
   const skeletonAboveCount = trackMetaList.filter((c) => !c.belowProductionLine).length;
   const skeletonBelowCount = trackMetaList.filter((c) => c.belowProductionLine).length;
 
@@ -207,7 +211,7 @@ export function HomePage({
 
         <div className="relative flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] leading-[1.35] text-ink-muted">
           <span className="font-medium text-ink">
-            {formatReadableUtcDate(today)}
+            {formatReadableUtcDate(effectiveDate)}
           </span>
 
           {overview && (
@@ -244,7 +248,7 @@ export function HomePage({
           >
             <span>Prime curves</span>
             <span className="text-xs text-ink-muted tabular">
-              ({PRIME_LADDER_CURVES.length})
+              ({activePrimeLadder.length})
             </span>
           </Link>
 
@@ -262,7 +266,7 @@ export function HomePage({
           >
             <span>Pairing-friendly</span>
             <span className="text-xs text-ink-muted tabular">
-              ({PAIRING_LADDER_CURVES.length})
+              ({activePairingLadder.length})
             </span>
           </Link>
         </div>
@@ -374,7 +378,7 @@ export function HomePage({
             const byId = new Map<CurveId, CurveOverviewItem>(
               overview.curves.map((c) => [c.id, c])
             );
-            const auxItems = AUXILIARY_CURVES.map((m) => byId.get(m.id)).filter(
+            const auxItems = activeAuxiliary.map((m) => byId.get(m.id)).filter(
               (c): c is CurveOverviewItem => Boolean(c)
             );
             if (auxItems.length === 0) return null;
@@ -390,6 +394,19 @@ export function HomePage({
             const isExpanded = auxOpen || auxBreachedCanaryCount > 0;
             const auxLegacy = auxItems.filter((c) => !c.belowProductionLine);
             const auxCanaries = auxItems.filter((c) => c.belowProductionLine);
+            const auxNameList = [...auxCanaries, ...auxLegacy]
+              .map((c) => CURVE_PRESENTATION[c.id].curveName)
+              .join(", ");
+            const auxCountLabel = `${auxItems.length} ${auxItems.length === 1 ? "curve" : "curves"}`;
+            const auxCanaryNames = auxCanaries.map((c) => CURVE_PRESENTATION[c.id].curveName);
+            const auxCanarySentence =
+              auxCanaryNames.length > 0
+                ? ` ${
+                    auxCanaryNames.length === 1
+                      ? `${auxCanaryNames[0]} sits`
+                      : `${auxCanaryNames.slice(0, -1).join(", ")} and ${auxCanaryNames[auxCanaryNames.length - 1]} sit`
+                  } below the production canary line and enter offline validation before publishing.`
+                : "";
 
             const renderAuxRow = (curve: CurveOverviewItem) => {
               const p = CURVE_PRESENTATION[curve.id];
@@ -542,7 +559,7 @@ export function HomePage({
                       ·
                     </span>
                     <span className="text-[11.5px] text-ink-muted truncate">
-                      FourQ, BrainpoolP256r1, ECCp-109, SS-320, SS-384
+                      {auxNameList}
                     </span>
                   </span>
                   <span
@@ -561,8 +578,8 @@ export function HomePage({
                         : auxPendingCount > 0
                           ? `${auxPendingCount} pending`
                           : auxSolvedCount > 0
-                            ? `${auxItems.length} curves · ${auxSolvedCount} broken`
-                            : `${auxItems.length} curves`}
+                            ? `${auxCountLabel} · ${auxSolvedCount} broken`
+                            : auxCountLabel}
                     </span>
                     {isExpanded ? (
                       <ChevronUp className="h-3.5 w-3.5" />
@@ -579,8 +596,7 @@ export function HomePage({
                   >
                     <p className="px-3 sm:px-3.5 text-[11.5px] leading-relaxed text-ink-muted">
                       Additional live daily challenges outside the main incremental ladders.
-                      FourQ and BrainpoolP256r1 sit below the production canary line and enter
-                      offline validation before publishing.
+                      {auxCanarySentence}
                     </p>
                     <ul className="space-y-[2px]">
                       {auxLegacy.map((curve) => renderAuxRow(curve))}

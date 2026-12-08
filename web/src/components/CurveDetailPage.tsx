@@ -16,8 +16,9 @@ import {
 import { cn, formatDurationMs, formatReadableUtcDate, formatSolveCount } from "@/lib/format";
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import {
-  DRAND_QUICKNET,
   getCurveMeta,
+  getCurveMinDate,
+  isCurveActiveOnDate,
   isCurveId,
   todayUtcDate,
   type CurveId,
@@ -160,21 +161,24 @@ export function CurveDetailPage({
   const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   const todayDate = todayUtcDate();
-  const rawDate = searchParams.get("date")?.trim();
-  const utcDate =
-    rawDate &&
-    /^\d{4}-\d{2}-\d{2}$/.test(rawDate) &&
-    rawDate >= DRAND_QUICKNET.minContestDate &&
-    rawDate <= todayDate
-      ? rawDate
-      : todayDate;
-
   const validCurveId =
-    rawCurveId && isCurveId(rawCurveId.toLowerCase())
+    rawCurveId &&
+    isCurveId(rawCurveId.toLowerCase()) &&
+    isCurveActiveOnDate(rawCurveId.toLowerCase() as CurveId, todayDate)
       ? (rawCurveId.toLowerCase() as CurveId)
       : null;
 
   const curveId: CurveId = validCurveId ?? "ecdlp-36";
+  const minCurveDate = getCurveMinDate(curveId);
+
+  const rawDate = searchParams.get("date")?.trim();
+  const utcDate =
+    rawDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(rawDate) &&
+    rawDate >= minCurveDate &&
+    rawDate <= todayDate
+      ? rawDate
+      : todayDate;
 
   const onDateChange = useCallback(
     (nextDate: string) => {
@@ -231,7 +235,7 @@ export function CurveDetailPage({
     const next = new Date(Date.UTC(y, m - 1, d + daysDelta))
       .toISOString()
       .slice(0, 10);
-    if (next < DRAND_QUICKNET.minContestDate || next > todayDate) return;
+    if (next < minCurveDate || next > todayDate) return;
     onDateChange(next);
   }
 
@@ -373,7 +377,7 @@ export function CurveDetailPage({
           <button
             type="button"
             onClick={() => shiftUtcDate(-1)}
-            disabled={utcDate <= DRAND_QUICKNET.minContestDate}
+            disabled={utcDate <= minCurveDate}
             aria-label="Previous UTC day"
             className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-[2px] text-ink-secondary hover:bg-linen/70 hover:text-ink disabled:opacity-35 cursor-pointer transition-colors"
           >
@@ -395,7 +399,7 @@ export function CurveDetailPage({
               type="date"
               aria-label="Challenge UTC date"
               value={utcDate}
-              min={DRAND_QUICKNET.minContestDate}
+              min={minCurveDate}
               max={todayDate}
               onChange={(e) => {
                 if (e.target.value) onDateChange(e.target.value);

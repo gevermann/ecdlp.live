@@ -43,95 +43,73 @@ import {
 } from "@/lib/api";
 import { Sup } from "@/components/MathText";
 import { yearsToCrackBitcoinExp } from "@/lib/humanCopy";
-import { canonicalMessage, HEX_INPUT_REGEX, validateHandle, type CurveId } from "@worker/curves";
+import {
+  canonicalMessage,
+  getActivePairingLadderCurves,
+  getActivePrimeLadderCurves,
+  getCurveMeta,
+  HEX_INPUT_REGEX,
+  isCurveActiveOnDate,
+  validateHandle,
+  type CurveId,
+} from "@worker/curves";
 import type { DerivedPublicKey } from "@worker/crypto";
 
-const NEXT_RUNG_LINKS: Partial<
-  Record<CurveId, { to: string; label: string; secondary?: { to: string; label: string } }>
-> = {
-  "ecdlp-36": {
-    to: "/curve/ecdlp-52",
-    label: "Next: ECDLP-52 (~8s in browser)",
-    secondary: { to: "/curve/ss-36", label: "or SS-36 (pairing track)" },
-  },
-  "ecdlp-52": {
-    to: "/curve/ecdlp-64",
-    label: "Next: ECDLP-64 (Rust CLI)",
-  },
-  "ecdlp-64": {
-    to: "/curve/ecdlp-80",
-    label: "Next: ECDLP-80",
-  },
-  "ecdlp-80": {
-    to: "/curve/ecdlp-96",
-    label: "Next: ECDLP-96",
-  },
-  "ecdlp-96": {
-    to: "/curve/secp112r1",
-    label: "Next: secp112r1",
-    secondary: { to: "/curve/eccp-109", label: "or ECCp-109 (auxiliary)" },
-  },
-  "eccp-109": {
-    to: "/curve/secp112r1",
-    label: "Next: secp112r1",
-  },
-  secp112r1: {
-    to: "/curve/curve125",
-    label: "Next: Curve125",
-  },
-  curve125: {
-    to: "/curve/eccp-131",
-    label: "Next: ECCp-131",
-  },
-  "eccp-131": {
-    to: "/curve/secp144k1",
-    label: "Next: secp144k1",
-  },
-  secp144k1: {
-    to: "/curve/p160",
-    label: "Next: P-160",
-  },
-  "ss-36": {
-    to: "/curve/ss-52",
-    label: "Next: SS-52 (~10s in browser)",
-  },
-  "ss-52": {
-    to: "/curve/ss-128",
-    label: "Next: SS-128",
-  },
-  "ss-128": {
-    to: "/curve/ss-192",
-    label: "Next: SS-192",
-  },
-  "ss-192": {
-    to: "/curve/ss-256",
-    label: "Next: SS-256",
-  },
-  "ss-256": {
-    to: "/curve/mnt4-126",
-    label: "Next: MNT4-126",
-  },
-  "mnt4-126": {
-    to: "/curve/cp3-240",
-    label: "Next: CP3-240",
-  },
-  "cp3-240": {
-    to: "/curve/mnt6-159",
-    label: "Next: MNT6-159",
-  },
-  "mnt6-159": {
-    to: "/curve/bn-128",
-    label: "Next: BN-128",
-  },
-  "ss-320": {
-    to: "/curve/ss-384",
-    label: "Next: SS-384",
-  },
-  "ss-384": {
-    to: "/curve/bn-128",
-    label: "Next: BN-128",
-  },
-};
+interface NextRungLink {
+  to: string;
+  label: string;
+  secondary?: { to: string; label: string };
+}
+
+function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink | undefined {
+  if (curveId === "ecdlp-36") {
+    return {
+      to: "/curve/ecdlp-52",
+      label: "Next: ECDLP-52 (~8s in browser)",
+      secondary: { to: "/curve/ss-36", label: "or SS-36 (pairing track)" },
+    };
+  }
+  if (curveId === "ecdlp-52") {
+    return { to: "/curve/ecdlp-64", label: "Next: ECDLP-64 (Rust CLI)" };
+  }
+  if (curveId === "ss-36") {
+    return { to: "/curve/ss-52", label: "Next: SS-52 (~10s in browser)" };
+  }
+  if (curveId === "eccp-109") {
+    return { to: "/curve/secp112r1", label: "Next: secp112r1" };
+  }
+  if (curveId === "ss-320") {
+    return isCurveActiveOnDate("ss-384", todayDate)
+      ? { to: "/curve/ss-384", label: "Next: SS-384" }
+      : { to: "/curve/bn-128", label: "Next: BN-128" };
+  }
+  if (curveId === "ss-384") {
+    return { to: "/curve/bn-128", label: "Next: BN-128" };
+  }
+  if (curveId === "ecdlp-96") {
+    return {
+      to: "/curve/secp112r1",
+      label: "Next: secp112r1",
+      secondary: isCurveActiveOnDate("eccp-109", todayDate)
+        ? { to: "/curve/eccp-109", label: "or ECCp-109 (auxiliary)" }
+        : undefined,
+    };
+  }
+  const meta = getCurveMeta(curveId);
+  if (meta.belowProductionLine || meta.auxiliary) return undefined;
+  const ladder =
+    meta.track === "pairing"
+      ? getActivePairingLadderCurves(todayDate)
+      : getActivePrimeLadderCurves(todayDate);
+  const idx = ladder.findIndex((c) => c.id === curveId);
+  if (idx < 0 || idx + 1 >= ladder.length) return undefined;
+  const next = ladder[idx + 1];
+  if (next.belowProductionLine) return undefined;
+  return {
+    to: `/curve/${next.id}`,
+    label: `Next: ${next.displayName}`,
+  };
+}
 
 interface ChallengeBenchProps {
   curve: CurveOverviewItem & { publicKey: DerivedPublicKey };
@@ -462,7 +440,7 @@ export function ChallengeBench({
     curve.id === "ecdlp-64" ||
     curve.id === "ss-36" ||
     curve.id === "ss-52";
-  const nextRung = NEXT_RUNG_LINKS[curve.id];
+  const nextRung = resolveNextRungLink(curve.id, todayDate);
 
   function renderConflictNotice() {
     if (!submitConflict) return null;

@@ -1,0 +1,428 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { bytesToHex } from "@noble/hashes/utils";
+import {
+  ALL_CURVES,
+  canonicalMessage,
+  dailyAnchorForDate,
+  DRAND_QUICKNET,
+  getActiveAuxiliaryCurves,
+  getActiveCurves,
+  getActivePairingLadderCurves,
+  getActivePrimeLadderCurves,
+  getCurveMinDate,
+  isCurveActiveOnDate,
+  type CurveId,
+} from "./curves";
+import {
+  encodeFourQFieldElem,
+  encodeFourQPoint,
+  FOURQ_G,
+  FOURQ_N,
+  fourQScalarMulRaw,
+  signSchnorrQWithScalar,
+} from "./fourq";
+import { createApp, runDailyScheduledMaintenance } from "./index";
+import { resolveRouteMetaTags } from "./ogMeta";
+import { createSqliteTestD1 } from "./testD1";
+
+const SCHEDULED_2026_12_09_IDS: readonly CurveId[] = [
+  "curve125",
+  "eccp-131",
+  "secp144k1",
+  "fourq",
+  "brainpoolp256r1",
+  "ed448",
+  "p521",
+  "ss-320",
+  "cp3-240",
+  "mnt6-159",
+  "ss-384",
+];
+
+function seedBeacon(rawDb: ReturnType<typeof createSqliteTestD1>["rawDb"], utcDate: string) {
+  const anchor = dailyAnchorForDate(utcDate);
+  const randHex = "a5".repeat(32);
+  const sigHex = "b7".repeat(48);
+  rawDb
+    .prepare(
+      `INSERT OR IGNORE INTO beacons (round, utc_date, beacon_time_sec, randomness_hex, signature_hex, verified_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(anchor.round, anchor.utcDate, anchor.beaconTimeSec, randHex, sigHex, anchor.beaconTimeSec * 1000);
+  return { ...anchor, randomnessHex: randHex, signatureHex: sigHex };
+}
+
+describe("Curve startDate scheduling & automatic midnight UTC rollover", () => {
+  it("marks exactly the 11 new curves with startDate 2026-12-09 and partitions 22 active on Dec 8 -> 33 on Dec 9", () => {
+    const scheduled = ALL_CURVES.filter((c) => c.startDate === "2026-12-09").map((c) => c.id);
+    expect(scheduled).toEqual(SCHEDULED_2026_12_09_IDS);
+
+    expect(getActiveCurves("2026-12-08")).toHaveLength(22);
+    expect(getActivePrimeLadderCurves("2026-12-08")).toHaveLength(12);
+    expect(getActivePairingLadderCurves("2026-12-08")).toHaveLength(9);
+    expect(getActiveAuxiliaryCurves("2026-12-08").map((c) => c.id)).toEqual(["eccp-109"]);
+
+    expect(getActiveCurves("2026-12-09")).toHaveLength(33);
+    expect(getActivePrimeLadderCurves("2026-12-09")).toHaveLength(17);
+    expect(getActivePairingLadderCurves("2026-12-09")).toHaveLength(11);
+    expect(getActiveAuxiliaryCurves("2026-12-09")).toHaveLength(5);
+
+    for (const id of SCHEDULED_2026_12_09_IDS) {
+      expect(isCurveActiveOnDate(id, "2026-12-08")).toBe(false);
+      expect(isCurveActiveOnDate(id, "2026-12-09")).toBe(true);
+      expect(getCurveMinDate(id)).toBe("2026-12-09");
+    }
+    expect(getCurveMinDate("ecdlp-36")).toBe(DRAND_QUICKNET.minContestDate);
+    expect(getCurveMinDate("eccp-109")).toBe(DRAND_QUICKNET.minContestDate);
+  });
+
+  it("completely hides all 11 scheduled curves across every API, SEO route, and SSR meta at 2026-12-08T23:59:59Z", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    const dec8 = seedBeacon(rawDb, "2026-12-08");
+    const preMidnightMs = Date.parse("2026-12-08T23:59:59Z");
+
+    const app = createApp({ nowFn: () => preMidnightMs });
+    const env = { DB: d1, ENVIRONMENT: "production", PUBLIC_ORIGIN: "https://ecdlp.live" };
+
+    // 1. /api/health
+    const healthRes = await app.fetch(new Request("https://ecdlp.live/api/health"), env);
+    expect(healthRes.status).toBe(200);
+    const health = (await healthRes.json()) as { curveCount: number; utcDate: string };
+    expect(health.utcDate).toBe("2026-12-08");
+    expect(health.curveCount).toBe(22);
+
+    // 2. /api/overview
+    const ovRes = await app.fetch(new Request("https://ecdlp.live/api/overview"), env);
+    expect(ovRes.status).toBe(200);
+    const ov = (await ovRes.json()) as { curves: Array<{ id: CurveId }> };
+    expect(ov.curves).toHaveLength(22);
+    for (const id of SCHEDULED_2026_12_09_IDS) {
+      expect(ov.curves.some((c) => c.id === id)).toBe(false);
+    }
+
+    // 3. /api/hall-of-fame
+    const hofRes = await app.fetch(new Request("https://ecdlp.live/api/hall-of-fame"), env);
+    expect(hofRes.status).toBe(200);
+    const hof = (await hofRes.json()) as {
+      totals: { totalCurves: number };
+      curveRecords: Array<{ curveId: CurveId }>;
+    };
+    expect(hof.totals.totalCurves).toBe(22);
+    expect(hof.curveRecords).toHaveLength(22);
+    for (const id of SCHEDULED_2026_12_09_IDS) {
+      expect(hof.curveRecords.some((r) => r.curveId === id)).toBe(false);
+    }
+
+    // 4. /api/history materializes ONLY 22 curves for 2026-12-08
+    const histRes = await app.fetch(
+      new Request("https://ecdlp.live/api/history?end=2026-12-08&days=1"),
+      env
+    );
+    expect(histRes.status).toBe(200);
+    const hist = (await histRes.json()) as {
+      days: Array<{ utcDate: string; challenges: Array<{ curveId: CurveId }> }>;
+    };
+    expect(hist.days).toHaveLength(1);
+    expect(hist.days[0].challenges).toHaveLength(22);
+    const matCount = rawDb
+      .prepare("SELECT COUNT(*) AS cnt FROM daily_challenges WHERE round = ?")
+      .get(dec8.round) as { cnt: number };
+    expect(matCount.cnt).toBe(22);
+
+    // 5. /api/curve/:id returns 404 for every scheduled curve
+    for (const id of SCHEDULED_2026_12_09_IDS) {
+      const r = await app.fetch(new Request(`https://ecdlp.live/api/curve/${id}`), env);
+      expect(r.status, `/api/curve/${id} on Dec 8`).toBe(404);
+    }
+
+    // 6. /api/leaderboard rejects scheduled curve filter
+    const lbRes = await app.fetch(
+      new Request("https://ecdlp.live/api/leaderboard?curve=fourq"),
+      env
+    );
+    expect(lbRes.status).toBe(400);
+
+    // 7. POST /api/verify and POST /api/submissions reject scheduled curves before startDate
+    for (const id of ["fourq", "curve125", "cp3-240"] as const) {
+      const vRes = await app.fetch(
+        new Request("https://ecdlp.live/api/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: id,
+            round: dec8.round,
+            handle: "early_bird",
+            signature_hex: "00".repeat(32),
+          }),
+        }),
+        env
+      );
+      expect(vRes.status, `/api/verify ${id} on Dec 8`).toBe(400);
+
+      const sRes = await app.fetch(
+        new Request("https://ecdlp.live/api/submissions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            curve_id: id,
+            round: dec8.round,
+            handle: "early_bird",
+            signature_hex: "00".repeat(32),
+          }),
+        }),
+        env
+      );
+      expect(sRes.status, `/api/submissions ${id} on Dec 8`).toBe(400);
+    }
+
+    // 8. Dynamic /sitemap.xml, /llms.txt, /llms-full.txt omit all 11 scheduled curves & clamp s-maxage to midnight
+    const forbiddenTokens = [
+      "curve125",
+      "Curve125",
+      "eccp-131",
+      "ECCp-131",
+      "secp144k1",
+      "fourq",
+      "FourQ",
+      "SchnorrQ",
+      "brainpoolp256r1",
+      "BrainpoolP256r1",
+      "ed448",
+      "Ed448",
+      "p521",
+      "P-521",
+      "ss-320",
+      "SS-320",
+      "cp3-240",
+      "CP3-240",
+      "mnt6-159",
+      "MNT6-159",
+      "ss-384",
+      "SS-384",
+    ];
+    for (const crawlPath of ["/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
+      const res = await app.fetch(new Request(`https://ecdlp.live${crawlPath}`), env);
+      expect(res.status, crawlPath).toBe(200);
+      expect(res.headers.get("cache-control")).toContain("s-maxage=1");
+      const text = await res.text();
+      expect(text).not.toContain("—");
+      for (const tok of forbiddenTokens) {
+        expect(text, `${crawlPath} on Dec 8 leaked '${tok}'`).not.toContain(tok);
+      }
+    }
+
+    // 9. SSR route meta hides scheduled curves on Dec 8
+    expect(
+      await resolveRouteMetaTags(new URL("https://ecdlp.live/curve/fourq"), d1, {
+        todayDate: "2026-12-08",
+      })
+    ).toBeNull();
+    const homeMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/"), d1, {
+      todayDate: "2026-12-08",
+    });
+    expect(homeMeta?.imageAlt).toContain("12 main prime curves");
+    expect(homeMeta?.imageAlt).toContain("9 main pairing-friendly curves");
+    expect(homeMeta?.imageAlt).not.toContain("FourQ");
+    expect(homeMeta?.imageAlt).not.toContain("P-521");
+
+    const pairMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/pairings"), d1, {
+      todayDate: "2026-12-08",
+    });
+    expect(pairMeta?.description).not.toContain("CP3-240");
+    expect(pairMeta?.description).not.toContain("MNT6-159");
+    expect(pairMeta?.imageAlt).toContain("9 main curves");
+
+    // 10. Static web/index.html has data-curve-start="2026-12-09" on all 11 scheduled <tr> rows
+    // and zero scheduled curve names outside those gated rows
+    const indexHtml = fs.readFileSync(
+      path.resolve(__dirname, "../../web/index.html"),
+      "utf8"
+    );
+    for (const id of SCHEDULED_2026_12_09_IDS) {
+      expect(
+        indexHtml,
+        `web/index.html must tag /curve/${id} row with data-curve-start="2026-12-09"`
+      ).toContain(`<tr data-curve-start="2026-12-09"><td style="padding:6px 8px 6px 0"><a href="/curve/${id}"`);
+    }
+    const strippedHtml = indexHtml.replace(
+      /<tr data-curve-start="2026-12-09">[\s\S]*?<\/tr>/g,
+      ""
+    );
+    for (const tok of forbiddenTokens) {
+      expect(strippedHtml, `web/index.html leaked '${tok}' outside gated <tr>`).not.toContain(tok);
+    }
+  });
+
+  it("automatically activates all 33 curves at 2026-12-09T00:00:01Z while permanently blocking pre-startDate rounds", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    const dec8 = seedBeacon(rawDb, "2026-12-08");
+    const dec9 = seedBeacon(rawDb, "2026-12-09");
+    const afterMidnightMs = Date.parse("2026-12-09T00:00:01Z");
+
+    // Inject known FourQ test scalar so we can test a real valid SchnorrQ submission on Dec 9 vs Dec 8
+    const testScalar = 0x123456789abcdef123456789abcdef123456789an % FOURQ_N;
+    const testPt = fourQScalarMulRaw(FOURQ_G, testScalar);
+    const testFourQPks = {
+      curveId: "fourq" as const,
+      round: dec9.round,
+      counter: 0,
+      compressedHex: bytesToHex(encodeFourQPoint(testPt)),
+      uncompressedHex: null,
+      xHex: bytesToHex(encodeFourQFieldElem(testPt.x)),
+      yHex: bytesToHex(encodeFourQFieldElem(testPt.y)),
+      x25519UHex: null,
+    };
+
+    const app = createApp({
+      nowFn: () => afterMidnightMs,
+      derivePublicKeyFn: (curveId, round) => {
+        if (curveId === "fourq") return { ...testFourQPks, round };
+        throw new Error(`unexpected derive for ${curveId}`);
+      },
+    });
+    const prodApp = createApp({ nowFn: () => afterMidnightMs });
+    const env = { DB: d1, ENVIRONMENT: "production", PUBLIC_ORIGIN: "https://ecdlp.live" };
+
+    // 1. /api/health automatically jumps to 33
+    const health = (await (
+      await prodApp.fetch(new Request("https://ecdlp.live/api/health"), env)
+    ).json()) as { curveCount: number; utcDate: string };
+    expect(health.utcDate).toBe("2026-12-09");
+    expect(health.curveCount).toBe(33);
+
+    // 2. /api/overview returns 33 curves for Dec 9, but still only 22 curves for historical Dec 8!
+    const ovDec9 = (await (
+      await prodApp.fetch(new Request("https://ecdlp.live/api/overview"), env)
+    ).json()) as { curves: Array<{ id: CurveId; startDate?: string }> };
+    expect(ovDec9.curves).toHaveLength(33);
+    expect(ovDec9.curves.find((c) => c.id === "fourq")?.startDate).toBe("2026-12-09");
+
+    const ovDec8 = (await (
+      await prodApp.fetch(new Request("https://ecdlp.live/api/overview?date=2026-12-08"), env)
+    ).json()) as { curves: Array<{ id: CurveId }> };
+    expect(ovDec8.curves).toHaveLength(22);
+    expect(ovDec8.curves.some((c) => c.id === "fourq")).toBe(false);
+
+    // 3. /api/hall-of-fame returns 33 curves
+    const hof = (await (
+      await prodApp.fetch(new Request("https://ecdlp.live/api/hall-of-fame"), env)
+    ).json()) as { totals: { totalCurves: number }; curveRecords: Array<{ curveId: CurveId }> };
+    expect(hof.totals.totalCurves).toBe(33);
+    expect(hof.curveRecords).toHaveLength(33);
+
+    // 4. /api/history?end=2026-12-09&days=2 shows 33 curves on Dec 9 and 22 curves on Dec 8
+    const hist = (await (
+      await prodApp.fetch(new Request("https://ecdlp.live/api/history?end=2026-12-09&days=2"), env)
+    ).json()) as {
+      days: Array<{ utcDate: string; challenges: Array<{ curveId: CurveId }> }>;
+    };
+    expect(hist.days).toHaveLength(2);
+    expect(hist.days[0].utcDate).toBe("2026-12-09");
+    expect(hist.days[0].challenges).toHaveLength(33);
+    expect(hist.days[1].utcDate).toBe("2026-12-08");
+    expect(hist.days[1].challenges).toHaveLength(22);
+
+    // 5. /api/curve/fourq returns 200 for Dec 9, but 400 for pre-startDate Dec 8!
+    const fourqDec9Res = await prodApp.fetch(
+      new Request("https://ecdlp.live/api/curve/fourq"),
+      env
+    );
+    expect(fourqDec9Res.status).toBe(200);
+
+    const fourqDec8Res = await prodApp.fetch(
+      new Request("https://ecdlp.live/api/curve/fourq?date=2026-12-08"),
+      env
+    );
+    expect(fourqDec8Res.status).toBe(400);
+    const fourqDec8Body = (await fourqDec8Res.json()) as { error: string };
+    expect(fourqDec8Body.error).toContain("2026-12-09 UTC");
+
+    // 6. POST /api/submissions ACCEPTS FourQ on Dec 9 (202 pending_validation) and REJECTS backdated Dec 8 (400)
+    const msgDec8 = new TextEncoder().encode(canonicalMessage("fourq", dec8.round, "backdater"));
+    const sigDec8 = bytesToHex(signSchnorrQWithScalar(testScalar, msgDec8).signatureBytes);
+    const backdatedRes = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "fourq",
+          round: dec8.round,
+          handle: "backdater",
+          signature_hex: sigDec8,
+        }),
+      }),
+      env
+    );
+    expect(backdatedRes.status).toBe(400);
+    const backdatedJson = (await backdatedRes.json()) as { error: string };
+    expect(backdatedJson.error).toContain("2026-12-09 UTC");
+
+    const msgDec9 = new TextEncoder().encode(canonicalMessage("fourq", dec9.round, "launch_day"));
+    const sigDec9 = bytesToHex(signSchnorrQWithScalar(testScalar, msgDec9).signatureBytes);
+    const launchRes = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "fourq",
+          round: dec9.round,
+          handle: "launch_day",
+          signature_hex: sigDec9,
+        }),
+      }),
+      env
+    );
+    expect(launchRes.status).toBe(202);
+
+    // 7. /sitemap.xml, /llms.txt, /llms-full.txt now automatically include all 11 new curves
+    for (const crawlPath of ["/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
+      const res = await prodApp.fetch(new Request(`https://ecdlp.live${crawlPath}`), env);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain("—");
+      for (const id of SCHEDULED_2026_12_09_IDS) {
+        expect(text, `${crawlPath} on Dec 9 must include ${id}`).toContain(id);
+      }
+    }
+
+    // 8. SSR route meta now resolves /curve/fourq and 11-curve pairing ladder
+    const fourqMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/curve/fourq"), d1, {
+      todayDate: "2026-12-09",
+    });
+    expect(fourqMeta?.title).toBe("FourQ | ecdlp.live");
+
+    // 9. Scheduled early-wake cron at 2026-12-08T23:58:00Z targeting 2026-12-09 materializes all 33 curves
+    const { d1: cronD1, rawDb: cronRaw } = createSqliteTestD1({ applyAllMigrations: true });
+    seedBeacon(cronRaw, "2026-12-09");
+    let capturedTweet = "";
+    const cronRes = await runDailyScheduledMaintenance(
+      {
+        DB: cronD1,
+        ENVIRONMENT: "production",
+        PUBLIC_ORIGIN: "https://ecdlp.live",
+        X_POSTING_ENABLED: "true",
+        X_API_KEY: "k",
+        X_API_SECRET: "s",
+        X_ACCESS_TOKEN: "t",
+        X_ACCESS_SECRET: "as",
+      },
+      { scheduledTime: Date.parse("2026-12-08T23:58:00Z"), cron: "58 23 * * *" },
+      {
+        nowFn: () => Date.parse("2026-12-08T23:58:00Z"),
+        sleepFn: async () => {},
+        xFetchFn: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { text?: string };
+          capturedTweet = body.text ?? "";
+          return new Response(JSON.stringify({ data: { id: "tweet-dec9-001" } }), { status: 201 });
+        },
+      }
+    );
+    expect(cronRes.utcDate).toBe("2026-12-09");
+    expect(cronRes.materializedCurves).toBe(33);
+    expect(cronRes.xDropOutcome).toBe("posted");
+    expect(capturedTweet).toContain("Challenge #4");
+    expect(capturedTweet).toContain("10 production canaries");
+  });
+});

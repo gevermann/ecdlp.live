@@ -35,7 +35,7 @@ import {
 import { cn, formatDurationMs, middleTruncate } from "@/lib/format";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import { useProofAudit } from "@/lib/useProofAudit";
-import { ALL_CURVES, type CurveId } from "@worker/curves";
+import { ALL_CURVES, getActiveCurves, isCurveActiveOnDate, todayUtcDate, type CurveId } from "@worker/curves";
 
 const SESSION_KEY = "ecdlp_admin_token";
 
@@ -356,7 +356,7 @@ export function AdminPage() {
             { label: "Unique handles", val: summary?.uniqueHandles ?? 0 },
             { label: "Unique IPs", val: summary?.uniqueIps ?? 0 },
             { label: "Countries", val: summary?.distinctCountries ?? 0 },
-            { label: "Curves broken", val: `${summary?.curvesBroken ?? 0}/${ALL_CURVES.length}` },
+            { label: "Curves broken", val: `${summary?.curvesBroken ?? 0}/${getActiveCurves(todayUtcDate()).length}` },
             { label: "Failed attempts", val: summary?.totalFailedAttempts ?? 0 },
           ].map((tile) => (
             <div key={tile.label}>
@@ -408,21 +408,28 @@ export function AdminPage() {
             >
               all
             </button>
-            {ALL_CURVES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setCurveFilter(c.id)}
-                className={cn(
-                  "cursor-pointer whitespace-nowrap",
-                  curveFilter === c.id
-                    ? "text-oxblood font-medium underline underline-offset-4"
-                    : "text-ink-faint hover:text-ink"
-                )}
-              >
-                {c.displayName.split(" ")[0]}
-              </button>
-            ))}
+            {ALL_CURVES.map((c) => {
+              const upcoming = !isCurveActiveOnDate(c, todayUtcDate());
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCurveFilter(c.id)}
+                  title={upcoming ? `Scheduled to launch ${c.startDate} 00:00 UTC` : undefined}
+                  className={cn(
+                    "cursor-pointer whitespace-nowrap",
+                    curveFilter === c.id
+                      ? "text-oxblood font-medium underline underline-offset-4"
+                      : upcoming
+                        ? "text-ink-faint/60 hover:text-ink"
+                        : "text-ink-faint hover:text-ink"
+                  )}
+                >
+                  {c.displayName.split(" ")[0]}
+                  {upcoming && c.startDate ? ` (${c.startDate.slice(5)})` : ""}
+                </button>
+              );
+            })}
           </div>
 
           <form

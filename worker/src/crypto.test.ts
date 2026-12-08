@@ -1182,7 +1182,7 @@ describe("All 33 curves: real Rust-signed test vectors verified against explicit
   });
 
   it("verifies all 12 curves through stateless POST /api/verify with custom public_key_hex and rejects wrong/invalid keys", async () => {
-    const app = createApp();
+    const app = createApp({ ignoreCurveStartDate: true });
 
     for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {
       const dailyPk = derivePublicKey(v.curveId, v.round, LIVE_BEACON_2026_12_05.randomnessHex);

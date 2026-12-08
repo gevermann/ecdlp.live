@@ -5,11 +5,12 @@ import { ProofLedgerTable } from "@/components/ProofLedgerTable";
 import type { LeaderboardEntry } from "@/lib/api";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import {
-  ALL_CURVES,
+  getActiveCurves,
+  getActivePairingCurves,
+  getActivePrimeCurves,
   getCurveMeta,
   isLedgerFastestOnlyCurve,
-  PAIRING_CURVES,
-  PRIME_CURVES,
+  todayUtcDate,
   type CurveId,
   type CurveTrack,
 } from "@worker/curves";
@@ -37,12 +38,13 @@ export function LeaderboardPanel({
   entries,
   loading,
 }: LeaderboardPanelProps) {
+  const today = todayUtcDate();
   const curvesForTrack =
     track === "pairing"
-      ? PAIRING_CURVES
+      ? getActivePairingCurves(today)
       : track === "prime"
-        ? PRIME_CURVES
-        : ALL_CURVES;
+        ? getActivePrimeCurves(today)
+        : getActiveCurves(today);
 
   return (
     <section className="space-y-4 pt-2">

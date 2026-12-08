@@ -6,11 +6,13 @@ import { EcdlpTutorial } from "@/components/EcdlpTutorial";
 import { Pow2, Sub, Sup } from "@/components/MathText";
 import { cn } from "@/lib/format";
 import {
-  ALL_CURVES,
-  PAIRING_CURVES,
-  PRIME_CURVES,
+  getActiveCurves,
+  getActivePairingCurves,
+  getActivePrimeCurves,
   getWeierstrassBigIntParams,
+  isCurveActiveOnDate,
   RFC9380_SPECS,
+  todayUtcDate,
   type CurveMetadata,
 } from "@worker/curves";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
@@ -40,155 +42,177 @@ interface AlgoEntry {
   notes: ReactNode;
 }
 
-const ALGORITHMS: AlgoEntry[] = [
-  {
-    name: "Exhaustive scan",
-    time: "O(n)",
-    memory: "O(1)",
-    model: "Any curve",
-    notes: (
-      <>
-        Checks G, [2]G, [3]G, … one by one until a point matches Q, taking n/2 additions on
-        average. Works on any curve, but scales linearly with group size and is only practical on
-        tiny toy parameters.
-      </>
-    ),
-  },
-  {
-    name: "Pohlig–Hellman",
-    time: (
-      <>
-        O(∑ e<Sub>i</Sub>(log n + √p<Sub>i</Sub>))
-      </>
-    ),
-    memory: (
-      <>
-        O(1) to O(√p<Sub>max</Sub>)
-      </>
-    ),
-    model: "Composite group order",
-    notes: (
-      <>
-        When the group size n factors into smaller primes, breaks the search into independent
-        discrete logs for each prime-power factor and stitches the results back together with the
-        Chinese Remainder Theorem. That leaves a curve only as strong as its largest prime factor p
-        <Sub>max</Sub>, which is why every challenge on ecdlp.live uses a prime-order subgroup.
-      </>
-    ),
-  },
-  {
-    name: "Baby-Step Giant-Step (BSGS)",
-    time: "O(√n)",
-    memory: "O(√n)",
-    model: "Any curve",
-    notes: (
-      <>
-        Precomputes a lookup table of √n consecutive multiples of G (baby steps), then walks
-        backward from Q in strides of √n (giant steps) until a jump lands in the table. It cuts
-        work from O(n) to O(√n), but runs out of RAM long before compute time becomes the
-        bottleneck.
-      </>
-    ),
-  },
-  {
-    name: "Pollard’s rho",
-    time: "O(√n)",
-    memory: "O(1) · tunable",
-    model: "Any curve",
-    notes: (
-      <>
-        Runs a pseudorandom walk over combinations of G and Q until two paths collide on the same
-        point, using the birthday paradox to match BSGS’s O(√n) time in almost no memory. Clusters
-        parallelize it by storing only rare “distinguished” points (such as x-coordinates ending in
-        k zero bits) to catch collisions, and pairing each point P with its negative −P halves the
-        search space for a √2 speedup.
-      </>
-    ),
-  },
-  {
-    name: "Pollard’s rho + GLV endomorphism",
-    time: "O(√n)",
-    memory: "O(1) · tunable",
-    model: (
-      <>
-        Symmetric y<Sup>2</Sup> = x<Sup>3</Sup> + b curves
-      </>
-    ),
-    notes: (
-      <>
-        Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including secp144k1,
-        secp256k1, BN254, and BLS12-381) have a cheap algebraic symmetry that maps each point to
-        two related multiples. Combined with point negation, every 6 equivalent points collapse
-        into one search state (a √6 ≈ 2.45× speedup). FourQ over 𝔽<Sub>p²</Sub> goes further with
-        two commuting endomorphisms (ψ and φ, 4D GLV-GLS) that collapse 4-point orbits, trimming
-        roughly 1 bit from generic rho without changing its O(√n) scaling.
-      </>
-    ),
-  },
-  {
-    name: "Pollard’s Kangaroo (Lambda)",
-    time: "O(√w)",
-    memory: "O(1) · tunable",
-    model: "Key in a known range",
-    notes: (
-      <>
-        A collision walk for cases where the private key d is already known to sit inside a narrow
-        range of width w ≪ n, cutting work from O(√n) down to O(√w). It does not apply on
-        ecdlp.live because every daily target is drawn uniformly across the entire group.
-      </>
-    ),
-  },
-  {
-    name: "MOV / Frey–Rück pairing transfer",
-    time: "L[1/3, c]",
-    memory: "Sub-exponential",
-    model: "Small embedding degree\u00A0k",
-    notes: (
-      <>
-        Uses a bilinear pairing to translate the curve problem into a finite-field discrete log in{" "}
-        <FieldStar exp="k" />, where sub-exponential sieving algorithms (like the Number Field
-        Sieve) apply. On our supersingular k = 2 curves (SS-128 through SS-384), this shortcut
-        breaks keys vastly faster than running Pollard’s rho on the curve.
-      </>
-    ),
-  },
-  {
-    name: "exTNFS / Special exTNFS",
-    time: "L[1/3, c]",
-    memory: "Sub-exponential",
-    model: "Composite k (MNT6, BN, BLS12)",
-    notes: (
-      <>
-        Stronger variants of the Number Field Sieve (Kim &amp; Barbulescu, 2016) that exploit
-        pairing-friendly curves whose extension degree k factors into coprime parts (such as k = 6
-        or k = 12) and whose primes come from structured polynomials. These attacks cut BN254 from
-        its original ~128-bit target down to ~100 bits and prompted newer curves like BLS12-381 to
-        widen their base prime to 381 bits.
-      </>
-    ),
-  },
-  {
-    name: "Shor’s algorithm",
-    time: (
-      <>
-        O((log n)<Sup>3</Sup>) gates
-      </>
-    ),
-    memory: "O(log n) logical qubits",
-    model: "Fault-tolerant quantum",
-    notes: (
-      <>
-        Uses quantum period-finding to recover d in time polynomial in the key’s bit length,
-        eliminating the exponential scaling that classical attacks face. Logical qubit counts grow
-        linearly with key size (~2,300 logical qubits for a 256-bit curve in standard estimates, or
-        ~1,200 with slower space-saving circuits), before accounting for the much larger physical
-        qubit overhead of quantum error correction.
-      </>
-    ),
-  },
-];
+function buildAlgorithms(today: string): AlgoEntry[] {
+  const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today);
+  const hasFourQ = isCurveActiveOnDate("fourq", today);
+  const hasSs384 = isCurveActiveOnDate("ss-384", today);
+  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
+
+  return [
+    {
+      name: "Exhaustive scan",
+      time: "O(n)",
+      memory: "O(1)",
+      model: "Any curve",
+      notes: (
+        <>
+          Checks G, [2]G, [3]G, … one by one until a point matches Q, taking n/2 additions on
+          average. Works on any curve, but scales linearly with group size and is only practical on
+          tiny toy parameters.
+        </>
+      ),
+    },
+    {
+      name: "Pohlig–Hellman",
+      time: (
+        <>
+          O(∑ e<Sub>i</Sub>(log n + √p<Sub>i</Sub>))
+        </>
+      ),
+      memory: (
+        <>
+          O(1) to O(√p<Sub>max</Sub>)
+        </>
+      ),
+      model: "Composite group order",
+      notes: (
+        <>
+          When the group size n factors into smaller primes, breaks the search into independent
+          discrete logs for each prime-power factor and stitches the results back together with the
+          Chinese Remainder Theorem. That leaves a curve only as strong as its largest prime factor p
+          <Sub>max</Sub>, which is why every challenge on ecdlp.live uses a prime-order subgroup.
+        </>
+      ),
+    },
+    {
+      name: "Baby-Step Giant-Step (BSGS)",
+      time: "O(√n)",
+      memory: "O(√n)",
+      model: "Any curve",
+      notes: (
+        <>
+          Precomputes a lookup table of √n consecutive multiples of G (baby steps), then walks
+          backward from Q in strides of √n (giant steps) until a jump lands in the table. It cuts
+          work from O(n) to O(√n), but runs out of RAM long before compute time becomes the
+          bottleneck.
+        </>
+      ),
+    },
+    {
+      name: "Pollard’s rho",
+      time: "O(√n)",
+      memory: "O(1) · tunable",
+      model: "Any curve",
+      notes: (
+        <>
+          Runs a pseudorandom walk over combinations of G and Q until two paths collide on the same
+          point, using the birthday paradox to match BSGS’s O(√n) time in almost no memory. Clusters
+          parallelize it by storing only rare “distinguished” points (such as x-coordinates ending in
+          k zero bits) to catch collisions, and pairing each point P with its negative −P halves the
+          search space for a √2 speedup.
+        </>
+      ),
+    },
+    {
+      name: "Pollard’s rho + GLV endomorphism",
+      time: "O(√n)",
+      memory: "O(1) · tunable",
+      model: (
+        <>
+          Symmetric y<Sup>2</Sup> = x<Sup>3</Sup> + b curves
+        </>
+      ),
+      notes: (
+        <>
+          Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including{" "}
+          {hasSecp144k1 ? "secp144k1, " : ""}secp256k1, BN254, and BLS12-381) have a cheap algebraic
+          symmetry that maps each point to two related multiples. Combined with point negation,
+          every 6 equivalent points collapse into one search state (a √6 ≈ 2.45× speedup).
+          {hasFourQ && (
+            <>
+              {" "}
+              FourQ over 𝔽<Sub>p²</Sub> goes further with two commuting endomorphisms (ψ and φ, 4D
+              GLV-GLS) that collapse 4-point orbits, trimming roughly 1 bit from generic rho without
+              changing its O(√n) scaling.
+            </>
+          )}
+        </>
+      ),
+    },
+    {
+      name: "Pollard’s Kangaroo (Lambda)",
+      time: "O(√w)",
+      memory: "O(1) · tunable",
+      model: "Key in a known range",
+      notes: (
+        <>
+          A collision walk for cases where the private key d is already known to sit inside a narrow
+          range of width w ≪ n, cutting work from O(√n) down to O(√w). It does not apply on
+          ecdlp.live because every daily target is drawn uniformly across the entire group.
+        </>
+      ),
+    },
+    {
+      name: "MOV / Frey–Rück pairing transfer",
+      time: "L[1/3, c]",
+      memory: "Sub-exponential",
+      model: "Small embedding degree\u00A0k",
+      notes: (
+        <>
+          Uses a bilinear pairing to translate the curve problem into a finite-field discrete log in{" "}
+          <FieldStar exp="k" />, where sub-exponential sieving algorithms (like the Number Field
+          Sieve) apply. On our supersingular k = 2 curves (SS-128 through{" "}
+          {hasSs384 ? "SS-384" : "SS-256"}), this shortcut breaks keys vastly faster than running
+          Pollard’s rho on the curve.
+        </>
+      ),
+    },
+    {
+      name: "exTNFS / Special exTNFS",
+      time: "L[1/3, c]",
+      memory: "Sub-exponential",
+      model: hasMnt6 ? "Composite k (MNT6, BN, BLS12)" : "Composite k (BN, BLS12)",
+      notes: (
+        <>
+          Stronger variants of the Number Field Sieve (Kim &amp; Barbulescu, 2016) that exploit
+          pairing-friendly curves whose extension degree k factors into coprime parts (such as{" "}
+          {hasMnt6 ? "k = 6 or " : ""}k = 12) and whose primes come from structured polynomials.
+          These attacks cut BN254 from its original ~128-bit target down to ~100 bits and prompted
+          newer curves like BLS12-381 to widen their base prime to 381 bits.
+        </>
+      ),
+    },
+    {
+      name: "Shor’s algorithm",
+      time: (
+        <>
+          O((log n)<Sup>3</Sup>) gates
+        </>
+      ),
+      memory: "O(log n) logical qubits",
+      model: "Fault-tolerant quantum",
+      notes: (
+        <>
+          Uses quantum period-finding to recover d in time polynomial in the key’s bit length,
+          eliminating the exponential scaling that classical attacks face. Logical qubit counts grow
+          linearly with key size (~2,300 logical qubits for a 256-bit curve in standard estimates, or
+          ~1,200 with slower space-saving circuits), before accounting for the much larger physical
+          qubit overhead of quantum error correction.
+        </>
+      ),
+    },
+  ];
+}
 
 export function AlgorithmsPage() {
+  const today = todayUtcDate();
+  const activeCurves = getActiveCurves(today);
+  const activePrimeCurves = getActivePrimeCurves(today);
+  const activePairingCurves = getActivePairingCurves(today);
+  const algorithms = buildAlgorithms(today);
+  const hasCp3 = isCurveActiveOnDate("cp3-240", today);
+  const hasMnt6 = isCurveActiveOnDate("mnt6-159", today);
+  const hasSs384 = isCurveActiveOnDate("ss-384", today);
   const renderParameterRows = (curves: readonly CurveMetadata[]) =>
     curves.map((c, idx) => {
       const pres = CURVE_PRESENTATION[c.id];
@@ -319,7 +343,7 @@ export function AlgorithmsPage() {
               Pairing attacks
             </a>
             <a href="#parameters" className="hover:text-oxblood transition-colors">
-              {ALL_CURVES.length}-curve ledger
+              {activeCurves.length}-curve ledger
             </a>
             <Link to="/pairings" className="text-oxblood hover:underline transition-colors">
               Pairing ladder →
@@ -334,7 +358,7 @@ export function AlgorithmsPage() {
           <p className="max-w-[70ch] text-[14px] leading-relaxed text-ink-body">
             Interactive plates for the chord-and-tangent group law, prime-field reduction,
             Pollard’s rho, and Tate pairing MOV transfers, followed by a survey of classical,
-            pairing-reduction, and quantum attacks and the complete {ALL_CURVES.length}-curve domain
+            pairing-reduction, and quantum attacks and the complete {activeCurves.length}-curve domain
             parameter ledger.
           </p>
         </div>
@@ -386,7 +410,7 @@ export function AlgorithmsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-ink/8">
-              {ALGORITHMS.map((a) => (
+              {algorithms.map((a) => (
                 <tr key={a.name} className="align-top hover:bg-linen/30 transition-colors">
                   <td className="py-3.5 pr-4 font-semibold text-ink leading-snug">
                     {a.name}
@@ -506,8 +530,15 @@ export function AlgorithmsPage() {
             infeasible to evaluate. Pairing-friendly families deliberately select a small embedding
             degree <code className="font-mono text-[12px] text-ink">k</code> (
             <code className="font-mono text-[12px] text-ink">k = 2</code> on supersingular curves,{" "}
-            <code className="font-mono text-[12px] text-ink">k = 3</code> on Cocks-Pinch,{" "}
-            <code className="font-mono text-[12px] text-ink">k = 4, 6</code> on MNT4/MNT6,{" "}
+            {hasCp3 && (
+              <>
+                <code className="font-mono text-[12px] text-ink">k = 3</code> on Cocks-Pinch,{" "}
+              </>
+            )}
+            <code className="font-mono text-[12px] text-ink">
+              {hasMnt6 ? "k = 4, 6" : "k = 4"}
+            </code>{" "}
+            on {hasMnt6 ? "MNT4/MNT6" : "MNT4"},{" "}
             <code className="font-mono text-[12px] text-ink">k = 12</code> on BN and BLS12) so an
             efficient bilinear pairing{" "}
             <code className="font-mono text-[12px] text-ink">
@@ -535,7 +566,7 @@ export function AlgorithmsPage() {
                 size={14}
               />
               <Link to="/curve/ss-128" className="hover:text-oxblood transition-colors">
-                SS-128 → SS-384
+                SS-128 → {hasSs384 ? "SS-384" : "SS-256"}
               </Link>
               <span className="font-mono text-[11px] font-normal text-ink-muted">(k = 2)</span>
             </div>
@@ -617,12 +648,12 @@ export function AlgorithmsPage() {
         </div>
       </section>
 
-      {/* Complete 32-Curve Domain Parameter Ledger */}
+      {/* Complete Domain Parameter Ledger */}
       <section id="parameters" className="space-y-6 scroll-mt-20">
         <div className="max-w-[70ch] space-y-2">
           <div aria-hidden="true" className="h-[1.5px] w-12 bg-ink/32 mb-3.5" />
           <h2 className="font-editorial text-[24px] sm:text-[27px] font-medium tracking-[-0.015em] text-ink leading-tight">
-            {ALL_CURVES.length}-curve domain parameters &amp; RFC 9380 suites
+            {activeCurves.length}-curve domain parameters &amp; RFC 9380 suites
           </h2>
           <p className="text-xs text-ink-muted">
             Every daily challenge key is derived deterministically from the 00:00 UTC drand quicknet
@@ -633,7 +664,7 @@ export function AlgorithmsPage() {
         <div className="space-y-9">
           <div className="space-y-2">
             <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
-              Prime-field curves ({PRIME_CURVES.length})
+              Prime-field curves ({activePrimeCurves.length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full md:table-fixed text-left border-collapse text-xs">
@@ -646,14 +677,14 @@ export function AlgorithmsPage() {
                     <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
                   </tr>
                 </thead>
-                <tbody>{renderParameterRows(PRIME_CURVES)}</tbody>
+                <tbody>{renderParameterRows(activePrimeCurves)}</tbody>
               </table>
             </div>
           </div>
 
           <div className="space-y-2">
             <h3 className="font-editorial italic text-[15px] font-medium text-ink-secondary">
-              Pairing-friendly curves ({PAIRING_CURVES.length})
+              Pairing-friendly curves ({activePairingCurves.length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full md:table-fixed text-left border-collapse text-xs">
@@ -666,7 +697,7 @@ export function AlgorithmsPage() {
                     <th className="py-2 pl-3 pr-3 font-medium">Parameters / RFC 9380 suite</th>
                   </tr>
                 </thead>
-                <tbody>{renderParameterRows(PAIRING_CURVES)}</tbody>
+                <tbody>{renderParameterRows(activePairingCurves)}</tbody>
               </table>
             </div>
           </div>

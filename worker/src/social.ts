@@ -2,7 +2,11 @@ import {
   ALL_CURVES,
   dailyAnchorForDate,
   DRAND_QUICKNET,
+  getActiveCurves,
+  getActivePairingCurves,
+  getActivePrimeCurves,
   getCurveMeta,
+  isCurveActiveOnDate,
   OFFLINE_VALIDATION_MIN_SECURITY_BITS,
   todayUtcDate,
   type CurveId,
@@ -428,7 +432,11 @@ export function composeSubmissionTweet(
   return fitTweetCandidates(builder(vars));
 }
 
-function formatUnsolvedLine(unsolvedCurveIds: CurveId[], maxExplicitNames = 6): string {
+function formatUnsolvedLine(
+  unsolvedCurveIds: CurveId[],
+  maxExplicitNames = 6,
+  totalActiveCurves: number = ALL_CURVES.length
+): string {
   const nonProd = unsolvedCurveIds
     .map((id) => getCurveMeta(id))
     .filter((m) => !m.belowProductionLine);
@@ -437,7 +445,7 @@ function formatUnsolvedLine(unsolvedCurveIds: CurveId[], maxExplicitNames = 6): 
     .filter((m) => m.belowProductionLine).length;
 
   if (nonProd.length === 0 && prodCount === 0) {
-    return `All ${ALL_CURVES.length} curves have at least one verified break.`;
+    return `All ${totalActiveCurves} curves have at least one verified break.`;
   }
 
   const shown = nonProd.slice(0, maxExplicitNames).map((m) => m.displayName);
@@ -467,14 +475,24 @@ export function composeDailyDropTweet(opts: {
   const isPrevious = opts.currentUtcDate !== undefined && opts.utcDate !== opts.currentUtcDate;
   const challengeNum = challengeNumberForDate(opts.utcDate);
   const label = formatChallengeLabel(opts.utcDate, isPrevious);
+  const activeCurves = getActiveCurves(opts.utcDate);
+  const activePrime = getActivePrimeCurves(opts.utcDate);
+  const activePairing = getActivePairingCurves(opts.utcDate);
+  const hardestPrimeName = activePrime[activePrime.length - 1]?.displayName ?? "P-384";
+  const activeUnsolved = opts.unsolvedCurveIds.filter((id) =>
+    isCurveActiveOnDate(id, opts.utcDate)
+  );
   const vars = {
     label,
     challengeNum,
     round: opts.round,
-    curveCount: ALL_CURVES.length,
-    u6: formatUnsolvedLine(opts.unsolvedCurveIds, 6),
-    u4: formatUnsolvedLine(opts.unsolvedCurveIds, 4),
-    uShort: `${opts.unsolvedCurveIds.length} curves remain unbroken.`,
+    curveCount: activeCurves.length,
+    primeCount: activePrime.length,
+    pairingCount: activePairing.length,
+    hardestPrimeName,
+    u6: formatUnsolvedLine(activeUnsolved, 6, activeCurves.length),
+    u4: formatUnsolvedLine(activeUnsolved, 4, activeCurves.length),
+    uShort: `${activeUnsolved.length} curves remain unbroken.`,
     origin,
   };
 
@@ -512,14 +530,18 @@ export function composeUpcomingChallengeDraft(opts: {
   const mins = minsUntil % 60;
   const countdown = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   const origin = opts.publicOrigin.replace(/\/+$/, "");
+  const nextActiveCurves = getActiveCurves(nextUtcDate);
+  const nextUnsolved = opts.unsolvedCurveIds.filter((id) =>
+    isCurveActiveOnDate(id, nextUtcDate)
+  );
 
   const vars = {
     label,
     countdown,
     round: nextAnchor.round,
-    curveCount: ALL_CURVES.length,
-    u5: formatUnsolvedLine(opts.unsolvedCurveIds, 5),
-    u3: formatUnsolvedLine(opts.unsolvedCurveIds, 3),
+    curveCount: nextActiveCurves.length,
+    u5: formatUnsolvedLine(nextUnsolved, 5, nextActiveCurves.length),
+    u3: formatUnsolvedLine(nextUnsolved, 3, nextActiveCurves.length),
     origin,
   };
   const idx =
@@ -876,12 +898,17 @@ async function postTweetWithConfiguredAuth(
 /**
  * Returns all non-browser curves that currently have zero verified breaks in `curve_records`.
  */
-export async function getUnsolvedNonBrowserCurves(db: DbClient): Promise<CurveId[]> {
+export async function getUnsolvedNonBrowserCurves(
+  db: DbClient,
+  utcDate: string = todayUtcDate()
+): Promise<CurveId[]> {
   const rows = await db
     .prepare("SELECT curve_id FROM curve_records WHERE total_solves > 0")
     .all<{ curve_id: string }>();
   const solved = new Set((rows.results ?? []).map((r) => r.curve_id));
-  return ALL_CURVES.filter((c) => !c.browserSolvable && !solved.has(c.id)).map((c) => c.id);
+  return getActiveCurves(utcDate)
+    .filter((c) => !c.browserSolvable && !solved.has(c.id))
+    .map((c) => c.id);
 }
 
 /**
@@ -1114,11 +1141,17 @@ export async function maybePostDailyDropToX(
   opts: { utcDate: string; round: number; includeUnsolvedCurveId?: CurveId },
   fetchImpl: typeof fetch = fetch
 ): Promise<XDispatchResult> {
-  const unsolvedSet = new Set(await getUnsolvedNonBrowserCurves(db));
-  if (opts.includeUnsolvedCurveId && !getCurveMeta(opts.includeUnsolvedCurveId).browserSolvable) {
+  const unsolvedSet = new Set(await getUnsolvedNonBrowserCurves(db, opts.utcDate));
+  if (
+    opts.includeUnsolvedCurveId &&
+    isCurveActiveOnDate(opts.includeUnsolvedCurveId, opts.utcDate) &&
+    !getCurveMeta(opts.includeUnsolvedCurveId).browserSolvable
+  ) {
     unsolvedSet.add(opts.includeUnsolvedCurveId);
   }
-  const unsolvedCurveIds = ALL_CURVES.filter((c) => unsolvedSet.has(c.id)).map((c) => c.id);
+  const unsolvedCurveIds = getActiveCurves(opts.utcDate)
+    .filter((c) => unsolvedSet.has(c.id))
+    .map((c) => c.id);
   const text = composeDailyDropTweet({
     utcDate: opts.utcDate,
     round: opts.round,

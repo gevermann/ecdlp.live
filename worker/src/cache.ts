@@ -42,9 +42,10 @@ export function applyImmutableBeaconCache<E extends object>(
  */
 export function applyDatelessDailyBeaconCache<E extends object>(
   c: Context<{ Bindings: E }>,
-  round: number
+  round: number,
+  nowMs: number = Date.now()
 ): void {
-  const sMaxAge = secUntilNextUtcMidnight();
+  const sMaxAge = secUntilNextUtcMidnight(nowMs);
   c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
   c.header("Cache-Tag", `beacon:${round}`);
 }
@@ -56,10 +57,10 @@ export function applyDatelessDailyBeaconCache<E extends object>(
  */
 export function applyMutableApiCache<E extends object>(
   c: Context<{ Bindings: E }>,
-  opts: { isTodayOrDateless: boolean; tags: string[] }
+  opts: { isTodayOrDateless: boolean; tags: string[]; nowMs?: number }
 ): void {
   const sMaxAge = opts.isTodayOrDateless
-    ? Math.min(300, secUntilNextUtcMidnight())
+    ? Math.min(300, secUntilNextUtcMidnight(opts.nowMs))
     : 3600;
   c.header("Cache-Control", `public, max-age=0, s-maxage=${sMaxAge}, must-revalidate`);
   c.header("Cache-Tag", opts.tags.join(", "));
