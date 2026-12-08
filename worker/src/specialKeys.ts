@@ -1,16 +1,17 @@
 import type { CurveId } from "./curves";
 
 export type SpecialKeySlug =
+  | "ppot-bn254-tau"
+  | "drand-loe-default"
+  | "ethereum-kzg-tau"
+  | "github-ssh-ed25519"
   | "satoshi-genesis"
+  | "bitcoin-dormant-whale-31k"
   | "dual-ec-p256"
   | "com-dnssec-ksk"
   | "cloudflare-nimbus2027"
-  | "isrg-root-x2"
   | "digicert-root-g3"
-  | "github-ssh-ed25519"
-  | "ppot-bn254-tau"
-  | "ethereum-kzg-tau"
-  | "drand-loe-default";
+  | "isrg-root-x2";
 
 export type SpecialKeyNature = "operational_key" | "no_private_key";
 
@@ -36,7 +37,94 @@ export interface SpecialKeySpec {
   nativeEncodingValue?: string;
 }
 
+/**
+ * Ordered from easiest to hardest by classical discrete-log difficulty
+ * (BN254 ~2^100 -> BLS12-381 ~2^124 -> Ed25519 2^126 -> secp256k1 2^128 [GLV] -> P-256 2^128 -> P-384 2^192),
+ * and chronologically within each curve tier.
+ */
 export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
+  {
+    slug: "ppot-bn254-tau",
+    name: "Perpetual Powers of Tau [τ]G₁",
+    curveId: "bn254",
+    year: "2022",
+    keyNature: "no_private_key",
+    shortContext: "BN254 Groth16 ceremony toxic-waste commitment (80 rounds)",
+    provenanceSummary:
+      "The first power [τ]G₁ from Ethereum PSE's 80-contribution Perpetual Powers of Tau ceremony (pot28_0080), underpinning Groth16 circuits across Polygon, Semaphore, and Tornado Cash. No honest contributor retained τ.",
+    breachInterpretation:
+      "Proves either a BN254 break (curve or target-field NFS) or total collusion of all 80 ceremony participants.",
+    sourceLabel: "PSE pot28_0080 · ppot_0080_08.ptau · G1[1]",
+    sourceUrl: "https://github.com/privacy-scaling-explorations/perpetualpowersoftau",
+    verifyCommand:
+      "curl -fsS -r 0-255 https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_08.ptau | xxd -p",
+    rawPublicKeyHex:
+      "04163aecdcf5be147d51e37468e14ee9e017226cb5a4ad2a1e084e30dcbe31bb9b0695f3a270d7619a6deb2bd9377cef551e8f8e311b5933a33f51539e58f17f31",
+  },
+  {
+    slug: "drand-loe-default",
+    name: "drand League of Entropy Key",
+    curveId: "bls12-381",
+    year: "2020",
+    keyNature: "operational_key",
+    shortContext: "Threshold randomness beacon group key (BLS12-381 G1)",
+    provenanceSummary:
+      "The distributed threshold public key of the League of Entropy's default drand randomness chain, sister chain to the quicknet beacon that anchors ecdlp.live's daily keys.",
+    breachInterpretation:
+      "Proves either a BLS12-381 discrete-log break or threshold compromise of the League of Entropy beacon.",
+    sourceLabel: "drand chain 8990e7a9…51b2ce · BLS12-381 G1",
+    sourceUrl: "https://drand.love/developer/http-api/",
+    verifyCommand:
+      "curl -fsS https://api.drand.sh/8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce/info | jq -r '.public_key'",
+    rawPublicKeyHex:
+      "868f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
+    nativeEncodingLabel: "IETF / Zcash 48-byte compressed G1",
+    nativeEncodingValue:
+      "868f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
+  },
+  {
+    slug: "ethereum-kzg-tau",
+    name: "Ethereum KZG Ceremony [τ]G₁",
+    curveId: "bls12-381",
+    year: "2023",
+    keyNature: "no_private_key",
+    shortContext: "EIP-4844 proto-danksharding trusted setup (141,416 contributors)",
+    provenanceSummary:
+      "The commitment [τ]G₁ from Ethereum's KZG Summoning Ceremony for EIP-4844 blob commitments, built by 141,416 independent contributors. No single honest participant retained τ.",
+    breachInterpretation:
+      "Proves either a BLS12-381 discrete-log break or compromise of all 141,416 ceremony contributions.",
+    sourceLabel: "ethereum/consensus-specs · trusted_setup_4096.json · g1_monomial[1]",
+    sourceUrl: "https://ceremony.ethereum.org/",
+    verifyCommand:
+      "curl -fsS https://raw.githubusercontent.com/ethereum/consensus-specs/master/presets/mainnet/trusted_setups/trusted_setup_4096.json | jq -r '.g1_monomial[1]'",
+    rawPublicKeyHex:
+      "ad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
+    nativeEncodingLabel: "IETF / Zcash 48-byte compressed G1",
+    nativeEncodingValue:
+      "0xad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
+  },
+  {
+    slug: "github-ssh-ed25519",
+    name: "GitHub SSH Host Key",
+    curveId: "ed25519",
+    year: "2023",
+    keyNature: "operational_key",
+    shortContext: "github.com Ed25519 host identity (rotated March 2023)",
+    provenanceSummary:
+      "The Ed25519 SSH host key serving git@github.com, rotated after GitHub's March 2023 RSA key exposure. A valid signature proves an Ed25519 break or host key compromise.",
+    breachInterpretation:
+      "Proves either an Ed25519 discrete-log break or compromise of GitHub's SSH host key.",
+    sourceLabel: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMq…GKJl",
+    sourceUrl:
+      "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints",
+    verifyCommand:
+      "curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | select(startswith(\"ssh-ed25519\"))'",
+    rawPublicKeyHex:
+      "e32aaa7915ceb9b449d1ba50ea2a28bb1a6e01f90bda245a2d1d87697d18a265",
+    nativeEncodingLabel: "OpenSSH public key",
+    nativeEncodingValue:
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+  },
   {
     slug: "satoshi-genesis",
     name: "Satoshi Genesis Block #0",
@@ -54,6 +142,26 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
       "curl -fsS https://blockstream.info/api/tx/4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b | jq -r '.vout[0].scriptpubkey'",
     rawPublicKeyHex:
       "04678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f",
+  },
+  {
+    slug: "bitcoin-dormant-whale-31k",
+    name: "31,000 BTC Dormant Whale",
+    curveId: "secp256k1",
+    year: "2010",
+    keyNature: "operational_key",
+    shortContext: "Largest dormant whale with an exposed pubkey (12ib7…N1dr, idle since July 2010)",
+    provenanceSummary:
+      "Bitcoin address 12ib7dApVFvg82TXKycWBNpN8kFyiAN1dr holds 31,000 BTC untouched since July 24, 2010. Larger dormant wallets (like the 79,957 BTC Mt. Gox 1Feex address or James Howells' 8,000 BTC landfill drive) have never spent an output, so their raw public keys stay hidden behind a hash. Because this 2010 whale spent four times before going silent, its uncompressed secp256k1 key sits permanently exposed on-chain.",
+    breachInterpretation:
+      "Proves either a secp256k1 discrete-log break or possession of a dormant 2010 whale key holding 31,000 BTC.",
+    sourceLabel: "Bitcoin 12ib7…N1dr · last spend tx 134f4f74…a4a2b8",
+    sourceUrl: "https://blockstream.info/address/12ib7dApVFvg82TXKycWBNpN8kFyiAN1dr",
+    verifyCommand:
+      "curl -fsS https://blockstream.info/api/tx/134f4f74abb354c7e402004e0c4e01c1aa85b10632e5ac26209cb4d695a4a2b8 | jq -r '.vin[0].scriptsig_asm | split(\" \")[-1]'",
+    rawPublicKeyHex:
+      "04d6597d465408e6e11264c116dd98b539740e802dc756d7eb88741696e20dfe7d3588695d2e7ad23cbf0aa056d42afada63036d66a1d9b97070dd6bc0c87ceb0d",
+    nativeEncodingLabel: "Bitcoin P2PKH address (HASH160 of uncompressed Q)",
+    nativeEncodingValue: "12ib7dApVFvg82TXKycWBNpN8kFyiAN1dr",
   },
   {
     slug: "dual-ec-p256",
@@ -116,27 +224,6 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
       "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYjd/jE0EoAhNBbfcNhrTb7F0x10KZK8r2SDjx1GdjJ75hJrHx2OCQ+BXRjXi+czoREN1u0j9cWl8d6OoPMPogQ==",
   },
   {
-    slug: "isrg-root-x2",
-    name: "ISRG Root X2",
-    curveId: "p384",
-    year: "2020",
-    keyNature: "operational_key",
-    shortContext: "Let's Encrypt ECC root certificate authority",
-    provenanceSummary:
-      "Let's Encrypt's P-384 root certificate authority trusted across browsers and operating systems. A valid signature proves a P-384 break or offline root CA key compromise.",
-    breachInterpretation:
-      "Proves either a P-384 discrete-log break or compromise of the ISRG Root X2 CA key.",
-    sourceLabel: "X.509 SHA-256 69:72:9B:8E…CB:14:70",
-    sourceUrl: "https://letsencrypt.org/certificates/",
-    verifyCommand:
-      "curl -fsS https://letsencrypt.org/certs/isrg-root-x2.pem | openssl x509 -pubkey -noout | openssl pkey -pubin -text -noout",
-    rawPublicKeyHex:
-      "04cd9bd59f80830aec094af3164a3e5ccf77acde67050d1d07b6dc16fb5a8b14dbe27160c4ba459511898eea06dff72a161ca4b9c5c532e003e01e8218388bd745d80a6a6ee60077fb02517d22d80a6e9a5b77dff0fa41ec39dc75ca68070c1fea",
-    nativeEncodingLabel: "X.509 certificate SHA-256",
-    nativeEncodingValue:
-      "69:72:9B:8E:15:A8:6E:FC:17:7A:57:AF:B7:17:1D:FC:64:AD:D2:8C:2F:CA:8C:F1:50:7E:34:45:3C:CB:14:70",
-  },
-  {
     slug: "digicert-root-g3",
     name: "DigiCert Global Root G3",
     curveId: "p384",
@@ -158,86 +245,25 @@ export const SPECIAL_KEYS: readonly SpecialKeySpec[] = [
       "31:AD:66:48:F8:10:41:38:C7:38:F3:9E:A4:32:01:33:39:3E:3A:18:CC:02:29:6E:F9:7C:2A:C9:EF:67:31:D0",
   },
   {
-    slug: "github-ssh-ed25519",
-    name: "GitHub SSH Host Key",
-    curveId: "ed25519",
-    year: "2023",
-    keyNature: "operational_key",
-    shortContext: "github.com Ed25519 host identity (rotated March 2023)",
-    provenanceSummary:
-      "The Ed25519 SSH host key serving git@github.com, rotated after GitHub's March 2023 RSA key exposure. A valid signature proves an Ed25519 break or host key compromise.",
-    breachInterpretation:
-      "Proves either an Ed25519 discrete-log break or compromise of GitHub's SSH host key.",
-    sourceLabel: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMq…GKJl",
-    sourceUrl:
-      "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints",
-    verifyCommand:
-      "curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | select(startswith(\"ssh-ed25519\"))'",
-    rawPublicKeyHex:
-      "e32aaa7915ceb9b449d1ba50ea2a28bb1a6e01f90bda245a2d1d87697d18a265",
-    nativeEncodingLabel: "OpenSSH public key",
-    nativeEncodingValue:
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
-  },
-  {
-    slug: "ppot-bn254-tau",
-    name: "Perpetual Powers of Tau [τ]G₁",
-    curveId: "bn254",
-    year: "2022",
-    keyNature: "no_private_key",
-    shortContext: "BN254 Groth16 ceremony toxic-waste commitment (80 rounds)",
-    provenanceSummary:
-      "The first power [τ]G₁ from Ethereum PSE's 80-contribution Perpetual Powers of Tau ceremony (pot28_0080), underpinning Groth16 circuits across Polygon, Semaphore, and Tornado Cash. No honest contributor retained τ.",
-    breachInterpretation:
-      "Proves either a BN254 break (curve or target-field NFS) or total collusion of all 80 ceremony participants.",
-    sourceLabel: "PSE pot28_0080 · ppot_0080_08.ptau · G1[1]",
-    sourceUrl: "https://github.com/privacy-scaling-explorations/perpetualpowersoftau",
-    verifyCommand:
-      "curl -fsS -r 0-255 https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_08.ptau | xxd -p",
-    rawPublicKeyHex:
-      "04163aecdcf5be147d51e37468e14ee9e017226cb5a4ad2a1e084e30dcbe31bb9b0695f3a270d7619a6deb2bd9377cef551e8f8e311b5933a33f51539e58f17f31",
-  },
-  {
-    slug: "ethereum-kzg-tau",
-    name: "Ethereum KZG Ceremony [τ]G₁",
-    curveId: "bls12-381",
-    year: "2023",
-    keyNature: "no_private_key",
-    shortContext: "EIP-4844 proto-danksharding trusted setup (141,416 contributors)",
-    provenanceSummary:
-      "The commitment [τ]G₁ from Ethereum's KZG Summoning Ceremony for EIP-4844 blob commitments, built by 141,416 independent contributors. No single honest participant retained τ.",
-    breachInterpretation:
-      "Proves either a BLS12-381 discrete-log break or compromise of all 141,416 ceremony contributions.",
-    sourceLabel: "ethereum/consensus-specs · trusted_setup_4096.json · g1_monomial[1]",
-    sourceUrl: "https://ceremony.ethereum.org/",
-    verifyCommand:
-      "curl -fsS https://raw.githubusercontent.com/ethereum/consensus-specs/master/presets/mainnet/trusted_setups/trusted_setup_4096.json | jq -r '.g1_monomial[1]'",
-    rawPublicKeyHex:
-      "ad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
-    nativeEncodingLabel: "IETF / Zcash 48-byte compressed G1",
-    nativeEncodingValue:
-      "0xad3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
-  },
-  {
-    slug: "drand-loe-default",
-    name: "drand League of Entropy Key",
-    curveId: "bls12-381",
+    slug: "isrg-root-x2",
+    name: "ISRG Root X2",
+    curveId: "p384",
     year: "2020",
     keyNature: "operational_key",
-    shortContext: "Threshold randomness beacon group key (BLS12-381 G1)",
+    shortContext: "Let's Encrypt ECC root certificate authority",
     provenanceSummary:
-      "The distributed threshold public key of the League of Entropy's default drand randomness chain, sister chain to the quicknet beacon that anchors ecdlp.live's daily keys.",
+      "Let's Encrypt's P-384 root certificate authority trusted across browsers and operating systems. A valid signature proves a P-384 break or offline root CA key compromise.",
     breachInterpretation:
-      "Proves either a BLS12-381 discrete-log break or threshold compromise of the League of Entropy beacon.",
-    sourceLabel: "drand chain 8990e7a9…51b2ce · BLS12-381 G1",
-    sourceUrl: "https://drand.love/developer/http-api/",
+      "Proves either a P-384 discrete-log break or compromise of the ISRG Root X2 CA key.",
+    sourceLabel: "X.509 SHA-256 69:72:9B:8E…CB:14:70",
+    sourceUrl: "https://letsencrypt.org/certificates/",
     verifyCommand:
-      "curl -fsS https://api.drand.sh/8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce/info | jq -r '.public_key'",
+      "curl -fsS https://letsencrypt.org/certs/isrg-root-x2.pem | openssl x509 -pubkey -noout | openssl pkey -pubin -text -noout",
     rawPublicKeyHex:
-      "868f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
-    nativeEncodingLabel: "IETF / Zcash 48-byte compressed G1",
+      "04cd9bd59f80830aec094af3164a3e5ccf77acde67050d1d07b6dc16fb5a8b14dbe27160c4ba459511898eea06dff72a161ca4b9c5c532e003e01e8218388bd745d80a6a6ee60077fb02517d22d80a6e9a5b77dff0fa41ec39dc75ca68070c1fea",
+    nativeEncodingLabel: "X.509 certificate SHA-256",
     nativeEncodingValue:
-      "868f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
+      "69:72:9B:8E:15:A8:6E:FC:17:7A:57:AF:B7:17:1D:FC:64:AD:D2:8C:2F:CA:8C:F1:50:7E:34:45:3C:CB:14:70",
   },
 ] as const;
 

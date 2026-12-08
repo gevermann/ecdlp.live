@@ -255,30 +255,46 @@ function signSpecialMessage(
 }
 
 describe("Famous Public Keys cryptographic catalog & provenance", () => {
-  it("parses and validates all 10 real famous public keys on-curve and in the prime-order subgroup", () => {
-    expect(SPECIAL_KEYS).toHaveLength(10);
+  it("parses, validates, and sorts all 11 real famous public keys in ascending difficulty order", () => {
+    expect(SPECIAL_KEYS).toHaveLength(11);
+
+    const difficultyRank: Record<string, number> = {
+      bn254: 100,
+      "bls12-381": 124,
+      ed25519: 126,
+      secp256k1: 127.8,
+      p256: 128,
+      p384: 192,
+    };
+    for (let i = 1; i < SPECIAL_KEYS.length; i++) {
+      expect(difficultyRank[SPECIAL_KEYS[i].curveId]).toBeGreaterThanOrEqual(
+        difficultyRank[SPECIAL_KEYS[i - 1].curveId]
+      );
+    }
 
     const expectedCompressed: Record<SpecialKeySlug, string> = {
+      "ppot-bn254-tau":
+        "03163aecdcf5be147d51e37468e14ee9e017226cb5a4ad2a1e084e30dcbe31bb9b",
+      "drand-loe-default":
+        "02068f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
+      "ethereum-kzg-tau":
+        "030d3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
+      "github-ssh-ed25519":
+        "e32aaa7915ceb9b449d1ba50ea2a28bb1a6e01f90bda245a2d1d87697d18a265",
       "satoshi-genesis":
         "03678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6",
+      "bitcoin-dormant-whale-31k":
+        "03d6597d465408e6e11264c116dd98b539740e802dc756d7eb88741696e20dfe7d",
       "dual-ec-p256":
         "02c97445f45cdef9f0d3e05e1e585fc297235b82b5be8ff3efca67c59852018192",
       "com-dnssec-ksk":
         "03b71f0465101ddbe2bf0c9455d12fa16c1cda44f4bf1ba2553418ad1f3aa9b069",
       "cloudflare-nimbus2027":
         "0362377f8c4d04a0084d05b7dc361ad36fb174c75d0a64af2bd920e3c7519d8c9e",
-      "isrg-root-x2":
-        "02cd9bd59f80830aec094af3164a3e5ccf77acde67050d1d07b6dc16fb5a8b14dbe27160c4ba459511898eea06dff72a16",
       "digicert-root-g3":
         "02dda7d9bb8ab80bfb0b7f21d2f0bebe73f3335d1abc34eadec69bbcd095f6f0ccd00bba615b51467e9e2d9fee8e630c17",
-      "github-ssh-ed25519":
-        "e32aaa7915ceb9b449d1ba50ea2a28bb1a6e01f90bda245a2d1d87697d18a265",
-      "ppot-bn254-tau":
-        "03163aecdcf5be147d51e37468e14ee9e017226cb5a4ad2a1e084e30dcbe31bb9b",
-      "ethereum-kzg-tau":
-        "030d3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
-      "drand-loe-default":
-        "02068f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
+      "isrg-root-x2":
+        "02cd9bd59f80830aec094af3164a3e5ccf77acde67050d1d07b6dc16fb5a8b14dbe27160c4ba459511898eea06dff72a16",
     };
 
     for (const spec of SPECIAL_KEYS) {
@@ -324,11 +340,12 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     const preBody = (await preOv.json()) as { breachedSpecialKeys: unknown[] };
     expect(preBody.breachedSpecialKeys).toEqual([]);
 
-    // Apply 0016 + 0017 and enforce trigger validation
-    const newlyApplied = applyMigrations("0017");
+    // Apply 0016 + 0017 + 0018 and enforce trigger validation
+    const newlyApplied = applyMigrations("0018");
     expect(newlyApplied).toEqual([
       "0016_add_special_challenges.sql",
       "0017_add_ct_log_special_key.sql",
+      "0018_add_whale_special_key.sql",
     ]);
     expect(() =>
       rawDb
@@ -376,9 +393,10 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       X_ACCESS_SECRET: "as",
     };
 
-    // Representative famous keys across all 6 production curves (including CT log)
+    // Representative famous keys across all 6 production curves (including CT log & 31k BTC whale)
     const sampleSlugs: SpecialKeySlug[] = [
       "satoshi-genesis",
+      "bitcoin-dormant-whale-31k",
       "dual-ec-p256",
       "cloudflare-nimbus2027",
       "isrg-root-x2",
@@ -387,7 +405,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       "ethereum-kzg-tau",
     ];
 
-    // Before any break: /api/special shows all 10 unbroken
+    // Before any break: /api/special shows all 11 unbroken
     const beforeList = await app.fetch(new Request("https://ecdlp.live/api/special"), env);
     expect(beforeList.status).toBe(200);
     const beforeData = (await beforeList.json()) as {
@@ -395,7 +413,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       keys: Array<{ slug: string; solveCount: number }>;
     };
     expect(beforeData.breachedSpecialKeys).toEqual([]);
-    expect(beforeData.keys).toHaveLength(10);
+    expect(beforeData.keys).toHaveLength(11);
 
     for (const slug of sampleSlugs) {
       const spec = SPECIAL_KEYS.find((k) => k.slug === slug)!;
@@ -475,20 +493,20 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     // Wait a tick for waitUntil fire-and-forget email & held X draft promises
     await new Promise((r) => setTimeout(r, 25));
 
-    // X MUST NEVER auto-post; all 7 drafts must be held as `skipped` in x_posts!
+    // X MUST NEVER auto-post; all 8 drafts must be held as `skipped` in x_posts!
     expect(xFetchCalls).toBe(0);
     const heldPosts = rawDb
       .prepare("SELECT kind, status, dedupe_key, error_message FROM x_posts WHERE dedupe_key LIKE 'special_breach:%'")
       .all() as Array<{ kind: string; status: string; dedupe_key: string; error_message: string }>;
-    expect(heldPosts).toHaveLength(7);
+    expect(heldPosts).toHaveLength(8);
     for (const p of heldPosts) {
       expect(p.kind).toBe("canary_breach");
       expect(p.status).toBe("skipped");
       expect(p.error_message).toMatch(/Held for independent offline verification/);
     }
 
-    // Alert emails fired for all 7 breaches
-    expect(sentEmails).toHaveLength(7);
+    // Alert emails fired for all 8 breaches
+    expect(sentEmails).toHaveLength(8);
     expect(sentEmails[0].subject).toContain("FAMOUS KEY BREACHED");
     expect(sentEmails[0].subject).toContain("Satoshi Genesis Block #0");
 
@@ -511,7 +529,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       }>;
     };
     expect(ov.breachedCanaries).toEqual([]);
-    expect(ov.breachedSpecialKeys).toHaveLength(7);
+    expect(ov.breachedSpecialKeys).toHaveLength(8);
     expect(ov.breachedSpecialKeys[0].slug).toBe("satoshi-genesis");
 
     // WatchfulCanary in CanaryMatrix flips upside down when anySpecialBreached is true!
