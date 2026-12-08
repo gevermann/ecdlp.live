@@ -10,7 +10,8 @@
 - [ECDLP Algorithms & Interactive Pollard's Rho](https://ecdlp.live/algorithms): Generic ECDLP algorithms (Brute force, Baby-Step Giant-Step, Pollard's rho, Pollard's Kangaroo, Shor's quantum algorithm), GLV automorphism, and two-front pairing attacks (MOV / Frey-Rück and exTNFS).
 - [drand Beacon History](https://ecdlp.live/history): Historical UTC days with verifiable League of Entropy drand quicknet BLS12-381 beacons and derived daily public keys across both tracks.
 - [Hall of Fame](https://ecdlp.live/hall-of-fame): Fastest verified breaks across every curve (Prime and Pairing-friendly tracks), ranked by elapsed time since challenge published.
-- [Full Technical Reference (Markdown)](https://ecdlp.live/llms-full.txt): Complete self-contained specification of all 24 curves, RFC 9380 suites, wire formats, API endpoints, and offline verification commands.
+- [The Vault: Famous Public Keys](https://ecdlp.live/vault): 11 famous real-world elliptic-curve public keys tracked below the Production Use Line (ordered from easiest to hardest), held for independent offline validation before publishing.
+- [Full Technical Reference (Markdown)](https://ecdlp.live/llms-full.txt): Complete self-contained specification of all 24 curves, The Vault, RFC 9380 suites, wire formats, API endpoints, and offline verification commands.
 
 ## Prime Curve Track (13 Curves)
 
@@ -42,6 +43,20 @@
 - [BN254](https://ecdlp.live/curve/bn254): Production pairing canary (`alt_bn128`, Ethereum EIP-196/197, Groth16; 127-bit curve rho vs. ~2^100 exTNFS).
 - [BLS12-381](https://ecdlp.live/curve/bls12-381): Production pairing canary (381b p, 255b r, 4,569b GF(p^12); ~2^124 SexTNFS; anchors drand quicknet).
 
+## The Vault: Famous Public Keys (11 Real-World Keys)
+
+- [Perpetual Powers of Tau [tau]G1](https://ecdlp.live/vault/ppot-bn254-tau): BN254 (~2^100 NFS), 80-contribution Groth16 trusted setup.
+- [drand League of Entropy Key](https://ecdlp.live/vault/drand-loe-default): BLS12-381 (~2^124 NFS), default drand threshold beacon group key.
+- [Ethereum KZG Ceremony [tau]G1](https://ecdlp.live/vault/ethereum-kzg-tau): BLS12-381 (~2^124 NFS), EIP-4844 trusted setup (141,416 contributors).
+- [GitHub SSH Host Key](https://ecdlp.live/vault/github-ssh-ed25519): Ed25519 (2^126 ops), github.com SSH host identity.
+- [Satoshi Genesis Block #0](https://ecdlp.live/vault/satoshi-genesis): secp256k1 (2^128 ops), Bitcoin Block #0 coinbase pubkey.
+- [31,000 BTC Dormant Whale](https://ecdlp.live/vault/bitcoin-dormant-whale-31k): secp256k1 (2^128 ops), largest unmoved whale with exposed pubkey (`12ib7...N1dr`).
+- [Dual_EC_DRBG point Q](https://ecdlp.live/vault/dual-ec-p256): P-256 (2^128 ops), NIST SP 800-90A suspected kleptographic backdoor point.
+- [.com DNSSEC KSK](https://ecdlp.live/vault/com-dnssec-ksk): P-256 (2^128 ops), Verisign active .com Key Signing Key (tag 19718).
+- [Cloudflare Nimbus2027 CT Log](https://ecdlp.live/vault/cloudflare-nimbus2027): P-256 (2^128 ops), browser-trusted Certificate Transparency log.
+- [DigiCert Global Root G3](https://ecdlp.live/vault/digicert-root-g3): P-384 (2^192 ops), Web PKI ECC root CA.
+- [ISRG Root X2](https://ecdlp.live/vault/isrg-root-x2): P-384 (2^192 ops), Let's Encrypt ECC root CA.
+
 ## Public Read/Verify API & Open Source
 
 - Open-source repository & Rust CLI (`ecdlp-solver`): https://github.com/grittygrease/ecdlp.live
@@ -54,4 +69,6 @@
 - Curve detail JSON: `GET https://ecdlp.live/api/curve/<curve_id>?date=YYYY-MM-DD`
 - Offline proof bundle JSON: `GET https://ecdlp.live/api/proof/<id>/bundle`
 - Stateless signature verifier: `POST https://ecdlp.live/api/verify`
-- Proof submission endpoint: `POST https://ecdlp.live/api/submissions`
+- Proof submission endpoint: `POST https://ecdlp.live/api/submissions` (returns `201` immediately for `<2^60` curves; returns `202 pending_validation` with locked timestamp for `>=2^60` and production canaries)
+- Vault keys status & submissions: `GET https://ecdlp.live/api/special`, `GET https://ecdlp.live/api/special/<slug>`, `POST https://ecdlp.live/api/special/<slug>/verify`, `POST https://ecdlp.live/api/special/<slug>/submissions`
+- Private pending receipt status check: `GET https://ecdlp.live/api/pending-status/<receipt_token>`

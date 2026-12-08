@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import {
   ApiError,
   fetchAnonHandle,
+  fetchPendingStatus,
   fetchSpecialKeyDetail,
   getCachedAnonHandle,
   getSavedCustomHandle,
@@ -28,6 +30,7 @@ import {
   submitSpecialProof,
   type BreachedCanaryAlert,
   type BreachedSpecialKeyAlert,
+  type PendingStatusResponse,
   type SpecialKeyDetailResponse,
   type SpecialSubmitResponse,
 } from "@/lib/api";
@@ -78,6 +81,8 @@ export function FamousKeyDetailPage({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<SpecialSubmitResponse | null>(null);
+  const [receiptPoll, setReceiptPoll] = useState<PendingStatusResponse | null>(null);
+  const [pollingReceipt, setPollingReceipt] = useState<boolean>(false);
 
   // Per-proof inline local verification state
   const [proofChecks, setProofChecks] = useState<
@@ -123,6 +128,7 @@ export function FamousKeyDetailPage({
     setCheckResult(null);
     setSubmitError(null);
     setSubmitSuccess(null);
+    setReceiptPoll(null);
     setProofChecks({});
   }, [validSlug]);
 
@@ -148,7 +154,7 @@ export function FamousKeyDetailPage({
   }, [detail]);
 
   if (!validSlug) {
-    return <Navigate to="/famous" replace />;
+    return <Navigate to="/vault" replace />;
   }
 
   const safeHandle = handle.trim();
@@ -211,6 +217,7 @@ export function FamousKeyDetailPage({
     setSubmitting(true);
     setSubmitError(null);
     setSubmitSuccess(null);
+    setReceiptPoll(null);
     try {
       const res = await submitSpecialProof({
         slug: detail.specialKey.slug,
@@ -229,6 +236,21 @@ export function FamousKeyDetailPage({
       }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePollReceipt(token: string) {
+    setPollingReceipt(true);
+    try {
+      const status = await fetchPendingStatus(token);
+      setReceiptPoll(status);
+      if (status.status !== "pending_validation") {
+        await loadDetail();
+      }
+    } catch {
+      // Keep previous receipt view if polling transiently fails
+    } finally {
+      setPollingReceipt(false);
     }
   }
 
@@ -276,11 +298,11 @@ export function FamousKeyDetailPage({
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 pt-5 sm:px-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <Link
-          to="/famous"
+          to="/vault"
           className="inline-flex items-center gap-1.5 py-1.5 text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to famous public keys</span>
+          <span>Back to the vault</span>
         </Link>
 
         {special && (
@@ -531,13 +553,33 @@ export function FamousKeyDetailPage({
 
           {/* Verified Proofs Section */}
           <section aria-label="Verified proofs" className="space-y-3">
+            {(special.pendingValidationCount ?? 0) > 0 && (
+              <div
+                data-testid="pending-validation-callout"
+                className="border-l-2 border-ochre/70 bg-ochre/[0.06] pl-3.5 pr-3 py-2.5 text-xs space-y-1"
+              >
+                <div className="font-medium text-ochre inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {special.pendingValidationCount === 1
+                      ? "1 submission pending offline validation"
+                      : `${special.pendingValidationCount} submissions pending offline validation`}
+                  </span>
+                </div>
+                <p className="text-ink-body leading-relaxed">
+                  Passed initial server verification with timestamp locked. Held for independent
+                  offline audit before publishing or raising a site-wide canary alert.
+                </p>
+              </div>
+            )}
+
             {detail && detail.entries.length === 0 ? (
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                 <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
                   Verified proofs
                 </h2>
                 <span className="text-ink-muted italic font-editorial">
-                  No validated signature recorded.
+                  No published solution yet.
                 </span>
               </div>
             ) : detail ? (
@@ -814,8 +856,82 @@ export function FamousKeyDetailPage({
                     </div>
                   )}
 
-                  {submitSuccess && (
-                    <div className="rounded-[2px] border border-crimson/40 bg-crimson/8 px-3 py-2.5 text-xs text-crimson space-y-1">
+                  {submitSuccess && submitSuccess.status === "pending_validation" && (
+                    <div
+                      data-testid="pending-receipt"
+                      className="border-l-2 border-ochre/75 bg-ochre/[0.07] pl-3.5 pr-3 py-3 text-xs space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-medium text-ochre inline-flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Receipt #{submitSuccess.receipt.id} · Pending offline validation
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copy(
+                                "receipt",
+                                [
+                                  `ecdlp.live Vault Receipt #${submitSuccess.receipt.id}`,
+                                  `Target: ${special.name} (${special.slug})`,
+                                  `Handle: ${submitSuccess.receipt.handle}`,
+                                  `Locked UTC: ${new Date(submitSuccess.receipt.verifiedAtMs).toISOString()}`,
+                                  `Signature SHA-256: ${submitSuccess.receipt.signatureSha256}`,
+                                  `Status token: ${submitSuccess.receipt.receiptToken}`,
+                                ].join("\n")
+                              )
+                            }
+                            className="editorial-link text-ink-secondary hover:text-oxblood cursor-pointer"
+                          >
+                            {copiedKey === "receipt" ? "Copied receipt" : "Copy receipt"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pollingReceipt}
+                            onClick={() =>
+                              void handlePollReceipt(submitSuccess.receipt.receiptToken)
+                            }
+                            className="editorial-link text-ochre cursor-pointer"
+                          >
+                            {pollingReceipt ? "Checking…" : "Check status"}
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-ink-body leading-relaxed">
+                        Signature passed server verification for {special.name}. Your submission
+                        timestamp (
+                        <span className="font-mono text-ink">
+                          {new Date(submitSuccess.receipt.verifiedAtMs)
+                            .toISOString()
+                            .replace("T", " ")
+                            .slice(0, 19)}{" "}
+                          UTC
+                        </span>
+                        ) is locked. All Vault submissions undergo independent offline verification
+                        before publishing or flipping the global canary.
+                      </p>
+                      <div className="font-mono text-[11px] text-ink-muted">
+                        Fingerprint: {submitSuccess.receipt.signatureSha256.slice(0, 16)}
+                      </div>
+                      {receiptPoll && (
+                        <div className="pt-1 border-t border-ochre/20 text-[11.5px] text-ink-secondary">
+                          Current status:{" "}
+                          <strong className="text-ink">{receiptPoll.status}</strong>
+                          {receiptPoll.status === "approved" && receiptPoll.acceptedSubmissionId && (
+                            <span className="ml-1.5 text-moss">
+                              Published as proof #{receiptPoll.acceptedSubmissionId}.
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {submitSuccess && submitSuccess.status !== "pending_validation" && (
+                    <div className="border-l-2 border-crimson/70 bg-crimson/[0.06] pl-3.5 pr-3 py-2.5 text-xs text-crimson space-y-1">
                       <div className="font-semibold">
                         Proof #{submitSuccess.submission.id} recorded for {special.name}. Global
                         canary flipped.

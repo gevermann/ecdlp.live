@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
-import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, Clock, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChallengeBench } from "@/components/ChallengeBench";
 import { CurveGlyph } from "@/components/CurveGlyph";
@@ -262,12 +262,32 @@ export function CurveDetailPage({
       aria-label="Verified proofs"
       className={cn("space-y-3.5 transition-opacity", isStaleDetail && "opacity-60")}
     >
+      {(detail.curve.pendingValidationCount ?? 0) > 0 && (
+        <div
+          data-testid="pending-validation-callout"
+          className="border-l-2 border-ochre/70 bg-ochre/[0.06] pl-3.5 pr-3 py-2.5 text-xs space-y-1"
+        >
+          <div className="font-medium text-ochre inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {detail.curve.pendingValidationCount === 1
+                ? "1 submission pending offline validation"
+                : `${detail.curve.pendingValidationCount} submissions pending offline validation`}
+            </span>
+          </div>
+          <p className="text-ink-body leading-relaxed">
+            Passed initial server verification with elapsed time locked. Held for independent
+            offline verification before publishing to the ledger.
+          </p>
+        </div>
+      )}
+
       {detail.curve.totalCurveSolves === 0 ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
           <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
             Verified proofs
           </h2>
-          <span className="font-editorial italic text-ink-muted">No verified solution yet.</span>
+          <span className="font-editorial italic text-ink-muted">No published solution yet.</span>
         </div>
       ) : (
         <>

@@ -3,6 +3,7 @@ import {
   dailyAnchorForDate,
   DRAND_QUICKNET,
   getCurveMeta,
+  OFFLINE_VALIDATION_MIN_SECURITY_BITS,
   todayUtcDate,
   type CurveId,
 } from "./curves";
@@ -117,7 +118,7 @@ export const X_DAILY_FIRST_SOLVE_MIN_RECORD_MS = 10 * 60 * 1000;
  * They queue in `x_posts` as `skipped` (held for independent offline bundle verification) so
  * an operator can audit with a separate verifier before clicking "Post now" in /admin.
  */
-export const X_MANUAL_REVIEW_MIN_SECURITY_BITS = 80;
+export const X_MANUAL_REVIEW_MIN_SECURITY_BITS = OFFLINE_VALIDATION_MIN_SECURITY_BITS;
 const OAUTH2_REFRESH_SKEW_MS = 5 * 60 * 1000;
 
 export function requiresManualXReview(curveId: CurveId): boolean {
@@ -1065,7 +1066,7 @@ export function composeSpecialKeyBreachTweet(
   const spec = getSpecialKeySpec(input.slug);
   const meta = getCurveMeta(spec.curveId);
   const origin = publicOrigin.replace(/\/+$/, "");
-  const keyUrl = `${origin}/famous/${spec.slug}`;
+  const keyUrl = `${origin}/vault/${spec.slug}`;
   const candidates = [
     `Canary alert: ${input.handle} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. ${spec.breachInterpretation} Verify offline: ${keyUrl}`,
     `Canary alert: ${input.handle} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. Proof #${input.proofId}: ${keyUrl}`,

@@ -15,6 +15,7 @@ import {
   isBelowProductionLine,
   isCurveId,
   isValidHexInput,
+  requiresOfflineValidation,
   RFC9380_SPECS,
   roundToUtcDateAnchor,
   sanitizeClientMeta,
@@ -25,7 +26,12 @@ import {
 } from "./curves";
 import { resolveRouteMetaTags, rewriteHtmlWithMeta } from "./ogMeta";
 import { resolveSolarThemeFromRequest } from "./solar";
-import { sendSolutionNotificationEmail, sendSpecialKeyBreachEmail, shouldNotifyByEmail } from "./notify";
+import {
+  sendPendingValidationEmail,
+  sendSolutionNotificationEmail,
+  sendSpecialKeyBreachEmail,
+  shouldNotifyByEmail,
+} from "./notify";
 import {
   composeUpcomingChallengeDraft,
   countPostedXPostsLast30Days,
@@ -46,6 +52,7 @@ import {
 import {
   getSpecialKeySpec,
   isSpecialKeySlug,
+  requiresSpecialOfflineValidation,
   specialCanonicalMessage,
   type SpecialKeySlug,
 } from "./specialKeys";
@@ -81,6 +88,19 @@ import {
   recordSpecialSubmission,
 } from "./db/special";
 import { recordVerifiedSubmission } from "./db/submissions";
+import {
+  approvePendingCurveAtomically,
+  approvePendingSpecialAtomically,
+  computePendingSignatureFingerprint,
+  getPendingStatusByToken,
+  getPendingValidationById,
+  listAdminPendingValidations,
+  recordPendingCurveSubmission,
+  recordPendingSpecialSubmission,
+  rejectPendingValidation,
+  type PendingKind,
+  type PendingStatus,
+} from "./db/pending";
 import { deleteSubmissionAtomically, listAdminSubmissions } from "./db/admin";
 import {
   extractSubmitterTelemetry,
@@ -1009,6 +1029,194 @@ export function createApp(options: AppOptions = {}) {
     return c.body(bodyBuf, 200);
   });
 
+  function buildCurveVerificationBundle(params: {
+    id: number;
+    curveId: CurveId;
+    round: number;
+    handle: string;
+    signatureHex: string;
+    verifiedAtMs: number;
+    solveMs: number;
+    computeMs: number | null;
+    clientMeta: string | null;
+    beacon: {
+      round: number;
+      utcDate: string;
+      beaconTimeSec: number;
+      randomnessHex: string;
+      signatureHex: string;
+    };
+    derivedPk: DerivedPublicKey;
+    publicOrigin: string;
+    validation?: {
+      status: PendingStatus;
+      pendingId: number;
+      submittedAtUtc: string;
+      signatureFingerprintSha256: string;
+    };
+  }) {
+    const curveMeta = getCurveMeta(params.curveId);
+    const message = canonicalMessage(params.curveId, params.round, params.handle);
+    const customParams = getWeierstrassBigIntParams(params.curveId);
+    const verifiedIso = new Date(params.verifiedAtMs).toISOString();
+    const h2cSpec = RFC9380_SPECS[params.curveId];
+    const pubkeyEncoding = getPublicKeyEncodingSpec(params.curveId);
+    const bundleFile = params.validation
+      ? `ecdlp-pending-curve-${params.validation.pendingId}-${params.curveId}-${params.handle}.json`
+      : `ecdlp-proof-${params.id}-${params.curveId}-${params.handle}.json`;
+
+    return {
+      schema: "ecdlp.live/offline-verification-bundle/v1",
+      canonicalUrl: params.validation
+        ? `${params.publicOrigin}/curve/${params.curveId}?date=${params.beacon.utcDate}`
+        : `${params.publicOrigin}/proof/${params.id}`,
+      exportedAtUtc: verifiedIso,
+      isProductionCanaryBreach: isBelowProductionLine(params.curveId),
+      ...(params.validation ? { validation: params.validation } : {}),
+      derivation: {
+        version: params.derivedPk.derivationVersion ?? H2C_DERIVATION_VERSION,
+        suiteId: h2cSpec.suiteId,
+        dst: h2cSpec.dst,
+        rfcSection: h2cSpec.rfcSection,
+        hash: h2cSpec.hash,
+        map: h2cSpec.map,
+        L: h2cSpec.L,
+        zSigned: h2cSpec.zSigned,
+      },
+      publicKeyEncoding: pubkeyEncoding,
+      drand: {
+        network: "quicknet",
+        scheme: "bls-unchained-g1-rfc9380",
+        chainHash: DRAND_QUICKNET.chainHash,
+        groupPublicKeyHex: DRAND_QUICKNET.publicKeyHex,
+        round: params.beacon.round,
+        utcDate: params.beacon.utcDate,
+        beaconTimeSec: params.beacon.beaconTimeSec,
+        randomnessHex: params.beacon.randomnessHex,
+        signatureHex: params.beacon.signatureHex,
+      },
+      curve: {
+        id: curveMeta.id,
+        displayName: curveMeta.displayName,
+        alias: curveMeta.alias,
+        bits: curveMeta.bits,
+        sigScheme: curveMeta.sigScheme,
+        parametersHex: customParams
+          ? {
+              p: "0x" + customParams.p.toString(16),
+              a: "0x" + customParams.a.toString(16),
+              b: "0x" + customParams.b.toString(16),
+              n: "0x" + customParams.n.toString(16),
+              gx: "0x" + customParams.gx.toString(16),
+              gy: "0x" + customParams.gy.toString(16),
+            }
+          : "standard-named-curve",
+        derivedPublicKey: params.derivedPk,
+      },
+      proof: {
+        id: params.id,
+        curveId: params.curveId,
+        handle: params.handle,
+        canonicalMessage: message,
+        signatureHex: params.signatureHex,
+        verifiedAtMs: params.verifiedAtMs,
+        verifiedAtUtc: verifiedIso,
+        solveMs: params.solveMs,
+        computeMsSelfReported: params.computeMs ?? null,
+        clientMeta: params.clientMeta,
+      },
+      offlineVerifyCommands: {
+        fetchDrandBeacon: `curl -sS https://api.drand.sh/${DRAND_QUICKNET.chainHash}/public/${params.beacon.round}`,
+        downloadPrebuiltBinaries: "https://github.com/grittygrease/ecdlp.live/releases/latest",
+        installRustCli:
+          "cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver",
+        verifyBundleWithRustCli: `ecdlp-solver verify --bundle ${bundleFile}`,
+        verifyWithRustCli: `ecdlp-solver verify --curve ${params.curveId} --round ${params.round} --randomness ${params.beacon.randomnessHex} --beacon-signature ${params.beacon.signatureHex} --handle ${params.handle} --signature ${params.signatureHex}`,
+      },
+    };
+  }
+
+  function buildSpecialVerificationBundle(params: {
+    id: number;
+    slug: SpecialKeySlug;
+    handle: string;
+    signatureHex: string;
+    publicKeyHex: string;
+    verifiedAtMs: number;
+    clientMeta: string | null;
+    verifiedBy: string | null;
+    publicOrigin: string;
+    validation?: {
+      status: PendingStatus;
+      pendingId: number;
+      submittedAtUtc: string;
+      signatureFingerprintSha256: string;
+    };
+  }) {
+    const spec = getSpecialKeySpec(params.slug);
+    const curveMeta = getCurveMeta(spec.curveId);
+    const publicKey = resolveSpecialPkFn(spec.slug);
+    const message = specialCanonicalMessage(spec.slug, params.handle);
+    const customParams = getWeierstrassBigIntParams(spec.curveId);
+    const pubkeyEncoding = getPublicKeyEncodingSpec(spec.curveId);
+    const verifiedIso = new Date(params.verifiedAtMs).toISOString();
+
+    return {
+      schema: "ecdlp.live/special-verification-bundle/v1",
+      canonicalUrl: `${params.publicOrigin}/vault/${spec.slug}`,
+      exportedAtUtc: verifiedIso,
+      isSpecialKeyBreach: true,
+      isProductionCanaryBreach: true,
+      ...(params.validation ? { validation: params.validation } : {}),
+      publicKeyEncoding: pubkeyEncoding,
+      specialKey: {
+        slug: spec.slug,
+        name: spec.name,
+        year: spec.year,
+        keyNature: spec.keyNature,
+        shortContext: spec.shortContext,
+        provenanceSummary: spec.provenanceSummary,
+        breachInterpretation: spec.breachInterpretation,
+        sourceLabel: spec.sourceLabel,
+        sourceUrl: spec.sourceUrl,
+        verifyCommand: spec.verifyCommand,
+        nativeEncodingLabel: spec.nativeEncodingLabel ?? null,
+        nativeEncodingValue: spec.nativeEncodingValue ?? null,
+      },
+      curve: {
+        id: curveMeta.id,
+        displayName: curveMeta.displayName,
+        alias: curveMeta.alias,
+        bits: curveMeta.bits,
+        sigScheme: curveMeta.sigScheme,
+        parametersHex: customParams
+          ? {
+              p: "0x" + customParams.p.toString(16),
+              a: "0x" + customParams.a.toString(16),
+              b: "0x" + customParams.b.toString(16),
+              n: "0x" + customParams.n.toString(16),
+              gx: "0x" + customParams.gx.toString(16),
+              gy: "0x" + customParams.gy.toString(16),
+            }
+          : "standard-named-curve",
+        publicKey,
+      },
+      proof: {
+        id: params.id,
+        slug: spec.slug,
+        curveId: spec.curveId,
+        handle: params.handle,
+        canonicalMessage: message,
+        signatureHex: params.signatureHex,
+        publicKeyHex: params.publicKeyHex,
+        verifiedAtMs: params.verifiedAtMs,
+        verifiedAtUtc: verifiedIso,
+        clientMeta: params.clientMeta,
+        verifiedBy: params.verifiedBy,
+      },
+    };
+  }
+
   /** Downloadable self-contained Offline Verification Bundle for any confirmed proof */
   app.get("/api/proof/:id/bundle", async (c) => {
     const id = Number(c.req.param("id"));
@@ -1032,82 +1240,29 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const curveId = record.submission.curve_id;
-    const curveMeta = getCurveMeta(curveId);
     const derivedPk =
       challenge ?? derivePkFn(curveId, row.round, beacon.randomness_hex);
-    const message = canonicalMessage(curveId, row.round, row.handle);
-    const customParams = getWeierstrassBigIntParams(curveId);
-
-    const verifiedIso = new Date(row.verified_at_ms).toISOString();
-    const h2cSpec = RFC9380_SPECS[curveId];
-    const pubkeyEncoding = getPublicKeyEncodingSpec(curveId);
     const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
-    const bundle = {
-      schema: "ecdlp.live/offline-verification-bundle/v1",
-      canonicalUrl: `${publicOrigin}/proof/${row.id}`,
-      exportedAtUtc: verifiedIso,
-      isProductionCanaryBreach: isBelowProductionLine(curveId),
-      derivation: {
-        version: derivedPk.derivationVersion ?? H2C_DERIVATION_VERSION,
-        suiteId: h2cSpec.suiteId,
-        dst: h2cSpec.dst,
-        rfcSection: h2cSpec.rfcSection,
-        hash: h2cSpec.hash,
-        map: h2cSpec.map,
-        L: h2cSpec.L,
-        zSigned: h2cSpec.zSigned,
-      },
-      publicKeyEncoding: pubkeyEncoding,
-      drand: {
-        network: "quicknet",
-        scheme: "bls-unchained-g1-rfc9380",
-        chainHash: DRAND_QUICKNET.chainHash,
-        groupPublicKeyHex: DRAND_QUICKNET.publicKeyHex,
+    const bundle = buildCurveVerificationBundle({
+      id: row.id,
+      curveId,
+      round: row.round,
+      handle: row.handle,
+      signatureHex: row.signature_hex,
+      verifiedAtMs: row.verified_at_ms,
+      solveMs: row.solve_ms,
+      computeMs: row.compute_ms ?? null,
+      clientMeta: row.client_meta,
+      beacon: {
         round: beacon.round,
         utcDate: beacon.utc_date,
         beaconTimeSec: beacon.beacon_time_sec,
         randomnessHex: beacon.randomness_hex,
         signatureHex: beacon.signature_hex,
       },
-      curve: {
-        id: curveMeta.id,
-        displayName: curveMeta.displayName,
-        alias: curveMeta.alias,
-        bits: curveMeta.bits,
-        sigScheme: curveMeta.sigScheme,
-        parametersHex: customParams
-          ? {
-              p: "0x" + customParams.p.toString(16),
-              a: "0x" + customParams.a.toString(16),
-              b: "0x" + customParams.b.toString(16),
-              n: "0x" + customParams.n.toString(16),
-              gx: "0x" + customParams.gx.toString(16),
-              gy: "0x" + customParams.gy.toString(16),
-            }
-          : "standard-named-curve",
-        derivedPublicKey: derivedPk,
-      },
-      proof: {
-        id: row.id,
-        curveId,
-        handle: row.handle,
-        canonicalMessage: message,
-        signatureHex: row.signature_hex,
-        verifiedAtMs: row.verified_at_ms,
-        verifiedAtUtc: verifiedIso,
-        solveMs: row.solve_ms,
-        computeMsSelfReported: row.compute_ms ?? null,
-        clientMeta: row.client_meta,
-      },
-      offlineVerifyCommands: {
-        fetchDrandBeacon: `curl -sS https://api.drand.sh/${DRAND_QUICKNET.chainHash}/public/${beacon.round}`,
-        downloadPrebuiltBinaries: "https://github.com/grittygrease/ecdlp.live/releases/latest",
-        installRustCli:
-          "cargo install --git https://github.com/grittygrease/ecdlp.live.git --locked ecdlp-solver",
-        verifyBundleWithRustCli: `ecdlp-solver verify --bundle ecdlp-proof-${row.id}-${curveId}-${row.handle}.json`,
-        verifyWithRustCli: `ecdlp-solver verify --curve ${curveId} --round ${row.round} --randomness ${beacon.randomness_hex} --beacon-signature ${beacon.signature_hex} --handle ${row.handle} --signature ${row.signature_hex}`,
-      },
-    };
+      derivedPk,
+      publicOrigin,
+    });
 
     c.header("Content-Type", "application/json; charset=utf-8");
     c.header(
@@ -1502,11 +1657,173 @@ export function createApp(options: AppOptions = {}) {
         );
       }
 
-      // 5. Single atomic transactional batch (submissions + forensics + rollups + canary_breaches)
+      // 5. Offline validation quarantine for >=60-bit curves & production canaries
       const verifiedAtMs = Date.now();
       const solveMs = Math.max(0, verifiedAtMs - beacon.beaconTimeSec * 1000);
       const telemetry = extractSubmitterTelemetry(c.req.raw);
 
+      if (requiresOfflineValidation(curveRaw)) {
+        const pendingResult = await recordPendingCurveSubmission(c.env.DB, {
+          curveId: curveRaw,
+          round,
+          utcDate: anchor.utcDate,
+          handle,
+          signatureHex: verified.normalizedSignatureHex,
+          publicKeyHex: verified.publicKey.compressedHex,
+          submittedAtMs: verifiedAtMs,
+          solveMs,
+          computeMs,
+          clientMeta,
+          verifiedBy: verified.verifiedBy,
+          telemetry,
+        });
+
+        if (pendingResult.status === "duplicate_handle") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "duplicate_handle"));
+          return c.json(
+            {
+              error: `Handle '${handle}' already has a verified break for ${curveRaw} on ${anchor.utcDate} (round ${round})`,
+              existingId: pendingResult.existingId,
+              existingSolveMs: pendingResult.existingSolveMs,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "duplicate_signature") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "duplicate_signature"));
+          return c.json(
+            {
+              error: `Signature was already recorded for ${curveRaw} on ${anchor.utcDate} (round ${round})`,
+              existingId: pendingResult.existingId,
+              existingSolveMs: pendingResult.existingSolveMs,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "reused_nonce") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "reused_nonce"));
+          return c.json(
+            {
+              error: `Nonce reuse rejected: proof #${pendingResult.existingId} (${pendingResult.existingHandle}) already uses this r/R nonce commitment for ${curveRaw} on ${anchor.utcDate}. Publishing two signatures with the same nonce would expose the private key d to observers; re-sign with a fresh nonce (e.g. RFC 6979 / RFC 8032).`,
+              code: "reused_nonce",
+              existingId: pendingResult.existingId,
+              existingHandle: pendingResult.existingHandle,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "pending_duplicate_handle") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "pending_duplicate_handle"));
+          return c.json(
+            {
+              error: `Handle '${handle}' already has a submission pending offline validation for ${curveRaw} on ${anchor.utcDate} (receipt #${pendingResult.pendingId}).`,
+              code: "pending_duplicate_handle",
+              pendingId: pendingResult.pendingId,
+              existingSolveMs: pendingResult.existingSolveMs,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "pending_duplicate_signature") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "pending_duplicate_signature"));
+          return c.json(
+            {
+              error: `This signature is already queued for offline validation (receipt #${pendingResult.pendingId}).`,
+              code: "pending_duplicate_signature",
+              pendingId: pendingResult.pendingId,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "pending_reused_nonce") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "pending_reused_nonce"));
+          return c.json(
+            {
+              error: `Nonce reuse rejected: pending receipt #${pendingResult.pendingId} already uses this r/R nonce commitment for ${curveRaw} on ${anchor.utcDate}. Re-sign with a fresh nonce (e.g. RFC 6979 / RFC 8032).`,
+              code: "pending_reused_nonce",
+              pendingId: pendingResult.pendingId,
+            },
+            409
+          );
+        }
+
+        console.warn(
+          JSON.stringify({
+            event: "PENDING_VALIDATION",
+            kind: "curve",
+            pendingId: pendingResult.pendingId,
+            curveId: curveRaw,
+            handle,
+            round,
+            utcDate: anchor.utcDate,
+            solveMs,
+            submittedAtMs: verifiedAtMs,
+          })
+        );
+
+        // Refresh anonymous pending count on overview/curve/hof (never touch canary or public proofs)
+        await purgeSubmissionCaches(c, {
+          curveId: curveRaw,
+          round,
+          isProductionBreach: false,
+        });
+
+        const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+        safeWaitUntil(
+          c,
+          sendPendingValidationEmail(
+            c.env.NOTIFY_EMAIL,
+            {
+              pendingId: pendingResult.pendingId,
+              kind: "curve",
+              curveId: curveRaw,
+              specialSlug: null,
+              round,
+              utcDate: anchor.utcDate,
+              handle,
+              submittedAtMs: verifiedAtMs,
+              solveMs,
+              computeMs,
+              clientMeta,
+              country: telemetry.country,
+              colo: telemetry.colo,
+              signatureFingerprintSha256: pendingResult.signatureFingerprintSha256,
+            },
+            {
+              environment: c.env.ENVIRONMENT ?? "production",
+              publicOrigin: notifyOrigin,
+              enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
+              to: c.env.NOTIFY_EMAIL_TO,
+            }
+          )
+        );
+
+        return c.json(
+          {
+            ok: true,
+            status: "pending_validation",
+            receipt: {
+              id: pendingResult.pendingId,
+              kind: "curve",
+              curveId: curveRaw,
+              round,
+              utcDate: anchor.utcDate,
+              handle,
+              verifiedAtMs,
+              solveMs,
+              computeMs,
+              verifiedBy: verified.verifiedBy,
+              signatureSha256: pendingResult.signatureFingerprintSha256,
+              receiptToken: pendingResult.receiptToken,
+            },
+            message:
+              "Signature passed server verification. Your elapsed time and timestamp are locked while undergoing independent offline verification.",
+          },
+          202
+        );
+      }
+
+      // 5b. Instant acceptance (<60-bit curves): single atomic transactional batch
       const writeResult = await recordVerifiedSubmission(c.env.DB, {
         curveId: curveRaw,
         round,
@@ -1724,67 +2041,18 @@ export function createApp(options: AppOptions = {}) {
     }
 
     const spec = getSpecialKeySpec(row.slug);
-    const curveMeta = getCurveMeta(spec.curveId);
-    const publicKey = resolveSpecialPkFn(spec.slug);
-    const message = specialCanonicalMessage(spec.slug, row.handle);
-    const customParams = getWeierstrassBigIntParams(spec.curveId);
-    const pubkeyEncoding = getPublicKeyEncodingSpec(spec.curveId);
-    const verifiedIso = new Date(row.verifiedAtMs).toISOString();
     const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
-
-    const bundle = {
-      schema: "ecdlp.live/special-verification-bundle/v1",
-      canonicalUrl: `${publicOrigin}/famous/${spec.slug}`,
-      exportedAtUtc: verifiedIso,
-      isSpecialKeyBreach: true,
-      isProductionCanaryBreach: true,
-      publicKeyEncoding: pubkeyEncoding,
-      specialKey: {
-        slug: spec.slug,
-        name: spec.name,
-        year: spec.year,
-        keyNature: spec.keyNature,
-        shortContext: spec.shortContext,
-        provenanceSummary: spec.provenanceSummary,
-        breachInterpretation: spec.breachInterpretation,
-        sourceLabel: spec.sourceLabel,
-        sourceUrl: spec.sourceUrl,
-        verifyCommand: spec.verifyCommand,
-        nativeEncodingLabel: spec.nativeEncodingLabel ?? null,
-        nativeEncodingValue: spec.nativeEncodingValue ?? null,
-      },
-      curve: {
-        id: curveMeta.id,
-        displayName: curveMeta.displayName,
-        alias: curveMeta.alias,
-        bits: curveMeta.bits,
-        sigScheme: curveMeta.sigScheme,
-        parametersHex: customParams
-          ? {
-              p: "0x" + customParams.p.toString(16),
-              a: "0x" + customParams.a.toString(16),
-              b: "0x" + customParams.b.toString(16),
-              n: "0x" + customParams.n.toString(16),
-              gx: "0x" + customParams.gx.toString(16),
-              gy: "0x" + customParams.gy.toString(16),
-            }
-          : "standard-named-curve",
-        publicKey,
-      },
-      proof: {
-        id: row.id,
-        slug: row.slug,
-        curveId: row.curveId,
-        handle: row.handle,
-        canonicalMessage: message,
-        signatureHex: row.signatureHex,
-        publicKeyHex: row.publicKeyHex,
-        verifiedAtMs: row.verifiedAtMs,
-        verifiedAtUtc: verifiedIso,
-        clientMeta: row.clientMeta,
-        verifiedBy: row.verifiedBy,
-      },
-    };
+    const bundle = buildSpecialVerificationBundle({
+      id: row.id,
+      slug: row.slug,
+      handle: row.handle,
+      signatureHex: row.signatureHex,
+      publicKeyHex: row.publicKeyHex,
+      verifiedAtMs: row.verifiedAtMs,
+      clientMeta: row.clientMeta,
+      verifiedBy: row.verifiedBy,
+      publicOrigin,
+    });
 
     c.header("Content-Type", "application/json; charset=utf-8");
     c.header(
@@ -2055,6 +2323,153 @@ export function createApp(options: AppOptions = {}) {
       const verifiedAtMs = Date.now();
       const telemetry = extractSubmitterTelemetry(c.req.raw);
 
+      if (requiresSpecialOfflineValidation(slugRaw)) {
+        const pendingResult = await recordPendingSpecialSubmission(c.env.DB, {
+          slug: slugRaw,
+          curveId: spec.curveId,
+          handle,
+          signatureHex: verified.normalizedSignatureHex,
+          publicKeyHex: verified.publicKey.compressedHex,
+          submittedAtMs: verifiedAtMs,
+          clientMeta,
+          verifiedBy: verified.verifiedBy,
+          telemetry,
+        });
+
+        if (pendingResult.status === "duplicate_handle") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_duplicate_handle"));
+          return c.json(
+            {
+              error: `Handle '${handle}' already has a verified signature for ${spec.name}`,
+              existingId: pendingResult.existingId,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "duplicate_signature") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_duplicate_signature"));
+          return c.json(
+            {
+              error: `Signature was already recorded for ${spec.name}`,
+              existingId: pendingResult.existingId,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "reused_nonce") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_reused_nonce"));
+          return c.json(
+            {
+              error: `Nonce reuse rejected: proof #${pendingResult.existingId} (${pendingResult.existingHandle}) already uses this r/R nonce commitment for ${spec.name}. Re-sign with a fresh nonce (e.g. RFC 6979 / RFC 8032).`,
+              code: "reused_nonce",
+              existingId: pendingResult.existingId,
+              existingHandle: pendingResult.existingHandle,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "pending_duplicate_handle") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "pending_duplicate_handle"));
+          return c.json(
+            {
+              error: `Handle '${handle}' already has a submission pending offline validation for ${spec.name} (receipt #${pendingResult.pendingId}).`,
+              code: "pending_duplicate_handle",
+              pendingId: pendingResult.pendingId,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "pending_duplicate_signature") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "pending_duplicate_signature"));
+          return c.json(
+            {
+              error: `This signature is already queued for offline validation for ${spec.name} (receipt #${pendingResult.pendingId}).`,
+              code: "pending_duplicate_signature",
+              pendingId: pendingResult.pendingId,
+            },
+            409
+          );
+        }
+        if (pendingResult.status === "pending_reused_nonce") {
+          safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "pending_reused_nonce"));
+          return c.json(
+            {
+              error: `Nonce reuse rejected: pending receipt #${pendingResult.pendingId} already uses this r/R nonce commitment for ${spec.name}. Re-sign with a fresh nonce (e.g. RFC 6979 / RFC 8032).`,
+              code: "pending_reused_nonce",
+              pendingId: pendingResult.pendingId,
+            },
+            409
+          );
+        }
+
+        console.warn(
+          JSON.stringify({
+            event: "PENDING_VALIDATION",
+            kind: "special",
+            pendingId: pendingResult.pendingId,
+            slug: slugRaw,
+            name: spec.name,
+            curveId: spec.curveId,
+            handle,
+            submittedAtMs: verifiedAtMs,
+          })
+        );
+
+        // Refresh anonymous pending count on /vault and homepage bar (never flip canary)
+        await purgeSpecialSubmissionCaches(c, { slug: slugRaw });
+
+        const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+        safeWaitUntil(
+          c,
+          sendPendingValidationEmail(
+            c.env.NOTIFY_EMAIL,
+            {
+              pendingId: pendingResult.pendingId,
+              kind: "special",
+              curveId: spec.curveId,
+              specialSlug: slugRaw,
+              round: null,
+              utcDate: null,
+              handle,
+              submittedAtMs: verifiedAtMs,
+              solveMs: null,
+              computeMs: null,
+              clientMeta,
+              country: telemetry.country,
+              colo: telemetry.colo,
+              signatureFingerprintSha256: pendingResult.signatureFingerprintSha256,
+            },
+            {
+              environment: c.env.ENVIRONMENT ?? "production",
+              publicOrigin: notifyOrigin,
+              enabled: c.env.NOTIFY_EMAIL_ENABLED !== "false",
+              to: c.env.NOTIFY_EMAIL_TO,
+            }
+          )
+        );
+
+        return c.json(
+          {
+            ok: true,
+            status: "pending_validation",
+            receipt: {
+              id: pendingResult.pendingId,
+              kind: "special",
+              slug: slugRaw,
+              curveId: spec.curveId,
+              handle,
+              verifiedAtMs,
+              verifiedBy: verified.verifiedBy,
+              signatureSha256: pendingResult.signatureFingerprintSha256,
+              receiptToken: pendingResult.receiptToken,
+            },
+            message:
+              `Signature passed server verification for ${spec.name}. Your submission timestamp is locked while undergoing independent offline verification.`,
+          },
+          202
+        );
+      }
+
       const writeResult = await recordSpecialSubmission(c.env.DB, {
         slug: slugRaw,
         curveId: spec.curveId,
@@ -2174,7 +2589,500 @@ export function createApp(options: AppOptions = {}) {
     }
   );
 
+  // ================= PRIVATE SUBMITTER RECEIPT POLLING =================
+
+  app.get("/api/pending-status/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const rl = await checkEdgeRateLimit(
+      c.env.SUBMIT_RATE_LIMITER,
+      c.req.raw,
+      "ecdlp:pending-status"
+    );
+    if (rl === "denied") {
+      c.header("Retry-After", "60");
+      return c.json({ error: "Rate limit exceeded. Try again in 60s." }, 429);
+    }
+
+    const token = (c.req.param("token") ?? "").trim();
+    const status = await getPendingStatusByToken(c.env.DB, token);
+    if (!status) {
+      return c.json({ error: "Pending receipt not found" }, 404);
+    }
+
+    const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+    return c.json({
+      ok: true,
+      ...status,
+      canonicalUrl: status.canonicalPath ? `${publicOrigin}${status.canonicalPath}` : null,
+    });
+  });
+
   // ================= PROTECTED ADMIN API =================
+
+  app.get("/api/admin/pending", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    const statusParam = (c.req.query("status") || "pending_validation").trim();
+    const allowedStatuses = new Set(["pending_validation", "approved", "rejected", "all"]);
+    if (!allowedStatuses.has(statusParam)) {
+      return c.json({ error: `Invalid status filter: ${statusParam}` }, 400);
+    }
+    const limitRaw = Number(c.req.query("limit") || 100);
+    const limit = Math.min(200, Math.max(1, Number.isFinite(limitRaw) ? Math.floor(limitRaw) : 100));
+
+    const result = await listAdminPendingValidations(c.env.DB, {
+      status: statusParam as PendingStatus | "all",
+      limit,
+    });
+    return c.json(result);
+  });
+
+  app.get("/api/admin/pending/:kind/:id/bundle", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    const kindRaw = (c.req.param("kind") ?? "").trim().toLowerCase();
+    if (kindRaw !== "curve" && kindRaw !== "special") {
+      return c.json({ error: "Pending kind must be 'curve' or 'special'" }, 400);
+    }
+    const kind = kindRaw as PendingKind;
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id < 1) {
+      return c.json({ error: "Invalid pending validation ID" }, 400);
+    }
+
+    const row = await getPendingValidationById(c.env.DB, kind, id);
+    if (!row) {
+      return c.json({ error: `Pending validation #${id} (${kind}) not found` }, 404);
+    }
+
+    const publicOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+    const fingerprint = await computePendingSignatureFingerprint({
+      kind: row.kind,
+      curveId: row.curve_id,
+      target: row.kind === "special" ? (row.special_slug ?? "") : (row.round ?? 0),
+      handle: row.handle,
+      publicKeyHex: row.public_key_hex,
+      signatureHex: row.signature_hex,
+    });
+    const validationMeta = {
+      status: row.status,
+      pendingId: row.id,
+      submittedAtUtc: new Date(row.submitted_at_ms).toISOString(),
+      signatureFingerprintSha256: fingerprint,
+    };
+
+    if (kind === "curve") {
+      if (!isCurveId(row.curve_id) || row.round === null || !row.utc_date || row.solve_ms === null) {
+        return c.json({ error: "Corrupt pending curve record" }, 500);
+      }
+      const anchor = roundToUtcDateAnchor(row.round);
+      if (!anchor) {
+        return c.json({ error: `Invalid drand anchor round ${row.round}` }, 500);
+      }
+      const fetched = await fetchBeaconAndChallenge(
+        c.env.DB,
+        row.round,
+        anchor.utcDate,
+        anchor.beaconTimeSec,
+        row.curve_id,
+        derivePkFn,
+        usePersistedChallenges
+      );
+      const bundle = buildCurveVerificationBundle({
+        id: row.id,
+        curveId: row.curve_id,
+        round: row.round,
+        handle: row.handle,
+        signatureHex: row.signature_hex,
+        verifiedAtMs: row.submitted_at_ms,
+        solveMs: row.solve_ms,
+        computeMs: row.compute_ms,
+        clientMeta: row.client_meta,
+        beacon: {
+          round: fetched.beacon.round,
+          utcDate: fetched.beacon.utcDate,
+          beaconTimeSec: fetched.beacon.beaconTimeSec,
+          randomnessHex: fetched.beacon.randomnessHex,
+          signatureHex: fetched.beacon.signatureHex,
+        },
+        derivedPk: fetched.publicKey,
+        publicOrigin,
+        validation: validationMeta,
+      });
+
+      c.header("Content-Type", "application/json; charset=utf-8");
+      c.header(
+        "Content-Disposition",
+        `attachment; filename="ecdlp-pending-curve-${row.id}-${row.curve_id}-${row.handle}.json"`
+      );
+      return c.body(JSON.stringify(bundle, null, 2));
+    }
+
+    if (!row.special_slug || !isSpecialKeySlug(row.special_slug)) {
+      return c.json({ error: "Corrupt pending Vault record" }, 500);
+    }
+    const bundle = buildSpecialVerificationBundle({
+      id: row.id,
+      slug: row.special_slug,
+      handle: row.handle,
+      signatureHex: row.signature_hex,
+      publicKeyHex: row.public_key_hex,
+      verifiedAtMs: row.submitted_at_ms,
+      clientMeta: row.client_meta,
+      verifiedBy: row.verified_by,
+      publicOrigin,
+      validation: validationMeta,
+    });
+
+    c.header("Content-Type", "application/json; charset=utf-8");
+    c.header(
+      "Content-Disposition",
+      `attachment; filename="ecdlp-pending-special-${row.id}-${row.special_slug}-${row.handle}.json"`
+    );
+    return c.body(JSON.stringify(bundle, null, 2));
+  });
+
+  app.post("/api/admin/pending/:kind/:id/approve", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    const kindRaw = (c.req.param("kind") ?? "").trim().toLowerCase();
+    if (kindRaw !== "curve" && kindRaw !== "special") {
+      return c.json({ error: "Pending kind must be 'curve' or 'special'" }, 400);
+    }
+    const kind = kindRaw as PendingKind;
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id < 1) {
+      return c.json({ error: "Invalid pending validation ID" }, 400);
+    }
+
+    let reviewerNote: string | null = null;
+    let expectedFingerprint: string | null = null;
+    try {
+      const raw = await c.req.json();
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        const body = raw as Record<string, unknown>;
+        if (typeof body.reviewerNote === "string" && body.reviewerNote.trim()) {
+          reviewerNote = body.reviewerNote.trim().slice(0, 500);
+        }
+        if (typeof body.expectedFingerprint === "string" && body.expectedFingerprint.trim()) {
+          expectedFingerprint = body.expectedFingerprint.trim().toLowerCase();
+        }
+      }
+    } catch {
+      // Body is optional
+    }
+
+    const row = await getPendingValidationById(c.env.DB, kind, id);
+    if (!row) {
+      return c.json({ error: `Pending validation #${id} (${kind}) not found` }, 404);
+    }
+    if (row.status !== "pending_validation") {
+      return c.json(
+        {
+          error: `Pending validation #${id} was already ${row.status}`,
+          status: row.status,
+          acceptedSubmissionId: row.accepted_submission_id,
+        },
+        409
+      );
+    }
+
+    const actualFingerprint = await computePendingSignatureFingerprint({
+      kind: row.kind,
+      curveId: row.curve_id,
+      target: row.kind === "special" ? (row.special_slug ?? "") : (row.round ?? 0),
+      handle: row.handle,
+      publicKeyHex: row.public_key_hex,
+      signatureHex: row.signature_hex,
+    });
+    if (expectedFingerprint && expectedFingerprint !== actualFingerprint) {
+      return c.json(
+        {
+          error: "Signature fingerprint mismatch; reload /admin and re-verify before approving.",
+          expectedFingerprint,
+          actualFingerprint,
+        },
+        409
+      );
+    }
+
+    const actorHint =
+      (c.req.header("cf-ray") ? `ray:${c.req.header("cf-ray")!.slice(0, 32)}` : null) ??
+      "admin-api";
+    const notifyOrigin = resolvePublicOrigin(c.env, new URL(c.req.url));
+    const xConfig = extractXConfig(c.env, notifyOrigin);
+
+    if (kind === "curve") {
+      if (!isCurveId(row.curve_id) || row.round === null || !row.utc_date || row.solve_ms === null) {
+        return c.json({ error: "Corrupt pending curve record" }, 500);
+      }
+      const anchor = roundToUtcDateAnchor(row.round);
+      if (!anchor) {
+        return c.json({ error: `Invalid drand anchor round ${row.round}` }, 500);
+      }
+
+      // Defense-in-depth re-verification against authoritative public key before promoting
+      const fetched = await fetchBeaconAndChallenge(
+        c.env.DB,
+        row.round,
+        anchor.utcDate,
+        anchor.beaconTimeSec,
+        row.curve_id,
+        derivePkFn,
+        usePersistedChallenges
+      );
+      const recheck = await verifySignatureWithPublicKey(
+        row.curve_id,
+        row.round,
+        fetched.publicKey,
+        row.handle,
+        row.signature_hex
+      );
+      if (!recheck.valid) {
+        return c.json(
+          {
+            error: `Defense-in-depth re-verification failed: ${recheck.error ?? "invalid signature"}. Reject this row instead of approving.`,
+          },
+          422
+        );
+      }
+
+      const approved = await approvePendingCurveAtomically(c.env.DB, row, {
+        reviewedBy: actorHint,
+        reviewerNote,
+      });
+
+      if (approved.status === "already_processed") {
+        return c.json(
+          {
+            error: `Pending validation #${id} was already ${approved.currentStatus}`,
+            status: approved.currentStatus,
+            acceptedSubmissionId: approved.acceptedSubmissionId,
+          },
+          409
+        );
+      }
+      if (approved.status === "conflict") {
+        return c.json({ error: approved.error }, 409);
+      }
+
+      if (approved.isProductionBreach) {
+        console.error(
+          JSON.stringify({
+            event: "CANARY_BREACH",
+            source: "admin_approve",
+            pendingId: row.id,
+            curveId: row.curve_id,
+            submissionId: approved.submissionId,
+            handle: row.handle,
+            round: row.round,
+            utcDate: row.utc_date,
+            solveMs: row.solve_ms,
+            verifiedAtMs: row.submitted_at_ms,
+          })
+        );
+      }
+
+      await purgeSubmissionCaches(c, {
+        curveId: row.curve_id,
+        round: row.round,
+        handle: row.handle,
+        submissionId: approved.submissionId,
+        isProductionBreach: approved.isProductionBreach,
+      });
+
+      // Queue held X draft (`status: 'skipped'`) for deliberate 2-step manual broadcast in /admin
+      const xResult = await maybePostSubmissionToX(
+        c.env.DB,
+        xConfig,
+        {
+          submissionId: approved.submissionId,
+          curveId: row.curve_id,
+          round: row.round,
+          utcDate: row.utc_date,
+          handle: row.handle,
+          solveMs: row.solve_ms,
+          computeMs: row.compute_ms,
+          dailyRank: approved.dailyRank,
+          isFirstBlood: approved.isFirstBlood,
+          isFirstEver: approved.isFirstEver,
+          isAllTimeRecord: approved.isAllTimeRecord,
+          previousRecordSolveMs: approved.previousRecordSolveMs,
+          isProductionBreach: approved.isProductionBreach,
+        },
+        xFetchFn
+      );
+
+      return c.json({
+        ok: true,
+        kind: "curve",
+        pendingId: row.id,
+        acceptedSubmissionId: approved.submissionId,
+        canonicalUrl: `${notifyOrigin}/proof/${approved.submissionId}`,
+        dailyRank: approved.dailyRank,
+        isFirstBlood: approved.isFirstBlood,
+        isFirstEver: approved.isFirstEver,
+        isAllTimeRecord: approved.isAllTimeRecord,
+        isProductionBreach: approved.isProductionBreach,
+        xDraft: xResult,
+      });
+    }
+
+    // Special (Vault) approval
+    if (!row.special_slug || !isSpecialKeySlug(row.special_slug)) {
+      return c.json({ error: "Corrupt pending Vault record" }, 500);
+    }
+    const spec = getSpecialKeySpec(row.special_slug);
+    const publicKey = resolveSpecialPkFn(spec.slug);
+    const msg = specialCanonicalMessage(spec.slug, row.handle);
+    const recheck = await verifySignatureWithPublicKey(
+      spec.curveId,
+      0,
+      publicKey,
+      row.handle,
+      row.signature_hex,
+      msg
+    );
+    if (!recheck.valid) {
+      return c.json(
+        {
+          error: `Defense-in-depth Vault re-verification failed: ${recheck.error ?? "invalid signature"}. Reject this row instead of approving.`,
+        },
+        422
+      );
+    }
+
+    const approved = await approvePendingSpecialAtomically(c.env.DB, row, {
+      reviewedBy: actorHint,
+      reviewerNote,
+    });
+    if (approved.status === "already_processed") {
+      return c.json(
+        {
+          error: `Pending validation #${id} was already ${approved.currentStatus}`,
+          status: approved.currentStatus,
+          acceptedSubmissionId: approved.acceptedSubmissionId,
+        },
+        409
+      );
+    }
+    if (approved.status === "conflict") {
+      return c.json({ error: approved.error }, 409);
+    }
+
+    console.error(
+      JSON.stringify({
+        event: "FAMOUS_KEY_BREACH",
+        source: "admin_approve",
+        pendingId: row.id,
+        slug: spec.slug,
+        name: spec.name,
+        curveId: spec.curveId,
+        proofId: approved.proofId,
+        handle: row.handle,
+        verifiedAtMs: row.submitted_at_ms,
+      })
+    );
+
+    await purgeSpecialSubmissionCaches(c, {
+      slug: spec.slug,
+      proofId: approved.proofId,
+    });
+
+    const xResult = await queueSpecialKeyBreachXDraft(
+      c.env.DB,
+      xConfig,
+      {
+        slug: spec.slug,
+        handle: row.handle,
+        proofId: approved.proofId,
+      },
+      xFetchFn
+    );
+
+    return c.json({
+      ok: true,
+      kind: "special",
+      pendingId: row.id,
+      acceptedSubmissionId: approved.proofId,
+      slug: spec.slug,
+      canonicalUrl: `${notifyOrigin}/vault/${spec.slug}`,
+      isFirstBreak: approved.isFirstBreak,
+      isProductionBreach: true,
+      xDraft: xResult,
+    });
+  });
+
+  app.post("/api/admin/pending/:kind/:id/reject", async (c) => {
+    const denied = await authorizeAdmin(c);
+    if (denied) return denied;
+
+    const kindRaw = (c.req.param("kind") ?? "").trim().toLowerCase();
+    if (kindRaw !== "curve" && kindRaw !== "special") {
+      return c.json({ error: "Pending kind must be 'curve' or 'special'" }, 400);
+    }
+    const kind = kindRaw as PendingKind;
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id < 1) {
+      return c.json({ error: "Invalid pending validation ID" }, 400);
+    }
+
+    let reviewerNote: string | null = null;
+    try {
+      const raw = await c.req.json();
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        const body = raw as Record<string, unknown>;
+        if (typeof body.reviewerNote === "string" && body.reviewerNote.trim()) {
+          reviewerNote = body.reviewerNote.trim().slice(0, 500);
+        }
+      }
+    } catch {
+      // Body is optional
+    }
+
+    const actorHint =
+      (c.req.header("cf-ray") ? `ray:${c.req.header("cf-ray")!.slice(0, 32)}` : null) ??
+      "admin-api";
+
+    const result = await rejectPendingValidation(c.env.DB, kind, id, {
+      reviewedBy: actorHint,
+      reviewerNote,
+    });
+
+    if (result.status === "not_found") {
+      return c.json({ error: `Pending validation #${id} (${kind}) not found` }, 404);
+    }
+    if (result.status === "already_processed") {
+      return c.json(
+        {
+          error: `Pending validation #${id} was already ${result.currentStatus}`,
+          status: result.currentStatus,
+        },
+        409
+      );
+    }
+
+    if (result.row.kind === "curve" && isCurveId(result.row.curve_id) && result.row.round) {
+      await purgeSubmissionCaches(c, {
+        curveId: result.row.curve_id,
+        round: result.row.round,
+        isProductionBreach: false,
+      });
+    } else if (result.row.kind === "special" && result.row.special_slug) {
+      await purgeSpecialSubmissionCaches(c, { slug: result.row.special_slug });
+    }
+
+    return c.json({
+      ok: true,
+      kind,
+      pendingId: id,
+      status: "rejected",
+      reviewerNote,
+    });
+  });
 
   app.get("/api/admin/submissions", async (c) => {
     const denied = await authorizeAdmin(c);
@@ -2508,6 +3416,21 @@ export function createApp(options: AppOptions = {}) {
     c.header("Cache-Control", "no-store");
     return c.json({ error: `Unknown API route: ${c.req.method} ${c.req.path}` }, 404);
   });
+
+  // Permanent edge 301 redirects from legacy /famous* and /special* URLs to canonical /vault*
+  for (const legacyIndex of ["/famous", "/famous/", "/special", "/special/"]) {
+    app.get(legacyIndex, (c) => {
+      const reqUrl = new URL(c.req.url);
+      return c.redirect(`/vault${reqUrl.search}`, 301);
+    });
+  }
+  for (const legacySlugPattern of ["/famous/:slug", "/special/:slug"]) {
+    app.get(legacySlugPattern, (c) => {
+      const reqUrl = new URL(c.req.url);
+      const slug = encodeURIComponent(c.req.param("slug") ?? "");
+      return c.redirect(`/vault/${slug}${reqUrl.search}`, 301);
+    });
+  }
 
   const STATIC_ASSET_EXT_RE =
     /\.(?:js|mjs|cjs|css|wasm|map|png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|json|txt|xml|webmanifest)$/i;

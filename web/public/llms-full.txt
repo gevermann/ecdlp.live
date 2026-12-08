@@ -1,4 +1,4 @@
-# ecdlp.live — Full Technical & Cryptographic Reference
+# ecdlp.live: Full Technical & Cryptographic Reference
 
 **URL:** https://ecdlp.live  
 **Built by:** cryptography.consulting (https://cryptography.consulting)  
@@ -12,7 +12,7 @@
 
 At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives twenty-four fresh elliptic-curve public keys `Q` via IETF RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two parallel tracks: 13 plain prime-field curves and 11 pairing-friendly curves. No private key is ever generated, known, or stored by anyone.
 
-Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Any validated signature on a curve below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`, `BN254`, `BLS12-381`) immediately triggers a site-wide canary breach banner.
+Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Curves below `2^60` effective work publish immediately (`201 Created`). Any valid signature at or above `2^60` effective work, below the **Production Use Line** (`Ed25519`, `secp256k1`, `P-256`, `P-384`, `BN254`, `BLS12-381`), or targeting **The Vault** (`/vault`) is verified on arrival, timestamp-locked (`202 Accepted`, `status: "pending_validation"`), and held privately for independent offline verification before publishing or triggering the site-wide canary breach banner.
 
 ## Daily drand Quicknet Anchor
 
@@ -76,17 +76,37 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 - **Ledger scaling policy:** The cross-curve Verified Proof Ledger (`/api/leaderboard`) returns only the single fastest verified proof per curve for `<= 32`-bit effective work curves (`ecdlp-36`, `ecdlp-52`, `ecdlp-64`, `ss-36`, `ss-52`) and all verified breaks for `> 32`-bit effective work curves (with isolated `LIMIT 100` buckets per stepping stone and optional `?track=prime|pairing` filtering).
 - **Optional client telemetry:** `POST /api/submissions` accepts an optional `compute_ms` field explicitly labeled as self-reported (unverified) in the UI, emails, feed, and offline proof bundles; official ranking always uses verifiable elapsed wall-clock time (`solveMs`) since the `00:00 UTC` drand anchor.
 
+## The Vault: Famous Public Keys (`/vault`)
+
+`ecdlp.live/vault` tracks 11 famous real-world public keys ordered by ascending classical difficulty (`BN254 ~2^100` -> `BLS12-381 ~2^124` -> `Ed25519 2^126` -> `secp256k1 2^128` -> `P-256 2^128` -> `P-384 2^192`):
+- `ppot-bn254-tau` (Perpetual Powers of Tau `[tau]G1`, BN254)
+- `drand-loe-default` (drand League of Entropy Key, BLS12-381)
+- `ethereum-kzg-tau` (Ethereum KZG Ceremony `[tau]G1`, BLS12-381)
+- `github-ssh-ed25519` (GitHub SSH Host Key, Ed25519)
+- `satoshi-genesis` (Satoshi Genesis Block #0, secp256k1)
+- `bitcoin-dormant-whale-31k` (31,000 BTC Dormant Whale `12ib7...N1dr`, secp256k1)
+- `dual-ec-p256` (Dual_EC_DRBG point Q, P-256)
+- `com-dnssec-ksk` (.com DNSSEC KSK tag 19718, P-256)
+- `cloudflare-nimbus2027` (Cloudflare Nimbus2027 CT Log, P-256)
+- `digicert-root-g3` (DigiCert Global Root G3, P-384)
+- `isrg-root-x2` (ISRG Root X2, P-384)
+
+- **Canonical Vault message:** `ecdlp.live|v1|special|<slug>|<handle>` (domain-separated; cannot be replayed on Bitcoin, TLS, DNSSEC, SSH, or drand).
+- **Offline validation gate:** Every Vault submission returns `202 Accepted` (`status: "pending_validation"`) with a locked receipt timestamp and private `receiptToken`. Public state shows only an anonymous `Pending validation` indicator (canary upright, banner off, signature private) until confirmed offline via `scripts/independent-verify-bundle.py`.
+
 ## Public REST API
 
-- `GET /api/health` — Service version, current UTC date, and daily drand round.
-- `GET /api/overview?date=YYYY-MM-DD` — Daily overview of all 24 curves, verified drand beacon, and canary breach status.
-- `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&track=prime|pairing&date=YYYY-MM-DD` — Tiered verified proof ledger.
-- `GET /api/curve/:curveId?date=YYYY-MM-DD` — Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
-- `GET /api/history?end=YYYY-MM-DD&days=N` — Verifiable drand quicknet beacon + derived key archive.
-- `GET /api/hall-of-fame` — Fastest verified breaks per curve and top solvers.
-- `GET /api/proof/:id/bundle` — Self-contained offline verification bundle JSON (drand BLS12-381 beacon, RFC 9380 metadata, public key `Q`, canonical proof).
-- `POST /api/verify` — Stateless 24-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
-- `POST /api/submissions` — Submit a verified break (`{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }`).
+- `GET /api/health`: Service version, current UTC date, and daily drand round.
+- `GET /api/overview?date=YYYY-MM-DD`: Daily overview of all 24 curves, verified drand beacon, and canary breach status.
+- `GET /api/leaderboard?scope=daily|alltime&curve=all|<curveId>&track=prime|pairing&date=YYYY-MM-DD`: Tiered verified proof ledger.
+- `GET /api/curve/:curveId?date=YYYY-MM-DD`: Detailed curve challenge, derived public key, daily and all-time proofs, and 30-day history.
+- `GET /api/history?end=YYYY-MM-DD&days=N`: Verifiable drand quicknet beacon + derived key archive.
+- `GET /api/hall-of-fame`: Fastest verified breaks per curve and top solvers.
+- `GET /api/proof/:id/bundle`: Self-contained offline verification bundle JSON (drand BLS12-381 beacon, RFC 9380 metadata, public key `Q`, canonical proof).
+- `POST /api/verify`: Stateless 24-curve signature verifier (`{ curve_id, round, handle, signature_hex, public_key_hex? }`).
+- `POST /api/submissions`: Submit a verified break (`{ curve_id, round, handle, signature_hex, public_key_hex?, compute_ms? }`). Returns `201` for `<2^60` curves or `202 pending_validation` with locked timestamp + private `receiptToken` for `>=2^60` / production canaries.
+- `GET /api/special`, `GET /api/special/:slug`, `POST /api/special/:slug/verify`, `POST /api/special/:slug/submissions`, `GET /api/special/proof/:id/bundle`: The Vault (Famous Public Keys) API.
+- `GET /api/pending-status/:token`: Private submitter status lookup for a quarantined submission receipt (`Cache-Control: no-store`).
 
 ## Native Solver & Offline Verifier CLI (`ecdlp-solver`)
 

@@ -381,8 +381,10 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       },
     });
 
+    const TEST_ADMIN_TOKEN = "special-test-admin-token-987654321";
     const env = {
       DB: d1,
+      ADMIN_TOKEN: TEST_ADMIN_TOKEN,
       NOTIFY_EMAIL: mockEmail,
       NOTIFY_EMAIL_ENABLED: "true",
       NOTIFY_EMAIL_TO: "ops@ecdlp.live",
@@ -442,7 +444,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       );
       expect(badSubmit.status).toBe(422);
 
-      // Valid submission accepted (201)
+      // Valid submission quarantined as 202 pending_validation (zero premature breach!)
       const okSubmit = await app.fetch(
         new Request(`https://ecdlp.live/api/special/${slug}/submissions`, {
           method: "POST",
@@ -451,16 +453,52 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
         }),
         env
       );
-      expect(okSubmit.status).toBe(201);
-      const created = (await okSubmit.json()) as {
+      expect(okSubmit.status).toBe(202);
+      const queued = (await okSubmit.json()) as {
         ok: true;
-        isFirstBreak: boolean;
-        submission: { id: number };
+        status: "pending_validation";
+        receipt: { id: number; receiptToken: string; signatureSha256: string };
       };
-      expect(created.ok).toBe(true);
-      expect(created.isFirstBreak).toBe(true);
+      expect(queued.ok).toBe(true);
+      expect(queued.status).toBe("pending_validation");
 
-      // Duplicate handle rejected (409)
+      // Duplicate handle rejected while pending (409)
+      const dupPending = await app.fetch(
+        new Request(`https://ecdlp.live/api/special/${slug}/submissions`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ handle: "auditor_1", signature_hex: sig }),
+        }),
+        env
+      );
+      expect(dupPending.status).toBe(409);
+
+      // Operator approves after offline audit -> publishes & flips canary
+      const approveResp = await app.fetch(
+        new Request(`https://ecdlp.live/api/admin/pending/special/${queued.receipt.id}/approve`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${TEST_ADMIN_TOKEN}`,
+          },
+          body: JSON.stringify({
+            expectedFingerprint: queued.receipt.signatureSha256,
+            reviewerNote: "Verified offline",
+          }),
+        }),
+        env
+      );
+      expect(approveResp.status).toBe(200);
+      const approved = (await approveResp.json()) as {
+        ok: true;
+        acceptedSubmissionId: number;
+        isFirstBreak: boolean;
+        canonicalUrl: string;
+      };
+      expect(approved.isFirstBreak).toBe(true);
+      expect(approved.canonicalUrl).toBe(`https://ecdlp.live/vault/${slug}`);
+
+      // Duplicate handle still rejected after approval (409)
       const dupSubmit = await app.fetch(
         new Request(`https://ecdlp.live/api/special/${slug}/submissions`, {
           method: "POST",
@@ -471,43 +509,46 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
       );
       expect(dupSubmit.status).toBe(409);
 
-      // Offline bundle downloads cleanly
+      // Offline bundle downloads cleanly with canonical /vault/:slug URL
       const bundleResp = await app.fetch(
-        new Request(`https://ecdlp.live/api/special/proof/${created.submission.id}/bundle`),
+        new Request(`https://ecdlp.live/api/special/proof/${approved.acceptedSubmissionId}/bundle`),
         env
       );
       expect(bundleResp.status).toBe(200);
       const bundle = (await bundleResp.json()) as {
         schema: string;
+        canonicalUrl: string;
         isSpecialKeyBreach: boolean;
         specialKey: { slug: string };
         proof: { handle: string; canonicalMessage: string };
       };
       expect(bundle.schema).toBe("ecdlp.live/special-verification-bundle/v1");
+      expect(bundle.canonicalUrl).toBe(`https://ecdlp.live/vault/${slug}`);
       expect(bundle.isSpecialKeyBreach).toBe(true);
       expect(bundle.specialKey.slug).toBe(slug);
       expect(bundle.proof.handle).toBe("auditor_1");
       expect(bundle.proof.canonicalMessage).toBe(specialCanonicalMessage(slug, "auditor_1"));
     }
 
-    // Wait a tick for waitUntil fire-and-forget email & held X draft promises
+    // Wait a tick for waitUntil fire-and-forget email promises
     await new Promise((r) => setTimeout(r, 25));
 
     // X MUST NEVER auto-post; all 8 drafts must be held as `skipped` in x_posts!
     expect(xFetchCalls).toBe(0);
     const heldPosts = rawDb
-      .prepare("SELECT kind, status, dedupe_key, error_message FROM x_posts WHERE dedupe_key LIKE 'special_breach:%'")
-      .all() as Array<{ kind: string; status: string; dedupe_key: string; error_message: string }>;
+      .prepare("SELECT kind, status, dedupe_key, error_message, text FROM x_posts WHERE dedupe_key LIKE 'special_breach:%'")
+      .all() as Array<{ kind: string; status: string; dedupe_key: string; error_message: string; text: string }>;
     expect(heldPosts).toHaveLength(8);
     for (const p of heldPosts) {
       expect(p.kind).toBe("canary_breach");
       expect(p.status).toBe("skipped");
       expect(p.error_message).toMatch(/Held for independent offline verification/);
+      expect(p.text).toContain("/vault/");
     }
 
-    // Alert emails fired for all 8 breaches
+    // Pending validation alert emails fired immediately on receipt for all 8 submissions
     expect(sentEmails).toHaveLength(8);
-    expect(sentEmails[0].subject).toContain("FAMOUS KEY BREACHED");
+    expect(sentEmails[0].subject).toContain("PENDING VALIDATION");
     expect(sentEmails[0].subject).toContain("Satoshi Genesis Block #0");
 
     // Overview, Hall of Fame, and Curve Detail all expose breachedSpecialKeys
@@ -569,16 +610,30 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(bannerHtml).toContain(`/api/special/proof/${ov.breachedSpecialKeys[0].id}/bundle`);
   });
 
-  it("resolves OG meta cleanly for /famous and /famous/:slug", async () => {
-    const indexMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/famous"));
-    expect(indexMeta?.title).toBe("Famous Public Keys | ecdlp.live");
-    expect(indexMeta?.canonicalUrl).toBe("https://ecdlp.live/famous");
+  it("resolves OG meta cleanly for /vault and /vault/:slug and issues HTTP 301 from legacy /famous* and /special*", async () => {
+    const indexMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/vault"));
+    expect(indexMeta?.title).toBe("The Vault: Famous Public Keys | ecdlp.live");
+    expect(indexMeta?.canonicalUrl).toBe("https://ecdlp.live/vault");
 
     const detailMeta = await resolveRouteMetaTags(
-      new URL("https://ecdlp.live/famous/dual-ec-p256")
+      new URL("https://ecdlp.live/vault/dual-ec-p256")
     );
-    expect(detailMeta?.title).toBe("Dual_EC_DRBG point Q (P-256) | ecdlp.live");
-    expect(detailMeta?.canonicalUrl).toBe("https://ecdlp.live/famous/dual-ec-p256");
+    expect(detailMeta?.title).toBe("Dual_EC_DRBG point Q (P-256) | The Vault | ecdlp.live");
+    expect(detailMeta?.canonicalUrl).toBe("https://ecdlp.live/vault/dual-ec-p256");
+
+    const { d1 } = createSqliteTestD1({ applyAllMigrations: true });
+    const app = createApp();
+    for (const [fromPath, expectedTo] of [
+      ["/famous", "/vault"],
+      ["/famous/?theme=dark", "/vault?theme=dark"],
+      ["/famous/dual-ec-p256?foo=1", "/vault/dual-ec-p256?foo=1"],
+      ["/special", "/vault"],
+      ["/special/satoshi-genesis", "/vault/satoshi-genesis"],
+    ] as const) {
+      const resp = await app.fetch(new Request(`https://ecdlp.live${fromPath}`), { DB: d1 });
+      expect(resp.status, fromPath).toBe(301);
+      expect(resp.headers.get("location"), fromPath).toBe(expectedTo);
+    }
   });
 
   it("renders HallOfFameScalingChart cleanly for prime and pairing tracks", () => {

@@ -290,3 +290,11 @@ export function getSpecialKeySpec(slug: SpecialKeySlug): SpecialKeySpec {
 export function specialCanonicalMessage(slug: SpecialKeySlug, handle: string): string {
   return `ecdlp.live|v1|special|${slug}|${handle}`;
 }
+
+/**
+ * Every Vault (Famous Public Key) submission enters offline validation quarantine
+ * before publishing or flipping the global canary.
+ */
+export function requiresSpecialOfflineValidation(_slug: SpecialKeySlug): boolean {
+  return true;
+}

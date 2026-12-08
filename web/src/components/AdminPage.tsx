@@ -19,12 +19,16 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdminPendingQueue } from "@/components/AdminPendingQueue";
 import {
   deleteAdminSubmission,
+  fetchAdminPending,
   fetchAdminSubmissions,
   fetchAdminXPosts,
   postAdminXAnnouncement,
   retryAdminXPost,
+  type AdminPendingItem,
+  type AdminPendingListResponse,
   type AdminSubmissionsResponse,
   type AdminXPostsResponse,
 } from "@/lib/api";
@@ -70,6 +74,8 @@ export function AdminPage() {
   const [loading, setLoading] = useState<boolean>(false);
 
   const [data, setData] = useState<AdminSubmissionsResponse | null>(null);
+  const [pendingData, setPendingData] = useState<AdminPendingListResponse | null>(null);
+  const [rejectedItems, setRejectedItems] = useState<AdminPendingItem[]>([]);
   const [xData, setXData] = useState<AdminXPostsResponse | null>(null);
   const [xDraft, setXDraft] = useState<string>("");
   const [xBusy, setXBusy] = useState<boolean>(false);
@@ -91,11 +97,15 @@ export function AdminPage() {
       setLoading(true);
       setAuthError(null);
       try {
-        const [res, xRes] = await Promise.all([
+        const [res, xRes, pendRes, rejRes] = await Promise.all([
           fetchAdminSubmissions(tok, { curve, q, limit: 200 }),
           fetchAdminXPosts(tok, 40).catch(() => null),
+          fetchAdminPending(tok, "pending_validation", 100).catch(() => null),
+          fetchAdminPending(tok, "rejected", 30).catch(() => null),
         ]);
         setData(res);
+        setPendingData(pendRes);
+        setRejectedItems(rejRes?.items ?? []);
         if (xRes) {
           setXData(xRes);
           setXDraft((prev) => (prev.trim().length === 0 ? xRes.upcomingDraft : prev));
@@ -134,6 +144,8 @@ export function AdminPage() {
     sessionStorage.removeItem(SESSION_KEY);
     setActiveToken("");
     setData(null);
+    setPendingData(null);
+    setRejectedItems([]);
     setXData(null);
     setXDraft("");
     setXNotice(null);
@@ -327,10 +339,19 @@ export function AdminPage() {
         </div>
       </section>
 
+      {/* Pending Offline Validation Queue (top priority above metrics & accepted ledger) */}
+      <AdminPendingQueue
+        token={activeToken}
+        pendingData={pendingData}
+        rejectedItems={rejectedItems}
+        onActionComplete={() => loadSubmissions(activeToken, curveFilter, appliedQuery)}
+      />
+
       {/* Summary metrics */}
       <section className="space-y-4">
-        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 border-b border-ink/12 pb-6">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-6 border-b border-ink/12 pb-6">
           {[
+            { label: "Pending review", val: pendingData?.counts.pending ?? summary?.pendingValidationCount ?? 0 },
             { label: "Verified proofs", val: summary?.totalSubmissions ?? 0 },
             { label: "Unique handles", val: summary?.uniqueHandles ?? 0 },
             { label: "Unique IPs", val: summary?.uniqueIps ?? 0 },

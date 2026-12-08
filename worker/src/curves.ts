@@ -1256,6 +1256,21 @@ export function todayUtcDate(nowMs: number = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+export const OFFLINE_VALIDATION_MIN_SECURITY_BITS = 60;
+
+/**
+ * Returns true when a curve submission must enter offline validation quarantine
+ * (`pending_validation`) before publishing to public leaderboards, Hall of Fame,
+ * RSS feeds, or triggering canary alerts.
+ */
+export function requiresOfflineValidation(curveId: CurveId): boolean {
+  const meta = getCurveMeta(curveId);
+  return (
+    meta.belowProductionLine ||
+    meta.effectiveSecurityBits >= OFFLINE_VALIDATION_MIN_SECURITY_BITS
+  );
+}
+
 export function roundToUtcDateAnchor(round: number): {
   utcDate: string;
   beaconTimeSec: number;

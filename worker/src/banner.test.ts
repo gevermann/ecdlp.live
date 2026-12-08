@@ -20,6 +20,7 @@ import {
   SMALL_AND_112_PARAMS,
   canonicalMessage,
   isBelowProductionLine,
+  requiresOfflineValidation,
   type CurveId,
   type WeierstrassBigIntParams,
 } from "./curves";
@@ -674,8 +675,11 @@ describe("Real cryptographic verification test vectors across all 24 curves", ()
 });
 
 describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-end tests", () => {
+  const TEST_ADMIN_TOKEN = "banner-test-admin-token-0123456789";
+
   function createWiredTestHarness() {
     const DB = createTestD1();
+    const env = { DB, ADMIN_TOKEN: TEST_ADMIN_TOKEN };
     const app = createApp({
       derivePublicKeyFn: (curveId, round) =>
         testPublicKeyForScalar(curveId, round, TEST_SCALARS[curveId]),
@@ -696,19 +700,31 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
           signature_hex: signatureHex,
         }),
       });
-      return app.fetch(req, { DB });
+      return app.fetch(req, env);
+    };
+
+    const approvePending = async (kind: "curve" | "special", pendingId: number) => {
+      const req = new Request(`https://ecdlp.live/api/admin/pending/${kind}/${pendingId}/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${TEST_ADMIN_TOKEN}`,
+        },
+        body: JSON.stringify({ reviewerNote: "Verified offline in test" }),
+      });
+      return app.fetch(req, env);
     };
 
     const getJson = async <T>(urlPath: string): Promise<{ status: number; body: T }> => {
-      const resp = await app.fetch(new Request(`https://ecdlp.live${urlPath}`), { DB });
+      const resp = await app.fetch(new Request(`https://ecdlp.live${urlPath}`), env);
       return { status: resp.status, body: (await resp.json()) as T };
     };
 
-    return { app, DB, postSubmission, getJson };
+    return { app, DB, env, postSubmission, approvePending, getJson };
   }
 
   it("keeps banner OFF when validated signatures are submitted for ALL 18 curves above the production line", async () => {
-    const { postSubmission, getJson } = createWiredTestHarness();
+    const { postSubmission, approvePending, getJson } = createWiredTestHarness();
     const aboveLineCurves: CurveId[] = ALL_CURVES.filter((c) => !c.belowProductionLine).map(
       (c) => c.id
     );
@@ -717,11 +733,27 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     for (const curveId of aboveLineCurves) {
       const sig = signTestScalar(curveId, LIVE_BEACON.round, "speed_runner", TEST_SCALARS[curveId]);
       const resp = await postSubmission(curveId, "speed_runner", sig);
-      expect(resp.status).toBe(201);
-      const created = (await resp.json()) as { ok: true; submission: { id: number } };
+      let proofId: number;
+      if (requiresOfflineValidation(curveId)) {
+        expect(resp.status).toBe(202);
+        const queued = (await resp.json()) as {
+          ok: true;
+          status: "pending_validation";
+          receipt: { id: number };
+        };
+        expect(queued.status).toBe("pending_validation");
+        const appResp = await approvePending("curve", queued.receipt.id);
+        expect(appResp.status).toBe(200);
+        const approved = (await appResp.json()) as { ok: true; acceptedSubmissionId: number };
+        proofId = approved.acceptedSubmissionId;
+      } else {
+        expect(resp.status).toBe(201);
+        const created = (await resp.json()) as { ok: true; submission: { id: number } };
+        proofId = created.submission.id;
+      }
 
       const bundle = await getJson<{ isProductionCanaryBreach: boolean }>(
-        `/api/proof/${created.submission.id}/bundle`
+        `/api/proof/${proofId}/bundle`
       );
       expect(bundle.status).toBe(200);
       expect(bundle.body.isProductionCanaryBreach).toBe(false);
@@ -787,9 +819,9 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
   });
 
   it.each(PRODUCTION_CURVE_IDS)(
-    "raises the global banner immediately on the FIRST validated signature for production curve %s",
+    "quarantines production curve %s (banner OFF while pending) and raises global banner on operator approval",
     async (curveId) => {
-      const { postSubmission, getJson } = createWiredTestHarness();
+      const { postSubmission, approvePending, getJson } = createWiredTestHarness();
 
       // Before submission: banner MUST be down
       const before = await getJson<{ breachedCanaries: unknown[] }>(
@@ -797,17 +829,34 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       );
       expect(before.body.breachedCanaries).toEqual([]);
 
-      // Submit genuine cryptographically validated signature below the production line
+      // Submit genuine cryptographically validated signature below the production line -> 202 quarantined
       const sigHex = signTestScalar(curveId, LIVE_BEACON.round, "first_breaker", TEST_SCALARS[curveId]);
       const resp = await postSubmission(curveId, "first_breaker", sigHex);
-      expect(resp.status).toBe(201);
-      const created = (await resp.json()) as {
+      expect(resp.status).toBe(202);
+      const queued = (await resp.json()) as {
         ok: true;
-        submission: { id: number; curveId: CurveId; handle: string; round: number };
+        status: "pending_validation";
+        receipt: { id: number; curveId: CurveId; handle: string; round: number };
       };
-      expect(created.submission.curveId).toBe(curveId);
+      expect(queued.status).toBe("pending_validation");
+      expect(queued.receipt.curveId).toBe(curveId);
 
-      // Immediately after: EVERY public read endpoint reports the breach
+      // While pending: global banner MUST stay OFF and only anonymous pendingValidationCount is visible
+      const whilePending = await getJson<{
+        breachedCanaries: unknown[];
+        curves: Array<{ id: CurveId; pendingValidationCount?: number }>;
+      }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
+      expect(whilePending.body.breachedCanaries).toEqual([]);
+      expect(
+        whilePending.body.curves.find((c) => c.id === curveId)?.pendingValidationCount
+      ).toBe(1);
+
+      // Operator approves after offline verification
+      const appResp = await approvePending("curve", queued.receipt.id);
+      expect(appResp.status).toBe(200);
+      const approved = (await appResp.json()) as { ok: true; acceptedSubmissionId: number };
+
+      // Immediately after approval: EVERY public read endpoint reports the breach
       type BreachAlert = {
         id: number;
         curveId: CurveId;
@@ -831,7 +880,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
         ),
         getJson<{ breachedCanaries: BreachAlert[] }>("/api/hall-of-fame"),
         getJson<{ isProductionCanaryBreach: boolean }>(
-          `/api/proof/${created.submission.id}/bundle`
+          `/api/proof/${approved.acceptedSubmissionId}/bundle`
         ),
       ]);
 
@@ -857,20 +906,26 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       expect(bannerHtml).toContain("Production curve breached");
       expect(bannerHtml).toContain(overview.body.breachedCanaries[0].displayName);
       expect(bannerHtml).toContain("first_breaker");
-      expect(bannerHtml).toContain(`/api/proof/${created.submission.id}/bundle`);
+      expect(bannerHtml).toContain(`/api/proof/${approved.acceptedSubmissionId}/bundle`);
     }
   );
 
   it("preserves the FIRST validated break on a production curve when a second solver submits, and aggregates multiple breached production curves", async () => {
-    const { postSubmission, getJson } = createWiredTestHarness();
+    const { postSubmission, approvePending, getJson } = createWiredTestHarness();
 
-    // 1st break on secp256k1
+    // 1st break on secp256k1 (quarantined then approved)
     const sig1 = signTestScalar("secp256k1", LIVE_BEACON.round, "first_k1", TEST_SCALARS.secp256k1);
-    expect((await postSubmission("secp256k1", "first_k1", sig1)).status).toBe(201);
+    const r1 = await postSubmission("secp256k1", "first_k1", sig1);
+    expect(r1.status).toBe(202);
+    const q1 = (await r1.json()) as { receipt: { id: number } };
+    expect((await approvePending("curve", q1.receipt.id)).status).toBe(200);
 
-    // 2nd break on secp256k1
+    // 2nd break on secp256k1 (quarantined then approved)
     const sig2 = signTestScalar("secp256k1", LIVE_BEACON.round, "second_k1", TEST_SCALARS.secp256k1);
-    expect((await postSubmission("secp256k1", "second_k1", sig2)).status).toBe(201);
+    const r2 = await postSubmission("secp256k1", "second_k1", sig2);
+    expect(r2.status).toBe(202);
+    const q2 = (await r2.json()) as { receipt: { id: number } };
+    expect((await approvePending("curve", q2.receipt.id)).status).toBe(200);
 
     type BreachAlert = {
       id: number;
@@ -892,7 +947,10 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
 
     // Now break a second curve below the line (p256)
     const sigP256 = signTestScalar("p256", LIVE_BEACON.round, "p256_breaker", TEST_SCALARS.p256);
-    expect((await postSubmission("p256", "p256_breaker", sigP256)).status).toBe(201);
+    const r3 = await postSubmission("p256", "p256_breaker", sigP256);
+    expect(r3.status).toBe(202);
+    const q3 = (await r3.json()) as { receipt: { id: number } };
+    expect((await approvePending("curve", q3.receipt.id)).status).toBe(200);
 
     const afterMulti = await getJson<{ breachedCanaries: BreachAlert[] }>(
       `/api/overview?date=${LIVE_BEACON.utcDate}`

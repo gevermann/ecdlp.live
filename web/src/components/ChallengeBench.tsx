@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Send,
   ShieldCheck,
 } from "lucide-react";
@@ -29,6 +30,7 @@ import {
 import {
   ApiError,
   fetchAnonHandle,
+  fetchPendingStatus,
   getCachedAnonHandle,
   getSavedCustomHandle,
   randomFallbackAnonHandle,
@@ -36,6 +38,7 @@ import {
   submitProof,
   type CurveOverviewItem,
   type LeaderboardEntry,
+  type PendingStatusResponse,
   type SubmitResponse,
 } from "@/lib/api";
 import { Sup } from "@/components/MathText";
@@ -164,11 +167,13 @@ export function ChallengeBench({
     }
     setSubmitError(null);
     setSubmitConflict(null);
-    if (
-      submitSuccess &&
-      submitSuccess.submission.handle.toLowerCase() !== bounded.trim().toLowerCase()
-    ) {
+    const recordedHandle =
+      submitSuccess?.status === "pending_validation"
+        ? submitSuccess.receipt.handle
+        : submitSuccess?.submission.handle;
+    if (recordedHandle && recordedHandle.toLowerCase() !== bounded.trim().toLowerCase()) {
       setSubmitSuccess(null);
+      setReceiptPoll(null);
     }
   }
 
@@ -187,6 +192,8 @@ export function ChallengeBench({
     isReusedNonce?: boolean;
   } | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<SubmitResponse | null>(null);
+  const [receiptPoll, setReceiptPoll] = useState<PendingStatusResponse | null>(null);
+  const [pollingReceipt, setPollingReceipt] = useState(false);
   const [solveMeta, setSolveMeta] = useState<string | null>(null);
   const [rhoSolved, setRhoSolved] = useState<RhoSolvedPayload | null>(null);
 
@@ -195,9 +202,14 @@ export function ChallengeBench({
   const existingTodayEntry = safeHandle
     ? dailyEntries.find((e) => e.handle.toLowerCase() === safeHandle.toLowerCase()) ?? null
     : null;
+  const acceptedSubmit =
+    submitSuccess && submitSuccess.status !== "pending_validation" ? submitSuccess : null;
+  const pendingSubmit =
+    submitSuccess && submitSuccess.status === "pending_validation" ? submitSuccess : null;
+  const alreadyRecordedHandle =
+    acceptedSubmit?.submission.handle ?? pendingSubmit?.receipt.handle ?? null;
   const alreadyRecordedForHandle = Boolean(
-    submitSuccess &&
-      submitSuccess.submission.handle.toLowerCase() === safeHandle.toLowerCase()
+    alreadyRecordedHandle && alreadyRecordedHandle.toLowerCase() === safeHandle.toLowerCase()
   );
   const isHistorical = utcDate < todayDate;
   const messagePreview = canonicalMessage(
@@ -233,6 +245,7 @@ export function ChallengeBench({
     setSubmitError(null);
     setSubmitConflict(null);
     setSubmitSuccess(null);
+    setReceiptPoll(null);
     setSolveMeta(null);
     setRhoSolved(null);
     setSubmitDrawerOpen(false);
@@ -355,6 +368,7 @@ export function ChallengeBench({
         computeMs: rhoSolved ? Math.max(1, Math.round(rhoSolved.elapsedMs)) : null,
       });
       setSubmitSuccess(resp);
+      setReceiptPoll(null);
       onSubmitted(resp);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -371,18 +385,33 @@ export function ChallengeBench({
     }
   }
 
+  async function handlePollReceipt(token: string) {
+    setPollingReceipt(true);
+    try {
+      const status = await fetchPendingStatus(token);
+      setReceiptPoll(status);
+      if (status.status !== "pending_validation" && submitSuccess) {
+        onSubmitted(submitSuccess);
+      }
+    } catch {
+      // Keep current receipt visible
+    } finally {
+      setPollingReceipt(false);
+    }
+  }
+
   function copyShareCard() {
     if (!rhoSolved) return;
     const siteOrigin =
       typeof window !== "undefined" ? window.location.origin : "https://ecdlp.live";
-    const shareUrl = submitSuccess
-      ? `${siteOrigin}/proof/${submitSuccess.submission.id}`
+    const shareUrl = acceptedSubmit
+      ? `${siteOrigin}/proof/${acceptedSubmit.submission.id}`
       : `${siteOrigin}/curve/${curve.id}?date=${utcDate}`;
     const text = [
       `ecdlp.live · ${utcDate} UTC (${curve.displayName})`,
       `Solved in ${formatDurationMs(rhoSolved.elapsedMs)} local browser WASM ${rhoSolved.mode === "mov" ? "Tate pairing MOV" : "Pollard's rho"} (${rhoSolved.ops.toLocaleString("en-US")} steps).`,
-      submitSuccess
-        ? `Verified proof #${submitSuccess.submission.id} · Solve time: ${formatDurationMs(submitSuccess.submission.solveMs)}`
+      acceptedSubmit
+        ? `Verified proof #${acceptedSubmit.submission.id} · Solve time: ${formatDurationMs(acceptedSubmit.submission.solveMs)}`
         : `At this speed, a 256-bit curve would take ~10^${yearsToCrackBitcoinExp(rhoSolved.opsPerSec)} years.`,
       shareUrl,
     ].join("\n");
@@ -524,7 +553,7 @@ export function ChallengeBench({
             {alreadyRecordedForHandle ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-moss shrink-0">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Recorded as {submitSuccess?.submission.handle}</span>
+                <span>Recorded as {alreadyRecordedHandle}</span>
               </span>
             ) : (
               <Button
@@ -544,28 +573,28 @@ export function ChallengeBench({
           </div>
         )}
 
-        {submitSuccess && (
+        {acceptedSubmit && (
           <div className="animate-reveal border-l-2 border-moss/75 bg-moss/[0.06] pl-3.5 pr-3 py-2.5 text-xs space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="space-y-0.5">
                 <div className="font-medium text-moss">
-                  Proof #{submitSuccess.submission.id} recorded · Daily Rank #
-                  {submitSuccess.dailyRank}
-                  {submitSuccess.isFirstBlood ? " · First solve today" : ""}
-                  {submitSuccess.isAllTimeRecord ? " · All-time record" : ""}
+                  Proof #{acceptedSubmit.submission.id} recorded · Daily Rank #
+                  {acceptedSubmit.dailyRank}
+                  {acceptedSubmit.isFirstBlood ? " · First solve today" : ""}
+                  {acceptedSubmit.isAllTimeRecord ? " · All-time record" : ""}
                 </div>
                 <div className="text-ink tabular">
-                  Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
-                  {submitSuccess.submission.computeMs != null && (
+                  Elapsed since drop: {formatDurationMs(acceptedSubmit.submission.solveMs)}
+                  {acceptedSubmit.submission.computeMs != null && (
                     <span className="text-ink-secondary">
                       {" "}
-                      · self-reported compute: {formatDurationMs(submitSuccess.submission.computeMs)}
+                      · self-reported compute: {formatDurationMs(acceptedSubmit.submission.computeMs)}
                     </span>
                   )}
                 </div>
               </div>
               <Link
-                to={`/proof/${submitSuccess.submission.id}`}
+                to={`/proof/${acceptedSubmit.submission.id}`}
                 className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
               >
                 <span>Open shareable proof card</span>
@@ -878,16 +907,101 @@ export function ChallengeBench({
                   </div>
                 )}
 
-                {submitSuccess && !isBrowserSolvableCurve && (
+                {pendingSubmit && !isBrowserSolvableCurve && (
+                  <div
+                    data-testid="pending-receipt"
+                    className="animate-reveal border-l-2 border-ochre/75 bg-ochre/[0.07] pl-3.5 pr-3 py-3 text-xs space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-medium text-ochre inline-flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Receipt #{pendingSubmit.receipt.id} · Pending offline validation
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copy(
+                              "pending-receipt",
+                              [
+                                `ecdlp.live Pending Validation Receipt #${pendingSubmit.receipt.id}`,
+                                `Curve: ${curve.displayName} (${curve.id}), round #${pendingSubmit.receipt.round} (${pendingSubmit.receipt.utcDate} UTC)`,
+                                `Handle: ${pendingSubmit.receipt.handle}`,
+                                `Locked elapsed: ${formatDurationMs(pendingSubmit.receipt.solveMs)} (${pendingSubmit.receipt.solveMs}ms)`,
+                                `Locked UTC: ${new Date(pendingSubmit.receipt.verifiedAtMs).toISOString()}`,
+                                `Signature SHA-256: ${pendingSubmit.receipt.signatureSha256}`,
+                                `Status token: ${pendingSubmit.receipt.receiptToken}`,
+                              ].join("\n")
+                            )
+                          }
+                          className="editorial-link text-ink-secondary hover:text-oxblood cursor-pointer"
+                        >
+                          {copiedKey === "pending-receipt" ? "Copied receipt" : "Copy receipt"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pollingReceipt}
+                          onClick={() =>
+                            void handlePollReceipt(pendingSubmit.receipt.receiptToken)
+                          }
+                          className="editorial-link text-ochre cursor-pointer"
+                        >
+                          {pollingReceipt ? "Checking…" : "Check status"}
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-ink-body leading-relaxed">
+                      Signature passed server verification. Your elapsed time (
+                      <strong className="font-semibold text-ink tabular">
+                        {formatDurationMs(pendingSubmit.receipt.solveMs)}
+                      </strong>
+                      ) and timestamp (
+                      <span className="font-mono text-ink">
+                        {new Date(pendingSubmit.receipt.verifiedAtMs)
+                          .toISOString()
+                          .replace("T", " ")
+                          .slice(0, 19)}{" "}
+                        UTC
+                      </span>
+                      ) are locked. Submissions at or above 2^60 effective work undergo independent
+                      offline verification before publishing to the ledger and Hall of Fame. You
+                      will not lose your time or placement while waiting.
+                    </p>
+                    <div className="font-mono text-[11px] text-ink-muted">
+                      Fingerprint: {pendingSubmit.receipt.signatureSha256.slice(0, 16)}
+                    </div>
+                    {receiptPoll && (
+                      <div className="pt-1 border-t border-ochre/20 text-[11.5px] text-ink-secondary flex flex-wrap items-center gap-2">
+                        <span>
+                          Current status:{" "}
+                          <strong className="text-ink">{receiptPoll.status}</strong>
+                        </span>
+                        {receiptPoll.status === "approved" && receiptPoll.canonicalPath && (
+                          <Link
+                            to={receiptPoll.canonicalPath}
+                            className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
+                          >
+                            <span>Open published proof</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {acceptedSubmit && !isBrowserSolvableCurve && (
                   <div className="animate-reveal border-l-2 border-moss/75 bg-moss/[0.06] pl-3.5 py-2 text-xs space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="font-medium text-moss">
-                        Proof #{submitSuccess.submission.id} recorded · Daily Rank #
-                        {submitSuccess.dailyRank}
-                        {submitSuccess.isFirstBlood ? " · First solve today" : ""}
+                        Proof #{acceptedSubmit.submission.id} recorded · Daily Rank #
+                        {acceptedSubmit.dailyRank}
+                        {acceptedSubmit.isFirstBlood ? " · First solve today" : ""}
                       </div>
                       <Link
-                        to={`/proof/${submitSuccess.submission.id}`}
+                        to={`/proof/${acceptedSubmit.submission.id}`}
                         className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
                       >
                         <span>Open proof card</span>
@@ -895,7 +1009,7 @@ export function ChallengeBench({
                       </Link>
                     </div>
                     <div className="text-xs text-ink tabular">
-                      Elapsed since drop: {formatDurationMs(submitSuccess.submission.solveMs)}
+                      Elapsed since drop: {formatDurationMs(acceptedSubmit.submission.solveMs)}
                     </div>
                   </div>
                 )}

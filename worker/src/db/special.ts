@@ -23,6 +23,10 @@ export function getSpecialKeyPublicKey(slug: SpecialKeySlug): DerivedPublicKey {
   return parsed;
 }
 import { extractNonceCommitmentHex } from "./submissions";
+import {
+  queryPendingCountForSpecialKey,
+  queryPendingValidationSummaryCounts,
+} from "./pending";
 import type {
   BreachedSpecialKeyAlert,
   DbClient,
@@ -130,6 +134,7 @@ export async function listSpecialKeyStatuses(
 ) {
   let countRows: Array<{ slug: string; solve_count: number }> = [];
   let breachedSpecialKeys: BreachedSpecialKeyAlert[] = [];
+  const pendingSummary = await queryPendingValidationSummaryCounts(db);
   try {
     const [countsRes, breachesRes] = await db.batch([
       db.prepare(
@@ -170,6 +175,7 @@ export async function listSpecialKeyStatuses(
       sourceLabel: spec.sourceLabel,
       publicKeyHex: pk.compressedHex,
       solveCount: countBySlug.get(spec.slug) ?? 0,
+      pendingValidationCount: pendingSummary.specialCounts.get(spec.slug) ?? 0,
       firstBreak: first
         ? {
             id: first.id,
@@ -182,6 +188,7 @@ export async function listSpecialKeyStatuses(
 
   return {
     breachedSpecialKeys,
+    pendingValidationTotal: pendingSummary.totalPendingSpecial,
     keys,
   };
 }
@@ -197,6 +204,7 @@ export async function getSpecialKeyDetail(
 
   let entryRows: SpecialSubmissionRow[] = [];
   let breachedSpecialKeys: BreachedSpecialKeyAlert[] = [];
+  const pendingValidationCount = await queryPendingCountForSpecialKey(db, slug);
   try {
     const [entriesRes, breachesRes] = await db.batch([
       db
@@ -256,6 +264,7 @@ export async function getSpecialKeyDetail(
         track: curveMeta.track,
       },
       solveCount: entries.length,
+      pendingValidationCount,
       firstBreak: first
         ? {
             id: first.id,

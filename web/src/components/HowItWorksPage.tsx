@@ -179,6 +179,17 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             bounds or asymptotic complexity, and an unsolved curve only means no solution has been
             submitted, not that no fast attack exists.
           </p>
+
+          <p>
+            Alongside the daily drand ladder,{" "}
+            <Link to="/vault" className="editorial-link text-oxblood">
+              The Vault
+            </Link>{" "}
+            tracks 11 famous real-world public keys (including Satoshi&apos;s Genesis Block #0, the
+            31,000 BTC dormant whale, Dual_EC_DRBG point Q, the .com DNSSEC KSK, Cloudflare
+            Nimbus2027, DigiCert Global Root G3, ISRG Root X2, GitHub&apos;s SSH host key, and the
+            BN254 / Ethereum KZG / drand ceremony keys).
+          </p>
         </div>
 
         <figure className="order-1 md:order-2 md:sticky md:top-24 flex flex-col items-center md:pt-4">
@@ -246,6 +257,17 @@ export function HowItWorksPage({ scrollProtocol = false }: HowItWorksPageProps) 
             signature and re-derives every daily public key locally. Each recorded break also
             publishes a standalone JSON bundle containing the beacon, curve suite, public key Q, and
             signature, so anyone can verify a proof offline with the open-source Rust CLI.
+          </p>
+
+          <p>
+            Curves below 2^60 effective work publish immediately on server verification. Any
+            submission at or above 2^60 effective work, below the Production Use Line, or targeting{" "}
+            <Link to="/vault" className="editorial-link text-oxblood">
+              The Vault
+            </Link>{" "}
+            is verified on receipt, timestamp-locked (HTTP 202), and held privately as pending
+            validation until confirmed with an independent offline verifier before publishing or
+            flipping the global canary.
           </p>
         </div>
       </section>

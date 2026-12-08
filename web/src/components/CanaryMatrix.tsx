@@ -186,6 +186,10 @@ export function CanaryMatrix({
                     <span className="text-ink-muted">{formatReadableUtcDate(best.utcDate)}</span>
                   </div>
                 </>
+              ) : (curve.pendingValidationCount ?? 0) > 0 ? (
+                <div className="text-xs text-ochre italic font-editorial tracking-[0.005em] whitespace-nowrap">
+                  Pending validation
+                </div>
               ) : (
                 <div className="text-xs text-ink-muted italic font-editorial tracking-[0.005em] whitespace-nowrap">
                   Unbroken

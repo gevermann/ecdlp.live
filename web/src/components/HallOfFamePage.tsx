@@ -131,6 +131,7 @@ export function HallOfFamePage({
       isProduction: isBelowProductionLine(id),
       records,
       totalSolves,
+      pendingValidationCount: rec?.pendingValidationCount ?? 0,
       remaining,
     };
   });
@@ -317,6 +318,10 @@ export function HallOfFamePage({
                 />
               </Link>
             )}
+          </div>
+        ) : col.pendingValidationCount > 0 ? (
+          <div className="px-2 pt-2.5 text-[11px] font-editorial italic text-ochre">
+            Pending validation
           </div>
         ) : (
           <div className="px-2 pt-2.5 text-[11px] font-editorial italic text-ink-faint/80">
@@ -530,8 +535,13 @@ export function HallOfFamePage({
                             ~10<Sup>{decExp}</Sup>
                           </span>
                         </div>
-                        <span className="font-editorial italic text-[11.5px] text-ink-faint shrink-0">
-                          Unbroken
+                        <span
+                          className={cn(
+                            "font-editorial italic text-[11.5px] shrink-0",
+                            col.pendingValidationCount > 0 ? "text-ochre" : "text-ink-faint"
+                          )}
+                        >
+                          {col.pendingValidationCount > 0 ? "Pending validation" : "Unbroken"}
                         </span>
                       </Link>
                     );

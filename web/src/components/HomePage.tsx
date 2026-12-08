@@ -315,36 +315,51 @@ export function HomePage({
             onOpenCurve={openCurve}
           />
 
-          {/* Quiet hairline link to Famous Public Keys — sits below the last production curve and above Hardest verified break */}
-          <Link
-            to="/famous"
-            data-testid="famous-keys-bar"
-            className={cn(
-              "group mt-3 flex items-center justify-between gap-4 border-y px-3 sm:px-3.5 py-2.5 transition-colors",
-              (overview.breachedSpecialKeys?.length ?? 0) > 0
-                ? "border-crimson/35 bg-crimson/[0.06] hover:bg-crimson/[0.1]"
-                : "border-ink/10 hover:bg-linen/40"
-            )}
-          >
-            <span className="font-editorial italic text-[14px] text-ink-secondary group-hover:text-oxblood transition-colors">
-              Famous public keys
-            </span>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 text-xs tabular transition-colors",
-                (overview.breachedSpecialKeys?.length ?? 0) > 0
-                  ? "font-semibold text-crimson"
-                  : "text-ink-muted group-hover:text-oxblood"
-              )}
-            >
-              <span>
-                {(overview.breachedSpecialKeys?.length ?? 0) > 0
-                  ? `${overview.breachedSpecialKeys!.length} of ${SPECIAL_KEYS.length} breached`
-                  : `${SPECIAL_KEYS.length} unbroken`}
-              </span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-            </span>
-          </Link>
+          {/* Quiet hairline link to The Vault (Famous Public Keys) */}
+          {(() => {
+            const breachedCount = overview.breachedSpecialKeys?.length ?? 0;
+            const pendingCount = overview.pendingSpecialValidationCount ?? 0;
+            return (
+              <Link
+                to="/vault"
+                data-testid="famous-keys-bar"
+                className={cn(
+                  "group mt-3 flex items-center justify-between gap-4 border-y px-3 sm:px-3.5 py-2.5 transition-colors",
+                  breachedCount > 0
+                    ? "border-crimson/35 bg-crimson/[0.06] hover:bg-crimson/[0.1]"
+                    : pendingCount > 0
+                      ? "border-ochre/35 bg-ochre/[0.05] hover:bg-ochre/[0.09]"
+                      : "border-ink/10 hover:bg-linen/40"
+                )}
+              >
+                <span className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+                  <span className="font-editorial italic text-[14.5px] text-ink group-hover:text-oxblood transition-colors">
+                    The Vault
+                  </span>
+                  <span className="text-xs text-ink-muted">· Famous public keys</span>
+                </span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 text-xs tabular shrink-0 transition-colors",
+                    breachedCount > 0
+                      ? "font-semibold text-crimson"
+                      : pendingCount > 0
+                        ? "font-medium text-ochre"
+                        : "text-ink-muted group-hover:text-oxblood"
+                  )}
+                >
+                  <span>
+                    {breachedCount > 0
+                      ? `${breachedCount} of ${SPECIAL_KEYS.length} breached${pendingCount > 0 ? ` · ${pendingCount} pending` : ""}`
+                      : pendingCount > 0
+                        ? `${pendingCount} pending validation`
+                        : `${SPECIAL_KEYS.length} unbroken`}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            );
+          })()}
         </>
       ) : null}
 

@@ -197,30 +197,30 @@ export async function resolveRouteMetaTags(
     );
   }
 
-  if (pathname === "/famous" || pathname === "/special") {
+  if (pathname === "/vault" || pathname === "/famous" || pathname === "/special") {
     return applyEnvironmentMeta(
       {
-        title: "Famous Public Keys | ecdlp.live",
-        description: `Tracking ${SPECIAL_KEYS.length} notable real-world elliptic-curve public keys across secp256k1, P-256, P-384, Ed25519, BN254, and BLS12-381. A single valid signature flips the global canary.`,
-        canonicalUrl: `${origin}/famous`,
-        heading: "Famous Public Keys",
+        title: "The Vault: Famous Public Keys | ecdlp.live",
+        description: `Tracking ${SPECIAL_KEYS.length} notable real-world elliptic-curve public keys across BN254, BLS12-381, Ed25519, secp256k1, P-256, and P-384. Valid signatures enter offline validation before publishing or flipping the global canary.`,
+        canonicalUrl: `${origin}/vault`,
+        heading: "The Vault: Famous Public Keys",
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
       },
       opts
     );
   }
 
-  const famousMatch = pathname.match(/^\/(?:famous|special)\/([a-z0-9-]+)$/);
-  if (famousMatch && isSpecialKeySlug(famousMatch[1])) {
-    const spec = getSpecialKeySpec(famousMatch[1]);
+  const vaultMatch = pathname.match(/^\/(?:vault|famous|special)\/([a-z0-9-]+)$/);
+  if (vaultMatch && isSpecialKeySlug(vaultMatch[1])) {
+    const spec = getSpecialKeySpec(vaultMatch[1]);
     const meta = getCurveMeta(spec.curveId);
     const imagePath =
       meta.track === "pairing" ? OG_PAIRING_IMAGE_PATH : OG_PRIME_IMAGE_PATH;
     return applyEnvironmentMeta(
       {
-        title: `${spec.name} (${meta.displayName}) | ecdlp.live`,
+        title: `${spec.name} (${meta.displayName}) | The Vault | ecdlp.live`,
         description: `${spec.shortContext}. ${spec.breachInterpretation}`,
-        canonicalUrl: `${origin}/famous/${spec.slug}`,
+        canonicalUrl: `${origin}/vault/${spec.slug}`,
         heading: `${spec.name} (${meta.displayName})`,
         imageUrl: `${origin}${imagePath}`,
       },

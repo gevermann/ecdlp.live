@@ -259,11 +259,11 @@ export function buildSpecialKeyBreachEmail(
       .filter(Boolean)
       .join(" / ") || "unknown";
 
-  const keyUrl = `${origin}/famous/${spec.slug}`;
+  const keyUrl = `${origin}/vault/${spec.slug}`;
   const bundleUrl = `${origin}/api/special/proof/${payload.proofId}/bundle`;
   const adminUrl = `${origin}/admin`;
 
-  const subject = `${envPrefix}[ecdlp.live] FAMOUS KEY BREACHED (${spec.name} / ${meta.displayName}): ${payload.handle}`;
+  const subject = `${envPrefix}[ecdlp.live] VAULT KEY BREACHED (${spec.name} / ${meta.displayName}): ${payload.handle}`;
 
   const text = [
     `ALERT: FAMOUS PUBLIC KEY BREACHED (${spec.name})`,
@@ -342,6 +342,175 @@ export async function sendSpecialKeyBreachEmail(
         event: "special_breach_email_error",
         proofId: payload.proofId,
         slug: payload.slug,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+}
+
+export interface PendingValidationNotificationPayload {
+  pendingId: number;
+  kind: "curve" | "special";
+  curveId: CurveId;
+  specialSlug: SpecialKeySlug | null;
+  round: number | null;
+  utcDate: string | null;
+  handle: string;
+  submittedAtMs: number;
+  solveMs: number | null;
+  computeMs: number | null;
+  clientMeta: string | null;
+  country: string | null;
+  colo: string | null;
+  signatureFingerprintSha256: string;
+}
+
+export function buildPendingValidationEmail(
+  payload: PendingValidationNotificationPayload,
+  opts: NotifyEmailOptions = {}
+): {
+  subject: string;
+  text: string;
+  html: string;
+} {
+  const meta = getCurveMeta(payload.curveId);
+  const spec = payload.specialSlug ? getSpecialKeySpec(payload.specialSlug) : null;
+  const isVault = payload.kind === "special" && spec !== null;
+  const isStaging = (opts.environment ?? "production") !== "production";
+  const origin = (opts.publicOrigin || "https://ecdlp.live").replace(/\/+$/, "");
+  const envPrefix = isStaging ? "[STAGING] " : "";
+  const submittedIso = new Date(payload.submittedAtMs).toISOString();
+  const solveStr = payload.solveMs !== null ? formatNotifyDurationMs(payload.solveMs) : null;
+  const computeStr =
+    payload.computeMs !== null ? formatNotifyDurationMs(payload.computeMs) : "not reported";
+  const location =
+    [payload.country, payload.colo ? `colo ${payload.colo}` : null]
+      .filter(Boolean)
+      .join(" / ") || "unknown";
+  const fpPrefix = payload.signatureFingerprintSha256.slice(0, 16);
+
+  const adminUrl = `${origin}/admin#pending-${payload.pendingId}`;
+  const adminBundleUrl = `${origin}/api/admin/pending/${payload.kind}/${payload.pendingId}/bundle`;
+  const targetLabel = isVault ? `Vault: ${spec.name} (${meta.displayName})` : meta.displayName;
+
+  let subject: string;
+  if (isVault) {
+    subject = `${envPrefix}[ecdlp.live] URGENT PENDING VALIDATION (Vault: ${spec.name} / ${meta.displayName}): ${payload.handle}`;
+  } else if (meta.belowProductionLine) {
+    subject = `${envPrefix}[ecdlp.live] URGENT PENDING VALIDATION (CANARY ${meta.displayName}): ${payload.handle} in ${solveStr}`;
+  } else {
+    subject = `${envPrefix}[ecdlp.live] PENDING VALIDATION (${meta.displayName}): ${payload.handle} in ${solveStr}`;
+  }
+
+  const verifyCmd = `ECDLP_ADMIN_TOKEN="$ADMIN_TOKEN" python3 scripts/independent-verify-bundle.py ${adminBundleUrl}`;
+
+  const textLines = [
+    `OFFLINE VALIDATION REQUIRED: ${targetLabel} (Pending Receipt #${payload.pendingId})`,
+    "",
+    "Public state: HELD as pending_validation (canary upright, banner off, raw signature private, RSS & X blocked).",
+    "",
+    `Pending ID:     #${payload.pendingId} (${payload.kind})`,
+    `Target:         ${targetLabel}`,
+    `Handle:         ${payload.handle}`,
+    `Locked UTC:     ${submittedIso}`,
+    ...(solveStr !== null ? [`Locked elapsed: ${solveStr} (${payload.utcDate} UTC, drand round #${payload.round})`] : []),
+    ...(isVault ? [`Key nature:     ${spec.keyNature}`, `Interpretation: ${spec.breachInterpretation}`] : []),
+    `Compute (self): ${computeStr}`,
+    `Client:         ${payload.clientMeta ?? "not reported"}`,
+    `Origin:         ${location}`,
+    `Fingerprint:    ${fpPrefix} (${payload.signatureFingerprintSha256})`,
+    "",
+    `Admin review:   ${adminUrl}`,
+    `Offline audit:  ${verifyCmd}`,
+    "Or download the pending JSON bundle from /admin and run: python3 scripts/independent-verify-bundle.py <file.json>",
+  ];
+  const text = textLines.join("\n");
+
+  const accent = "#8A5A19";
+  const badgeText = isVault
+    ? `${envPrefix}URGENT OFFLINE VALIDATION: THE VAULT (${escapeHtml(spec.name)})`
+    : meta.belowProductionLine
+      ? `${envPrefix}URGENT OFFLINE VALIDATION: PRODUCTION CANARY (${escapeHtml(meta.displayName)})`
+      : `${envPrefix}OFFLINE VALIDATION REQUIRED (>=2^60): ${escapeHtml(meta.displayName)}`;
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#F4EFE6;color:#1B1414;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+    <div style="max-width:600px;margin:0 auto;background:#FAF7F1;border:1px solid rgba(27,20,20,0.14);border-top:4px solid ${accent};border-radius:3px;padding:20px 24px;">
+      <div style="font-size:12px;font-weight:600;color:${accent};margin-bottom:6px;">${badgeText}</div>
+      <h1 style="margin:0 0 10px;font-size:19px;line-height:1.3;color:#1B1414;">
+        <code>${escapeHtml(payload.handle)}</code> submitted a valid signature for ${escapeHtml(targetLabel)}
+      </h1>
+      <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#4C3F3B;">
+        <strong>Public state: HELD as pending_validation.</strong> The canary remains upright, the global banner is off, the raw signature and JSON bundle are private, and no X draft has been created. Elapsed time and timestamp are locked.
+      </p>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;line-height:1.5;">
+        <tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Receipt</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">#${payload.pendingId} (${payload.kind})</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Locked UTC</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(submittedIso)}</td></tr>
+        ${
+          solveStr !== null
+            ? `<tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Locked elapsed</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(solveStr)} (${escapeHtml(payload.utcDate ?? "")} UTC, #${payload.round})</td></tr>`
+            : ""
+        }
+        ${
+          isVault
+            ? `<tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Interpretation</td><td style="padding:4px 0;color:#4C3F3B;">${escapeHtml(spec.breachInterpretation)}</td></tr>`
+            : ""
+        }
+        <tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Compute (self)</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(computeStr)}</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Client</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;word-break:break-word;">${escapeHtml(payload.clientMeta ?? "not reported")}</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Origin</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#4C3F3B;">${escapeHtml(location)}</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#574A45;white-space:nowrap;">Fingerprint</td><td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;color:#1B1414;">${escapeHtml(fpPrefix)}</td></tr>
+      </table>
+      <div style="margin-top:14px;padding:10px 12px;background:#F4EFE6;border:1px solid rgba(27,20,20,0.12);border-radius:2px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#1B1414;word-break:break-all;">
+        ${escapeHtml(verifyCmd)}
+      </div>
+      <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(27,20,20,0.12);font-size:13px;">
+        <a href="${adminUrl}" style="color:#8A5A19;font-weight:600;">Open /admin review queue</a>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
+export async function sendPendingValidationEmail(
+  emailBinding: SendEmail | undefined,
+  payload: PendingValidationNotificationPayload,
+  opts: NotifyEmailOptions = {}
+): Promise<void> {
+  if (!emailBinding) return;
+  if (opts.enabled === false) return;
+  const recipient = opts.to?.trim();
+  if (!recipient) return;
+  const { subject, text, html } = buildPendingValidationEmail(payload, opts);
+  try {
+    const res = await emailBinding.send({
+      from: NOTIFY_FROM,
+      to: recipient,
+      subject,
+      text,
+      html,
+    });
+    console.log(
+      JSON.stringify({
+        event: "pending_validation_email_sent",
+        pendingId: payload.pendingId,
+        kind: payload.kind,
+        curveId: payload.curveId,
+        specialSlug: payload.specialSlug,
+        messageId: res?.messageId ?? null,
+      })
+    );
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "pending_validation_email_error",
+        pendingId: payload.pendingId,
+        kind: payload.kind,
+        curveId: payload.curveId,
+        specialSlug: payload.specialSlug,
         error: err instanceof Error ? err.message : String(err),
       })
     );

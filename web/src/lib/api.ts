@@ -52,6 +52,8 @@ export interface CurveOverviewItem extends CurveMetadata {
     verifiedAtMs?: number;
   } | null;
   totalCurveSolves?: number;
+  pendingValidationCount?: number;
+  pendingRoundValidationCount?: number;
 }
 
 export interface OverviewResponse {
@@ -61,6 +63,7 @@ export interface OverviewResponse {
   totalVerifiedBreaks: number;
   breachedCanaries: BreachedCanaryAlert[];
   breachedSpecialKeys?: BreachedSpecialKeyAlert[];
+  pendingSpecialValidationCount?: number;
   curves: CurveOverviewItem[];
 }
 
@@ -118,6 +121,7 @@ export interface HallOfFameCurveRecord {
   bits: number;
   effectiveSecurityBits?: number;
   totalSolves: number;
+  pendingValidationCount?: number;
   fastestRecord: LeaderboardEntry | null;
   firstEverBreak: LeaderboardEntry | null;
   topRecords?: LeaderboardEntry[];
@@ -192,24 +196,115 @@ export interface DrandHistoryResponse {
   hasMore: boolean;
 }
 
-export interface SubmitResponse {
+export interface PendingCurveReceipt {
+  id: number;
+  kind: "curve";
+  curveId: CurveId;
+  round: number;
+  utcDate: string;
+  handle: string;
+  verifiedAtMs: number;
+  solveMs: number;
+  computeMs: number | null;
+  verifiedBy: string;
+  signatureSha256: string;
+  receiptToken: string;
+}
+
+export interface PendingSpecialReceipt {
+  id: number;
+  kind: "special";
+  slug: SpecialKeySlug;
+  curveId: CurveId;
+  handle: string;
+  verifiedAtMs: number;
+  verifiedBy: string;
+  signatureSha256: string;
+  receiptToken: string;
+}
+
+export type SubmitResponse =
+  | {
+      ok: true;
+      status?: "accepted";
+      submission: {
+        id: number;
+        curveId: CurveId;
+        round: number;
+        utcDate: string;
+        handle: string;
+        signatureHex: string;
+        publicKeyHex: string;
+        verifiedAtMs: number;
+        solveMs: number;
+        computeMs: number | null;
+        verifiedBy: string;
+      };
+      dailyRank: number;
+      isFirstBlood: boolean;
+      isAllTimeRecord: boolean;
+    }
+  | {
+      ok: true;
+      status: "pending_validation";
+      receipt: PendingCurveReceipt;
+      message: string;
+    };
+
+export interface PendingStatusResponse {
   ok: true;
-  submission: {
-    id: number;
-    curveId: CurveId;
-    round: number;
-    utcDate: string;
-    handle: string;
-    signatureHex: string;
-    publicKeyHex: string;
-    verifiedAtMs: number;
-    solveMs: number;
-    computeMs: number | null;
-    verifiedBy: string;
+  pendingId: number;
+  kind: "curve" | "special";
+  status: "pending_validation" | "approved" | "rejected";
+  curveId: CurveId;
+  specialSlug: SpecialKeySlug | null;
+  round: number | null;
+  utcDate: string | null;
+  submittedAtMs: number;
+  solveMs: number | null;
+  reviewedAtMs: number | null;
+  acceptedSubmissionId: number | null;
+  canonicalPath: string | null;
+  canonicalUrl: string | null;
+}
+
+export interface AdminPendingItem {
+  id: number;
+  kind: "curve" | "special";
+  status: "pending_validation" | "approved" | "rejected";
+  curveId: CurveId;
+  curveDisplayName: string;
+  effectiveSecurityBits: number;
+  isCanaryImpact: boolean;
+  specialSlug: SpecialKeySlug | null;
+  specialName: string | null;
+  keyNature: string | null;
+  breachInterpretation: string | null;
+  round: number | null;
+  utcDate: string | null;
+  handle: string;
+  signatureHex: string;
+  publicKeyHex: string;
+  submittedAtMs: number;
+  solveMs: number | null;
+  computeMs: number | null;
+  clientMeta: string | null;
+  verifiedBy: string | null;
+  signatureFingerprintSha256: string;
+  reviewedAtMs: number | null;
+  reviewedBy: string | null;
+  reviewerNote: string | null;
+  acceptedSubmissionId: number | null;
+  submitter: AdminSubmitterInfo;
+}
+
+export interface AdminPendingListResponse {
+  counts: {
+    pending: number;
+    approved: number;
+    rejected: number;
   };
-  dailyRank: number;
-  isFirstBlood: boolean;
-  isAllTimeRecord: boolean;
+  items: AdminPendingItem[];
 }
 
 export interface AdminSubmitterInfo {
@@ -250,6 +345,7 @@ export interface AdminSubmissionsResponse {
     uniqueIps: number;
     distinctCountries: number;
     curvesBroken: number;
+    pendingValidationCount?: number;
     totalFailedAttempts: number;
     failedByReason: Record<string, number>;
   };
@@ -503,6 +599,129 @@ export async function deleteAdminSubmission(
   return data;
 }
 
+export async function fetchPendingStatus(
+  receiptToken: string
+): Promise<PendingStatusResponse> {
+  const resp = await fetch(`/api/pending-status/${encodeURIComponent(receiptToken)}`, {
+    cache: "no-store",
+  });
+  const data = (await resp.json()) as PendingStatusResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function fetchAdminPending(
+  token: string,
+  status: "pending_validation" | "approved" | "rejected" | "all" = "pending_validation",
+  limit = 100
+): Promise<AdminPendingListResponse> {
+  const qs = new URLSearchParams({ status, limit: String(limit) });
+  const resp = await fetch(`/api/admin/pending?${qs.toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  const data = (await resp.json()) as AdminPendingListResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export async function downloadAdminPendingBundle(
+  token: string,
+  kind: "curve" | "special",
+  id: number,
+  suggestedFilename: string
+): Promise<void> {
+  const resp = await fetch(`/api/admin/pending/${kind}/${id}/bundle`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!resp.ok) {
+    let msg = `HTTP ${resp.status}`;
+    try {
+      const err = (await resp.json()) as { error?: string };
+      if (err.error) msg = err.error;
+    } catch {
+      // Ignore parse errors
+    }
+    throw new Error(msg);
+  }
+  const text = await resp.text();
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = suggestedFilename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function approveAdminPending(
+  token: string,
+  kind: "curve" | "special",
+  id: number,
+  payload: { reviewerNote?: string; expectedFingerprint?: string }
+): Promise<{
+  ok: true;
+  kind: "curve" | "special";
+  pendingId: number;
+  acceptedSubmissionId: number;
+  canonicalUrl: string;
+  isProductionBreach: boolean;
+}> {
+  const resp = await fetch(`/api/admin/pending/${kind}/${id}/approve`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await resp.json()) as {
+    ok: true;
+    kind: "curve" | "special";
+    pendingId: number;
+    acceptedSubmissionId: number;
+    canonicalUrl: string;
+    isProductionBreach: boolean;
+    error?: string;
+  };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+export async function rejectAdminPending(
+  token: string,
+  kind: "curve" | "special",
+  id: number,
+  payload: { reviewerNote?: string }
+): Promise<{ ok: true; kind: "curve" | "special"; pendingId: number; status: "rejected" }> {
+  const resp = await fetch(`/api/admin/pending/${kind}/${id}/reject`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await resp.json()) as {
+    ok: true;
+    kind: "curve" | "special";
+    pendingId: number;
+    status: "rejected";
+    error?: string;
+  };
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
 export interface AdminXPostItem {
   id: number;
   dedupeKey: string;
@@ -718,6 +937,7 @@ export interface SpecialKeySummaryItem {
   sourceLabel: string;
   publicKeyHex: string;
   solveCount: number;
+  pendingValidationCount?: number;
   firstBreak: {
     id: number;
     handle: string;
@@ -728,6 +948,7 @@ export interface SpecialKeySummaryItem {
 export interface SpecialKeysListResponse {
   breachedCanaries: BreachedCanaryAlert[];
   breachedSpecialKeys: BreachedSpecialKeyAlert[];
+  pendingValidationTotal?: number;
   keys: SpecialKeySummaryItem[];
 }
 
@@ -774,6 +995,7 @@ export interface SpecialKeyDetailResponse {
       track: CurveTrack;
     };
     solveCount: number;
+    pendingValidationCount?: number;
     firstBreak: {
       id: number;
       handle: string;
@@ -783,20 +1005,28 @@ export interface SpecialKeyDetailResponse {
   entries: SpecialProofEntry[];
 }
 
-export interface SpecialSubmitResponse {
-  ok: true;
-  submission: {
-    id: number;
-    slug: SpecialKeySlug;
-    curveId: CurveId;
-    handle: string;
-    signatureHex: string;
-    publicKeyHex: string;
-    verifiedAtMs: number;
-    verifiedBy: string;
-  };
-  isFirstBreak: boolean;
-}
+export type SpecialSubmitResponse =
+  | {
+      ok: true;
+      status?: "accepted";
+      submission: {
+        id: number;
+        slug: SpecialKeySlug;
+        curveId: CurveId;
+        handle: string;
+        signatureHex: string;
+        publicKeyHex: string;
+        verifiedAtMs: number;
+        verifiedBy: string;
+      };
+      isFirstBreak: boolean;
+    }
+  | {
+      ok: true;
+      status: "pending_validation";
+      receipt: PendingSpecialReceipt;
+      message: string;
+    };
 
 export async function fetchSpecialKeys(
   signal?: AbortSignal

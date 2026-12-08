@@ -71,12 +71,13 @@ export function FamousKeysPage({
         </Link>
 
         <h1 className="font-editorial text-[28px] sm:text-[34px] font-medium tracking-[-0.02em] text-ink leading-tight">
-          Famous public keys
+          The Vault
         </h1>
 
         <p className="text-sm text-ink-secondary leading-relaxed max-w-[66ch]">
-          {SPECIAL_KEYS.length} well-known public keys on curves below the production line, ordered
-          from easiest to hardest. Any valid signature flips the canary site-wide.
+          {SPECIAL_KEYS.length} famous real-world public keys on curves below the production line,
+          ordered from easiest to hardest. Valid signatures enter offline validation before
+          publishing or flipping the global canary.
         </p>
       </section>
 
@@ -119,7 +120,7 @@ export function FamousKeysPage({
               return (
                 <li key={item.slug} data-special-slug={item.slug}>
                   <Link
-                    to={`/famous/${item.slug}`}
+                    to={`/vault/${item.slug}`}
                     style={washStyle}
                     className="ledger-specimen-row group block sm:grid sm:grid-cols-[minmax(0,1fr)_172px_188px] sm:items-center gap-x-4 py-2.5 sm:py-[10px] px-3 sm:px-3.5"
                   >
@@ -175,6 +176,10 @@ export function FamousKeysPage({
                               {formatReadableUtcDate(breachedUtcDate)}
                             </div>
                           </>
+                        ) : (item.pendingValidationCount ?? 0) > 0 ? (
+                          <div className="text-xs text-ochre italic font-editorial tracking-[0.005em] whitespace-nowrap">
+                            Pending validation
+                          </div>
                         ) : (
                           <div className="text-xs text-ink-muted italic font-editorial tracking-[0.005em] whitespace-nowrap">
                             Unbroken

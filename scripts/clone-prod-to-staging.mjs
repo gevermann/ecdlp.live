@@ -36,8 +36,8 @@ function sanitizeSqlDump(rawSql) {
   for (const line of lines) {
     const trimmed = line.trim();
     if (
-      /^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+"?(?:submission_forensics|admin_audit_log|x_oauth_tokens)"?\b/i.test(trimmed) ||
-      /^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+"?sqlite_sequence"?\s+VALUES\('(?:submission_forensics|admin_audit_log|x_oauth_tokens)'/i.test(
+      /^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+"?(?:submission_forensics|admin_audit_log|x_oauth_tokens|pending_validations)"?\b/i.test(trimmed) ||
+      /^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+"?sqlite_sequence"?\s+VALUES\('(?:submission_forensics|admin_audit_log|x_oauth_tokens|pending_validations)'/i.test(
         trimmed
       ) ||
       /^CREATE\s+TABLE\s+"?_cf_/i.test(trimmed) ||
@@ -83,7 +83,7 @@ function main() {
     CONFIG_PATH,
   ]);
 
-  console.log("[2/4] Stripping PII & secret tables (submission_forensics, admin_audit_log, x_oauth_tokens)...");
+  console.log("[2/4] Stripping PII & secret tables (submission_forensics, admin_audit_log, x_oauth_tokens, pending_validations)...");
   const rawSql = fs.readFileSync(rawFile, "utf8");
   const { sanitizedSql, strippedLines } = sanitizeSqlDump(rawSql);
   fs.writeFileSync(sanitizedFile, sanitizedSql);

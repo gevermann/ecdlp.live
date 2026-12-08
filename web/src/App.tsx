@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { TelemetryHeader } from "@/components/TelemetryHeader";
 import { CanaryBreachedBanner } from "@/components/CanaryBreachedBanner";
 import { StagingBanner, isStagingEnvironment } from "@/components/StagingBanner";
@@ -63,6 +63,13 @@ function RouteLoadingFallback({ width = "default" }: { width?: PageWidth }) {
   );
 }
 
+function VaultSlugRedirect() {
+  const { slug } = useParams<{ slug: string }>();
+  const location = useLocation();
+  const target = slug ? `/vault/${encodeURIComponent(slug)}${location.search}` : "/vault";
+  return <Navigate to={target} replace />;
+}
+
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -114,14 +121,20 @@ export function App() {
       document.title = `${prefix}drand History & Daily Challenges | ecdlp.live`;
     } else if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
       document.title = `${prefix}Hall of Fame | ecdlp.live`;
-    } else if (pathname === "/famous" || pathname === "/special") {
-      document.title = `${prefix}Famous Public Keys | ecdlp.live`;
-    } else if (pathname.startsWith("/famous/") || pathname.startsWith("/special/")) {
-      const seg = pathname.startsWith("/famous/")
-        ? pathname.slice("/famous/".length)
-        : pathname.slice("/special/".length);
+    } else if (pathname === "/vault" || pathname === "/famous" || pathname === "/special") {
+      document.title = `${prefix}The Vault: Famous Public Keys | ecdlp.live`;
+    } else if (
+      pathname.startsWith("/vault/") ||
+      pathname.startsWith("/famous/") ||
+      pathname.startsWith("/special/")
+    ) {
+      const seg = pathname.startsWith("/vault/")
+        ? pathname.slice("/vault/".length)
+        : pathname.startsWith("/famous/")
+          ? pathname.slice("/famous/".length)
+          : pathname.slice("/special/".length);
       const label = isSpecialKeySlug(seg) ? getSpecialKeySpec(seg).name : seg;
-      document.title = `${prefix}${label} | ecdlp.live`;
+      document.title = `${prefix}${label} | The Vault | ecdlp.live`;
     } else if (pathname === "/admin") {
       document.title = `${prefix}Admin | ecdlp.live`;
     } else if (pathname.startsWith("/proof/")) {
@@ -153,7 +166,7 @@ export function App() {
   }
 
   function openSpecialFromBanner(slug: SpecialKeySlug) {
-    navigate(`/famous/${slug}`);
+    navigate(`/vault/${slug}`);
   }
 
   return (
@@ -211,7 +224,7 @@ export function App() {
               }
             />
             <Route
-              path="/famous"
+              path="/vault"
               element={
                 <FamousKeysPage
                   onBreachedCanaries={setBreachedCanaries}
@@ -220,7 +233,7 @@ export function App() {
               }
             />
             <Route
-              path="/famous/:slug"
+              path="/vault/:slug"
               element={
                 <FamousKeyDetailPage
                   onBreachedCanaries={setBreachedCanaries}
@@ -228,16 +241,10 @@ export function App() {
                 />
               }
             />
-            <Route path="/special" element={<Navigate to="/famous" replace />} />
-            <Route
-              path="/special/:slug"
-              element={
-                <FamousKeyDetailPage
-                  onBreachedCanaries={setBreachedCanaries}
-                  onBreachedSpecialKeys={setBreachedSpecialKeys}
-                />
-              }
-            />
+            <Route path="/famous" element={<Navigate to="/vault" replace />} />
+            <Route path="/famous/:slug" element={<VaultSlugRedirect />} />
+            <Route path="/special" element={<Navigate to="/vault" replace />} />
+            <Route path="/special/:slug" element={<VaultSlugRedirect />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/protocol" element={<HowItWorksPage scrollProtocol />} />
             <Route path="/how" element={<Navigate to="/how-it-works" replace />} />

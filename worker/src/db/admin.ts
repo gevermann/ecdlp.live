@@ -1,5 +1,6 @@
 import { isBelowProductionLine, isCurveId, type CurveId } from "../curves";
 import { CURVE_BITMASK, type AdminSubmissionRow, type DbClient } from "./types";
+import { queryPendingValidationSummaryCounts } from "./pending";
 
 export interface AdminListOptions {
   curve: "all" | CurveId;
@@ -36,7 +37,8 @@ export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions)
 
   const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
 
-  const batchRes = await db.batch([
+  const [batchRes, pendingSummary] = await Promise.all([
+    db.batch([
     db
       .prepare(
         `SELECT
@@ -69,12 +71,14 @@ export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions)
          COUNT(DISTINCT submitter_country) AS distinct_countries
        FROM submission_forensics`
     ),
-    db.prepare(
+      db.prepare(
       `SELECT reason, SUM(attempt_count) AS total
        FROM failed_attempt_stats
        GROUP BY reason
        ORDER BY total DESC`
     ),
+  ]),
+    queryPendingValidationSummaryCounts(db),
   ]);
 
   const rows = (batchRes[0]?.results ?? []) as AdminSubmissionRow[];
@@ -133,6 +137,8 @@ export async function listAdminSubmissions(db: DbClient, opts: AdminListOptions)
       uniqueIps: forensicsSummary?.unique_ips ?? 0,
       distinctCountries: forensicsSummary?.distinct_countries ?? 0,
       curvesBroken: curveSummary?.curves_broken ?? 0,
+      pendingValidationCount:
+        pendingSummary.totalPendingCurves + pendingSummary.totalPendingSpecial,
       totalFailedAttempts,
       failedByReason,
     },

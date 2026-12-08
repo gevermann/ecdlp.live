@@ -87,13 +87,47 @@ export async function pruneAgedForensics(
     .run();
 
   const deleted = Number(del.meta?.changes ?? 0);
-  if (deleted > 0) {
+
+  // Also scrub aged network PII from pending_validations without deleting quarantine audit history
+  let scrubbedPending = 0;
+  try {
+    const scrub = await db
+      .prepare(
+        `UPDATE pending_validations
+         SET submitter_ip = NULL,
+             submitter_country = NULL,
+             submitter_region = NULL,
+             submitter_city = NULL,
+             submitter_asn = NULL,
+             submitter_as_org = NULL,
+             submitter_colo = NULL,
+             submitter_tls = NULL,
+             submitter_user_agent = NULL,
+             submitter_origin = NULL,
+             submitter_ray_id = NULL
+         WHERE submitted_at_ms < ?
+           AND (submitter_ip IS NOT NULL OR submitter_user_agent IS NOT NULL OR submitter_ray_id IS NOT NULL)`
+      )
+      .bind(cutoffMs)
+      .run();
+    scrubbedPending = Number(scrub.meta?.changes ?? 0);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("no such table: pending_validations")) {
+      throw err;
+    }
+  }
+
+  if (deleted > 0 || scrubbedPending > 0) {
     await db
       .prepare(
         `INSERT INTO admin_audit_log (action, target_id, actor_hint, details_json, created_at_ms)
          VALUES ('prune_forensics', NULL, 'cron:daily', ?, ?)`
       )
-      .bind(JSON.stringify({ deletedRows: deleted, retentionDays, cutoffMs }), Date.now())
+      .bind(
+        JSON.stringify({ deletedRows: deleted, scrubbedPendingRows: scrubbedPending, retentionDays, cutoffMs }),
+        Date.now()
+      )
       .run();
   }
   return deleted;

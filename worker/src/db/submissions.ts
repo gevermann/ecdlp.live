@@ -297,22 +297,37 @@ export async function recordVerifiedSubmission(
              THEN excluded.fastest_verified_at_ms
              ELSE curve_records.fastest_verified_at_ms
            END,
-           first_ever_submission_id = COALESCE(curve_records.first_ever_submission_id, excluded.first_ever_submission_id)`
+           first_ever_submission_id = (
+             SELECT e.id
+             FROM submissions e
+             WHERE e.curve_id = excluded.curve_id
+             ORDER BY e.verified_at_ms ASC, e.id ASC
+             LIMIT 1
+           )`
       )
       .bind(curveId, round, handle),
   ];
 
-  // [8] Conditional: record FIRST validated signature for production curves (INSERT OR IGNORE preserves first)
+  // [8] Conditional: record FIRST chronological validated signature for production curves
   if (isProd) {
     stmts.push(
       db
         .prepare(
-          `INSERT OR IGNORE INTO canary_breaches (
+          `INSERT INTO canary_breaches (
             curve_id, submission_id, handle, round, utc_date, solve_ms, verified_at_ms
            )
            SELECT curve_id, id, handle, round, utc_date, solve_ms, verified_at_ms
            FROM submissions
-           WHERE curve_id = ? AND round = ? AND handle = ?`
+           WHERE curve_id = ? AND round = ? AND handle = ?
+           ON CONFLICT(curve_id) DO UPDATE SET
+             submission_id = excluded.submission_id,
+             handle = excluded.handle,
+             round = excluded.round,
+             utc_date = excluded.utc_date,
+             solve_ms = excluded.solve_ms,
+             verified_at_ms = excluded.verified_at_ms
+           WHERE excluded.verified_at_ms < canary_breaches.verified_at_ms
+              OR (excluded.verified_at_ms = canary_breaches.verified_at_ms AND excluded.submission_id < canary_breaches.submission_id)`
         )
         .bind(curveId, round, handle)
     );

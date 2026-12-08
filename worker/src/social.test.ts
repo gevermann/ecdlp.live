@@ -1005,14 +1005,14 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     }
   });
 
-  it("holds >=80-bit anomaly curves (P-160, P-192) and all production canaries for independent review before posting to X", async () => {
-    expect(X_MANUAL_REVIEW_MIN_SECURITY_BITS).toBe(80);
-    // Below 80-bit effective security auto-posts normally
-    for (const autoCurve of ["ecdlp-64", "ecdlp-96", "eccp-109", "secp112r1", "ss-256", "mnt4-126", "ss-320", "ss-384", "bn-128"] as const) {
+  it("holds >=60-bit milestone curves (SS-384, BN-128, P-160, P-192) and all production canaries for independent review before posting to X", async () => {
+    expect(X_MANUAL_REVIEW_MIN_SECURITY_BITS).toBe(60);
+    // Below 60-bit effective security auto-posts normally
+    for (const autoCurve of ["ecdlp-64", "ecdlp-96", "eccp-109", "secp112r1", "ss-256", "mnt4-126", "ss-320"] as const) {
       expect(requiresManualXReview(autoCurve), `${autoCurve} should auto-post`).toBe(false);
     }
-    // >= 80-bit and production canaries MUST hold for human verification
-    for (const heldCurve of ["p160", "p192", "ed25519", "secp256k1", "p256", "p384", "bn254", "bls12-381"] as const) {
+    // >= 60-bit and production canaries MUST hold for human verification
+    for (const heldCurve of ["ss-384", "bn-128", "p160", "p192", "ed25519", "secp256k1", "p256", "p384", "bn254", "bls12-381"] as const) {
       expect(requiresManualXReview(heldCurve), `${heldCurve} should require manual review`).toBe(true);
     }
 

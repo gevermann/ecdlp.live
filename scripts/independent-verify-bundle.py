@@ -10,6 +10,8 @@ Usage:
   python3 scripts/independent-verify-bundle.py https://ecdlp.live/api/proof/2556/bundle
   python3 scripts/independent-verify-bundle.py path/to/ecdlp-proof-2556.json
   python3 scripts/independent-verify-bundle.py --no-drand path/to/bundle.json
+  python3 scripts/independent-verify-bundle.py - < pending-bundle.json
+  ECDLP_ADMIN_TOKEN="$ADMIN_TOKEN" python3 scripts/independent-verify-bundle.py https://ecdlp.live/api/admin/pending/curve/42/bundle
 """
 
 from __future__ import annotations
@@ -17,7 +19,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import sys
+import urllib.parse
 import urllib.request
 from typing import Any, Optional, Tuple
 
@@ -71,6 +75,21 @@ COFACTORS: dict[str, int] = {
     "ss-320": 4,
     "ss-384": 4,
     "bls12-381": 0x396C8C005555E1568C00AAAB0000AAAB,
+}
+
+# Independent canonical compressed public keys for all 11 Vault (Famous Public Key) targets
+SPECIAL_KEY_EXPECTED_COMPRESSED_HEX: dict[str, str] = {
+    "ppot-bn254-tau": "03163aecdcf5be147d51e37468e14ee9e017226cb5a4ad2a1e084e30dcbe31bb9b",
+    "drand-loe-default": "02068f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31",
+    "ethereum-kzg-tau": "030d3eb50121139aa34db1d545093ac9374ab7bca2c0f3bf28e27c8dcd8fc7cb42d25926fc0c97b336e9f0fb35e5a04c81",
+    "github-ssh-ed25519": "e32aaa7915ceb9b449d1ba50ea2a28bb1a6e01f90bda245a2d1d87697d18a265",
+    "satoshi-genesis": "03678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6",
+    "bitcoin-dormant-whale-31k": "03d6597d465408e6e11264c116dd98b539740e802dc756d7eb88741696e20dfe7d",
+    "dual-ec-p256": "02c97445f45cdef9f0d3e05e1e585fc297235b82b5be8ff3efca67c59852018192",
+    "com-dnssec-ksk": "03b71f0465101ddbe2bf0c9455d12fa16c1cda44f4bf1ba2553418ad1f3aa9b069",
+    "cloudflare-nimbus2027": "0362377f8c4d04a0084d05b7dc361ad36fb174c75d0a64af2bd920e3c7519d8c9e",
+    "digicert-root-g3": "02dda7d9bb8ab80bfb0b7f21d2f0bebe73f3335d1abc34eadec69bbcd095f6f0ccd00bba615b51467e9e2d9fee8e630c17",
+    "isrg-root-x2": "02cd9bd59f80830aec094af3164a3e5ccf77acde67050d1d07b6dc16fb5a8b14dbe27160c4ba459511898eea06dff72a16",
 }
 
 
@@ -337,30 +356,186 @@ def verify_ed25519_pure(pub_hex: str, msg: bytes, sig_hex: str) -> Tuple[bool, s
     if S >= L:
         return False, "Non-canonical Ed25519 S >= L"
     A = ed_decode(pub_bytes)
+    if A == (0, 1):
+        return False, "Ed25519 public key is identity point"
+    if ed_mul(L, A) != (0, 1):
+        return False, "Ed25519 public key is NOT in prime-order subgroup ([L]A != O)"
     R = ed_decode(R_bytes)
     k = int.from_bytes(hashlib.sha512(R_bytes + pub_bytes + msg).digest(), "little") % L
     lhs = ed_mul(S, B)
     rhs = ed_add(R, ed_mul(k, A))
-    return (lhs == rhs, "Cofactorless RFC 8032 check passed" if lhs == rhs else "Ed25519 equation failed")
+    return (lhs == rhs, "Cofactorless RFC 8032 + prime-order subgroup check passed" if lhs == rhs else "Ed25519 equation failed")
 
 
 def load_bundle(source: str) -> dict[str, Any]:
+    if source == "-":
+        return json.load(sys.stdin)
     if source.startswith("http://") or source.startswith("https://"):
-        req = urllib.request.Request(source, headers={"User-Agent": "ecdlp-independent-verifier/1.0"})
+        parsed = urllib.parse.urlparse(source)
+        headers = {"User-Agent": "ecdlp-independent-verifier/1.1"}
+        admin_token = os.environ.get("ECDLP_ADMIN_TOKEN", "").strip()
+        is_safe_admin_url = (
+            parsed.path.startswith("/api/admin/")
+            and (
+                parsed.scheme == "https"
+                or (parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1"))
+            )
+        )
+        if admin_token and is_safe_admin_url:
+            headers["Authorization"] = f"Bearer {admin_token}"
+        req = urllib.request.Request(source, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as resp:
             return json.loads(resp.read().decode("utf-8"))
     with open(source, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
+def resolve_weierstrass_params(cid: str, curve: dict[str, Any]) -> Tuple[int, int, int, int, int, int, int, int, int]:
+    params_hex = curve.get("parametersHex")
+    if isinstance(params_hex, dict):
+        p = int(params_hex["p"], 16)
+        a = int(params_hex["a"], 16)
+        b = int(params_hex["b"], 16)
+        n = int(params_hex["n"], 16)
+        gx = int(params_hex["gx"], 16)
+        gy = int(params_hex["gy"], 16)
+        h = COFACTORS.get(cid, 1)
+        coord_bytes = (p.bit_length() + 7) // 8
+        scalar_bytes = (n.bit_length() + 7) // 8
+        return p, a, b, n, h, gx, gy, coord_bytes, scalar_bytes
+    if cid in STANDARD_CURVES:
+        sc = STANDARD_CURVES[cid]
+        return (
+            sc["p"],
+            sc["a"],
+            sc["b"],
+            sc["n"],
+            sc["h"],
+            sc["gx"],
+            sc["gy"],
+            sc["coord_bytes"],
+            sc["scalar_bytes"],
+        )
+    raise ValueError(f"Missing curve parameters for {cid}")
+
+
+def verify_ecdsa_p1363(
+    p: int,
+    a: int,
+    n: int,
+    gx: int,
+    gy: int,
+    Q: Tuple[int, int],
+    scalar_bytes: int,
+    sig_scheme: str,
+    expected_msg: str,
+    sig_hex: str,
+) -> None:
+    sig_raw = bytes.fromhex(sig_hex)
+    assert len(sig_raw) == 2 * scalar_bytes, (
+        f"Expected {2 * scalar_bytes}-byte P1363 signature, got {len(sig_raw)} bytes"
+    )
+    r = int.from_bytes(sig_raw[:scalar_bytes], "big")
+    s = int.from_bytes(sig_raw[scalar_bytes:], "big")
+    assert 1 <= r < n, "ECDSA r out of range"
+    assert 1 <= s <= n // 2, "ECDSA s failed strict low-s anti-malleability rule!"
+
+    digest = (
+        hashlib.sha384(expected_msg.encode("utf-8")).digest()
+        if sig_scheme == "ECDSA-SHA384"
+        else hashlib.sha256(expected_msg.encode("utf-8")).digest()
+    )
+    qlen = n.bit_length()
+    blen = len(digest) * 8
+    z_int = int.from_bytes(digest, "big")
+    if blen > qlen:
+        z_int >>= blen - qlen
+    z_int %= n
+
+    w = pow(s, -1, n)
+    u1 = (z_int * w) % n
+    u2 = (r * w) % n
+    R_pt = ec_add(p, a, ec_mul(p, a, u1, (gx, gy)), ec_mul(p, a, u2, Q))
+    assert R_pt is not None and (R_pt[0] % n) == r, "ECDSA verification equation FAILED!"
+
+
+def print_pending_banner(bundle: dict[str, Any]) -> None:
+    val = bundle.get("validation")
+    if isinstance(val, dict):
+        fp = str(val.get("signatureFingerprintSha256", ""))
+        print(f"*** PENDING VALIDATION RECEIPT #{val.get('pendingId')} (status={val.get('status')}) ***")
+        print(f"  Locked UTC       : {val.get('submittedAtUtc')}")
+        print(f"  Fingerprint (16) : {fp[:16]}  (full: {fp})")
+
+
+def verify_special_bundle(bundle: dict[str, Any]) -> int:
+    special = bundle["specialKey"]
+    curve = bundle["curve"]
+    proof = bundle["proof"]
+    slug = special["slug"]
+    cid = curve["id"]
+    handle = proof["handle"]
+    sig_hex = proof["signatureHex"]
+    expected_msg = f"ecdlp.live|v1|special|{slug}|{handle}"
+
+    print_pending_banner(bundle)
+    print(f"=== Independent Vault Audit: {special['name']} ({curve['displayName']} / {handle}) ===")
+    print(f"  Vault slug       : {slug} ({special.get('keyNature')})")
+    print(f"  Interpretation   : {special.get('breachInterpretation')}")
+    if special.get("verifyCommand"):
+        print(f"  Upstream check   : {special['verifyCommand']}")
+
+    assert proof["canonicalMessage"] == expected_msg, "Canonical Vault message mismatch!"
+    print("  [PASS] Canonical Vault message matches slug + handle")
+
+    pk_obj = curve["publicKey"]
+    comp_hex = pk_obj["compressedHex"].lower()
+    assert comp_hex == proof.get("publicKeyHex", comp_hex).lower(), "Bundle publicKeyHex mismatch!"
+    if slug in SPECIAL_KEY_EXPECTED_COMPRESSED_HEX:
+        expected_comp = SPECIAL_KEY_EXPECTED_COMPRESSED_HEX[slug]
+        assert comp_hex == expected_comp, (
+            f"Vault public key mismatch vs independent reference! got={comp_hex}, expected={expected_comp}"
+        )
+        print("  [PASS] Public key matches independent hardcoded Vault reference byte-for-byte")
+    else:
+        print(f"  [WARN] Unknown Vault slug '{slug}' not in independent reference table; verify upstream manually!")
+
+    if cid == "ed25519":
+        ok, note = verify_ed25519_pure(comp_hex, expected_msg.encode("utf-8"), sig_hex)
+        assert ok, f"Ed25519 Vault verification FAILED: {note}"
+        print(f"  [PASS] Pure-Python Ed25519 Vault signature VERIFIED ({note})")
+        print("\nVERDICT: INDEPENDENT VAULT AUDIT PASSED.")
+        return 0
+
+    p, a, b, n, h, gx, gy, coord_bytes, scalar_bytes = resolve_weierstrass_params(cid, curve)
+    assert is_probable_prime(p), "Curve prime p failed primality check!"
+    assert is_probable_prime(n), "Curve subgroup order n failed primality check!"
+    assert (gy * gy - (gx * gx * gx + a * gx + b)) % p == 0, "Generator G not on curve!"
+    assert ec_mul(p, a, n, (gx, gy)) is None, "[n]G != O!"
+    print(f"  [PASS] Domain parameters valid (p={p.bit_length()}b prime, n={n.bit_length()}b prime, h={h}, [n]G=O)")
+
+    Q = parse_sec1_point(comp_hex, p, a, b, coord_bytes)
+    assert ec_mul(p, a, n, Q) is None, "Vault public key Q is NOT in the prime-order subgroup!"
+    print("  [PASS] Vault public key Q lies on curve and in prime-order subgroup ([n]Q=O)")
+
+    verify_ecdsa_p1363(p, a, n, gx, gy, Q, scalar_bytes, curve["sigScheme"], expected_msg, sig_hex)
+    print(f"  [PASS] Independent {curve['sigScheme']} (P1363 low-s) Vault signature VERIFIED")
+    print("\nVERDICT: INDEPENDENT VAULT AUDIT PASSED.")
+    return 0
+
+
 def main() -> int:
     args = [a for a in sys.argv[1:] if a != "--no-drand"]
     check_drand = "--no-drand" not in sys.argv[1:]
     if len(args) != 1:
-        print("Usage: python3 scripts/independent-verify-bundle.py [--no-drand] <bundle.json | URL>", file=sys.stderr)
+        print("Usage: python3 scripts/independent-verify-bundle.py [--no-drand] <bundle.json | URL | ->", file=sys.stderr)
         return 2
 
     bundle = load_bundle(args[0])
+    schema = bundle.get("schema", "")
+    if schema == "ecdlp.live/special-verification-bundle/v1":
+        return verify_special_bundle(bundle)
+
     curve = bundle["curve"]
     proof = bundle["proof"]
     drand = bundle["drand"]
@@ -373,6 +548,7 @@ def main() -> int:
     sig_hex = proof["signatureHex"]
     expected_msg = f"ecdlp.live|v1|{cid}|{rnd}|{handle}"
 
+    print_pending_banner(bundle)
     print(f"=== Independent Audit: Proof #{proof['id']} ({curve['displayName']} / {handle}) ===")
     print(f"  UTC Date / Round : {utc_date} / drand #{rnd}")
     print(f"  Elapsed / Compute: {proof['solveMs']} ms / {proof.get('computeMsSelfReported')} ms")
@@ -391,7 +567,7 @@ def main() -> int:
 
     if check_drand:
         drand_url = f"https://api.drand.sh/{DRAND_CHAIN_HASH}/public/{rnd}"
-        req = urllib.request.Request(drand_url, headers={"User-Agent": "ecdlp-independent-verifier/1.0"})
+        req = urllib.request.Request(drand_url, headers={"User-Agent": "ecdlp-independent-verifier/1.1"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             live_beacon = json.loads(resp.read().decode("utf-8"))
         assert live_beacon["randomness"].lower() == drand["randomnessHex"].lower(), "drand randomness mismatch!"
@@ -407,26 +583,10 @@ def main() -> int:
         assert ok, f"Ed25519 verification FAILED: {note}"
         print(f"  [PASS] Pure-Python Ed25519 signature verification ({note})")
         print("  [INFO] Note: cross-check RFC 9380 §8.5 Elligator 2 Q independently (e.g. reference RFC 9380 Sage script) before canary broadcast.")
+        print("\nVERDICT: INDEPENDENT AUDIT PASSED.")
         return 0
 
-    params_hex = curve.get("parametersHex")
-    if params_hex:
-        p = int(params_hex["p"], 16)
-        a = int(params_hex["a"], 16)
-        b = int(params_hex["b"], 16)
-        n = int(params_hex["n"], 16)
-        gx = int(params_hex["gx"], 16)
-        gy = int(params_hex["gy"], 16)
-        h = COFACTORS.get(cid, 1)
-        coord_bytes = (p.bit_length() + 7) // 8
-        scalar_bytes = (n.bit_length() + 7) // 8
-    elif cid in STANDARD_CURVES:
-        sc = STANDARD_CURVES[cid]
-        p, a, b, n, h = sc["p"], sc["a"], sc["b"], sc["n"], sc["h"]
-        gx, gy = sc["gx"], sc["gy"]
-        coord_bytes, scalar_bytes = sc["coord_bytes"], sc["scalar_bytes"]
-    else:
-        raise ValueError(f"Missing curve parameters for {cid}")
+    p, a, b, n, h, gx, gy, coord_bytes, scalar_bytes = resolve_weierstrass_params(cid, curve)
 
     assert is_probable_prime(p), "Curve prime p failed primality check!"
     assert is_probable_prime(n), "Curve subgroup order n failed primality check!"
@@ -464,33 +624,7 @@ def main() -> int:
     else:
         print(f"  [INFO] {h2c_map} isogeny map: cross-check Q via reference RFC 9380 §8 library before canary broadcast")
 
-    # Independent ECDSA verification (strict fixed-width P1363 + strict low-s)
-    sig_raw = bytes.fromhex(sig_hex)
-    assert len(sig_raw) == 2 * scalar_bytes, (
-        f"Expected {2 * scalar_bytes}-byte P1363 signature, got {len(sig_raw)} bytes"
-    )
-    r = int.from_bytes(sig_raw[:scalar_bytes], "big")
-    s = int.from_bytes(sig_raw[scalar_bytes:], "big")
-    assert 1 <= r < n, "ECDSA r out of range"
-    assert 1 <= s <= n // 2, "ECDSA s failed strict low-s anti-malleability rule!"
-
-    digest = (
-        hashlib.sha384(expected_msg.encode("utf-8")).digest()
-        if curve["sigScheme"] == "ECDSA-SHA384"
-        else hashlib.sha256(expected_msg.encode("utf-8")).digest()
-    )
-    qlen = n.bit_length()
-    blen = len(digest) * 8
-    z_int = int.from_bytes(digest, "big")
-    if blen > qlen:
-        z_int >>= blen - qlen
-    z_int %= n
-
-    w = pow(s, -1, n)
-    u1 = (z_int * w) % n
-    u2 = (r * w) % n
-    R_pt = ec_add(p, a, ec_mul(p, a, u1, (gx, gy)), ec_mul(p, a, u2, Q))
-    assert R_pt is not None and (R_pt[0] % n) == r, "ECDSA verification equation FAILED!"
+    verify_ecdsa_p1363(p, a, n, gx, gy, Q, scalar_bytes, curve["sigScheme"], expected_msg, sig_hex)
     print(f"  [PASS] Independent {curve['sigScheme']} (P1363 low-s) signature VERIFIED")
     print("\nVERDICT: INDEPENDENT AUDIT PASSED.")
     return 0

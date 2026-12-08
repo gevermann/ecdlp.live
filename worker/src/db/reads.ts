@@ -29,6 +29,10 @@ import {
   type PublicSubmissionRow,
 } from "./types";
 import { queryBreachedSpecialKeys } from "./special";
+import {
+  queryPendingCountForCurve,
+  queryPendingValidationSummaryCounts,
+} from "./pending";
 
 const PUBLIC_SUBMISSION_JOIN_COLS = `
   s.id, s.curve_id, s.round, s.utc_date, s.handle,
@@ -88,7 +92,7 @@ export async function getOverviewData(
   db: DbClient,
   anchor: { round: number; utcDate: string; beaconTimeSec: number }
 ) {
-  const [batchRes, breachedSpecialKeys] = await Promise.all([
+  const [batchRes, breachedSpecialKeys, pendingSummary] = await Promise.all([
     db.batch([
       db
         .prepare(
@@ -117,6 +121,7 @@ export async function getOverviewData(
       db.prepare(CANARY_BREACHES_SQL),
     ]),
     queryBreachedSpecialKeys(db),
+    queryPendingValidationSummaryCounts(db),
   ]);
 
   const beaconRow = ((batchRes[0]?.results ?? [])[0] as BeaconRow | undefined) ?? null;
@@ -203,10 +208,22 @@ export async function getOverviewData(
             }
           : null,
       totalCurveSolves: rec?.total_solves ?? 0,
+      ...(pendingSummary.curveCounts.get(meta.id)
+        ? { pendingValidationCount: pendingSummary.curveCounts.get(meta.id) }
+        : {}),
     };
   });
 
-  return { beacon, totalVerifiedBreaks, breachedCanaries, breachedSpecialKeys, curves };
+  return {
+    beacon,
+    totalVerifiedBreaks,
+    breachedCanaries,
+    breachedSpecialKeys,
+    ...(pendingSummary.totalPendingSpecial > 0
+      ? { pendingSpecialValidationCount: pendingSummary.totalPendingSpecial }
+      : {}),
+    curves,
+  };
 }
 
 /**
@@ -220,7 +237,7 @@ export async function getCurveDetailData(
   derivePkFn: typeof derivePublicKey = derivePublicKey,
   usePersisted = true
 ) {
-  const [batchRes, breachedSpecialKeys] = await Promise.all([
+  const [batchRes, breachedSpecialKeys, pendingCounts] = await Promise.all([
     db.batch([
       db
         .prepare(
@@ -276,6 +293,7 @@ export async function getCurveDetailData(
       db.prepare(CANARY_BREACHES_SQL),
     ]),
     queryBreachedSpecialKeys(db),
+    queryPendingCountForCurve(db, curveId, anchor.round),
   ]);
 
   const beaconRow = ((batchRes[0]?.results ?? [])[0] as BeaconRow | undefined) ?? null;
@@ -383,6 +401,8 @@ export async function getCurveDetailData(
           }
         : null,
       totalCurveSolves: curveRecRow?.total_solves ?? allTimeEntries.length,
+      pendingValidationCount: pendingCounts.pendingCurveCount,
+      pendingRoundValidationCount: pendingCounts.pendingRoundCount,
     },
     dailyEntries,
     allTimeEntries,
@@ -493,7 +513,7 @@ export async function getHistoryPageData(
  * and `canary_breaches` in 1 D1 batch (<= 90 rows read total — zero full-table scans!).
  */
 export async function getHallOfFameData(db: DbClient) {
-  const [batchRes, breachedSpecialKeys] = await Promise.all([
+  const [batchRes, breachedSpecialKeys, pendingSummary] = await Promise.all([
     db.batch([
       db.prepare(
         `SELECT
@@ -543,6 +563,7 @@ export async function getHallOfFameData(db: DbClient) {
       ),
     ]),
     queryBreachedSpecialKeys(db),
+    queryPendingValidationSummaryCounts(db),
   ]);
 
   type CurveRecordJoined = {
@@ -638,6 +659,7 @@ export async function getHallOfFameData(db: DbClient) {
         bits: meta.bits,
         effectiveSecurityBits: meta.effectiveSecurityBits,
         totalSolves: 0,
+        pendingValidationCount: pendingSummary.curveCounts.get(meta.id) ?? 0,
         fastestRecord: null as PublicLeaderboardEntry | null,
         firstEverBreak: null as PublicLeaderboardEntry | null,
         topRecords,
@@ -693,6 +715,7 @@ export async function getHallOfFameData(db: DbClient) {
       bits: meta.bits,
       effectiveSecurityBits: meta.effectiveSecurityBits,
       totalSolves: r.total_solves,
+      pendingValidationCount: pendingSummary.curveCounts.get(meta.id) ?? 0,
       fastestRecord,
       firstEverBreak,
       topRecords,
