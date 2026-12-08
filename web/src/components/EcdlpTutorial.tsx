@@ -3,6 +3,12 @@ import { Play, RotateCcw, Shuffle, Square, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pow2, Sub, Sup } from "@/components/MathText";
 import { cn } from "@/lib/format";
+import {
+  buildMovPlateData,
+  MOV_PLATE_G,
+  MOV_PLATE_P,
+  MOV_PLATE_R,
+} from "@/lib/movTrace";
 import { getCanvasThemePalette, subscribeThemeChange } from "@/lib/solarTheme";
 
 // ---------- 1. Continuous Curve over R: y^2 = x^3 - 3x + 4 ----------
@@ -181,7 +187,7 @@ function runToyPollardRho(targetD: number, seedOffset: number): RhoStepResult {
 }
 
 export function EcdlpTutorial() {
-  const [stage, setStage] = useState<"real" | "field" | "rho">("real");
+  const [stage, setStage] = useState<"real" | "field" | "rho" | "mov">("real");
   const [themeRev, setThemeRev] = useState<number>(0);
 
   useEffect(() => subscribeThemeChange(() => setThemeRev((n) => n + 1)), []);
@@ -210,6 +216,34 @@ export function EcdlpTutorial() {
   const [rhoStepCursor, setRhoStepCursor] = useState<number>(rhoData.trail.length - 1);
   const [playingRho, setPlayingRho] = useState<boolean>(false);
   const rhoCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Stage 4: Supersingular Tate pairing MOV transfer on E(F_283), r = 71
+  const [movSecretD, setMovSecretD] = useState<number>(47);
+  const [movSeed, setMovSeed] = useState<number>(1);
+  const movData = useMemo(() => buildMovPlateData(movSecretD, movSeed), [movSecretD, movSeed]);
+  // 0 = Curve & psi, 1..6 = Miller bits 1..6, 7 = f^(p-1), 8 = (f^(p-1))^4 in mu_71, 9 = Conjugate walk collision
+  const [movCursor, setMovCursor] = useState<number>(8);
+  const [playingMov, setPlayingMov] = useState<boolean>(false);
+  const movCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    setMovCursor(8);
+    setPlayingMov(false);
+  }, [movData]);
+
+  useEffect(() => {
+    if (!playingMov || stage !== "mov") return;
+    const id = window.setInterval(() => {
+      setMovCursor((cur) => {
+        if (cur >= 9) {
+          setPlayingMov(false);
+          return cur;
+        }
+        return cur + 1;
+      });
+    }, 620);
+    return () => window.clearInterval(id);
+  }, [playingMov, stage]);
 
   useEffect(() => {
     setRhoStepCursor(rhoData.trail.length - 1);
@@ -638,6 +672,316 @@ export function EcdlpTutorial() {
     ctx.restore();
   }, [stage, rhoData, rhoStepCursor, allF97Points, themeRev]);
 
+  // Stage 4: Tate pairing MOV transfer on E(F_283): y^2 = x^3 + x (r = 71) -> mu_71 subset F_{283^2}*
+  useEffect(() => {
+    if (stage !== "mov") return;
+    const canvas = movCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(320, Math.floor(rect.width));
+    const h = Math.max(260, Math.floor(rect.height));
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const pal = getCanvasThemePalette();
+    ctx.fillStyle = pal.paperBg;
+    ctx.fillRect(0, 0, w, h);
+
+    const pNum = Number(MOV_PLATE_P);
+    const isNarrow = w < 520;
+    const padX = isNarrow ? 10 : 14;
+    const topY = 26;
+    const botY = h - 22;
+    const plotH = botY - topY;
+    const bridgeW = isNarrow ? 50 : 76;
+    const paneW = Math.floor((w - padX * 2 - bridgeW) / 2);
+    const leftX = padX;
+    const rightX = padX + paneW + bridgeW;
+
+    const drawPane = (ox: number, title: string, xLbl: string, yLbl: string) => {
+      ctx.strokeStyle = pal.gridHairline;
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const gx = Math.round(ox + (paneW / 4) * i) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(gx, topY);
+        ctx.lineTo(gx, botY);
+        ctx.stroke();
+        const gy = Math.round(topY + (plotH / 4) * i) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(ox, gy);
+        ctx.lineTo(ox + paneW, gy);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = pal.frameBorder;
+      ctx.strokeRect(ox + 0.5, topY + 0.5, paneW - 1, plotH - 1);
+
+      ctx.fillStyle = pal.inkPrimary;
+      ctx.font = '600 10.5px "Archivo", sans-serif';
+      ctx.fillText(title, ox + 2, topY - 8);
+      ctx.fillStyle = pal.inkFaint;
+      ctx.font = '9.5px "IBM Plex Mono", monospace';
+      ctx.fillText(yLbl, ox + 4, botY + 13);
+      ctx.fillText(xLbl, ox + paneW - ctx.measureText(xLbl).width - 4, botY + 13);
+    };
+
+    drawPane(leftX, "E(𝔽₂₈₃)[71]: y² = x³ + x", "x ∈ [0,282]", "y");
+    drawPane(rightX, "μ₇₁ ⊂ 𝔽₂₈₃²* (norm 1)", "Re", "Im");
+
+    const mapL = (x: bigint, y: bigint): [number, number] => [
+      leftX + 8 + (Number(x) / pNum) * (paneW - 16),
+      botY - 8 - (Number(y) / pNum) * (plotH - 16),
+    ];
+    const mapR = (re: bigint, im: bigint): [number, number] => [
+      rightX + 8 + (Number(re) / pNum) * (paneW - 16),
+      botY - 8 - (Number(im) / pNum) * (plotH - 16),
+    ];
+
+    // Plot all 70 subgroup points of E(F_283)[71] and all 70 elements of mu_71
+    ctx.fillStyle = pal.subtlePoint;
+    for (const pt of movData.allG1Points) {
+      const [px, py] = mapL(pt.x, pt.y);
+      ctx.beginPath();
+      ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = movCursor >= 8 ? pal.mossStroke : pal.subtlePointLight;
+    for (const el of movData.allMuRPoints) {
+      const [px, py] = mapR(el.re, el.im);
+      ctx.beginPath();
+      ctx.arc(px, py, movCursor >= 8 ? 2.1 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Conjugation fold line Im = p/2 on right pane
+    const foldY = Math.round(topY + plotH / 2) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = pal.ochre;
+    ctx.globalAlpha = movCursor === 9 ? 0.62 : 0.28;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(rightX + 2, foldY);
+    ctx.lineTo(rightX + paneW - 2, foldY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = pal.ochre;
+    ctx.globalAlpha = movCursor === 9 ? 0.9 : 0.5;
+    ctx.font = '500 9px "IBM Plex Mono", monospace';
+    ctx.fillText("z ↔ z̄", rightX + paneW - 36, foldY - 4);
+    ctx.restore();
+
+    // Center pairing arcs
+    const midX = leftX + paneW + bridgeW / 2;
+    const drawArc = (yPos: number, color: string, alpha: number) => {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(leftX + paneW + 3, yPos);
+      ctx.lineTo(rightX - 6, yPos);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(rightX - 2, yPos);
+      ctx.lineTo(rightX - 8, yPos - 3.5);
+      ctx.lineTo(rightX - 8, yPos + 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    drawArc(topY + plotH * 0.34, pal.moss, movCursor >= 1 ? 0.72 : 0.35);
+    drawArc(topY + plotH * 0.66, pal.oxblood, movCursor >= 1 ? 0.85 : 0.45);
+
+    ctx.save();
+    ctx.fillStyle = pal.paperBg;
+    ctx.fillRect(midX - 24, topY + plotH / 2 - 16, 48, 32);
+    ctx.textAlign = "center";
+    ctx.fillStyle = pal.oxblood;
+    ctx.font = 'italic 500 11px "Newsreader", Georgia, serif';
+    ctx.fillText("e(·,G₁)", midX, topY + plotH / 2 - 2);
+    ctx.fillStyle = pal.inkFaint;
+    ctx.font = '500 9px "IBM Plex Mono", monospace';
+    const bTag =
+      movCursor === 0
+        ? "ψ lift"
+        : movCursor <= 6
+          ? `bit ${movCursor}/6`
+          : movCursor === 7
+            ? "f^(p-1)"
+            : movCursor === 8
+              ? "(·)⁴"
+              : "d=" + movData.secretD;
+    ctx.fillText(bTag, midX, topY + plotH / 2 + 11);
+    ctx.restore();
+
+    const drawTaggedDot = (
+      pt: [number, number],
+      color: string,
+      label: string,
+      paneRight: number,
+      hollow = false
+    ) => {
+      ctx.save();
+      if (hollow) {
+        ctx.fillStyle = pal.paperBg;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], 4.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      const tw = ctx.measureText(label).width;
+      const lx = pt[0] + 8 + tw < paneRight ? pt[0] + 8 : pt[0] - 8 - tw;
+      const ly = Math.max(topY + 12, pt[1] - 4);
+      ctx.fillStyle = pal.labelBg;
+      ctx.fillRect(lx - 2, ly - 10, tw + 4, 12);
+      ctx.fillStyle = color;
+      ctx.fillText(label, lx, ly);
+      ctx.restore();
+    };
+
+    const gC = mapL(MOV_PLATE_G.x, MOV_PLATE_G.y);
+    const qC = mapL(movData.qPt.x, movData.qPt.y);
+    const psiC = mapL(movData.hTrace.distortedQx, movData.hTrace.distortedQy);
+    const gGt = mapR(movData.gTrace.value.re, movData.gTrace.value.im);
+    const hGt = mapR(movData.hTrace.value.re, movData.hTrace.value.im);
+
+    // Left pane: distortion vector or Miller steps T_k
+    if (movCursor === 0) {
+      ctx.save();
+      ctx.strokeStyle = pal.ochre;
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(gC[0], gC[1]);
+      ctx.lineTo(psiC[0], psiC[1]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      drawTaggedDot(psiC, pal.ochre, "ψ(G₁)", leftX + paneW - 4, true);
+    } else if (movCursor >= 1 && movCursor <= 6) {
+      const steps = movData.hTrace.steps;
+      let prevP: [number, number] | null = qC;
+      for (let i = 0; i < movCursor; i++) {
+        const st = steps[i];
+        const nextP = st.tAfter ? mapL(st.tAfter.x, st.tAfter.y) : null;
+        if (prevP && nextP) {
+          ctx.strokeStyle = i === movCursor - 1 ? pal.oxblood : `rgba(${pal.walkRgb}, 0.24)`;
+          ctx.lineWidth = i === movCursor - 1 ? 1.5 : 0.9;
+          ctx.beginPath();
+          ctx.moveTo(prevP[0], prevP[1]);
+          ctx.lineTo(nextP[0], nextP[1]);
+          ctx.stroke();
+        }
+        prevP = nextP;
+      }
+      const curT = steps[movCursor - 1].tAfter;
+      if (curT) {
+        drawTaggedDot(mapL(curT.x, curT.y), pal.ochre, `T[${movCursor}]`, leftX + paneW - 4);
+      }
+    }
+    drawTaggedDot(gC, pal.moss, "G₁", leftX + paneW - 4);
+    drawTaggedDot(qC, pal.oxblood, "Q", leftX + paneW - 4);
+
+    // Right pane by movCursor
+    if (movCursor === 0) {
+      drawTaggedDot(gGt, pal.moss, "g", rightX + paneW - 4, true);
+      drawTaggedDot(hGt, pal.oxblood, "h", rightX + paneW - 4, true);
+    } else if (movCursor >= 1 && movCursor <= 6) {
+      const steps = movData.hTrace.steps;
+      for (let i = 0; i < movCursor; i++) {
+        const pt = mapR(steps[i].fAfter.re, steps[i].fAfter.im);
+        if (i > 0) {
+          const prev = mapR(steps[i - 1].fAfter.re, steps[i - 1].fAfter.im);
+          ctx.strokeStyle = i === movCursor - 1 ? pal.oxblood : `rgba(${pal.walkRgb}, 0.28)`;
+          ctx.lineWidth = i === movCursor - 1 ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.moveTo(prev[0], prev[1]);
+          ctx.lineTo(pt[0], pt[1]);
+          ctx.stroke();
+        }
+        ctx.fillStyle = i === movCursor - 1 ? pal.oxblood : pal.ochre;
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], i === movCursor - 1 ? 4.3 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const curF = steps[movCursor - 1].fAfter;
+      drawTaggedDot(mapR(curF.re, curF.im), pal.oxblood, `f[${movCursor}]`, rightX + paneW - 4);
+    } else if (movCursor === 7 || movCursor === 8) {
+      const fRaw = mapR(movData.hTrace.fRaw.re, movData.hTrace.fRaw.im);
+      const fEasy = mapR(movData.hTrace.fEasy.re, movData.hTrace.fEasy.im);
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = pal.ochre;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(fRaw[0], fRaw[1]);
+      ctx.lineTo(fEasy[0], fEasy[1]);
+      ctx.stroke();
+      if (movCursor === 8) {
+        ctx.strokeStyle = pal.oxblood;
+        ctx.beginPath();
+        ctx.moveTo(fEasy[0], fEasy[1]);
+        ctx.lineTo(hGt[0], hGt[1]);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+      drawTaggedDot(fRaw, pal.inkFaint, "f₆", rightX + paneW - 4, true);
+      drawTaggedDot(fEasy, pal.ochre, "f^(p-1)", rightX + paneW - 4, movCursor === 8);
+      if (movCursor === 8) {
+        drawTaggedDot(gGt, pal.moss, "g", rightX + paneW - 4);
+        drawTaggedDot(hGt, pal.oxblood, "h=g^d", rightX + paneW - 4);
+      }
+    } else if (movCursor === 9) {
+      const trail = movData.gtWalk.trail;
+      for (let i = 1; i < trail.length; i++) {
+        const a = mapR(trail[i - 1].val.re, trail[i - 1].val.im);
+        const b = mapR(trail[i].val.re, trail[i].val.im);
+        ctx.strokeStyle =
+          i === trail.length - 1 ? pal.oxblood : `rgba(${pal.walkRgb}, ${0.18 + 0.42 * (i / trail.length)})`;
+        ctx.lineWidth = i === trail.length - 1 ? 1.6 : 1;
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.stroke();
+      }
+      for (let i = 0; i < trail.length; i++) {
+        const pt = mapR(trail[i].val.re, trail[i].val.im);
+        ctx.fillStyle = i === trail.length - 1 ? pal.oxblood : pal.ochre;
+        ctx.beginPath();
+        ctx.arc(pt[0], pt[1], i === trail.length - 1 ? 4.4 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const colPt = mapR(movData.gtWalk.collisionB.val.re, movData.gtWalk.collisionB.val.im);
+      ctx.strokeStyle = pal.oxblood;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(colPt[0], colPt[1], 8, 0, Math.PI * 2);
+      ctx.stroke();
+      drawTaggedDot(gGt, pal.moss, "g", rightX + paneW - 4, true);
+      drawTaggedDot(hGt, pal.oxblood, "h", rightX + paneW - 4, true);
+    }
+
+    ctx.restore();
+  }, [stage, movCursor, movData, themeRev]);
+
   const activeReal = realSteps[realK - 1];
   const activeFieldPt = f97Sequence[fieldD - 1];
   const rhoReachedCollision = rhoStepCursor >= rhoData.trail.length - 1;
@@ -683,6 +1027,7 @@ export function EcdlpTutorial() {
                 </>,
               ],
               ["rho", "III.", "Pollard’s ρ collision walk"],
+              ["mov", "IV.", "Tate pairing transfer (MOV)"],
             ] as const
           ).map(([id, numeral, label]) => (
             <button
@@ -694,6 +1039,7 @@ export function EcdlpTutorial() {
                 setStage(id);
                 setPlayingField(false);
                 setPlayingRho(false);
+                setPlayingMov(false);
               }}
               className={cn(
                 "inline-flex items-baseline gap-1.5 pb-2 border-b-2 transition-colors cursor-pointer whitespace-nowrap",
@@ -920,6 +1266,104 @@ export function EcdlpTutorial() {
               </div>
             </>
           )}
+
+          {stage === "mov" && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span className="font-editorial italic text-ink-muted">Plate IV</span>
+                  <span className="font-mono text-[11.5px] text-ink-secondary">
+                    Q = [{movSecretD}]G<Sub>1</Sub> on E(𝔽<Sub>283</Sub>) · r = 71 (1000111<Sub>2</Sub>)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant={playingMov ? "danger" : "primary"}
+                    size="sm"
+                    onClick={() => {
+                      if (playingMov) {
+                        setPlayingMov(false);
+                      } else {
+                        setMovCursor(0);
+                        setPlayingMov(true);
+                      }
+                    }}
+                  >
+                    {playingMov ? (
+                      <>
+                        <Square className="h-3 w-3" />
+                        <span>Pause</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>Replay MOV</span>
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPlayingMov(false);
+                      setMovCursor((c) => (c >= 9 ? 0 : c + 1));
+                    }}
+                  >
+                    <StepForward className="h-3.5 w-3.5" />
+                    <span>Step</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setMovSecretD(Math.floor(Math.random() * 68) + 2);
+                      setMovSeed((s) => s + 1);
+                    }}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    <span>New secret</span>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="overflow-hidden border-y border-ink/22 bg-paper-lift">
+                <canvas
+                  ref={movCanvasRef}
+                  className="block h-[296px] w-full"
+                  aria-label="Interactive Tate pairing MOV transfer from E(F_283) into mu_71 in F_{283^2}*"
+                />
+              </div>
+
+              <div className="flex items-center gap-3.5 pt-0.5">
+                <label htmlFor="mov-stage-slider" className="font-mono text-xs text-ink-subtle tabular shrink-0">
+                  Stage <span className="text-oxblood font-medium">{movCursor}</span> / 9
+                  <span className="ml-2 text-ink-faint">
+                    {movCursor === 0
+                      ? "Curve & ψ"
+                      : movCursor <= 6
+                        ? `Miller bit ${movCursor}/6`
+                        : movCursor === 7
+                          ? "f^(p−1)"
+                          : movCursor === 8
+                            ? "μ₇₁ transfer"
+                            : "d recovered"}
+                  </span>
+                </label>
+                <input
+                  id="mov-stage-slider"
+                  type="range"
+                  min={0}
+                  max={9}
+                  value={movCursor}
+                  onChange={(e) => {
+                    setPlayingMov(false);
+                    setMovCursor(Number(e.target.value));
+                  }}
+                  className="archival-range flex-1"
+                />
+              </div>
+            </>
+          )}
         </div>
 
         {/* Cryptographically precise monograph commentary */}
@@ -1110,6 +1554,113 @@ export function EcdlpTutorial() {
                 <Pow2 exp={128} approx /> operations remain classically infeasible. Parallel walks
                 reporting distinguished points (van Oorschot–Wiener) achieve linear speedup across
                 CPU cores and GPUs.
+              </p>
+            </div>
+          )}
+
+          {stage === "mov" && (
+            <div className="space-y-4">
+              <h3 className="font-editorial text-[20px] font-medium tracking-[-0.01em] text-ink leading-snug">
+                The Tate pairing &amp; MOV reduction
+              </h3>
+              <p className="text-[13.5px] leading-[1.68] text-ink-body">
+                When embedding degree <code className="font-mono text-[12px] text-ink">k</code> is
+                small (here supersingular{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  y<Sup>2</Sup> = x<Sup>3</Sup> + x
+                </code>{" "}
+                over <code className="font-mono text-[12px] text-ink">p = 283</code> with{" "}
+                <code className="font-mono text-[12px] text-ink">k = 2</code>), the distortion map{" "}
+                <code className="font-mono text-[12px] text-ochre">ψ(x, y) = (−x, iy)</code> and
+                Miller’s algorithm evaluate a bilinear pairing{" "}
+                <code className="font-mono text-[12px] text-oxblood">
+                  e(Q, G<Sub>1</Sub>) = e(G<Sub>1</Sub>, G<Sub>1</Sub>)<Sup>d</Sup>
+                </code>{" "}
+                into the order-<code className="font-mono text-[12px] text-ink">71</code> subgroup{" "}
+                <code className="font-mono text-[12px] text-ink">
+                  μ<Sub>71</Sub> ⊂ 𝔽<Sub>283²</Sub><Sup>*</Sup>
+                </code>
+                .
+              </p>
+
+              <div className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-[11px] space-y-1.5 tabular">
+                {movCursor === 0 && (
+                  <>
+                    <div className="text-ink">
+                      G<Sub>1</Sub> = ({MOV_PLATE_G.x.toString()}, {MOV_PLATE_G.y.toString()}) · Q = [{movSecretD}]G<Sub>1</Sub> = ({movData.qPt.x.toString()}, {movData.qPt.y.toString()})
+                    </div>
+                    <div className="text-ochre">
+                      ψ(G<Sub>1</Sub>) = ({movData.hTrace.distortedQx.toString()},{" "}
+                      {movData.hTrace.distortedQy.toString()}·i) ∈ E(𝔽<Sub>283²</Sub>)
+                    </div>
+                  </>
+                )}
+                {movCursor >= 1 && movCursor <= 6 && (
+                  <>
+                    <div className="text-ochre">
+                      Miller bit {movCursor}/6 of r = 71 (1000111<Sub>2</Sub>):{" "}
+                      bit = {movData.hTrace.steps[movCursor - 1].bit} (
+                      {movData.hTrace.steps[movCursor - 1].bit === 1 ? "double + add" : "double"})
+                    </div>
+                    <div className="text-ink">
+                      f[{movCursor}] = {movData.hTrace.steps[movCursor - 1].fAfter.re.toString()} +{" "}
+                      {movData.hTrace.steps[movCursor - 1].fAfter.im.toString()}·i
+                    </div>
+                  </>
+                )}
+                {movCursor === 7 && (
+                  <>
+                    <div className="text-ink-subtle">
+                      f<Sub>raw</Sub> norm = {movData.hTrace.fRawModNorm.toString()} (mod 283) ≢ 1
+                    </div>
+                    <div className="text-ochre">
+                      f<Sup>p−1</Sup> = f̄·f<Sup>−1</Sup> = {movData.hTrace.fEasy.re.toString()} +{" "}
+                      {movData.hTrace.fEasy.im.toString()}·i (norm ≡ 1 ✓)
+                    </div>
+                  </>
+                )}
+                {movCursor === 8 && (
+                  <>
+                    <div className="text-moss">
+                      g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) = {movData.gTrace.value.re.toString()} +{" "}
+                      {movData.gTrace.value.im.toString()}·i
+                    </div>
+                    <div className="text-oxblood font-medium">
+                      h = e(Q, G<Sub>1</Sub>) = {movData.hTrace.value.re.toString()} +{" "}
+                      {movData.hTrace.value.im.toString()}·i = g<Sup>{movSecretD}</Sup> ✓
+                    </div>
+                  </>
+                )}
+                {movCursor === 9 && (
+                  <>
+                    <div className="text-moss font-medium">
+                      Conjugation-map collision at step {movData.gtWalk.collisionB.step} in μ<Sub>71</Sub> (zero inversions)
+                    </div>
+                    <div className="text-ink-subtle">
+                      g<Sup>{movData.gtWalk.collisionA.a.toString()}</Sup>h<Sup>{movData.gtWalk.collisionA.b.toString()}</Sup> = g<Sup>{movData.gtWalk.collisionB.a.toString()}</Sup>h<Sup>{movData.gtWalk.collisionB.b.toString()}</Sup>
+                    </div>
+                    <div className="text-oxblood font-medium">
+                      d ≡ ({movData.gtWalk.aDiff}) · ({movData.gtWalk.bDiff})<Sup>−1</Sup> ≡ {movData.gtWalk.recoveredD} (mod 71) ✓
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <p className="text-xs leading-[1.65] text-ink-muted">
+                Every element in{" "}
+                <code className="font-mono text-ink">
+                  μ<Sub>r</Sub>
+                </code>{" "}
+                has norm <code className="font-mono text-ink">1</code>, so inversion is free
+                conjugation (<code className="font-mono text-ink">z⁻¹ = z̄</code>). More critically,
+                once inside{" "}
+                <code className="font-mono text-ink">
+                  𝔽<Sub>p²</Sub><Sup>*</Sup>
+                </code>
+                , sub-exponential finite-field index calculus (NFS) replaces{" "}
+                <code className="font-mono text-ink">O(√r)</code> curve search—collapsing{" "}
+                <code className="font-mono text-ink">SS-256</code> from <Pow2 exp={127} /> curve ops
+                down to <Pow2 exp={56} /> field ops.
               </p>
             </div>
           )}

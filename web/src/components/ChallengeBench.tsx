@@ -429,6 +429,7 @@ export function ChallengeBench({
           curveId={curveKey}
           round={round}
           randomnessHex={randomnessHex}
+          publicKeyHex={(browserPubKey ?? curve.publicKey).compressedHex}
           handle={handleValid ? safeHandle : defaultAnonHandle}
           leadingControl={
             <label className="inline-flex items-center gap-2 text-xs text-ink-subtle">

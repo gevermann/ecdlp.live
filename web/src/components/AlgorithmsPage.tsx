@@ -308,9 +308,10 @@ export function AlgorithmsPage() {
             ECDLP algorithms &amp; mathematical notes
           </h1>
           <p className="max-w-[70ch] text-[14px] leading-relaxed text-ink-body">
-            Interactive plates for the chord-and-tangent group law, prime-field reduction, and
-            Pollard’s rho, followed by a survey of classical, pairing-reduction, and quantum attacks
-            and the complete {ALL_CURVES.length}-curve domain parameter ledger.
+            Interactive plates for the chord-and-tangent group law, prime-field reduction,
+            Pollard’s rho, and Tate pairing MOV transfers, followed by a survey of classical,
+            pairing-reduction, and quantum attacks and the complete {ALL_CURVES.length}-curve domain
+            parameter ledger.
           </p>
         </div>
       </section>

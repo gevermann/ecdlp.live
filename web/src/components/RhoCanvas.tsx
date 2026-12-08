@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, Play, Square } from "lucide-react";
-import { Sub, Sup } from "@/components/MathText";
+import { Play, Square } from "lucide-react";
+import { MovWalkthroughPlate } from "@/components/MovWalkthroughPlate";
 import { Button } from "@/components/ui/button";
 import { cn, formatCompactOps, formatDurationMs } from "@/lib/format";
 import { getCanvasThemePalette, subscribeThemeChange } from "@/lib/solarTheme";
@@ -26,6 +26,7 @@ export interface RhoCanvasProps {
   curveId: BrowserSolvableCurveId;
   round: number;
   randomnessHex: string;
+  publicKeyHex?: string;
   handle: string;
   buttonLabel?: string;
   compact?: boolean;
@@ -37,6 +38,7 @@ export function RhoCanvas({
   curveId,
   round,
   randomnessHex,
+  publicKeyHex,
   handle,
   buttonLabel,
   compact = false,
@@ -67,6 +69,8 @@ export function RhoCanvas({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [opsPerSec, setOpsPerSec] = useState(0);
   const [transferInfo, setTransferInfo] = useState<MovTransferTelemetry | null>(null);
+  const [movSamples, setMovSamples] = useState<[number, number, number][]>([]);
+  const [movCollision, setMovCollision] = useState<[number, number] | null>(null);
   const [solvedScalar, setSolvedScalar] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,6 +87,8 @@ export function RhoCanvas({
     setElapsedMs(0);
     setOpsPerSec(0);
     setTransferInfo(null);
+    setMovSamples([]);
+    setMovCollision(null);
     setSolvedScalar(null);
     setError(null);
     trailRef.current = [];
@@ -121,6 +127,8 @@ export function RhoCanvas({
     setElapsedMs(0);
     setOpsPerSec(0);
     setTransferInfo(null);
+    setMovSamples([]);
+    setMovCollision(null);
     setSolvedScalar(null);
     setError(null);
     trailRef.current = [];
@@ -277,6 +285,8 @@ export function RhoCanvas({
     setElapsedMs(0);
     setOpsPerSec(0);
     setTransferInfo(null);
+    setMovSamples([]);
+    setMovCollision(null);
     trailRef.current = [];
     collisionRef.current = null;
     drawCanvas([], null);
@@ -308,11 +318,18 @@ export function RhoCanvas({
       if (data.samples.length > 0) {
         const next = trailRef.current.concat(data.samples);
         trailRef.current = next.length > 900 ? next.slice(next.length - 900) : next;
+        if (activeMode === "mov") {
+          setMovSamples(trailRef.current);
+        }
       }
 
       if (data.type === "solved" && data.scalarHex && data.signatureHex) {
         collisionRef.current = data.collisionPoint ?? [0.5, 0.5];
-        drawCanvas(trailRef.current, collisionRef.current);
+        if (activeMode === "mov") {
+          setMovCollision(collisionRef.current);
+        } else {
+          drawCanvas(trailRef.current, collisionRef.current);
+        }
         setSolvedScalar(data.scalarHex);
         setRunning(false);
         worker.terminate();
@@ -329,7 +346,9 @@ export function RhoCanvas({
         return;
       }
 
-      drawCanvas(trailRef.current, null);
+      if (activeMode !== "mov") {
+        drawCanvas(trailRef.current, null);
+      }
     };
 
     worker.onerror = (err) => {
@@ -412,101 +431,71 @@ export function RhoCanvas({
         )}
       </div>
 
-      {/* Live Tate pairing transfer readout when running MOV mode */}
-      {mode === "mov" && transferInfo && (
-        <div
-          data-testid="mov-transfer-readout"
-          className="animate-reveal rounded-[3px] border border-ink/14 bg-paper-lift px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-ink-body tabular"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-ink/10 font-sans text-xs">
-            <span className="font-medium text-ink">
-              Tate pairing transfer into GF(p<Sup>2</Sup>)*
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-moss tabular">
-              <CheckCircle2 className="h-3 w-3" />
-              {transferInfo.bilinearityOk ? "order verified" : "transferred"} ·{" "}
-              {transferInfo.transferMs}ms
-            </span>
-          </div>
-          <div className="truncate">
-            <span className="text-ink-muted">g = e(G<Sub>1</Sub>, G<Sub>1</Sub>) = </span>
-            <span className="text-ink">
-              0x{transferInfo.gReHex} + 0x{transferInfo.gImHex}·i
-            </span>
-          </div>
-          <div className="truncate">
-            <span className="text-ink-muted">h = e(Q, G<Sub>1</Sub>) = g^d = </span>
-            <span className="text-oxblood">
-              0x{transferInfo.hReHex} + 0x{transferInfo.hImHex}·i
-            </span>
-          </div>
-        </div>
-      )}
-
-      {ops > 0 && (
-        <div className="text-xs text-ink-subtle tabular">
-          <span>
-            {formatCompactOps(ops)} {mode === "mov" ? "field steps" : "steps"}
-          </span>
-          <span className="mx-1.5 text-ink/25">·</span>
-          <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
-          <span className="mx-1.5 text-ink/25">·</span>
-          <span>{dpCount.toLocaleString("en-US")} landmarks</span>
-          {elapsedMs > 0 && (
-            <>
+      {/* Rich interactive dual-plane Tate pairing MOV plate on ss-36 / ss-52 */}
+      {supportsMov && mode === "mov" ? (
+        <MovWalkthroughPlate
+          curveId={curveId as "ss-36" | "ss-52"}
+          publicKeyHex={publicKeyHex}
+          running={running}
+          ops={ops}
+          dpCount={dpCount}
+          elapsedMs={elapsedMs}
+          opsPerSec={opsPerSec}
+          samples={movSamples}
+          collisionPoint={movCollision}
+          transferInfo={transferInfo}
+          solvedScalar={solvedScalar}
+        />
+      ) : (
+        <>
+          {ops > 0 && (
+            <div className="text-xs text-ink-subtle tabular">
+              <span>{formatCompactOps(ops)} steps</span>
               <span className="mx-1.5 text-ink/25">·</span>
-              <span className="text-ink font-medium">
-                {formatDurationMs(elapsedMs)}
-              </span>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Archival ink-on-cream random walk plane — revealed only once a walk starts */}
-      {showCanvas && (
-        <div className="animate-reveal space-y-1.5">
-          <div className="relative overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
-            <canvas
-              ref={canvasRef}
-              role="img"
-              className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
-              aria-label={
-                mode === "mov"
-                  ? "Live MOV target-field distinguished-point random walk visualization"
-                  : "Live Pollard's rho distinguished-point random walk visualization"
-              }
-            />
-            <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-ink/10 bg-paper-lift/95 px-2 py-0.5 text-[11.5px] text-ink-secondary">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-ink/55" />
-                walk
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-ochre" />
-                landmark
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-oxblood" />
-                collision
-              </span>
+              <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
+              <span className="mx-1.5 text-ink/25">·</span>
+              <span>{dpCount.toLocaleString("en-US")} landmarks</span>
+              {elapsedMs > 0 && (
+                <>
+                  <span className="mx-1.5 text-ink/25">·</span>
+                  <span className="text-ink font-medium">{formatDurationMs(elapsedMs)}</span>
+                </>
+              )}
             </div>
-          </div>
-          <p className="text-xs text-ink-muted">
-            {mode === "mov" ? (
-              <>
-                Live plot of normalized target-field coordinates (Re/p, Im/p) inside GF(p
-                <Sup>2</Sup>)* from your browser&apos;s Rust/WASM conjugation-map rho walk (64
-                parallel trails, zero modular inversions), recovering d to sign a valid ECDSA proof.
-              </>
-            ) : (
-              <>
+          )}
+
+          {/* Archival ink-on-cream random walk plane — revealed only once a walk starts */}
+          {showCanvas && (
+            <div className="animate-reveal space-y-1.5">
+              <div className="relative overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
+                <canvas
+                  ref={canvasRef}
+                  role="img"
+                  className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
+                  aria-label="Live Pollard's rho distinguished-point random walk visualization"
+                />
+                <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-ink/10 bg-paper-lift/95 px-2 py-0.5 text-[11.5px] text-ink-secondary">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-ink/55" />
+                    walk
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-ochre" />
+                    landmark
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-oxblood" />
+                    collision
+                  </span>
+                </div>
+              </div>
+              <p className="text-xs text-ink-muted">
                 Live plot of normalized curve coordinates (x/p, y/p) sampled directly from your
                 browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
-              </>
-            )}
-          </p>
-        </div>
+              </p>
+            </div>
+          )}
+        </>
       )}
 
       {error && (
