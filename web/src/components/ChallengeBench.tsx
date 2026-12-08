@@ -455,7 +455,7 @@ export function ChallengeBench({
                 onChange={(e) => updateUserHandle(e.target.value)}
                 placeholder={defaultAnonHandle}
                 spellCheck={false}
-                className="h-9 w-44 rounded-[3px] border border-ink/22 bg-paper-lift px-2.5 text-xs text-ink focus:border-oxblood"
+                className="h-9 w-44 rounded-[2px] border border-ink/22 bg-paper-lift px-2.5 font-mono text-xs text-ink focus:border-oxblood outline-none"
               />
             </label>
           }
@@ -477,7 +477,7 @@ export function ChallengeBench({
         {rhoSolved && (
           <div
             data-testid="browser-solve-ready"
-            className="animate-reveal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-[3px] border border-moss/30 bg-moss/6 px-4 py-3 text-xs"
+            className="animate-reveal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-2 border-moss/65 bg-moss/[0.045] pl-3.5 pr-3 py-2.5 text-xs"
           >
             <div className="space-y-0.5 text-ink-subtle">
               <div className="text-ink font-medium">
@@ -545,7 +545,7 @@ export function ChallengeBench({
         )}
 
         {submitSuccess && (
-          <div className="animate-reveal rounded-[3px] border border-moss/35 bg-moss/8 px-4 py-3 text-xs space-y-2.5">
+          <div className="animate-reveal border-l-2 border-moss/75 bg-moss/[0.06] pl-3.5 pr-3 py-2.5 text-xs space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="space-y-0.5">
                 <div className="font-medium text-moss">
@@ -616,9 +616,9 @@ export function ChallengeBench({
 
       {/* In-Browser Cracker promoted above the proof ledger on all browser-solvable curves (36b & 52b) */}
       {isBrowserSolvableCurve && (
-        <section className="space-y-2.5">
+        <section className="space-y-3 pt-1">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink">
+            <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
               Solve in your browser
             </h2>
             {isFiftyTwoBrowserCurve && (
@@ -671,8 +671,8 @@ export function ChallengeBench({
           </button>
 
           {submitDrawerOpen && (
-            <div className="animate-reveal pb-4 space-y-4">
-              <div className="rounded-[3px] border border-ink/12 bg-paper-lift p-4 space-y-4">
+            <div className="animate-reveal pb-5 pt-1">
+              <div className="border-l-2 border-ink/18 pl-4 space-y-4">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <label htmlFor="ecdlp-handle" className="text-ink-subtle">
@@ -702,9 +702,9 @@ export function ChallengeBench({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-paper rounded-[2px] border border-ink/10 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-oxblood/45 pl-3 py-1 text-xs">
                   <div className="min-w-0 flex-1">
-                    <span className="text-ink-faint mr-2">Sign UTF-8 message:</span>
+                    <span className="text-ink-faint mr-2">Sign UTF-8 message</span>
                     <span className="font-mono text-oxblood [overflow-wrap:anywhere] select-all">
                       {messagePreview}
                     </span>
@@ -843,10 +843,10 @@ export function ChallengeBench({
                   <div
                     data-testid="local-verify-result"
                     className={cn(
-                      "animate-reveal rounded-[3px] border px-3 py-2.5 text-xs flex items-start gap-2",
+                      "animate-reveal border-l-2 pl-3.5 py-2 text-xs flex items-start gap-2",
                       checkResult.valid
-                        ? "border-moss/35 bg-moss/8 text-ink"
-                        : "border-crimson/35 bg-crimson/8 text-crimson"
+                        ? "border-moss/65 bg-moss/[0.045] text-ink"
+                        : "border-crimson/65 bg-crimson/[0.05] text-crimson"
                     )}
                   >
                     {checkResult.valid ? (
@@ -879,7 +879,7 @@ export function ChallengeBench({
                 )}
 
                 {submitSuccess && !isBrowserSolvableCurve && (
-                  <div className="animate-reveal rounded-[3px] border border-moss/40 bg-moss/10 px-3 py-2.5 text-xs space-y-1.5">
+                  <div className="animate-reveal border-l-2 border-moss/75 bg-moss/[0.06] pl-3.5 py-2 text-xs space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="font-medium text-moss">
                         Proof #{submitSuccess.submission.id} recorded · Daily Rank #

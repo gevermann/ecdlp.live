@@ -148,8 +148,8 @@ self.onmessage = async (event: MessageEvent<RhoWorkerInbound>) => {
               collision_point: [number, number] | null;
             };
             lastTick = tick;
-            if (allSamples.length < 96 && tick.samples.length > 0) {
-              allSamples = allSamples.concat(tick.samples.slice(0, 96 - allSamples.length));
+            if (allSamples.length < 240 && tick.samples.length > 0) {
+              allSamples = allSamples.concat(tick.samples.slice(0, 240 - allSamples.length));
             }
             if (tick.found && tick.scalar_hex) {
               const elapsedMs = Math.max(1, performance.now() - startMs);

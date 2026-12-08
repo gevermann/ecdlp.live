@@ -354,19 +354,17 @@ export function FamousKeyDetailPage({
             aria-labelledby="special-pubkey-heading"
             style={{
               backgroundImage: pres.rowWash,
-              borderTopColor: pres.accent,
             }}
-            className="border-t-2 border-b border-b-ink/14 px-3.5 py-3.5 sm:px-5 sm:py-4 space-y-2.5"
+            className="px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 id="special-pubkey-heading" className="text-sm font-semibold text-ink">
                 Public key Q
               </h2>
 
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-h-[32px] bg-paper-lift/90 hover:bg-paper-lift"
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-oxblood transition-colors cursor-pointer py-1"
                 onClick={() => copy("pk", special.publicKey.compressedHex)}
               >
                 {copiedKey === "pk" ? (
@@ -380,7 +378,7 @@ export function FamousKeyDetailPage({
                     <span>Copy Q</span>
                   </>
                 )}
-              </Button>
+              </button>
             </div>
 
             <div
@@ -647,8 +645,8 @@ export function FamousKeyDetailPage({
             </button>
 
             {submitDrawerOpen && (
-              <div className="animate-reveal pb-4 space-y-4">
-                <div className="rounded-[3px] border border-ink/12 bg-paper-lift p-4 space-y-4">
+              <div className="animate-reveal pb-5 pt-1">
+                <div className="border-l-2 border-ink/18 pl-4 space-y-4">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <label htmlFor="special-handle" className="text-ink-subtle">

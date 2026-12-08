@@ -75,10 +75,10 @@ function HistoricalTrendChart({
         )}
       </div>
 
-      <div className="overflow-x-auto border-y border-ink/10 bg-paper-lift py-2">
+      <div className="overflow-x-auto pt-1">
         <svg
           viewBox={`0 0 ${w} ${h}`}
-          className="w-full h-[144px] min-w-[340px]"
+          className="w-full h-[140px] min-w-[340px]"
           role="img"
           aria-label={`Historical fastest break times for ${curveName}`}
         >
@@ -271,7 +271,9 @@ export function CurveDetailPage({
         <>
           <div className="flex flex-wrap items-baseline justify-between gap-3 pb-1">
             <div className="flex items-baseline gap-5">
-              <h2 className="text-sm font-semibold text-ink">Verified proofs</h2>
+              <h2 className="font-editorial text-[20px] font-medium tracking-[-0.015em] text-ink">
+                Verified proofs
+              </h2>
               <div
                 role="tablist"
                 aria-label="Leaderboard scope"
@@ -318,6 +320,8 @@ export function CurveDetailPage({
             <ProofLedgerTable
               entries={activeEntries}
               showDateSubtitle={tab === "alltime"}
+              curveAccent={pres.accent}
+              initialCount={8}
             />
           )}
 

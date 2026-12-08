@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Play, Square } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { MovWalkthroughPlate } from "@/components/MovWalkthroughPlate";
-import { Button } from "@/components/ui/button";
 import { cn, formatCompactOps, formatDurationMs } from "@/lib/format";
 import { getCanvasThemePalette, subscribeThemeChange } from "@/lib/solarTheme";
 import type {
@@ -34,6 +33,14 @@ export interface RhoCanvasProps {
   onSolved: (result: RhoSolvedPayload) => void;
 }
 
+const FAST_SOLVE_REPLAY_THRESHOLD_MS = 550;
+const REPLAY_DURATION_MS = 920;
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function RhoCanvas({
   curveId,
   round,
@@ -51,19 +58,23 @@ export function RhoCanvas({
   const defaultLabel =
     mode === "mov"
       ? curveId === "ss-36"
-        ? "Run Tate pairing MOV"
-        : "Run Tate pairing MOV (~5–15s)"
+        ? "Run pairing MOV"
+        : "Run pairing MOV (~8s)"
       : curveId === "ecdlp-36" || curveId === "ss-36"
         ? "Run Pollard's rho"
-        : "Run Pollard's rho (~5–15s)";
+        : "Run Pollard's rho (~8s)";
   const resolvedLabel = buttonLabel ?? defaultLabel;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const replayRafRef = useRef<number | null>(null);
   const trailRef = useRef<[number, number, number][]>([]);
   const collisionRef = useRef<[number, number] | null>(null);
+  const lastSolvedRef = useRef<RhoSolvedPayload | null>(null);
 
   const [running, setRunning] = useState(false);
+  const [replaying, setReplaying] = useState(false);
+  const [wasSlowReplayed, setWasSlowReplayed] = useState(false);
   const [ops, setOps] = useState(0);
   const [dpCount, setDpCount] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -75,7 +86,15 @@ export function RhoCanvas({
   const [inspectMov, setInspectMov] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const showCanvas = running || ops > 0 || solvedScalar !== null;
+  const showCanvas = running || replaying || ops > 0 || solvedScalar !== null;
+
+  function cancelReplay() {
+    if (replayRafRef.current !== null) {
+      window.cancelAnimationFrame(replayRafRef.current);
+      replayRafRef.current = null;
+    }
+    setReplaying(false);
+  }
 
   useEffect(() => {
     setMode(supportsMov ? "mov" : "rho");
@@ -87,6 +106,7 @@ export function RhoCanvas({
     setDpCount(0);
     setElapsedMs(0);
     setOpsPerSec(0);
+    setWasSlowReplayed(false);
     setTransferInfo(null);
     setMovSamples([]);
     setMovCollision(null);
@@ -95,12 +115,13 @@ export function RhoCanvas({
     setError(null);
     trailRef.current = [];
     collisionRef.current = null;
+    lastSolvedRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curveId, round, randomnessHex]);
 
   useEffect(() => {
-    if (showCanvas) {
-      drawCanvas(trailRef.current, collisionRef.current);
+    if (showCanvas && !replaying) {
+      drawCanvas(trailRef.current, collisionRef.current, 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCanvas, mode]);
@@ -108,13 +129,18 @@ export function RhoCanvas({
   useEffect(() => {
     if (!showCanvas) return;
     return subscribeThemeChange(() => {
-      drawCanvas(trailRef.current, collisionRef.current);
+      if (!replaying) {
+        drawCanvas(trailRef.current, collisionRef.current, 1);
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCanvas, mode]);
+  }, [showCanvas, mode, replaying]);
 
   useEffect(() => {
     return () => {
+      if (replayRafRef.current !== null) {
+        window.cancelAnimationFrame(replayRafRef.current);
+      }
       workerRef.current?.terminate();
       workerRef.current = null;
     };
@@ -128,6 +154,7 @@ export function RhoCanvas({
     setDpCount(0);
     setElapsedMs(0);
     setOpsPerSec(0);
+    setWasSlowReplayed(false);
     setTransferInfo(null);
     setMovSamples([]);
     setMovCollision(null);
@@ -136,11 +163,13 @@ export function RhoCanvas({
     setError(null);
     trailRef.current = [];
     collisionRef.current = null;
+    lastSolvedRef.current = null;
   }
 
   function drawCanvas(
     points: [number, number, number][],
-    collision: [number, number] | null
+    collision: [number, number] | null,
+    rippleProgress = 1
   ) {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -160,11 +189,10 @@ export function RhoCanvas({
     ctx.scale(dpr, dpr);
     const pal = getCanvasThemePalette();
 
-    // Warm archival rag paper ground (or nocturnal espresso folio at night)
     ctx.fillStyle = pal.paperBg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle botanical / drafting hairline grid
+    // Subtle botanical drafting hairline grid
     ctx.strokeStyle = pal.gridHairline;
     ctx.lineWidth = 1;
     const cols = 8;
@@ -186,13 +214,13 @@ export function RhoCanvas({
 
     if (points.length === 0 && !collision) {
       ctx.fillStyle = pal.inkFaint;
-      ctx.font = '11.5px "Archivo", sans-serif';
+      ctx.font = 'italic 12px "Newsreader", Georgia, serif';
       ctx.fillText(
         mode === "mov"
-          ? "Evaluating Tate pairing and starting 64 field trails in Rust/WASM"
-          : "Waiting for walk · 128 parallel Pollard's rho trails in Rust/WASM",
+          ? "Evaluating Tate pairing and launching 64 field trails in WebAssembly…"
+          : "Launching 128 parallel Pollard's rho trails in WebAssembly…",
         12,
-        h - 12
+        h - 14
       );
       ctx.restore();
       return;
@@ -208,22 +236,33 @@ export function RhoCanvas({
       const [xn, yn, isDp] = points[i];
       const px = pad + xn * plotW;
       const py = pad + (1 - yn) * plotH;
-      const ageAlpha = 0.16 + 0.72 * (i / Math.max(1, len));
+      const ageAlpha = 0.16 + 0.74 * (i / Math.max(1, len));
       if (isDp > 0.5) {
         ctx.fillStyle = `rgba(${pal.ochreRgb}, ${Math.min(0.95, ageAlpha + 0.15)})`;
         ctx.beginPath();
-        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+        ctx.arc(px, py, 2.35, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = `rgba(${pal.walkRgb}, ${ageAlpha * 0.34})`;
+        ctx.fillStyle = `rgba(${pal.walkRgb}, ${ageAlpha * 0.36})`;
         ctx.fillRect(px - 1, py - 1, 2, 2);
       }
     }
 
-    // Oxblood ink collision crosshair
+    // Oxblood ink collision crosshair + soft expanding lock-on ripple
     if (collision) {
       const cx = pad + collision[0] * plotW;
       const cy = pad + (1 - collision[1]) * plotH;
+      const rp = Math.max(0, Math.min(1, rippleProgress));
+
+      if (rp < 1) {
+        ctx.strokeStyle = pal.oxblood;
+        ctx.globalAlpha = (1 - rp) * 0.55;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8 + rp * 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
 
       ctx.strokeStyle = pal.oxbloodCrosshair;
       ctx.lineWidth = 1;
@@ -247,21 +286,15 @@ export function RhoCanvas({
       ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.font = '600 11px "Archivo", sans-serif';
+      ctx.font = 'italic 12px "Newsreader", Georgia, serif';
       const label = "Collision found";
-      const labelW = 94;
+      const labelW = 86;
       const labelH = 18;
       const textX =
         cx + 14 + labelW < w - 8 ? cx + 14 : Math.max(8, cx - labelW - 14);
-      let textY = cy - 12 > 34 ? cy - 12 : Math.min(h - 10, cy + 24);
-      if (textX + labelW > w - 165 && textY < 42) {
-        textY = 44;
-      }
+      const textY = cy - 12 > 22 ? cy - 12 : Math.min(h - 10, cy + 22);
       ctx.fillStyle = pal.labelBg;
-      ctx.fillRect(textX - 4, textY - 13, labelW + 4, labelH);
-      ctx.strokeStyle = pal.oxbloodStroke;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(textX - 4, textY - 13, labelW + 4, labelH);
+      ctx.fillRect(textX - 4, textY - 13, labelW + 6, labelH);
       ctx.fillStyle = pal.oxblood;
       ctx.fillText(label, textX, textY);
     }
@@ -269,7 +302,83 @@ export function RhoCanvas({
     ctx.restore();
   }
 
+  function runVisualReplay(
+    fullTrail: [number, number, number][],
+    collision: [number, number],
+    finalPayload: RhoSolvedPayload,
+    finalDpCount: number,
+    activeMode: SolverMode,
+    notifyParentOnFinish: boolean
+  ) {
+    cancelReplay();
+    setReplaying(true);
+    setWasSlowReplayed(true);
+    const startTime = performance.now();
+
+    const frame = (now: number) => {
+      const elapsed = now - startTime;
+      const rawT = Math.min(1, elapsed / REPLAY_DURATION_MS);
+      // Smooth ease-out progression so walk unfolds organically then snaps onto collision
+      const walkT = Math.min(1, rawT / 0.82);
+      const easedWalkT = 1 - Math.pow(1 - walkT, 2);
+      const visibleCount = Math.max(1, Math.round(fullTrail.length * easedWalkT));
+      const slice = fullTrail.slice(0, visibleCount);
+
+      setOps(Math.round(finalPayload.ops * easedWalkT));
+      setDpCount(Math.round(finalDpCount * easedWalkT));
+
+      const showHit = rawT >= 0.82;
+      const rippleT = showHit ? (rawT - 0.82) / 0.18 : 0;
+
+      if (activeMode === "mov") {
+        setMovSamples(slice);
+        setMovCollision(showHit ? collision : null);
+      } else {
+        drawCanvas(slice, showHit ? collision : null, rippleT);
+      }
+
+      if (rawT < 1) {
+        replayRafRef.current = window.requestAnimationFrame(frame);
+        return;
+      }
+
+      replayRafRef.current = null;
+      setOps(finalPayload.ops);
+      setDpCount(finalDpCount);
+      setElapsedMs(finalPayload.elapsedMs);
+      setOpsPerSec(finalPayload.opsPerSec);
+      setReplaying(false);
+      setSolvedScalar(finalPayload.scalarHex);
+      if (activeMode === "mov") {
+        setMovSamples(fullTrail);
+        setMovCollision(collision);
+      } else {
+        drawCanvas(fullTrail, collision, 1);
+      }
+      if (notifyParentOnFinish) {
+        onSolved(finalPayload);
+      }
+    };
+
+    replayRafRef.current = window.requestAnimationFrame(frame);
+  }
+
+  function replayLastWalk() {
+    const payload = lastSolvedRef.current;
+    const collision = collisionRef.current;
+    if (!payload || !collision || running || replaying) return;
+    runVisualReplay(
+      trailRef.current,
+      collision,
+      payload,
+      dpCount,
+      payload.mode,
+      false
+    );
+  }
+
   function stopSolver() {
+    cancelReplay();
     if (workerRef.current) {
       workerRef.current.postMessage({ type: "stop" });
       workerRef.current.terminate();
@@ -279,10 +388,11 @@ export function RhoCanvas({
   }
 
   function startSolver() {
-    if (running) return;
+    if (running || replaying) return;
     stopSolver();
     setError(null);
     setSolvedScalar(null);
+    setWasSlowReplayed(false);
     setOps(0);
     setDpCount(0);
     setElapsedMs(0);
@@ -292,8 +402,9 @@ export function RhoCanvas({
     setMovCollision(null);
     trailRef.current = [];
     collisionRef.current = null;
-    drawCanvas([], null);
+    lastSolvedRef.current = null;
     setRunning(true);
+    window.requestAnimationFrame(() => drawCanvas([], null, 1));
 
     const activeMode = supportsMov ? mode : "rho";
     const worker = new Worker(new URL("../workers/rho.worker.ts", import.meta.url), {
@@ -313,31 +424,15 @@ export function RhoCanvas({
         setTransferInfo(data.transferInfo);
       }
 
-      setOps(data.ops);
-      setDpCount(data.dpCount);
-      setElapsedMs(data.elapsedMs);
-      setOpsPerSec(data.opsPerSec);
-
       if (data.samples.length > 0) {
         const next = trailRef.current.concat(data.samples);
         trailRef.current = next.length > 900 ? next.slice(next.length - 900) : next;
-        if (activeMode === "mov") {
-          setMovSamples(trailRef.current);
-        }
       }
 
       if (data.type === "solved" && data.scalarHex && data.signatureHex) {
-        collisionRef.current = data.collisionPoint ?? [0.5, 0.5];
-        if (activeMode === "mov") {
-          setMovCollision(collisionRef.current);
-        } else {
-          drawCanvas(trailRef.current, collisionRef.current);
-        }
-        setSolvedScalar(data.scalarHex);
-        setRunning(false);
-        worker.terminate();
-        workerRef.current = null;
-        onSolved({
+        const collision: [number, number] = data.collisionPoint ?? [0.5, 0.5];
+        collisionRef.current = collision;
+        const resolvedPayload: RhoSolvedPayload = {
           scalarHex: data.scalarHex,
           signatureHex: data.signatureHex,
           ops: data.ops,
@@ -345,12 +440,55 @@ export function RhoCanvas({
           opsPerSec: data.opsPerSec,
           mode: data.mode ?? activeMode,
           transferInfo: data.transferInfo ?? null,
-        });
+        };
+        lastSolvedRef.current = resolvedPayload;
+        setRunning(false);
+        worker.terminate();
+        workerRef.current = null;
+
+        const shouldReplay =
+          data.elapsedMs < FAST_SOLVE_REPLAY_THRESHOLD_MS &&
+          trailRef.current.length > 10 &&
+          !prefersReducedMotion();
+
+        if (shouldReplay) {
+          setElapsedMs(data.elapsedMs);
+          setOpsPerSec(data.opsPerSec);
+          runVisualReplay(
+            trailRef.current,
+            collision,
+            resolvedPayload,
+            data.dpCount,
+            activeMode,
+            true
+          );
+          return;
+        }
+
+        setOps(data.ops);
+        setDpCount(data.dpCount);
+        setElapsedMs(data.elapsedMs);
+        setOpsPerSec(data.opsPerSec);
+        if (activeMode === "mov") {
+          setMovSamples(trailRef.current);
+          setMovCollision(collision);
+        } else {
+          drawCanvas(trailRef.current, collision, 1);
+        }
+        setSolvedScalar(data.scalarHex);
+        onSolved(resolvedPayload);
         return;
       }
 
-      if (activeMode !== "mov") {
-        drawCanvas(trailRef.current, null);
+      setOps(data.ops);
+      setDpCount(data.dpCount);
+      setElapsedMs(data.elapsedMs);
+      setOpsPerSec(data.opsPerSec);
+
+      if (activeMode === "mov") {
+        setMovSamples(trailRef.current);
+      } else {
+        drawCanvas(trailRef.current, null, 1);
       }
     };
 
@@ -370,6 +508,8 @@ export function RhoCanvas({
       mode: activeMode,
     });
   }
+
+  const isBusy = running || replaying;
 
   return (
     <div className="space-y-3">
@@ -413,25 +553,35 @@ export function RhoCanvas({
         </div>
       )}
 
+      {/* Calm archival instrument control bar: fixed button width & height across every state */}
       <div className="flex flex-wrap items-center gap-3">
         <div>{leadingControl}</div>
 
-        {running ? (
-          <Button variant="danger" size="sm" onClick={stopSolver}>
-            <Square className="h-3 w-3" />
-            <span>Stop</span>
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            size={compact ? "sm" : "md"}
-            data-testid="run-browser-solver"
-            onClick={startSolver}
-          >
-            <Play className="h-3.5 w-3.5 fill-current" />
+        <button
+          type="button"
+          data-testid="run-browser-solver"
+          onClick={running ? stopSolver : replaying ? undefined : startSolver}
+          disabled={replaying}
+          className={cn(
+            "inline-flex items-center justify-center gap-2 rounded-[2px] font-medium text-xs transition-colors cursor-pointer select-none whitespace-nowrap shrink-0",
+            compact ? "h-8 min-w-[158px] px-3.5" : "h-9 min-w-[172px] px-4",
+            isBusy
+              ? "border border-oxblood/45 bg-paper-lift text-oxblood hover:border-crimson hover:text-crimson disabled:cursor-default"
+              : "border border-ink bg-ink text-paper hover:border-oxblood-btn hover:bg-oxblood-btn hover:text-oxblood-btn-text"
+          )}
+        >
+          {isBusy ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-oxblood animate-pulse"
+              />
+              <span>{replaying ? "Tracing walk…" : "Stop walk"}</span>
+            </>
+          ) : (
             <span>{solvedScalar ? "Run again" : resolvedLabel}</span>
-          </Button>
-        )}
+          )}
+        </button>
 
         {supportsMov && mode === "mov" && !showCanvas && !inspectMov && (
           <button
@@ -444,13 +594,13 @@ export function RhoCanvas({
         )}
       </div>
 
-      {/* Interactive dual-plane Tate pairing MOV plate — revealed on Run or Inspect, matching prime-curve flow */}
+      {/* Interactive dual-plane Tate pairing MOV plate */}
       {supportsMov && mode === "mov" ? (
         (showCanvas || inspectMov) && (
           <MovWalkthroughPlate
             curveId={curveId as "ss-36" | "ss-52"}
             publicKeyHex={publicKeyHex}
-            running={running}
+            running={isBusy}
             ops={ops}
             dpCount={dpCount}
             elapsedMs={elapsedMs}
@@ -463,33 +613,38 @@ export function RhoCanvas({
         )
       ) : (
         <>
-          {ops > 0 && (
-            <div className="text-xs text-ink-subtle tabular">
-              <span>{formatCompactOps(ops)} steps</span>
-              <span className="mx-1.5 text-ink/25">·</span>
-              <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "—"}</span>
-              <span className="mx-1.5 text-ink/25">·</span>
-              <span>{dpCount.toLocaleString("en-US")} landmarks</span>
-              {elapsedMs > 0 && (
-                <>
-                  <span className="mx-1.5 text-ink/25">·</span>
-                  <span className="text-ink font-medium">{formatDurationMs(elapsedMs)}</span>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Archival ink-on-cream random walk plane — revealed only once a walk starts */}
+          {/* Open-paper drafting walk plane, framed only by top/bottom hairlines */}
           {showCanvas && (
-            <div className="animate-reveal space-y-1.5">
-              <div className="relative overflow-hidden rounded-[3px] border border-ink/12 bg-paper-lift">
-                <canvas
-                  ref={canvasRef}
-                  role="img"
-                  className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
-                  aria-label="Live Pollard's rho distinguished-point random walk visualization"
-                />
-                <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-3 rounded-[2px] border border-ink/10 bg-paper-lift/95 px-2 py-0.5 text-[11.5px] text-ink-secondary">
+            <div className="animate-reveal space-y-2 pt-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                <div className="text-ink-subtle tabular">
+                  {ops > 0 ? (
+                    <>
+                      <span>{formatCompactOps(ops)} steps</span>
+                      <span className="mx-1.5 text-ink/25">·</span>
+                      <span>{opsPerSec > 0 ? `${formatCompactOps(opsPerSec)}/s` : "0/s"}</span>
+                      <span className="mx-1.5 text-ink/25">·</span>
+                      <span>{dpCount.toLocaleString("en-US")} landmarks</span>
+                      {elapsedMs > 0 && (
+                        <>
+                          <span className="mx-1.5 text-ink/25">·</span>
+                          <span className="text-ink font-medium">{formatDurationMs(elapsedMs)}</span>
+                          {wasSlowReplayed && (
+                            <span className="ml-1 font-editorial italic text-ink-muted">
+                              (slow-motion replay)
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <span className="font-editorial italic text-ink-muted">
+                      Initializing Rust/WASM trails…
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3.5 text-[11px] text-ink-muted">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-1.5 w-1.5 rounded-full bg-ink/55" />
                     walk
@@ -502,20 +657,38 @@ export function RhoCanvas({
                     <span className="h-1.5 w-1.5 rounded-full bg-oxblood" />
                     collision
                   </span>
+                  {solvedScalar && !isBusy && trailRef.current.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={replayLastWalk}
+                      className="inline-flex items-center gap-1 text-oxblood hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Replay</span>
+                    </button>
+                  )}
                 </div>
               </div>
-              <p className="text-xs text-ink-muted">
-                Live plot of normalized curve coordinates (x/p, y/p) sampled directly from your
-                browser&apos;s Rust/WASM Pollard&apos;s rho walk (128 parallel trails).
+
+              <div className="border-y border-ink/14">
+                <canvas
+                  ref={canvasRef}
+                  role="img"
+                  className={compact ? "block h-[156px] w-full" : "block h-[180px] w-full"}
+                  aria-label="Live Pollard's rho distinguished-point random walk visualization"
+                />
+              </div>
+
+              <p className="text-[11.5px] text-ink-muted">
+                Normalized coordinates (x/p, y/p) sampled from 128 parallel Pollard&apos;s rho
+                trails running locally in WebAssembly.
               </p>
             </div>
           )}
         </>
       )}
 
-      {error && (
-        <p className="text-xs text-crimson">{error}</p>
-      )}
+      {error && <p className="text-xs text-crimson">{error}</p>}
     </div>
   );
 }

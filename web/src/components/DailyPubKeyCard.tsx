@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { AlertCircle, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { formatDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
@@ -46,9 +45,8 @@ export function DailyPubKeyCard({
       aria-labelledby="daily-pubkey-heading"
       style={{
         backgroundImage: pres.rowWash,
-        borderTopColor: pres.accent,
       }}
-      className="border-t-2 border-b border-b-ink/14 px-3.5 py-3 sm:px-5 sm:py-4 space-y-2 sm:space-y-2.5"
+      className="px-4 py-3.5 sm:px-5 sm:py-4 space-y-2 sm:space-y-2.5"
     >
       <div className="flex items-center justify-between gap-3">
         <h2
@@ -60,10 +58,9 @@ export function DailyPubKeyCard({
             : "Today's public key Q"}
         </h2>
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-h-[32px] bg-paper-lift/90 hover:bg-paper-lift"
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-oxblood transition-colors cursor-pointer py-1"
           onClick={() => copy("pk", pk.compressedHex)}
         >
           {copiedKey === "pk" ? (
@@ -77,7 +74,7 @@ export function DailyPubKeyCard({
               <span>Copy Q</span>
             </>
           )}
-        </Button>
+        </button>
       </div>
 
       {/* Full untruncated compressed public key */}
@@ -135,9 +132,9 @@ export function DailyPubKeyCard({
 
       {derivationOpen && (
         <div className="animate-reveal pt-3 border-t border-ink/12 space-y-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <span
-              className="font-mono text-[11.5px] font-medium text-ink bg-paper-lift/85 border border-ink/15 rounded-[2px] px-1.5 py-0.5"
+              className="font-mono text-[11.5px] font-medium text-ink"
               title={encoding.explanation}
             >
               {encoding.standard} · {encoding.formatFormula}
@@ -158,18 +155,18 @@ export function DailyPubKeyCard({
             )}
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div className="flex items-baseline justify-between gap-2 bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5">
-              <span className="text-ink-muted">Map version</span>
-              <span className="font-mono text-[11.5px] text-ink font-medium">{mapVersion}</span>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 border-l-2 border-ink/18 pl-3.5 text-xs">
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-ink-muted">Map version</dt>
+              <dd className="font-mono text-[11.5px] text-ink font-medium">{mapVersion}</dd>
             </div>
-            <div className="flex items-baseline justify-between gap-2 bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5">
-              <span className="text-ink-muted">RFC 9380 params</span>
-              <span className="font-mono text-[11.5px] text-ink tabular">
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-ink-muted">RFC 9380 params</dt>
+              <dd className="font-mono text-[11.5px] text-ink tabular">
                 {h2c.map} · L={h2c.L}B · Z={h2c.zSigned}
-              </span>
+              </dd>
             </div>
-          </div>
+          </dl>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between text-xs text-ink-muted">
@@ -241,13 +238,13 @@ export function DailyPubKeyCard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div className="bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5 space-y-0.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-l-2 border-ink/18 pl-3.5 text-xs">
+                <div className="space-y-0.5">
                   <div className="text-ink-muted">X coordinate (big-endian)</div>
                   <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">0x{pk.xHex}</div>
                 </div>
                 {pk.yHex && (
-                  <div className="bg-paper-lift/80 rounded-[2px] border border-ink/10 px-2.5 py-1.5 space-y-0.5">
+                  <div className="space-y-0.5">
                     <div className="text-ink-muted">Y coordinate (big-endian)</div>
                     <div className="font-mono text-[11.5px] text-ink [overflow-wrap:anywhere] select-all">0x{pk.yHex}</div>
                   </div>

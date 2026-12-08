@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router";
-import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+} from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +40,8 @@ function formatSolverMetaCaption(clientMeta: string | null): string | null {
 }
 
 const PAGE_SIZE = 100;
+const INITIAL_VISIBLE_PROOFS = 10;
+const UNFOLD_STEP = 15;
 
 export function SolverProfilePage({
   onBreachedCanaries,
@@ -43,6 +54,7 @@ export function SolverProfilePage({
   const [data, setData] = useState<SolverHistoryResponse | null>(null);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [hasMore, setHasMore] = useState<boolean>(false);
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_PROOFS);
   const [curveFilter, setCurveFilter] = useState<CurveId | "all">("all");
   const [loading, setLoading] = useState<boolean>(isHandleValid);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
@@ -56,7 +68,12 @@ export function SolverProfilePage({
   // Reset filter when navigating between handles
   useEffect(() => {
     setCurveFilter("all");
+    setVisibleCount(INITIAL_VISIBLE_PROOFS);
   }, [rawHandle]);
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_PROOFS);
+  }, [curveFilter]);
 
   const load = useCallback(
     async (curve: CurveId | "all", signal?: AbortSignal) => {
@@ -122,6 +139,37 @@ export function SolverProfilePage({
       setError(err instanceof Error ? err.message : "Could not load earlier proofs");
     } finally {
       setLoadingMore(false);
+    }
+  }
+
+  const shownEntries = entries.slice(0, visibleCount);
+  const remainingLoaded = Math.max(0, entries.length - shownEntries.length);
+  const totalKnownRemaining = Math.max(
+    remainingLoaded,
+    curveFilter === "all" && data ? Math.max(0, data.totalSolves - shownEntries.length) : remainingLoaded
+  );
+  const isUnfolded = shownEntries.length > INITIAL_VISIBLE_PROOFS;
+  const foldMask =
+    "linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0) 100%)";
+  const foldHeightPx =
+    totalKnownRemaining > 0 || hasMore
+      ? Math.round(14 + Math.log10(Math.max(1, totalKnownRemaining) + 1) * 16)
+      : 0;
+  const foldColor =
+    curveFilter !== "all" ? CURVE_PRESENTATION[curveFilter].accent : "var(--ink-primary)";
+  const foldSkirtStyle: CSSProperties = {
+    height: `${foldHeightPx}px`,
+    backgroundImage: `repeating-linear-gradient(to bottom, color-mix(in srgb, ${foldColor} 22%, transparent) 0px, color-mix(in srgb, ${foldColor} 22%, transparent) 1.5px, transparent 1.5px, transparent 5.5px)`,
+    WebkitMaskImage: foldMask,
+    maskImage: foldMask,
+  };
+
+  function handleUnfoldMore() {
+    if (remainingLoaded > 0) {
+      setVisibleCount((c) => c + UNFOLD_STEP);
+    } else if (hasMore) {
+      setVisibleCount((c) => c + UNFOLD_STEP);
+      void loadMore();
     }
   }
 
@@ -332,7 +380,7 @@ export function SolverProfilePage({
               <>
                 {/* Mobile list (< sm) */}
                 <ul className="sm:hidden divide-y divide-ink/8 border-t-[1.5px] border-t-ink/24 border-b border-b-ink/18">
-                  {entries.map((entry) => {
+                  {shownEntries.map((entry) => {
                     const pres = CURVE_PRESENTATION[entry.curveId];
                     const audit = auditState[entry.id];
                     const metaCaption = formatSolverMetaCaption(entry.clientMeta);
@@ -408,7 +456,7 @@ export function SolverProfilePage({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-ink/8">
-                      {entries.map((entry) => {
+                      {shownEntries.map((entry) => {
                         const pres = CURVE_PRESENTATION[entry.curveId];
                         const audit = auditState[entry.id];
                         const metaCaption = formatSolverMetaCaption(entry.clientMeta);
@@ -497,16 +545,57 @@ export function SolverProfilePage({
                   </table>
                 </div>
 
-                {hasMore && (
-                  <div className="pt-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={loadingMore}
-                      onClick={() => void loadMore()}
-                    >
-                      {loadingMore ? "Loading earlier proofs…" : "Load earlier proofs"}
-                    </Button>
+                {(remainingLoaded > 0 || hasMore || isUnfolded) && (
+                  <div className="pt-2.5 space-y-1.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 text-xs">
+                      <span className="font-editorial italic text-[13px] text-ink-muted tabular">
+                        {remainingLoaded > 0 || hasMore
+                          ? `Showing 1–${shownEntries.length} of ${
+                              curveFilter === "all" ? data.totalSolves.toLocaleString("en-US") : `${entries.length}${hasMore ? "+" : ""}`
+                            } proofs`
+                          : `All ${shownEntries.length.toLocaleString("en-US")} proofs unfolded`}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        {(remainingLoaded > 0 || hasMore) && (
+                          <button
+                            type="button"
+                            disabled={loadingMore}
+                            onClick={handleUnfoldMore}
+                            className="group inline-flex items-center gap-1 font-medium text-oxblood hover:underline underline-offset-4 cursor-pointer disabled:opacity-50"
+                          >
+                            <span>
+                              {loadingMore
+                                ? "Unfolding earlier proofs…"
+                                : remainingLoaded > 0
+                                  ? `Unfold ${Math.min(UNFOLD_STEP, remainingLoaded)} more`
+                                  : "Unfold earlier proofs"}
+                            </span>
+                            <ChevronDown className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-y-0.5" />
+                          </button>
+                        )}
+                        {isUnfolded && (
+                          <button
+                            type="button"
+                            onClick={() => setVisibleCount(INITIAL_VISIBLE_PROOFS)}
+                            className="inline-flex items-center gap-1 text-ink-muted hover:text-ink cursor-pointer"
+                          >
+                            <span>Fold back to top {INITIAL_VISIBLE_PROOFS}</span>
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {(remainingLoaded > 0 || hasMore) && (
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={handleUnfoldMore}
+                        aria-label="Unfold more verified proofs"
+                        style={foldSkirtStyle}
+                        className="block w-full cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
+                      />
+                    )}
                   </div>
                 )}
               </>
