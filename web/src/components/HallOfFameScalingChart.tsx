@@ -13,6 +13,7 @@ import {
 interface HallOfFameScalingChartProps {
   track: CurveTrack;
   recordsById: Map<CurveId, HallOfFameCurveRecord>;
+  onOpenCurve?: (curveId: CurveId) => void;
 }
 
 type TimeBasis = "elapsed" | "compute";
@@ -107,6 +108,7 @@ interface PlottedCurve {
 export function HallOfFameScalingChart({
   track,
   recordsById,
+  onOpenCurve,
 }: HallOfFameScalingChartProps) {
   const [basis, setBasis] = useState<TimeBasis>("elapsed");
   const [hoveredCurveId, setHoveredCurveId] = useState<CurveId | null>(null);
@@ -744,14 +746,21 @@ export function HallOfFameScalingChart({
             const cx = xOf(p.bits);
             const cy = yOfSec(p.bestSec);
             const isHovered = activePoint?.curveId === p.curveId;
-            // Alternate label placement cleanly on close points near the floor
-            const labelAbove = idx % 2 === 1 || cy > h - padB - 28;
+            const prev = idx > 0 ? plotted[idx - 1] : null;
+            const closeToPrev =
+              prev !== null &&
+              Math.abs(cx - xOf(prev.bits)) < 54 &&
+              Math.abs(cy - yOfSec(prev.bestSec)) < 16;
+            const canPlaceBelow = cy + 20 < h - padB;
+            const placeBelow = closeToPrev && idx % 2 === 1 && canPlaceBelow;
+
             return (
               <g
                 key={p.curveId}
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredCurveId(p.curveId)}
                 onMouseLeave={() => setHoveredCurveId(null)}
+                onClick={() => onOpenCurve?.(p.curveId)}
               >
                 {/* Invisible hit target */}
                 <circle cx={cx} cy={cy} r={14} fill="transparent" />
@@ -765,7 +774,7 @@ export function HallOfFameScalingChart({
                 />
                 <text
                   x={cx}
-                  y={labelAbove ? cy - 10 : cy + 16}
+                  y={placeBelow ? cy + 15 : cy - 10}
                   textAnchor="middle"
                   fill={isHovered ? p.accent : "var(--ink-primary)"}
                   fontSize="10"

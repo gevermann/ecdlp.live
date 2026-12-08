@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
 import { HallOfFameScalingChart } from "@/components/HallOfFameScalingChart";
 import { Pow2, Sup } from "@/components/MathText";
@@ -33,36 +33,37 @@ function shortColumnName(curveId: CurveId): string {
   return CURVE_PRESENTATION[curveId].curveName;
 }
 
-/** Order-of-magnitude decimal exponent for 2^log2Work (e.g. 2^56 -> 10^17, 2^128 -> 10^38). */
+/** Order-of-magnitude decimal exponent for 2^log2Work (e.g. 2^56 -> 10^17, 2^128 -> 10^39). */
 function decimalOrderExp(log2Work: number): number {
   return Math.round(log2Work * Math.LOG10E * Math.LN2);
 }
 
 /**
- * Logarithmic width % (10%..96%) encoding elapsed time from ~500ms to ~7 days
- * so 854ms vs. 29h 03m 01s is immediately legible as a scale jump at a glance.
+ * Logarithmic width % (10%..96%) encoding elapsed duration from ~500ms to ~7 days
+ * so 854ms vs. 29h 03m 01s reads immediately as a scale jump.
  */
 function logTimeBarPct(solveMs: number): number {
   const clamped = Math.max(500, Math.min(solveMs, 7 * 86_400_000));
-  const minLog = Math.log10(500); // ~2.70
-  const maxLog = Math.log10(7 * 86_400_000); // ~8.78
+  const minLog = Math.log10(500);
+  const maxLog = Math.log10(7 * 86_400_000);
   const norm = (Math.log10(clamped) - minLog) / (maxLog - minLog);
   return Math.round(10 + norm * 86);
 }
 
 /**
- * Logarithmic pixel depth for the fading "stacked archive pages" skirt beneath columns
+ * Logarithmic pixel depth for the fading "stacked archive pages" tail beneath columns
  * whose full ledger extends past the top-5 Hall of Fame preview.
  */
 function skirtHeightPx(remaining: number): number {
   if (remaining <= 0) return 0;
-  return Math.round(14 + Math.log10(remaining + 1) * 29);
+  return Math.round(16 + Math.log10(remaining + 1) * 30);
 }
 
 export function HallOfFamePage({
   onBreachedCanaries,
   onBreachedSpecialKeys,
 }: HallOfFamePageProps) {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTrack: CurveTrack =
     searchParams.get("track")?.toLowerCase() === "pairing" ? "pairing" : "prime";
@@ -133,29 +134,221 @@ export function HallOfFamePage({
     };
   });
 
-  const rowCount = Math.max(1, ...columns.map((c) => c.records.length));
-  const rowIndices = Array.from({ length: rowCount }, (_, i) => i);
-  const anyExtendedColumns = columns.some((c) => c.remaining > 0);
+  const aboveColumns = columns.filter((c) => !c.isProduction);
+  const prodColumns = columns.filter((c) => c.isProduction);
+  const anyProdBreached = prodColumns.some((c) => c.totalSolves > 0);
+  const trackTotalSolves = columns.reduce((sum, c) => sum + c.totalSolves, 0);
+  const trackSolvedCurves = columns.filter((c) => c.totalSolves > 0).length;
+
+  const prodWireStyle: CSSProperties = {
+    background: `linear-gradient(180deg, transparent 0%, ${
+      anyProdBreached ? "var(--accent-crimson)" : "var(--accent-prod-line)"
+    } 10%, ${
+      anyProdBreached ? "var(--accent-crimson)" : "var(--accent-prod-line)"
+    } 72%, transparent 100%)`,
+  };
+
+  function renderDesktopColumn(col: (typeof columns)[number]) {
+    const isSolvedCurve = col.totalSolves > 0;
+    const scalePct = Math.max(10, Math.round((col.pres.log2Work / 192) * 100));
+    const decExp = decimalOrderExp(col.pres.log2Work);
+    const hPx = skirtHeightPx(col.remaining);
+    const maskGrad =
+      "linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.52) 52%, rgba(0,0,0,0) 100%)";
+
+    return (
+      <div
+        key={col.curveId}
+        data-hof-curve={col.curveId}
+        data-hof-solved={isSolvedCurve ? "true" : "false"}
+        className="min-w-0 flex flex-col"
+      >
+        {/* Open-paper mineral column header — zero spreadsheet border chrome */}
+        <Link
+          to={`/curve/${col.curveId}`}
+          style={{
+            borderTopColor: isSolvedCurve
+              ? col.pres.accent
+              : `color-mix(in srgb, ${col.pres.accent} 48%, transparent)`,
+            backgroundColor: isSolvedCurve
+              ? `color-mix(in srgb, ${col.pres.accent} 22%, var(--bg-paper-lift))`
+              : `color-mix(in srgb, ${col.pres.accent} 5.5%, var(--bg-paper-lift))`,
+          }}
+          className="group block border-t-[3.5px] px-2 py-2.5 transition-colors hover:brightness-[0.98]"
+        >
+          <div
+            className={cn(
+              "flex items-center gap-1 text-[12px] leading-tight tracking-[-0.015em] whitespace-nowrap transition-colors",
+              isSolvedCurve
+                ? "font-semibold text-ink group-hover:text-oxblood"
+                : "font-medium text-ink-secondary group-hover:text-oxblood"
+            )}
+          >
+            <CurveGlyph curveId={col.curveId} color={col.pres.accent} size={11} />
+            <span className="truncate">{shortColumnName(col.curveId)}</span>
+          </div>
+
+          <div className="mt-1.5 flex items-baseline justify-between gap-1 tabular">
+            <span
+              style={{ color: col.pres.accent }}
+              className="text-[11.5px] font-semibold leading-none"
+            >
+              <Pow2 exp={col.pres.log2Work} approx={col.pres.rhoApprox} />
+            </span>
+            <span
+              className="text-[9.5px] text-ink-muted leading-none"
+              title={`~10^${decExp} expected operations`}
+            >
+              ~10<Sup>{decExp}</Sup>
+            </span>
+          </div>
+
+          {/* Vernier log2 scale micro-bar (shared /192 scale) */}
+          <div
+            aria-hidden="true"
+            className="relative mt-1.5 h-[3px] w-full rounded-[1px] bg-ink/10 overflow-visible"
+          >
+            <span className="pointer-events-none absolute left-1/3 -top-[1px] h-[5px] w-px bg-ink/16" />
+            <span className="pointer-events-none absolute left-2/3 -top-[1px] h-[5px] w-px bg-ink/16" />
+            <div
+              className="h-full rounded-[1px]"
+              style={{
+                width: `${scalePct}%`,
+                backgroundColor: col.pres.accent,
+                opacity: isSolvedCurve ? 0.92 : 0.42,
+              }}
+            />
+          </div>
+        </Link>
+
+        {/* Floating vibrant specimen tiles ONLY where verified breaks exist — zero empty grid boxes */}
+        {isSolvedCurve ? (
+          <div className="mt-[2px] flex flex-col gap-[2px]">
+            {col.records.map((entry, rowIdx) => {
+              const mixPct = rowIdx === 0 ? 28 : Math.max(14, 23 - rowIdx * 2);
+              const hoverMixPct = Math.min(36, mixPct + 6);
+              const barPct = logTimeBarPct(entry.solveMs);
+              const tileStyle = {
+                "--row-wash": `linear-gradient(180deg, color-mix(in srgb, ${col.pres.accent} ${mixPct}%, var(--bg-paper-lift)) 0%, color-mix(in srgb, ${col.pres.accent} ${Math.max(10, mixPct - 4)}%, var(--bg-paper-lift)) 100%)`,
+                "--row-wash-hover": `color-mix(in srgb, ${col.pres.accent} ${hoverMixPct}%, var(--bg-paper-lift))`,
+              } as CSSProperties;
+
+              return (
+                <div
+                  key={entry.id}
+                  data-hof-cell-solved="true"
+                  style={tileStyle}
+                  className="ledger-specimen-row relative overflow-hidden px-2 pt-2 pb-2.5 transition-colors"
+                >
+                  <Link
+                    to={`/proof/${entry.id}`}
+                    title={`#${rowIdx + 1} · Proof #${entry.id} · ${entry.handle} · ${formatReadableUtcDate(entry.utcDate)} UTC${entry.computeMs !== null ? ` · self-reported compute ${formatDurationMs(entry.computeMs)}` : ""}`}
+                    className={cn(
+                      "block text-ink hover:text-oxblood transition-colors tabular whitespace-nowrap leading-tight truncate",
+                      rowIdx === 0 ? "text-[12.5px] font-semibold" : "text-[11.5px] font-medium"
+                    )}
+                  >
+                    {formatDurationMs(entry.solveMs)}
+                  </Link>
+
+                  <Link
+                    to={`/solver/${encodeURIComponent(entry.handle)}`}
+                    title={`View ${entry.handle}'s verified proof history (${formatReadableUtcDate(entry.utcDate)} UTC)`}
+                    className="mt-0.5 block text-[11px] text-ink-body hover:text-oxblood hover:underline underline-offset-2 decoration-ink/30 truncate transition-colors"
+                  >
+                    {entry.handle}
+                  </Link>
+
+                  {/* Subtle log-time duration rule at base of tile */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-2 bottom-1 h-[2px] rounded-[1px]"
+                    style={{
+                      width: `calc((100% - 16px) * ${barPct / 100})`,
+                      backgroundColor: col.pres.accent,
+                      opacity: rowIdx === 0 ? 0.78 : 0.45,
+                    }}
+                  />
+                </div>
+              );
+            })}
+
+            {/* Artistic-director "stacked archive pages" depth skirt spilling onto open rag paper */}
+            {col.remaining > 0 && (
+              <Link
+                to={`/curve/${col.curveId}`}
+                data-hof-skirt-curve={col.curveId}
+                data-hof-remaining={col.remaining}
+                title={`${col.totalSolves.toLocaleString("en-US")} verified breaks total (${col.remaining.toLocaleString("en-US")} more beyond top 5) — click to inspect full ledger`}
+                className="group block focus-visible:outline-2 focus-visible:outline-oxblood"
+              >
+                <div
+                  className="px-2 pt-1.5 pb-1 text-[10.5px] font-semibold tabular transition-colors group-hover:text-oxblood"
+                  style={{
+                    color: col.pres.accent,
+                    backgroundColor: `color-mix(in srgb, ${col.pres.accent} 13%, var(--bg-paper))`,
+                  }}
+                >
+                  +{col.remaining.toLocaleString("en-US")}
+                </div>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    height: `${hPx}px`,
+                    backgroundImage: `repeating-linear-gradient(to bottom, color-mix(in srgb, ${col.pres.accent} 30%, var(--bg-paper)) 0px, color-mix(in srgb, ${col.pres.accent} 30%, var(--bg-paper)) 2px, transparent 2px, transparent 5px)`,
+                    WebkitMaskImage: maskGrad,
+                    maskImage: maskGrad,
+                  }}
+                />
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="px-2 pt-2.5 text-[11px] font-editorial italic text-ink-faint/80">
+            Unbroken
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-8 sm:px-8 space-y-6">
-      <section className="space-y-2">
+    <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-5 sm:px-8 space-y-6">
+      {/* Masthead matching the home page's quiet editorial rhythm */}
+      <section className="relative space-y-1.5 pt-1">
         <Link
           to={activeTrack === "pairing" ? "/pairings" : "/"}
-          className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-oxblood transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-oxblood transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to leaderboard</span>
         </Link>
-        <h1 className="font-editorial text-[28px] sm:text-[36px] font-medium tracking-[-0.02em] text-ink leading-tight">
+
+        <h1 className="font-editorial text-[clamp(1.85rem,3.4vw,2.4rem)] font-medium tracking-[-0.02em] leading-[1.08] text-ink">
           Hall of Fame
         </h1>
-        <p className="text-sm text-ink-secondary">
-          Top 5 verified breaks per curve, ranked by elapsed time since challenge published.
-        </p>
+
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] text-ink-muted">
+          <span>Top 5 fastest verified breaks per curve</span>
+          {data && (
+            <>
+              <span className="hidden sm:inline text-ink-faint">·</span>
+              <span className="tabular">
+                <span className="font-medium text-ink">
+                  {trackTotalSolves.toLocaleString("en-US")}
+                </span>{" "}
+                verified breaks across{" "}
+                <span className="font-medium text-ink">
+                  {trackSolvedCurves} of {columns.length}
+                </span>{" "}
+                {activeTrack === "pairing" ? "pairing curves" : "prime curves"}
+              </span>
+            </>
+          )}
+        </div>
       </section>
 
-      {/* Track Switcher: active oxblood underline floats directly on paper */}
+      {/* Parallel Track Switcher — exact parity with HomePage */}
       <div
         role="tablist"
         aria-label="Hall of Fame track"
@@ -176,9 +369,7 @@ export function HallOfFamePage({
             )}
           >
             <span>Prime curves</span>
-            <span className="text-xs text-ink-muted tabular">
-              ({PRIME_CURVES.length})
-            </span>
+            <span className="text-xs text-ink-muted tabular">({PRIME_CURVES.length})</span>
           </button>
           <button
             type="button"
@@ -194,9 +385,7 @@ export function HallOfFamePage({
             )}
           >
             <span>Pairing-friendly</span>
-            <span className="text-xs text-ink-muted tabular">
-              ({PAIRING_CURVES.length})
-            </span>
+            <span className="text-xs text-ink-muted tabular">({PAIRING_CURVES.length})</span>
           </button>
         </div>
       </div>
@@ -212,239 +401,152 @@ export function HallOfFamePage({
       )}
 
       {loading && !data ? (
-        <div className="h-44 rounded-[3px] bg-linen/40 animate-pulse" />
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-56 bg-linen/30 animate-pulse" />
+          ))}
+        </div>
       ) : data ? (
-        <div className="space-y-8">
-          {/* Open-paper mineral ledger with vibrant solved blocks & tapering stacked-record tails */}
-          <section aria-label="Fastest verified breaks matrix">
-            <div className="overflow-x-auto">
-              <table
-                className={cn(
-                  "w-full border-collapse text-left",
-                  activeTrack === "pairing" ? "min-w-[720px]" : "min-w-[1120px]"
-                )}
+        <div className="space-y-9">
+          {/* Desktop (>= lg): Open-paper mineral stalactite gallery — zero Excel gridlines */}
+          <section
+            aria-label="Fastest verified breaks gallery"
+            data-testid="hof-desktop-gallery"
+            className="hidden lg:block"
+          >
+            <div className="flex items-stretch gap-[3px]">
+              {/* Pre-production curves */}
+              <div
+                className="grid gap-[3px] flex-1 min-w-0"
+                style={{
+                  gridTemplateColumns: `repeat(${aboveColumns.length}, minmax(0, 1fr))`,
+                }}
               >
-                <thead>
-                  <tr className="border-b border-ink/14">
-                    <th
-                      scope="col"
-                      className="sticky left-0 z-10 w-7 bg-paper px-1.5 py-2.5 text-center text-xs font-medium text-ink-faint border-r border-ink/12"
-                    >
-                      #
-                    </th>
-                    {columns.map((col, idx) => {
-                      const isProdBoundary =
-                        col.isProduction && idx > 0 && !columns[idx - 1].isProduction;
-                      const isSolvedCurve = col.totalSolves > 0;
-                      const scalePct = Math.max(10, Math.round((col.pres.log2Work / 192) * 100));
-                      const decExp = decimalOrderExp(col.pres.log2Work);
+                {aboveColumns.map(renderDesktopColumn)}
+              </div>
 
-                      return (
-                        <th
-                          key={col.curveId}
-                          scope="col"
-                          data-hof-curve={col.curveId}
-                          data-hof-solved={isSolvedCurve ? "true" : "false"}
-                          style={{
-                            backgroundColor: isSolvedCurve
-                              ? `color-mix(in srgb, ${col.pres.accent} 20%, var(--bg-paper-lift))`
-                              : `color-mix(in srgb, ${col.pres.accent} 5%, var(--bg-paper-lift))`,
-                            borderTopColor: isSolvedCurve
-                              ? col.pres.accent
-                              : `color-mix(in srgb, ${col.pres.accent} 52%, transparent)`,
-                            borderTopStyle: "solid",
-                            ...(isProdBoundary ? { borderLeftStyle: "dashed" as const } : {}),
-                          }}
-                          className={cn(
-                            "border-t-[4px] px-2 py-2.5 align-top border-r border-ink/8 last:border-r-0",
-                            isProdBoundary && "border-l-[2px] border-l-prod-line"
-                          )}
-                        >
-                          <Link to={`/curve/${col.curveId}`} className="block group space-y-1">
-                            <div
-                              className={cn(
-                                "inline-flex items-center gap-1.5 text-xs tracking-[-0.01em] whitespace-nowrap transition-colors",
-                                isSolvedCurve
-                                  ? "font-semibold text-ink group-hover:text-oxblood"
-                                  : "font-medium text-ink-secondary group-hover:text-oxblood"
-                              )}
-                            >
-                              <CurveGlyph
-                                curveId={col.curveId}
-                                color={col.pres.accent}
-                                size={12}
-                              />
-                              <span>{shortColumnName(col.curveId)}</span>
-                            </div>
+              {/* Tapered vertical Production Use Line — sibling of Concept 5 gallery wire */}
+              <div
+                aria-label="Production use line"
+                className="relative flex flex-col items-center px-1.5 shrink-0 select-none"
+                title="Production use line — curves to the right protect live infrastructure"
+              >
+                <span aria-hidden="true" style={prodWireStyle} className="w-[1.5px] flex-1" />
+              </div>
 
-                            <div className="flex items-baseline justify-between gap-1 tabular">
-                              <span
-                                style={{ color: col.pres.accent }}
-                                className="text-[11.5px] font-semibold leading-none"
-                              >
-                                <Pow2 exp={col.pres.log2Work} approx={col.pres.rhoApprox} />
-                              </span>
-                              <span
-                                className="text-[10px] text-ink-muted leading-none"
-                                title={`~10^${decExp} expected operations`}
-                              >
-                                ~10<Sup>{decExp}</Sup>
-                              </span>
-                            </div>
-
-                            {/* Log2 work scale micro-bar (shared /192 scale) */}
-                            <div
-                              aria-hidden="true"
-                              className="h-[2.5px] w-full rounded-[1px] bg-ink/10 overflow-hidden"
-                            >
-                              <div
-                                className="h-full rounded-[1px]"
-                                style={{
-                                  width: `${scalePct}%`,
-                                  backgroundColor: col.pres.accent,
-                                  opacity: isSolvedCurve ? 0.92 : 0.45,
-                                }}
-                              />
-                            </div>
-                          </Link>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-ink/8 border-b border-ink/12">
-                  {rowIndices.map((rowIdx) => (
-                    <tr key={rowIdx}>
-                      <td className="sticky left-0 z-10 bg-paper px-1.5 py-2.5 text-center text-xs font-medium text-ink-faint tabular border-r border-ink/12 align-top">
-                        {rowIdx + 1}
-                      </td>
-                      {columns.map((col, idx) => {
-                        const entry = col.records[rowIdx];
-                        const isProdBoundary =
-                          col.isProduction && idx > 0 && !columns[idx - 1].isProduction;
-
-                        // Vibrant stepped mineral pigment for solved cells; quiet near-bare paper for empty frontier
-                        const solvedMixPct = rowIdx === 0 ? 25 : Math.max(13, 21 - rowIdx * 2);
-                        const cellBg = entry
-                          ? `color-mix(in srgb, ${col.pres.accent} ${solvedMixPct}%, var(--bg-paper-lift))`
-                          : `color-mix(in srgb, ${col.pres.accent} 3%, var(--bg-paper-lift))`;
-
-                        return (
-                          <td
-                            key={col.curveId}
-                            data-hof-cell-solved={entry ? "true" : "false"}
-                            style={{
-                              backgroundColor: cellBg,
-                              ...(isProdBoundary ? { borderLeftStyle: "dashed" as const } : {}),
-                            }}
-                            className={cn(
-                              "relative px-2 py-2.5 align-top border-r border-ink/8 last:border-r-0",
-                              isProdBoundary && "border-l-[2px] border-l-prod-line"
-                            )}
-                          >
-                            {entry ? (
-                              <div className="space-y-0.5 pb-1">
-                                <Link
-                                  to={`/proof/${entry.id}`}
-                                  title={`Proof #${entry.id} · ${entry.handle} · ${formatReadableUtcDate(entry.utcDate)} UTC${entry.computeMs !== null ? ` · self-reported compute ${formatDurationMs(entry.computeMs)}` : ""}`}
-                                  className={cn(
-                                    "block text-ink hover:text-oxblood transition-colors tabular whitespace-nowrap leading-tight",
-                                    rowIdx === 0
-                                      ? "text-[13px] font-semibold"
-                                      : "text-xs font-medium"
-                                  )}
-                                >
-                                  {formatDurationMs(entry.solveMs)}
-                                </Link>
-                                <Link
-                                  to={`/solver/${encodeURIComponent(entry.handle)}`}
-                                  title={`View ${entry.handle}'s verified proof history (${formatReadableUtcDate(entry.utcDate)} UTC)`}
-                                  className="block text-[11px] text-ink-body hover:text-oxblood hover:underline underline-offset-2 decoration-ink/30 truncate max-w-[92px] transition-colors"
-                                >
-                                  {entry.handle}
-                                </Link>
-                                {/* Subtle log-time hairline showing duration magnitude (ms -> days) */}
-                                <span
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute left-2 bottom-1 h-[2px] rounded-[1px]"
-                                  style={{
-                                    width: `calc((100% - 16px) * ${logTimeBarPct(entry.solveMs) / 100})`,
-                                    backgroundColor: col.pres.accent,
-                                    opacity: rowIdx === 0 ? 0.72 : 0.44,
-                                  }}
-                                />
-                              </div>
-                            ) : (
-                              <div className="h-[30px]" aria-hidden="true" />
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-
-                {/* Artistic-director "stacked archive pages" skirt: visually hints at the full column depth past rank #5 */}
-                {anyExtendedColumns && (
-                  <tfoot data-testid="hof-record-depth-skirt">
-                    <tr>
-                      <td className="sticky left-0 z-10 bg-paper px-1.5 pt-2 align-top text-center text-[10px] text-ink-faint border-r border-transparent">
-                        ⋮
-                      </td>
-                      {columns.map((col) => {
-                        const hPx = skirtHeightPx(col.remaining);
-
-                        if (col.remaining <= 0) {
-                          return <td key={col.curveId} className="p-0 align-top" />;
-                        }
-
-                        const maskGrad =
-                          "linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.52) 52%, rgba(0,0,0,0) 100%)";
-
-                        return (
-                          <td
-                            key={col.curveId}
-                            data-hof-skirt-curve={col.curveId}
-                            data-hof-remaining={col.remaining}
-                            className="p-0 align-top"
-                          >
-                            <Link
-                              to={`/curve/${col.curveId}`}
-                              title={`${col.totalSolves.toLocaleString("en-US")} verified breaks total (${col.remaining.toLocaleString("en-US")} more beyond top 5) — click to inspect full ledger`}
-                              className="group block focus-visible:outline-2 focus-visible:outline-oxblood"
-                            >
-                              <div
-                                className="px-2 pt-1.5 pb-1 text-[10.5px] font-medium tabular transition-colors group-hover:text-oxblood"
-                                style={{
-                                  color: col.pres.accent,
-                                  backgroundColor: `color-mix(in srgb, ${col.pres.accent} 12%, var(--bg-paper))`,
-                                }}
-                              >
-                                +{col.remaining.toLocaleString("en-US")}
-                              </div>
-                              <div
-                                aria-hidden="true"
-                                style={{
-                                  height: `${hPx}px`,
-                                  backgroundImage: `repeating-linear-gradient(to bottom, color-mix(in srgb, ${col.pres.accent} 26%, var(--bg-paper)) 0px, color-mix(in srgb, ${col.pres.accent} 26%, var(--bg-paper)) 2px, transparent 2px, transparent 5px)`,
-                                  WebkitMaskImage: maskGrad,
-                                  maskImage: maskGrad,
-                                }}
-                              />
-                            </Link>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
+              {/* Guarded production curves */}
+              <div
+                className="grid gap-[3px] shrink-0"
+                style={{
+                  width: `${Math.round((prodColumns.length / columns.length) * 100)}%`,
+                  gridTemplateColumns: `repeat(${prodColumns.length}, minmax(0, 1fr))`,
+                }}
+              >
+                {prodColumns.map(renderDesktopColumn)}
+              </div>
             </div>
           </section>
 
+          {/* Mobile & Tablet (< lg): Clean open-paper specimen strips matching the main page */}
+          <section
+            aria-label="Fastest verified breaks list"
+            className="lg:hidden space-y-2"
+          >
+            {columns
+              .filter((c) => c.totalSolves > 0)
+              .map((col) => {
+                const decExp = decimalOrderExp(col.pres.log2Work);
+                const washStyle = {
+                  borderLeftColor: col.pres.accent,
+                  backgroundColor: `color-mix(in srgb, ${col.pres.accent} 14%, var(--bg-paper-lift))`,
+                } as CSSProperties;
+
+                return (
+                  <div
+                    key={col.curveId}
+                    style={washStyle}
+                    className="border-l-[3px] px-3.5 py-3 space-y-2"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <Link
+                        to={`/curve/${col.curveId}`}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-oxblood"
+                      >
+                        <CurveGlyph curveId={col.curveId} color={col.pres.accent} size={13} />
+                        <span>{shortColumnName(col.curveId)}</span>
+                      </Link>
+                      <div className="flex items-baseline gap-2 text-xs tabular">
+                        <span style={{ color: col.pres.accent }} className="font-semibold">
+                          <Pow2 exp={col.pres.log2Work} approx={col.pres.rhoApprox} />
+                        </span>
+                        <span className="text-ink-muted">
+                          ~10<Sup>{decExp}</Sup>
+                        </span>
+                      </div>
+                    </div>
+
+                    <ol className="divide-y divide-ink/8">
+                      {col.records.map((entry, idx) => (
+                        <li
+                          key={entry.id}
+                          className="py-1.5 flex items-baseline justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-baseline gap-2 min-w-0">
+                            <span className="text-[11px] text-ink-muted tabular w-3 shrink-0">
+                              {idx + 1}
+                            </span>
+                            <Link
+                              to={`/solver/${encodeURIComponent(entry.handle)}`}
+                              className="font-medium text-ink-body hover:text-oxblood truncate"
+                            >
+                              {entry.handle}
+                            </Link>
+                          </div>
+                          <Link
+                            to={`/proof/${entry.id}`}
+                            className={cn(
+                              "tabular whitespace-nowrap shrink-0 text-ink hover:text-oxblood",
+                              idx === 0 ? "font-semibold" : "font-medium"
+                            )}
+                          >
+                            {formatDurationMs(entry.solveMs)}
+                          </Link>
+                        </li>
+                      ))}
+                    </ol>
+
+                    {col.remaining > 0 && (
+                      <Link
+                        to={`/curve/${col.curveId}`}
+                        style={{ color: col.pres.accent }}
+                        className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium tabular hover:underline underline-offset-2"
+                      >
+                        <span>
+                          +{col.remaining.toLocaleString("en-US")} more verified breaks
+                        </span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    )}
+                  </div>
+                );
+              })}
+
+            {/* Compact whisper listing unbroken frontier curves on mobile */}
+            <p className="pt-2 text-xs text-ink-muted leading-relaxed">
+              <span className="font-editorial italic text-ink-secondary">Unbroken:</span>{" "}
+              {columns
+                .filter((c) => c.totalSolves === 0)
+                .map((c) => shortColumnName(c.curveId))
+                .join(" · ")}
+            </p>
+          </section>
+
           {/* Subtle monograph log-log chart: observed breaks vs. expected generic algorithm scaling */}
-          <HallOfFameScalingChart track={activeTrack} recordsById={byId} />
+          <HallOfFameScalingChart
+            track={activeTrack}
+            recordsById={byId}
+            onOpenCurve={(curveId) => navigate(`/curve/${curveId}`)}
+          />
         </div>
       ) : null}
     </main>
