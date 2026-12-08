@@ -28,11 +28,9 @@ interface HallOfFameScalingChartProps {
 
 type TimeBasis = "elapsed" | "compute";
 
-// Generic algorithm throughput envelope (curve ops/sec or NFS op-equivalent/sec):
-// - Upper bound of time: single workstation / GPU (~10^10 ops/s)
-// - Reference line: fast multi-GPU rig (~10^12 ops/s)
-// - Lower bound of time: large GPU cluster (~10^13 ops/s)
-const RATE_SLOW_OPS_PER_SEC = 1e10;
+// Generic algorithm throughput reference (curve ops/sec or NFS op-equivalent/sec):
+// - Center reference line: fast multi-GPU rig (~10^12 ops/s)
+// - Outlier check floor: large GPU cluster (~10^13 ops/s)
 const RATE_REF_OPS_PER_SEC = 1e12;
 const RATE_FAST_OPS_PER_SEC = 1e13;
 const SEC_PER_YEAR = 31_557_600;
@@ -143,64 +141,169 @@ interface SegRange {
   x1: number;
 }
 
-interface YSegRange {
-  l0: number;
-  l1: number;
-  y0: number;
-  y1: number;
+interface CollinearChartGeometry {
+  segA: SegRange;
+  segB: SegRange;
+  segC: SegRange | null;
+  break1X: number;
+  break1Y: number;
+  break2X: number | null;
+  break2Y: number | null;
+  slope: number;
+  xOf: (bits: number) => number;
+  yRef: (x: number) => number;
+  yOfLog: (logSec: number, seg?: "auto" | "A" | "B" | "C") => number;
+  yOfSec: (sec: number) => number;
+  coneHalfY: (x: number) => number;
+  conePath: string;
+  coneUpperPath: string;
+  coneLowerPath: string;
+  refPath: string;
+  prodLineX: number;
 }
 
-function buildPiecewiseX(segA: SegRange, segB: SegRange, segC: SegRange | null) {
-  return (bits: number): number => {
+const Y_MIN_LOG = -3.35;
+const B_REF_BASE = (Y_MIN_LOG + Math.log10(RATE_REF_OPS_PER_SEC)) / LOG10_2;
+
+/**
+ * Builds a geometrically collinear piecewise log-log frame where every window
+ * (Segment A, B, C) shares the EXACT same diagonal slope for generic scaling
+ * T(b) = 2^b / R, eliminating all kinks across squiggle breaks and wrapping the
+ * straight reference line in a smooth, linearly narrowing asymptotic cone.
+ */
+function buildCollinearGeometry(cfg: {
+  w: number;
+  h: number;
+  padL: number;
+  padR: number;
+  padT: number;
+  padB: number;
+  segA: SegRange;
+  segB: SegRange;
+  segC: SegRange | null;
+  prodLineBits: number;
+  prodLineSeg: "A" | "B";
+  coneHalfStart: number;
+  coneHalfEnd: number;
+  topInset: number;
+}): CollinearChartGeometry {
+  const {
+    w,
+    h,
+    padL,
+    padR,
+    padT,
+    padB,
+    segA,
+    segB,
+    segC,
+    prodLineBits,
+    prodLineSeg,
+    coneHalfStart,
+    coneHalfEnd,
+    topInset,
+  } = cfg;
+  const baseY = h - padB;
+  const xEnd = w - padR;
+
+  const sA = (segA.x1 - segA.x0) / (segA.b1 - segA.b0);
+  const sB = (segB.x1 - segB.x0) / (segB.b1 - segB.b0);
+  const sC = segC ? (segC.x1 - segC.x0) / (segC.b1 - segC.b0) : 0;
+
+  // Universal straight-line slope M (px up per px right) shared across ALL windows
+  const xRefBase = segA.x0 + sA * (B_REF_BASE - segA.b0);
+  const slope = (baseY - (padT + topInset)) / (xEnd - xRefBase);
+
+  const yRef = (x: number): number => baseY - slope * (x - xRefBase);
+
+  const xOf = (bits: number): number => {
     if (bits <= segA.b1) {
-      return segA.x0 + ((bits - segA.b0) / (segA.b1 - segA.b0)) * (segA.x1 - segA.x0);
+      return segA.x0 + (bits - segA.b0) * sA;
     }
     if (!segC || bits <= segB.b1 + 8) {
-      return segB.x0 + ((bits - segB.b0) / (segB.b1 - segB.b0)) * (segB.x1 - segB.x0);
+      return segB.x0 + (bits - segB.b0) * sB;
     }
-    return segC.x0 + ((bits - segC.b0) / (segC.b1 - segC.b0)) * (segC.x1 - segC.x0);
+    return segC.x0 + (bits - segC.b0) * sC;
   };
-}
 
-function buildPiecewiseY(yA: YSegRange, yB: YSegRange, yC: YSegRange | null) {
-  return (logSec: number, seg: "auto" | "A" | "B" | "C" = "auto"): number => {
+  // Matched px/decade per segment so yOfLog(expectedLogSec(b, R_ref), seg) === yRef(xOf(b)) identically
+  const pyA = (slope * sA) / LOG10_2;
+  const pyB = (slope * sB) / LOG10_2;
+  const pyC = segC ? (slope * sC) / LOG10_2 : pyB;
+  const refA0 = expectedLogSec(segA.b0, RATE_REF_OPS_PER_SEC);
+  const refB0 = expectedLogSec(segB.b0, RATE_REF_OPS_PER_SEC);
+  const refC0 = segC ? expectedLogSec(segC.b0, RATE_REF_OPS_PER_SEC) : refB0;
+  const yA0 = yRef(segA.x0);
+  const yB0 = yRef(segB.x0);
+  const yC0 = segC ? yRef(segC.x0) : yB0;
+  const lA1 = expectedLogSec(segA.b1, RATE_REF_OPS_PER_SEC);
+  const lB1 = expectedLogSec(segB.b1, RATE_REF_OPS_PER_SEC);
+
+  const yOfLog = (logSec: number, seg: "auto" | "A" | "B" | "C" = "auto"): number => {
     const target =
       seg === "auto"
-        ? logSec <= yA.l1 + 1.5
+        ? logSec <= lA1 + 1.5
           ? "A"
-          : !yC || logSec <= yB.l1 + 4
+          : !segC || logSec <= lB1 + 4
             ? "B"
             : "C"
         : seg;
-    const cfg = target === "A" ? yA : target === "B" ? yB : yC ?? yB;
-    return cfg.y0 - ((logSec - cfg.l0) / (cfg.l1 - cfg.l0)) * (cfg.y0 - cfg.y1);
+    if (target === "A") return yA0 - pyA * (logSec - refA0);
+    if (target === "B") return yB0 - pyB * (logSec - refB0);
+    return yC0 - pyC * (logSec - refC0);
   };
-}
 
-function buildBandSvgPaths(
-  seg: SegRange,
-  ySeg: "A" | "B" | "C",
-  xOf: (b: number) => number,
-  yOfLog: (l: number, s: "A" | "B" | "C") => number,
-  steps: number
-) {
-  const bs: number[] = [];
-  for (let i = 0; i <= steps; i++) {
-    bs.push(seg.b0 + ((seg.b1 - seg.b0) * i) / steps);
-  }
-  const upper = bs.map((b) => [xOf(b), yOfLog(expectedLogSec(b, RATE_SLOW_OPS_PER_SEC), ySeg)]);
-  const lower = [...bs]
-    .reverse()
-    .map((b) => [xOf(b), yOfLog(expectedLogSec(b, RATE_FAST_OPS_PER_SEC), ySeg)]);
-  const bandPath =
-    `M ${upper.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ")} ` +
-    `L ${lower.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ")} Z`;
-  const refPath =
-    "M " +
-    bs
-      .map((b) => `${xOf(b).toFixed(1)},${yOfLog(expectedLogSec(b, RATE_REF_OPS_PER_SEC), ySeg).toFixed(1)}`)
-      .join(" L ");
-  return { bandPath, refPath };
+  const yOfSec = (sec: number): number => yOfLog(Math.log10(Math.max(sec, 1e-4)), "A");
+
+  const break1X = (segA.x1 + segB.x0) / 2;
+  const break1Y = yRef(break1X);
+  const break2X = segC ? (segB.x1 + segC.x0) / 2 : null;
+  const break2Y = break2X !== null ? yRef(break2X) : null;
+
+  // Smooth linear narrowing cone centered on the straight reference ray
+  const coneSpan = Math.max(1, xEnd - padL);
+  const coneHalfY = (x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
+    return coneHalfStart * (1 - t) + coneHalfEnd * t;
+  };
+
+  const u0 = yRef(padL) - coneHalfY(padL);
+  const u1 = yRef(xEnd) - coneHalfY(xEnd);
+  const l0 = yRef(padL) + coneHalfY(padL);
+  const l1 = yRef(xEnd) + coneHalfY(xEnd);
+  const c0 = yRef(padL);
+  const c1 = yRef(xEnd);
+
+  const conePath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${padL.toFixed(1)},${l0.toFixed(1)} Z`;
+  const coneUpperPath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)}`;
+  const coneLowerPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)}`;
+  const refPath = `M ${padL.toFixed(1)},${c0.toFixed(1)} L ${xEnd.toFixed(1)},${c1.toFixed(1)}`;
+
+  const prodLineX =
+    prodLineSeg === "A"
+      ? segA.x0 + (prodLineBits - segA.b0) * sA
+      : segB.x0 + (prodLineBits - segB.b0) * sB;
+
+  return {
+    segA,
+    segB,
+    segC,
+    break1X,
+    break1Y,
+    break2X,
+    break2Y,
+    slope,
+    xOf,
+    yRef,
+    yOfLog,
+    yOfSec,
+    coneHalfY,
+    conePath,
+    coneUpperPath,
+    coneLowerPath,
+    refPath,
+    prodLineX,
+  };
 }
 
 /** Crisp double-wave squiggle breaking the horizontal X-axis baseline. */
@@ -247,71 +350,77 @@ function AxisSquiggleY({ x, y, compact = false }: { x: number; y: number; compac
   );
 }
 
-/** Subtle double-wave squiggle bridging the generic scaling corridor across a scale jump. */
+/**
+ * Crisp perpendicular double-wave squiggle slicing cleanly across the continuous
+ * narrowing cone at a scale jump, sized proportionally to the cone's local width.
+ */
 function CorridorSquiggle({
-  x1,
-  y1,
-  x2,
-  y2,
+  cx,
+  cy,
+  slope,
+  coneHalfY,
   compact = false,
 }: {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
+  cx: number;
+  cy: number;
+  slope: number;
+  coneHalfY: number;
   compact?: boolean;
 }) {
-  const mx = (x1 + x2) / 2;
-  const my = (y1 + y2) / 2;
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
+  // Unit tangent along the upward-right centerline (dx > 0, dy < 0)
+  const len = Math.hypot(1, slope);
+  const ux = 1 / len;
+  const uy = -slope / len;
+  // Unit normal perpendicular to the centerline
   const nx = -uy;
   const ny = ux;
-  const halfH = compact ? 11 : 16;
-  const curve = compact ? 2.8 : 3.8;
-  const sep = compact ? 2.8 : 3.7;
-  const wave = (offset: number) => {
-    const cx = mx + ux * offset;
-    const cy = my + uy * offset;
-    const ax = cx - nx * halfH;
-    const ay = cy - ny * halfH;
-    const bx = cx + nx * halfH;
-    const by = cy + ny * halfH;
-    const c1x = cx - nx * (halfH * 0.35) + ux * curve;
-    const c1y = cy - ny * (halfH * 0.35) + uy * curve;
-    const c2x = cx + nx * (halfH * 0.35) - ux * curve;
-    const c2y = cy + ny * (halfH * 0.35) - uy * curve;
-    return `M ${ax.toFixed(1)},${ay.toFixed(1)} C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${bx.toFixed(1)},${by.toFixed(1)}`;
+  // Local perpendicular half-width of the cone + gentle editorial overhang
+  const halfH = coneHalfY * (1 / len) + (compact ? 4.5 : 6.0);
+  const curve = compact ? 2.2 : 3.2;
+  const sep = compact ? 2.6 : 3.6;
+
+  const wavePoints = (offset: number) => {
+    const mx = cx + ux * offset;
+    const my = cy + uy * offset;
+    const ax = mx - nx * halfH;
+    const ay = my - ny * halfH;
+    const bx = mx + nx * halfH;
+    const by = my + ny * halfH;
+    const c1x = mx - nx * (halfH * 0.35) + ux * curve;
+    const c1y = my - ny * (halfH * 0.35) + uy * curve;
+    const c2x = mx + nx * (halfH * 0.35) - ux * curve;
+    const c2y = my + ny * (halfH * 0.35) - uy * curve;
+    return { ax, ay, bx, by, c1x, c1y, c2x, c2y };
   };
+
+  const w1 = wavePoints(-sep);
+  const w2 = wavePoints(sep);
+  const p1 = `M ${w1.ax.toFixed(1)},${w1.ay.toFixed(1)} C ${w1.c1x.toFixed(1)},${w1.c1y.toFixed(1)} ${w1.c2x.toFixed(1)},${w1.c2y.toFixed(1)} ${w1.bx.toFixed(1)},${w1.by.toFixed(1)}`;
+  const p2 = `M ${w2.ax.toFixed(1)},${w2.ay.toFixed(1)} C ${w2.c1x.toFixed(1)},${w2.c1y.toFixed(1)} ${w2.c2x.toFixed(1)},${w2.c2y.toFixed(1)} ${w2.bx.toFixed(1)},${w2.by.toFixed(1)}`;
+  // Paper-colored ribbon strictly between the two waves to create a clean cut through the cone
+  const maskPath =
+    `M ${w1.ax.toFixed(1)},${w1.ay.toFixed(1)} ` +
+    `C ${w1.c1x.toFixed(1)},${w1.c1y.toFixed(1)} ${w1.c2x.toFixed(1)},${w1.c2y.toFixed(1)} ${w1.bx.toFixed(1)},${w1.by.toFixed(1)} ` +
+    `L ${w2.bx.toFixed(1)},${w2.by.toFixed(1)} ` +
+    `C ${w2.c2x.toFixed(1)},${w2.c2y.toFixed(1)} ${w2.c1x.toFixed(1)},${w2.c1y.toFixed(1)} ${w2.ax.toFixed(1)},${w2.ay.toFixed(1)} Z`;
+
   return (
     <g>
-      <line
-        x1={x1}
-        y1={y1}
-        x2={x2}
-        y2={y2}
-        stroke="var(--accent-oxblood)"
-        strokeOpacity={0.28}
-        strokeDasharray="2 3"
-        strokeWidth={1.1}
-      />
+      <path d={maskPath} fill="var(--bg-paper)" />
       <path
-        d={wave(-sep)}
+        d={p1}
         fill="none"
         stroke="var(--accent-oxblood)"
         strokeOpacity={0.62}
-        strokeWidth={1.2}
+        strokeWidth={compact ? 1.1 : 1.25}
         strokeLinecap="round"
       />
       <path
-        d={wave(sep)}
+        d={p2}
         fill="none"
         stroke="var(--accent-oxblood)"
         strokeOpacity={0.62}
-        strokeWidth={1.2}
+        strokeWidth={compact ? 1.1 : 1.25}
         strokeLinecap="round"
       />
     </g>
@@ -481,52 +590,46 @@ export function HallOfFameScalingChart({
 
   if (plotted.length === 0) return null;
 
-  // Desktop SVG piecewise geometry (logarithmic down to 1ms, squiggle-extended through production horizon)
+  // Desktop SVG collinear geometry (one unbroken straight diagonal + smooth narrowing cone)
   const w = 960;
-  const h = 396;
+  const h = 412;
   const padL = 58;
-  const padR = 22;
-  const padT = 20;
+  const padR = 24;
+  const padT = 22;
   const padB = 38;
-  const baseY = h - padB; // 358
+  const baseY = h - padB; // 374
 
-  const dSegA: SegRange = isPairing
-    ? { b0: 15, b1: 104, x0: padL, x1: 794 }
-    : { b0: 15, b1: 101, x0: padL, x1: 604 };
-  const dBreak1X = isPairing ? 810 : 620;
-  const dSegB: SegRange = isPairing
-    ? { b0: 118, b1: 130, x0: 826, x1: w - padR }
-    : { b0: hasFourQ ? 119 : 123, b1: 131, x0: 636, x1: 778 };
-  const dBreak2X = 793;
-  const dSegC: SegRange | null = isPairing
-    ? null
-    : hasHighMarginPrime
-      ? { b0: 184, b1: 268, x0: 808, x1: w - padR }
-      : { b0: 182, b1: 202, x0: 808, x1: w - padR };
+  const dGeo = buildCollinearGeometry({
+    w,
+    h,
+    padL,
+    padR,
+    padT,
+    padB,
+    segA: isPairing
+      ? { b0: 15, b1: 106, x0: padL, x1: 734 }
+      : hasHighMarginPrime
+        ? { b0: 15, b1: 103, x0: padL, x1: 560 }
+        : { b0: 15, b1: 103, x0: padL, x1: 604 },
+    segB: isPairing
+      ? { b0: 112, b1: 142, x0: 760, x1: w - padR }
+      : hasHighMarginPrime
+        ? { b0: hasFourQ ? 117 : 120, b1: 137, x0: 586, x1: 696 }
+        : { b0: hasFourQ ? 117 : 120, b1: 140, x0: 630, x1: 746 },
+    segC: isPairing
+      ? null
+      : hasHighMarginPrime
+        ? { b0: 178, b1: 274, x0: 722, x1: w - padR }
+        : { b0: 174, b1: 214, x0: 772, x1: w - padR },
+    prodLineBits: isPairing ? 82 : hasFourQ ? 119 : 122,
+    prodLineSeg: isPairing ? "A" : "B",
+    coneHalfStart: 27,
+    coneHalfEnd: 6.5,
+    topInset: 12,
+  });
 
-  const dYA: YSegRange = isPairing
-    ? { l0: -3.35, l1: 19.3, y0: baseY, y1: 96 }
-    : { l0: -3.35, l1: 18.4, y0: baseY, y1: 122 };
-  const dYBreak1 = isPairing ? 85 : 112;
-  const dYB: YSegRange = isPairing
-    ? { l0: 23.6, l1: 27.2, y0: 74, y1: 26 }
-    : { l0: hasFourQ ? 23.4 : 24.4, l1: 27.9, y0: 102, y1: 68 };
-  const dYBreak2 = 58;
-  const dYC: YSegRange | null = isPairing
-    ? null
-    : hasHighMarginPrime
-      ? { l0: 42.5, l1: 68.5, y0: 48, y1: padT }
-      : { l0: 43.0, l1: 48.5, y0: 48, y1: padT };
-
-  const xOf = buildPiecewiseX(dSegA, dSegB, dSegC);
-  const yOfLog = buildPiecewiseY(dYA, dYB, dYC);
-  const yOfSec = (sec: number) => yOfLog(Math.log10(Math.max(sec, 1e-4)), "A");
-
-  const dBandA = buildBandSvgPaths(dSegA, "A", xOf, yOfLog, 64);
-  const dBandB = buildBandSvgPaths(dSegB, "B", xOf, yOfLog, 16);
-  const dBandC = dSegC ? buildBandSvgPaths(dSegC, "C", xOf, yOfLog, 20) : null;
-
-  const dProdLineX = isPairing ? xOf(82) : 644;
+  const { xOf, yOfLog, yOfSec } = dGeo;
+  const dProdLineX = dGeo.prodLineX;
 
   const dYTicks: Array<{ label: string; log: number; seg: "A" | "B" | "C"; strong?: boolean; minor?: boolean }> = [
     { label: "1ms", log: -3, seg: "A" },
@@ -611,11 +714,12 @@ export function HallOfFameScalingChart({
     ...unbrokenClusters.map((u) => [u.id, u.accent] as const),
   ]);
 
-  // Corridor annotation placed cleanly in open space above Segment A
+  // Corridor annotation placed cleanly in open space above the narrowing cone
   const bandLabelText = "Generic scaling";
-  const dBandLabelBits = isPairing ? 74 : 74;
-  const dBandLabelX = xOf(dBandLabelBits) - 8;
-  const dBandLabelY = yOfLog(expectedLogSec(dBandLabelBits, RATE_SLOW_OPS_PER_SEC), "A") - 10;
+  const dBandLabelBits = 74;
+  const dBandLabelAnchorX = xOf(dBandLabelBits);
+  const dBandLabelX = dBandLabelAnchorX - 8;
+  const dBandLabelY = dGeo.yRef(dBandLabelAnchorX) - dGeo.coneHalfY(dBandLabelAnchorX) - 10;
 
   // Desktop fixed obstacles for collision-free label placement
   const desktopFixedObstacles: Rect[] = [
@@ -627,10 +731,22 @@ export function HallOfFameScalingChart({
       estimateLabelWidth("Production line", 9.5),
       9.5
     ),
-    // Keep labels clear of the squiggle bridge gaps on the corridor
-    { left: dSegA.x1 - 4, right: dSegB.x0 + 4, top: dYB.y0 - 20, bottom: dYA.y1 + 22 },
-    ...(dSegC
-      ? [{ left: dSegB.x1 - 4, right: dSegC.x0 + 4, top: dYC!.y0 - 18, bottom: dYB.y1 + 20 }]
+    // Keep labels clear of the perpendicular corridor squiggles
+    {
+      left: dGeo.break1X - 15,
+      right: dGeo.break1X + 15,
+      top: dGeo.break1Y - dGeo.coneHalfY(dGeo.break1X) - 10,
+      bottom: dGeo.break1Y + dGeo.coneHalfY(dGeo.break1X) + 10,
+    },
+    ...(dGeo.break2X !== null && dGeo.break2Y !== null
+      ? [
+          {
+            left: dGeo.break2X - 15,
+            right: dGeo.break2X + 15,
+            top: dGeo.break2Y - dGeo.coneHalfY(dGeo.break2X) - 10,
+            bottom: dGeo.break2Y + dGeo.coneHalfY(dGeo.break2X) + 10,
+          },
+        ]
       : []),
   ];
 
@@ -682,57 +798,54 @@ export function HallOfFameScalingChart({
     desktopPlacedList.map((pl) => [pl.id, pl])
   );
 
-  // Mobile (< sm) native 1:1 SVG piecewise geometry
+  // Mobile (< sm) native 1:1 collinear geometry
   const mw = 350;
-  const mh = 296;
+  const mh = 306;
   const mPadL = 42;
   const mPadR = 12;
-  const mPadT = 16;
+  const mPadT = 18;
   const mPadB = 34;
-  const mBaseY = mh - mPadB; // 262
+  const mBaseY = mh - mPadB; // 272
 
-  const mSegA: SegRange = isPairing
-    ? { b0: 15, b1: 104, x0: mPadL, x1: 274 }
-    : { b0: 15, b1: 101, x0: mPadL, x1: 214 };
-  const mBreak1X = isPairing ? 283 : 223;
-  const mSegB: SegRange = isPairing
-    ? { b0: 118, b1: 130, x0: 292, x1: mw - mPadR }
-    : { b0: hasFourQ ? 119 : 123, b1: 131, x0: 232, x1: 278 };
-  const mBreak2X = 286;
-  const mSegC: SegRange | null = isPairing
-    ? null
-    : hasHighMarginPrime
-      ? { b0: 184, b1: 268, x0: 294, x1: mw - mPadR }
-      : { b0: 182, b1: 202, x0: 294, x1: mw - mPadR };
+  const mGeo = buildCollinearGeometry({
+    w: mw,
+    h: mh,
+    padL: mPadL,
+    padR: mPadR,
+    padT: mPadT,
+    padB: mPadB,
+    segA: isPairing
+      ? { b0: 15, b1: 106, x0: mPadL, x1: 264 }
+      : hasHighMarginPrime
+        ? { b0: 15, b1: 103, x0: mPadL, x1: 206 }
+        : { b0: 15, b1: 103, x0: mPadL, x1: 220 },
+    segB: isPairing
+      ? { b0: 112, b1: 142, x0: 278, x1: mw - mPadR }
+      : hasHighMarginPrime
+        ? { b0: hasFourQ ? 117 : 120, b1: 137, x0: 220, x1: 256 }
+        : { b0: hasFourQ ? 117 : 120, b1: 140, x0: 234, x1: 274 },
+    segC: isPairing
+      ? null
+      : hasHighMarginPrime
+        ? { b0: 178, b1: 274, x0: 270, x1: mw - mPadR }
+        : { b0: 174, b1: 214, x0: 288, x1: mw - mPadR },
+    prodLineBits: isPairing ? 82 : hasFourQ ? 119 : 122,
+    prodLineSeg: isPairing ? "A" : "B",
+    coneHalfStart: 19,
+    coneHalfEnd: 4.8,
+    topInset: 10,
+  });
 
-  const mYA: YSegRange = isPairing
-    ? { l0: -3.35, l1: 19.3, y0: mBaseY, y1: 72 }
-    : { l0: -3.35, l1: 18.4, y0: mBaseY, y1: 92 };
-  const mYBreak1 = isPairing ? 63 : 84;
-  const mYB: YSegRange = isPairing
-    ? { l0: 23.6, l1: 27.2, y0: 54, y1: 20 }
-    : { l0: hasFourQ ? 23.4 : 24.4, l1: 27.9, y0: 76, y1: 50 };
-  const mYBreak2 = 42;
-  const mYC: YSegRange | null = isPairing
-    ? null
-    : hasHighMarginPrime
-      ? { l0: 42.5, l1: 68.5, y0: 34, y1: mPadT }
-      : { l0: 43.0, l1: 48.5, y0: 34, y1: mPadT };
-
-  const mxOf = buildPiecewiseX(mSegA, mSegB, mSegC);
-  const myOfLog = buildPiecewiseY(mYA, mYB, mYC);
-  const myOfSec = (sec: number) => myOfLog(Math.log10(Math.max(sec, 1e-4)), "A");
-
-  const mBandA = buildBandSvgPaths(mSegA, "A", mxOf, myOfLog, 48);
-  const mBandB = buildBandSvgPaths(mSegB, "B", mxOf, myOfLog, 12);
-  const mBandC = mSegC ? buildBandSvgPaths(mSegC, "C", mxOf, myOfLog, 14) : null;
+  const mxOf = mGeo.xOf;
+  const myOfLog = mGeo.yOfLog;
+  const myOfSec = mGeo.yOfSec;
   const mObservedPath =
     plotted.length >= 2
       ? "M " +
         plotted.map((p) => `${mxOf(p.bits).toFixed(1)},${myOfSec(p.bestSec).toFixed(1)}`).join(" L ")
       : null;
 
-  const mProdLineX = isPairing ? mxOf(82) : 235;
+  const mProdLineX = mGeo.prodLineX;
   const mYTicks = dYTicks.filter((t) => !t.minor && t.label !== "1d");
   const mXTicks = selectNonOverlappingTicks(
     uniqueBitLevels.map((b) => ({
@@ -745,10 +858,11 @@ export function HallOfFameScalingChart({
     26
   );
 
-  const mBandLabelX = mxOf(dBandLabelBits) - 4;
+  const mBandLabelAnchorX = mxOf(dBandLabelBits);
+  const mBandLabelX = mBandLabelAnchorX - 4;
   const mBandLabelY = Math.max(
     mPadT + 22,
-    myOfLog(expectedLogSec(dBandLabelBits, RATE_SLOW_OPS_PER_SEC), "A") - 8
+    mGeo.yRef(mBandLabelAnchorX) - mGeo.coneHalfY(mBandLabelAnchorX) - 8
   );
 
   const mobileFixedObstacles: Rect[] = [
@@ -760,9 +874,21 @@ export function HallOfFameScalingChart({
       estimateLabelWidth("Prod line", 8.5),
       8.5
     ),
-    { left: mSegA.x1 - 3, right: mSegB.x0 + 3, top: mYB.y0 - 14, bottom: mYA.y1 + 14 },
-    ...(mSegC
-      ? [{ left: mSegB.x1 - 3, right: mSegC.x0 + 3, top: mYC!.y0 - 12, bottom: mYB.y1 + 14 }]
+    {
+      left: mGeo.break1X - 10,
+      right: mGeo.break1X + 10,
+      top: mGeo.break1Y - mGeo.coneHalfY(mGeo.break1X) - 8,
+      bottom: mGeo.break1Y + mGeo.coneHalfY(mGeo.break1X) + 8,
+    },
+    ...(mGeo.break2X !== null && mGeo.break2Y !== null
+      ? [
+          {
+            left: mGeo.break2X - 10,
+            right: mGeo.break2X + 10,
+            top: mGeo.break2Y - mGeo.coneHalfY(mGeo.break2X) - 8,
+            bottom: mGeo.break2Y + mGeo.coneHalfY(mGeo.break2X) + 8,
+          },
+        ]
       : []),
   ];
 
@@ -942,17 +1068,9 @@ export function HallOfFameScalingChart({
           aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times across the full production horizon`}
         >
           <defs>
-            <clipPath id={`hof-clip-m-a-${track}`}>
-              <rect x={mSegA.x0} y={mYA.y1 - 3} width={mSegA.x1 - mSegA.x0} height={mYA.y0 - mYA.y1 + 5} />
+            <clipPath id={`hof-clip-m-${track}`}>
+              <rect x={mPadL} y={mPadT - 6} width={mw - mPadR - mPadL} height={mBaseY - (mPadT - 6)} />
             </clipPath>
-            <clipPath id={`hof-clip-m-b-${track}`}>
-              <rect x={mSegB.x0} y={mYB.y1 - 4} width={mSegB.x1 - mSegB.x0} height={mYB.y0 - mYB.y1 + 8} />
-            </clipPath>
-            {mSegC && mYC && (
-              <clipPath id={`hof-clip-m-c-${track}`}>
-                <rect x={mSegC.x0} y={mYC.y1 - 5} width={mSegC.x1 - mSegC.x0} height={mYC.y0 - mYC.y1 + 10} />
-              </clipPath>
-            )}
           </defs>
 
           {/* Left Y-axis spine */}
@@ -1041,59 +1159,48 @@ export function HallOfFameScalingChart({
             {isPairing ? "Effective security work (log₂)" : "Pollard's rho work (log₂)"}
           </text>
 
-          {/* Generic scaling corridor across squiggle-extended segments */}
-          <g clipPath={`url(#hof-clip-m-a-${track})`}>
-            <path d={mBandA.bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
+          {/* Continuous straight-line reference + smooth narrowing asymptotic cone */}
+          <g clipPath={`url(#hof-clip-m-${track})`}>
+            <path d={mGeo.conePath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
             <path
-              d={mBandA.refPath}
+              d={mGeo.coneUpperPath}
               fill="none"
               stroke="var(--accent-oxblood)"
-              strokeOpacity={0.44}
+              strokeOpacity={0.2}
+              strokeWidth={0.85}
+            />
+            <path
+              d={mGeo.coneLowerPath}
+              fill="none"
+              stroke="var(--accent-oxblood)"
+              strokeOpacity={0.2}
+              strokeWidth={0.85}
+            />
+            <path
+              d={mGeo.refPath}
+              fill="none"
+              stroke="var(--accent-oxblood)"
+              strokeOpacity={0.5}
               strokeDasharray="3 3"
               strokeWidth={1.15}
             />
-          </g>
-          <g clipPath={`url(#hof-clip-m-b-${track})`}>
-            <path d={mBandB.bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
-            <path
-              d={mBandB.refPath}
-              fill="none"
-              stroke="var(--accent-oxblood)"
-              strokeOpacity={0.44}
-              strokeDasharray="3 3"
-              strokeWidth={1.15}
-            />
-          </g>
-          {mBandC && mSegC && (
-            <g clipPath={`url(#hof-clip-m-c-${track})`}>
-              <path d={mBandC.bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
-              <path
-                d={mBandC.refPath}
-                fill="none"
-                stroke="var(--accent-oxblood)"
-                strokeOpacity={0.44}
-                strokeDasharray="3 3"
-                strokeWidth={1.15}
-              />
-            </g>
-          )}
-
-          <CorridorSquiggle
-            x1={mSegA.x1}
-            y1={myOfLog(expectedLogSec(mSegA.b1, RATE_REF_OPS_PER_SEC), "A")}
-            x2={mSegB.x0}
-            y2={myOfLog(expectedLogSec(mSegB.b0, RATE_REF_OPS_PER_SEC), "B")}
-            compact
-          />
-          {mSegC && (
             <CorridorSquiggle
-              x1={mSegB.x1}
-              y1={myOfLog(expectedLogSec(mSegB.b1, RATE_REF_OPS_PER_SEC), "B")}
-              x2={mSegC.x0}
-              y2={myOfLog(expectedLogSec(mSegC.b0, RATE_REF_OPS_PER_SEC), "C")}
+              cx={mGeo.break1X}
+              cy={mGeo.break1Y}
+              slope={mGeo.slope}
+              coneHalfY={mGeo.coneHalfY(mGeo.break1X)}
               compact
             />
-          )}
+            {mGeo.break2X !== null && mGeo.break2Y !== null && (
+              <CorridorSquiggle
+                cx={mGeo.break2X}
+                cy={mGeo.break2Y}
+                slope={mGeo.slope}
+                coneHalfY={mGeo.coneHalfY(mGeo.break2X)}
+                compact
+              />
+            )}
+          </g>
 
           <text
             x={mBandLabelX}
@@ -1292,10 +1399,10 @@ export function HallOfFameScalingChart({
             strokeOpacity={0.22}
             strokeWidth={1}
           />
-          <AxisSquiggleX x={mBreak1X} y={mBaseY} compact />
-          {mSegC && <AxisSquiggleX x={mBreak2X} y={mBaseY} compact />}
-          <AxisSquiggleY x={mPadL} y={mYBreak1} compact />
-          {mYC && <AxisSquiggleY x={mPadL} y={mYBreak2} compact />}
+          <AxisSquiggleX x={mGeo.break1X} y={mBaseY} compact />
+          {mGeo.break2X !== null && <AxisSquiggleX x={mGeo.break2X} y={mBaseY} compact />}
+          <AxisSquiggleY x={mPadL} y={mGeo.break1Y} compact />
+          {mGeo.break2Y !== null && <AxisSquiggleY x={mPadL} y={mGeo.break2Y} compact />}
         </svg>
       </div>
 
@@ -1308,17 +1415,9 @@ export function HallOfFameScalingChart({
           aria-label={`Log-log scaling chart of ${isPairing ? "pairing-friendly" : "prime"} curve break times across the full production horizon`}
         >
           <defs>
-            <clipPath id={`hof-clip-a-${track}`}>
-              <rect x={dSegA.x0} y={dYA.y1 - 4} width={dSegA.x1 - dSegA.x0} height={dYA.y0 - dYA.y1 + 6} />
+            <clipPath id={`hof-clip-d-${track}`}>
+              <rect x={padL} y={padT - 8} width={w - padR - padL} height={baseY - (padT - 8)} />
             </clipPath>
-            <clipPath id={`hof-clip-b-${track}`}>
-              <rect x={dSegB.x0} y={dYB.y1 - 6} width={dSegB.x1 - dSegB.x0} height={dYB.y0 - dYB.y1 + 12} />
-            </clipPath>
-            {dSegC && dYC && (
-              <clipPath id={`hof-clip-c-${track}`}>
-                <rect x={dSegC.x0} y={dYC.y1 - 6} width={dSegC.x1 - dSegC.x0} height={dYC.y0 - dYC.y1 + 12} />
-              </clipPath>
-            )}
           </defs>
 
           {/* Subtle left Y-axis spine */}
@@ -1422,58 +1521,46 @@ export function HallOfFameScalingChart({
             {isPairing ? "Effective security work (log₂)" : "Pollard's rho work (log₂)"}
           </text>
 
-          {/* Pure log-linear generic scaling corridor across all segments */}
-          <g clipPath={`url(#hof-clip-a-${track})`}>
-            <path d={dBandA.bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
+          {/* Continuous straight-line reference + smooth narrowing asymptotic cone */}
+          <g clipPath={`url(#hof-clip-d-${track})`}>
+            <path d={dGeo.conePath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
             <path
-              d={dBandA.refPath}
+              d={dGeo.coneUpperPath}
               fill="none"
               stroke="var(--accent-oxblood)"
-              strokeOpacity={0.44}
+              strokeOpacity={0.22}
+              strokeWidth={0.95}
+            />
+            <path
+              d={dGeo.coneLowerPath}
+              fill="none"
+              stroke="var(--accent-oxblood)"
+              strokeOpacity={0.22}
+              strokeWidth={0.95}
+            />
+            <path
+              d={dGeo.refPath}
+              fill="none"
+              stroke="var(--accent-oxblood)"
+              strokeOpacity={0.5}
               strokeDasharray="4 3"
               strokeWidth={1.25}
             />
-          </g>
-          <g clipPath={`url(#hof-clip-b-${track})`}>
-            <path d={dBandB.bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
-            <path
-              d={dBandB.refPath}
-              fill="none"
-              stroke="var(--accent-oxblood)"
-              strokeOpacity={0.44}
-              strokeDasharray="4 3"
-              strokeWidth={1.25}
-            />
-          </g>
-          {dBandC && dSegC && (
-            <g clipPath={`url(#hof-clip-c-${track})`}>
-              <path d={dBandC.bandPath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
-              <path
-                d={dBandC.refPath}
-                fill="none"
-                stroke="var(--accent-oxblood)"
-                strokeOpacity={0.44}
-                strokeDasharray="4 3"
-                strokeWidth={1.25}
-              />
-            </g>
-          )}
-
-          {/* Corridor squiggle bridges */}
-          <CorridorSquiggle
-            x1={dSegA.x1}
-            y1={yOfLog(expectedLogSec(dSegA.b1, RATE_REF_OPS_PER_SEC), "A")}
-            x2={dSegB.x0}
-            y2={yOfLog(expectedLogSec(dSegB.b0, RATE_REF_OPS_PER_SEC), "B")}
-          />
-          {dSegC && (
             <CorridorSquiggle
-              x1={dSegB.x1}
-              y1={yOfLog(expectedLogSec(dSegB.b1, RATE_REF_OPS_PER_SEC), "B")}
-              x2={dSegC.x0}
-              y2={yOfLog(expectedLogSec(dSegC.b0, RATE_REF_OPS_PER_SEC), "C")}
+              cx={dGeo.break1X}
+              cy={dGeo.break1Y}
+              slope={dGeo.slope}
+              coneHalfY={dGeo.coneHalfY(dGeo.break1X)}
             />
-          )}
+            {dGeo.break2X !== null && dGeo.break2Y !== null && (
+              <CorridorSquiggle
+                cx={dGeo.break2X}
+                cy={dGeo.break2Y}
+                slope={dGeo.slope}
+                coneHalfY={dGeo.coneHalfY(dGeo.break2X)}
+              />
+            )}
+          </g>
 
           {/* Quiet italic corridor label */}
           <text
@@ -1681,10 +1768,10 @@ export function HallOfFameScalingChart({
             strokeOpacity={0.22}
             strokeWidth={1}
           />
-          <AxisSquiggleX x={dBreak1X} y={baseY} />
-          {dSegC && <AxisSquiggleX x={dBreak2X} y={baseY} />}
-          <AxisSquiggleY x={padL} y={dYBreak1} />
-          {dYC && <AxisSquiggleY x={padL} y={dYBreak2} />}
+          <AxisSquiggleX x={dGeo.break1X} y={baseY} />
+          {dGeo.break2X !== null && <AxisSquiggleX x={dGeo.break2X} y={baseY} />}
+          <AxisSquiggleY x={padL} y={dGeo.break1Y} />
+          {dGeo.break2Y !== null && <AxisSquiggleY x={padL} y={dGeo.break2Y} />}
         </svg>
       </div>
     </section>

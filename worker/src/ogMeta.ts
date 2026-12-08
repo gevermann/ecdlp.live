@@ -16,8 +16,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.8.4";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.8.4";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.8.5";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.8.5";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
