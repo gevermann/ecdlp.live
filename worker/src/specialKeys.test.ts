@@ -27,6 +27,7 @@ import {
 import { createSqliteTestD1 } from "./testD1";
 import { CanaryBreachedBanner } from "../../web/src/components/CanaryBreachedBanner";
 import { CanaryMatrix } from "../../web/src/components/CanaryMatrix";
+import { HallOfFameScalingChart } from "../../web/src/components/HallOfFameScalingChart";
 
 const LIVE_BEACON = {
   round: 34541812,
@@ -560,5 +561,51 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     );
     expect(detailMeta?.title).toBe("Dual_EC_DRBG point Q (P-256) | ecdlp.live");
     expect(detailMeta?.canonicalUrl).toBe("https://ecdlp.live/famous/dual-ec-p256");
+  });
+
+  it("renders HallOfFameScalingChart cleanly for prime and pairing tracks", () => {
+    const mockRecs = new Map([
+      [
+        "secp112r1" as CurveId,
+        {
+          curveId: "secp112r1" as CurveId,
+          displayName: "secp112r1",
+          alias: "SEC 2",
+          track: "prime" as const,
+          tier: "stepping" as const,
+          bits: 112,
+          effectiveSecurityBits: 56,
+          totalSolves: 1,
+          fastestRecord: {
+            rank: 1,
+            id: 2556,
+            curveId: "secp112r1" as CurveId,
+            round: LIVE_BEACON.round,
+            utcDate: LIVE_BEACON.utcDate,
+            handle: "MAXSIM",
+            signatureHex: "00",
+            publicKeyHex: "00",
+            verifiedAtMs: 1796700000000,
+            solveMs: 104581055,
+            computeMs: 84665000,
+            clientMeta: null,
+            beaconRandomnessHex: null,
+          },
+          firstEverBreak: null,
+          topRecords: [],
+        },
+      ],
+    ]);
+
+    const html = renderToStaticMarkup(
+      React.createElement(HallOfFameScalingChart, {
+        track: "prime",
+        recordsById: mockRecs,
+      })
+    );
+    expect(html).toContain('data-testid="hof-scaling-chart"');
+    expect(html).toContain("Observed breaks vs. generic scaling");
+    expect(html).toContain("secp112r1");
+    expect(html).toContain("asymptotic outlier zone");
   });
 });
