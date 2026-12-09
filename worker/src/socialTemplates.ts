@@ -191,6 +191,12 @@ export interface UpcomingTemplateVars {
 
 export type TweetCandidateBuilder<T> = (v: T) => string[];
 
+/** Formats a solver's handle as an X @mention without double-prefixing. */
+export function formatXHandleMention(handle: string): string {
+  const clean = handle.trim().replace(/^@+/, "");
+  return clean.length > 0 ? `@${clean}` : "";
+}
+
 /** Formats a clean speedup multiplier (e.g. "12x", "2.4x") when previous > current. */
 export function formatSpeedupMultiple(prevMs: number, solveMs: number): string | null {
   if (!Number.isFinite(prevMs) || !Number.isFinite(solveMs) || solveMs <= 0 || prevMs <= solveMs) {
@@ -408,7 +414,7 @@ export const FIRST_EVER_BENCHMARK_TEMPLATES: readonly TweetCandidateBuilder<Subm
   (v) => [
     `Times change fast in cryptanalysis. ${v.benchmark!.benchmarkNote} ${v.handle} just solved ${v.curveName}${v.prevPhrase} in ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
     `${v.curveName} (${v.benchmark!.shortBenchmark}) solved by ${v.handle}${v.prevPhrase} in ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} solved ${v.curveName} (${v.work})${v.prevPhrase} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `First break on ${v.curveName} (${v.work})${v.prevPhrase}: ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Inaugural break on ${v.curveName} (${v.work}): ${v.handle} solved it${v.prevPhrase} in ${v.solveStr}${v.computeNote}. Context: ${v.benchmark!.shortBenchmark}.\n\nProof: ${v.proofUrl}`,
@@ -427,13 +433,13 @@ export const FIRST_EVER_BENCHMARK_TEMPLATES: readonly TweetCandidateBuilder<Subm
   ],
   (v) => [
     `What used to be a literature headline is now on the daily board: ${v.handle} broke ${v.curveName}${v.prevPhrase} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} broke ${v.curveName}${v.prevPhrase} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} broke ${v.curveName} (${v.work})${v.prevPhrase} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `First break on ${v.curveName}${v.prevPhrase}: ${v.handle} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `First break on ${v.curveName} (${v.work})${v.prevPhrase} by ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Another big stone on the ladder just yielded. ${v.handle} solved ${v.curveName} (${v.work})${v.prevPhrase} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} solved ${v.curveName} (${v.work})${v.prevPhrase} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} claimed the first break on ${v.curveName}${v.prevPhrase} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `First solve on ${v.curveName} (${v.work})${v.prevPhrase}: ${v.handle} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `First break on ${v.curveName}${v.prevPhrase} claimed by ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `First verified discrete log on ${v.curveName} (${v.work}). ${v.handle} got there${v.prevPhrase} in ${v.solveStr}${v.computeNote}. ${v.benchmark!.benchmarkNote}\n\nProof: ${v.proofUrl}`,
@@ -473,7 +479,7 @@ export const FIRST_EVER_GENERAL_TEMPLATES: readonly TweetCandidateBuilder<Submis
   ],
   (v) => [
     `One fewer unbroken curve on the ladder. ${v.handle} just broke ${v.curveName} (${v.work})${v.prevPhrase} in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} just claimed the first break on ${v.curveName} (${v.work}) in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `First break on ${v.curveName} (${v.work}) claimed by ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `${v.curveName} (${v.work}) held out until now. ${v.handle} solved it${v.prevPhrase} in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -503,7 +509,7 @@ export const RECORD_BIG_LEAP_TEMPLATES: readonly TweetCandidateBuilder<Submissio
   ],
   (v) => [
     `That escalated quickly on ${v.curveName}${v.prevPhrase}. ${v.handle} just turned a ${v.prevStr} record into ${v.solveStr} (${v.speedupLabel} faster)${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} turned ${v.curveName}'s ${v.prevStr} record into ${v.solveStr} (${v.speedupLabel} faster).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} record: ${v.handle} cut ${v.prevStr} to ${v.solveStr} (${v.speedupLabel} faster).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Huge leap on ${v.curveName}${v.prevPhrase}: ${v.solveStr} by ${v.handle}, smashing the old ${v.prevStr} mark by ${v.speedupLabel}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -515,15 +521,15 @@ export const RECORD_BIG_LEAP_TEMPLATES: readonly TweetCandidateBuilder<Submissio
   ],
   (v) => [
     `Someone brought a bigger rig to ${v.curveName}${v.prevPhrase}. ${v.handle} cut the record ${v.speedupLabel} from ${v.prevStr} to ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} cut the ${v.curveName} record ${v.speedupLabel} to ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} record: ${v.handle} cut it ${v.speedupLabel} to ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Empirical security bounds move fast. ${v.handle} just took ${v.curveName}${v.prevPhrase} from ${v.prevStr} down to ${v.solveStr}, a ${v.speedupLabel} jump${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} cut ${v.curveName} from ${v.prevStr} to ${v.solveStr} (${v.speedupLabel} faster).\n\nProof: ${v.proofUrl}`,
+    `Record drop on ${v.curveName}: ${v.handle} cut ${v.prevStr} to ${v.solveStr} (${v.speedupLabel} faster).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `An order-of-magnitude vibe on ${v.curveName}${v.prevPhrase}: ${v.handle} shaved ${v.savedStr} off the record to hit ${v.solveStr} (${v.speedupLabel} faster)${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} shaved ${v.savedStr} off ${v.curveName} to hit ${v.solveStr} (${v.speedupLabel} faster).\n\nProof: ${v.proofUrl}`,
+    `${v.curveName} record: ${v.handle} shaved ${v.savedStr} to hit ${v.solveStr} (${v.speedupLabel} faster).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `${v.curveName} just got ${v.speedupLabel} quicker${v.prevPhrase}. ${v.handle} posted ${v.solveStr}, obliterating the previous ${v.prevStr} record${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -538,8 +544,8 @@ export const RECORD_BIG_LEAP_TEMPLATES: readonly TweetCandidateBuilder<Submissio
     `Remember when ${v.curveName} took ${v.prevStr}? ${v.handle} just did it in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} didn't just nudge the ${v.curveName} record${v.prevPhrase}, they cut it ${v.speedupLabel}: ${v.solveStr} vs the old ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} cut the ${v.curveName} record ${v.speedupLabel}: ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
+    `Not just a nudge on ${v.curveName}${v.prevPhrase}: ${v.handle} cut the record ${v.speedupLabel} to ${v.solveStr} vs the old ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `${v.curveName} record cut ${v.speedupLabel} by ${v.handle}: ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Major speedup on ${v.curveName}${v.prevPhrase}. ${v.handle} solved it in ${v.solveStr}, ${v.speedupLabel} ahead of ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -559,11 +565,11 @@ export const RECORD_BENCHMARK_CURVE_TEMPLATES: readonly TweetCandidateBuilder<Su
   ],
   (v) => [
     `${v.benchmark!.benchmarkNote} Now ${v.handle} has pushed ${v.curveName}${v.prevPhrase} down to ${v.solveStr} (beating ${v.prevStr})${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} pushed ${v.curveName}${v.prevPhrase} down to ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} pushed ${v.curveName}${v.prevPhrase} down to ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} record${v.prevPhrase}: ${v.handle} pushed it to ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `${v.curveName} pushed down to ${v.solveStr}${v.prevPhrase} by ${v.handle}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} just lowered the ${v.curveName} record${v.prevPhrase} to ${v.solveStr}, down from ${v.prevStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `Lowered again: ${v.handle} pushed the ${v.curveName} record${v.prevPhrase} down to ${v.solveStr}, beating ${v.prevStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
     `${v.curveName} record lowered${v.prevPhrase} to ${v.solveStr} by ${v.handle}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
     `${v.curveName} record${v.prevPhrase}: ${v.solveStr} by ${v.handle}.\n\nProof: ${v.proofUrl}`,
   ],
@@ -574,13 +580,13 @@ export const RECORD_BENCHMARK_CURVE_TEMPLATES: readonly TweetCandidateBuilder<Su
   ],
   (v) => [
     `Every day makes old benchmarks look wilder. ${v.handle} cracked ${v.curveName}${v.prevPhrase} in ${v.solveStr}, beating ${v.prevStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} cracked ${v.curveName}${v.prevPhrase} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} cracked ${v.curveName}${v.prevPhrase} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `${v.curveName}${v.prevPhrase} cracked by ${v.handle} in ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `${v.curveName}${v.prevPhrase} cracked by ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Another chunk off ${v.curveName}${v.prevPhrase}: ${v.handle} clocked ${v.solveStr} (previous best ${v.prevStr})${v.computeNote}. For reference: ${v.benchmark!.shortBenchmark}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} clocked ${v.solveStr} on ${v.curveName}${v.prevPhrase}${v.computeNote} (was ${v.prevStr}; ${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} clocked ${v.solveStr} on ${v.curveName}${v.prevPhrase}.\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} mark${v.prevPhrase}: ${v.handle} clocked ${v.solveStr}${v.computeNote} (was ${v.prevStr}; ${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} mark${v.prevPhrase}: ${v.handle} clocked ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `${v.curveName} (${v.work}) just got faster again${v.prevPhrase}. ${v.handle} hit ${v.solveStr}, down from ${v.prevStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
@@ -593,9 +599,9 @@ export const RECORD_BENCHMARK_CURVE_TEMPLATES: readonly TweetCandidateBuilder<Su
     `${v.curveName} down to ${v.solveStr}${v.prevPhrase} by ${v.handle}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} just took the ${v.curveName} crown${v.prevPhrase} at ${v.solveStr}, trimming ${v.savedStr} off ${v.prevStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} took the ${v.curveName} crown${v.prevPhrase} at ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
-    `${v.handle} took the ${v.curveName} crown${v.prevPhrase} at ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `New crown on ${v.curveName}${v.prevPhrase}: ${v.handle} hit ${v.solveStr}, trimming ${v.savedStr} off ${v.prevStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} crown${v.prevPhrase}: ${v.handle} at ${v.solveStr}${v.computeNote} (${v.benchmark!.shortBenchmark}).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} crown${v.prevPhrase}: ${v.handle} at ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Still shrinking ${v.curveName} (${v.work})${v.prevPhrase}: ${v.handle} solved it in ${v.solveStr} vs ${v.prevStr}${v.computeNote}. ${v.benchmark!.shortBenchmark}.\n\nProof: ${v.proofUrl}`,
@@ -621,16 +627,16 @@ export const RECORD_SOLID_TEMPLATES: readonly TweetCandidateBuilder<SubmissionTe
     `${v.curveName} bar dropped to ${v.solveStr} by ${v.handle} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} just set a new pace on ${v.curveName}${v.prevPhrase}: ${v.solveStr}, shaving ${v.savedStr} off ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `New pace on ${v.curveName}${v.prevPhrase}: ${v.handle} hit ${v.solveStr}, shaving ${v.savedStr} off ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
     `New pace on ${v.curveName}: ${v.solveStr} by ${v.handle} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Clean optimization on ${v.curveName}${v.prevPhrase}. ${v.handle} hit ${v.solveStr}, ${v.speedupLabel} quicker than the old ${v.prevStr} record${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} hit ${v.solveStr} on ${v.curveName} (${v.speedupLabel} quicker than ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} record: ${v.handle} hit ${v.solveStr} (${v.speedupLabel} quicker than ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} took the ${v.curveName} crown${v.prevPhrase} in ${v.solveStr}, beating ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} took the ${v.curveName} crown in ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} crown${v.prevPhrase}: ${v.handle} solved it in ${v.solveStr}, beating ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} crown: ${v.handle} in ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Time shaved off ${v.curveName}${v.prevPhrase}: ${v.handle} finished in ${v.solveStr}, down from ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -660,11 +666,11 @@ export const RECORD_PHOTO_FINISH_TEMPLATES: readonly TweetCandidateBuilder<Submi
   ],
   (v) => [
     `By a whisker on ${v.curveName}${v.prevPhrase}: ${v.handle} trimmed ${v.savedStr} off the record to post ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} trimmed ${v.savedStr} off ${v.curveName} for a ${v.solveStr} record.\n\nProof: ${v.proofUrl}`,
+    `By a whisker on ${v.curveName}: ${v.handle} trimmed ${v.savedStr} for a ${v.solveStr} record.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Every millisecond counts on ${v.curveName}${v.prevPhrase}. ${v.handle} clocked ${v.solveStr}, sneaking past ${v.prevStr} by ${v.savedStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} clocked ${v.solveStr} on ${v.curveName}, beating ${v.prevStr} by ${v.savedStr}.\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} record: ${v.handle} clocked ${v.solveStr}, beating ${v.prevStr} by ${v.savedStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Tight margins on ${v.curveName}${v.prevPhrase}. ${v.handle} shaved ${v.savedStr} off ${v.prevStr} to claim ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -672,11 +678,11 @@ export const RECORD_PHOTO_FINISH_TEMPLATES: readonly TweetCandidateBuilder<Submi
   ],
   (v) => [
     `Squeezed a little more speed out of ${v.curveName}${v.prevPhrase}: ${v.handle} just hit ${v.solveStr} (old record ${v.prevStr})${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} squeezed ${v.curveName} down to ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
+    `Faster ${v.curveName}: ${v.handle} squeezed it to ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `That's a thin slice off ${v.curveName}${v.prevPhrase}. ${v.handle} beat ${v.prevStr} by ${v.savedStr} for a new record of ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} beat ${v.curveName}'s ${v.prevStr} record by ${v.savedStr} (${v.solveStr}).\n\nProof: ${v.proofUrl}`,
+    `${v.curveName} record edged out by ${v.handle}: ${v.solveStr} (${v.savedStr} ahead of ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Splitting hairs on ${v.curveName}${v.prevPhrase}: ${v.solveStr} by ${v.handle}, ${v.savedStr} quicker than ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -688,11 +694,11 @@ export const RECORD_PHOTO_FINISH_TEMPLATES: readonly TweetCandidateBuilder<Submi
   ],
   (v) => [
     `Right near the hardware floor on ${v.curveName}${v.prevPhrase}. ${v.handle} still found ${v.savedStr} to reach ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} found ${v.savedStr} on ${v.curveName} to reach ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `Near the floor on ${v.curveName}: ${v.handle} found ${v.savedStr} to reach ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Nudged the needle on ${v.curveName}${v.prevPhrase}: ${v.handle} posted ${v.solveStr}, ${v.savedStr} ahead of ${v.prevStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} nudged ${v.curveName} to ${v.solveStr} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
+    `${v.curveName} nudged to ${v.solveStr} by ${v.handle} (was ${v.prevStr}).\n\nProof: ${v.proofUrl}`,
   ],
 ];
 
@@ -706,7 +712,7 @@ export const RECORD_SPRINT_TEMPLATES: readonly TweetCandidateBuilder<SubmissionT
   ],
   (v) => [
     `Single-digit seconds on ${v.curveName}${v.prevPhrase}. ${v.handle} landed a new record at ${v.solveStr}${v.prevStr ? `, beating ${v.prevStr}` : ""}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} hit ${v.solveStr} on ${v.curveName}${v.prevStr ? ` (was ${v.prevStr})` : ""}.\n\nProof: ${v.proofUrl}`,
+    `New ${v.curveName} record: ${v.handle} hit ${v.solveStr}${v.prevStr ? ` (was ${v.prevStr})` : ""}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Barely time to sip coffee. ${v.handle} set a new ${v.curveName} record${v.prevPhrase} in ${v.solveStr}${v.prevStr ? ` (previous best ${v.prevStr})` : ""}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -722,11 +728,11 @@ export const RECORD_SPRINT_TEMPLATES: readonly TweetCandidateBuilder<SubmissionT
   ],
   (v) => [
     `Sub-10s territory on ${v.curveName}${v.prevPhrase}: ${v.handle} posted ${v.solveStr}${v.prevStr ? ` (old record ${v.prevStr})` : ""}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} posted ${v.solveStr} on ${v.curveName}.\n\nProof: ${v.proofUrl}`,
+    `Sub-10s on ${v.curveName}: ${v.handle} posted ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Faster than most page loads. ${v.handle} cracked ${v.curveName}${v.prevPhrase} in ${v.solveStr}${v.prevStr ? `, beating ${v.prevStr}` : ""}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} cracked ${v.curveName} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `Quick break on ${v.curveName}: ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `New sprint mark on ${v.curveName}${v.prevPhrase}: ${v.handle} in ${v.solveStr}${v.prevStr ? ` (down from ${v.prevStr})` : ""}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -744,8 +750,8 @@ export const DAILY_FIRST_MODERATE_TEMPLATES: readonly TweetCandidateBuilder<Subm
     `First solve on ${v.curveName} (${v.challengeLabel}): ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} opened ${v.challengeLabel} on ${v.curveName} in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} opened ${v.challengeLabel} on ${v.curveName} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `Opening break on ${v.curveName}: ${v.handle} solved ${v.challengeLabel} in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `Opening break on ${v.curveName} (${v.challengeLabel}): ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `${v.curveName} is on the board for ${v.challengeLabel}. ${v.handle} cracked it first in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -756,7 +762,7 @@ export const DAILY_FIRST_MODERATE_TEMPLATES: readonly TweetCandidateBuilder<Subm
     `First break on ${v.curveName} (${v.challengeLabel}): ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} claimed the opening solve on ${v.curveName} for ${v.challengeLabel} in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `Opening solve on ${v.curveName} for ${v.challengeLabel}: ${v.handle} finished in ${v.solveStr} elapsed${v.computeNote}.\n\nProof: ${v.proofUrl}`,
     `Opening solve on ${v.curveName} (${v.challengeLabel}): ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
@@ -768,7 +774,7 @@ export const DAILY_FIRST_MODERATE_TEMPLATES: readonly TweetCandidateBuilder<Subm
 export const DAILY_FIRST_MARATHON_TEMPLATES: readonly TweetCandidateBuilder<SubmissionTemplateVars>[] = [
   (v) => [
     `Hours of compute paid off on ${v.curveName}. ${v.handle} posted ${v.challengeLabel}'s first verified break in ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} posted ${v.challengeLabel}'s first ${v.curveName} break in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `First ${v.curveName} break for ${v.challengeLabel}: ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `A serious grind on ${v.curveName} (${v.work}): ${v.handle} brought home ${v.challengeLabel}'s opening break in ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
@@ -780,15 +786,15 @@ export const DAILY_FIRST_MARATHON_TEMPLATES: readonly TweetCandidateBuilder<Subm
   ],
   (v) => [
     `The fans finally spin down on ${v.curveName}. ${v.handle} claimed ${v.challengeLabel}'s first solve in ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} claimed ${v.challengeLabel}'s first ${v.curveName} solve in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `First ${v.curveName} solve for ${v.challengeLabel} claimed by ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
     `Long-haul break on ${v.curveName} (${v.work}) for ${v.challengeLabel}: ${v.handle} finished in ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
     `Long-haul break on ${v.curveName} (${v.challengeLabel}): ${v.handle} in ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
   (v) => [
-    `${v.handle} put in the hours on ${v.curveName} and delivered ${v.challengeLabel}'s first verified break at ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
-    `${v.handle} delivered ${v.challengeLabel}'s first ${v.curveName} break at ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
+    `Marathon effort on ${v.curveName}: ${v.handle} delivered ${v.challengeLabel}'s first verified break at ${v.solveStr}${v.computeNote}.\n\nProof: ${v.proofUrl}`,
+    `First ${v.curveName} break for ${v.challengeLabel} delivered by ${v.handle} at ${v.solveStr}.\n\nProof: ${v.proofUrl}`,
   ],
 ];
 
@@ -990,7 +996,7 @@ export function buildSubmissionTemplateVars(opts: {
     curveName: meta.displayName,
     bits: meta.bits,
     work: formatWorkAsciiForCurve(opts.curveId),
-    handle: opts.handle,
+    handle: formatXHandleMention(opts.handle),
     solveStr: formatNotifyDurationMs(opts.solveMs),
     solveMs: opts.solveMs,
     computeNote:
