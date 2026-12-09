@@ -43,7 +43,7 @@ export interface BuildDangerZonePlateOptions {
   themeId: DangerZoneThemeId;
   /** Map from curveId -> sorted ascending solve times in seconds */
   solvedMap: Map<string, number[]>;
-  /** Minimum prime/pairing starting bits: 80 (default, >= 2^40 work) or 36 (full range) */
+  /** Minimum starting bits: 80 (default: Prime >= 2^40 work / Pairing >= 2^34 SS-128+) or 36 (full range) */
   startBits?: number;
   /** Short month/year stamp, e.g. "Dec 2026" */
   dateLabel?: string;
@@ -1232,7 +1232,7 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   const plotH = baseY - padT;
 
   // === 4. CURVES & CURATED LANDMARKS ===
-  const minBits = startBits <= 36 ? 18 : 40;
+  const minBits = startBits <= 36 ? 18 : isPairing ? 34 : 40;
   const catalog = isPairing ? PAIRING_CURVES : PRIME_CURVES;
   const activeCurves = catalog.filter((c) => c.bits >= minBits);
 
@@ -1240,7 +1240,9 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   const primeLandmarks = isChat
     ? new Set(["ecdlp-80", "secp112r1", "p160", "p256", "p521"])
     : new Set(["ecdlp-80", "secp112r1", "p160", "p192", "p256", "p521"]);
-  const pairingLandmarks = new Set(["ss-192", "ss-256", "bn-128", "bn254", "bls12-381"]);
+  const pairingLandmarks = isChat
+    ? new Set(["ss-128", "ss-256", "bn-128", "bn254", "bls12-381"])
+    : new Set(["ss-128", "ss-192", "ss-256", "bn-128", "bn254", "bls12-381"]);
   const landmarkIds = isPairing ? pairingLandmarks : primeLandmarks;
 
   const solvedItems: Array<CurveCatalogItem & { displayLabel: string; accent: string; sec: number; others: number[]; isLandmark: boolean }> = [];
@@ -1272,9 +1274,9 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   const frontierId = lastSolved?.id ?? (isPairing ? "ss-256" : "secp112r1");
 
   // === 5. COLLINEAR STRAIGHT-LINE + NARROWING CONE GEOMETRY ===
-  const Y_MIN_LOG = startBits <= 36 ? -3.35 : -1.5;
+  const Y_MIN_LOG = startBits <= 36 ? -3.35 : isPairing ? -3.2 : -1.5;
   const B_REF_BASE = (Y_MIN_LOG + Math.log10(RATE_REF)) / LOG10_2;
-  const segAB0 = startBits <= 36 ? 15 : 36;
+  const segAB0 = startBits <= 36 ? 15 : isPairing ? 30 : 36;
 
   const gapPx = Math.max(12, Math.min(18, Math.round(plotW * 0.042)));
   const SEG_A = isPairing
@@ -1418,7 +1420,9 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
       ];
 
   const xTickBits = isPairing
-    ? [42, 49, 64, 100, 124]
+    ? isChat
+      ? [34, 49, 64, 100, 124]
+      : [34, 42, 49, 64, 100, 124]
     : isChat
       ? [40, 56, 80, 128, 261]
       : [40, 56, 80, 96, 128, 261];
@@ -1510,9 +1514,16 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
         cy: yOfSec(p.sec),
         dotRadius: p.id === frontierId ? dotR * 1.15 : dotR,
         fontSize: labelFont,
-        priority: p.id === "ss-192" ? 5 : p.id === frontierId ? (isPairing ? 4 : 5) : 4,
+        priority:
+          p.id === "ss-128"
+            ? 5
+            : p.id === "ss-192"
+              ? 4
+              : p.id === frontierId
+                ? (isPairing ? 4 : 5)
+                : 4,
         preferSide:
-          p.id === "secp112r1" || p.id === "ss-192"
+          p.id === "secp112r1" || p.id === "ss-128"
             ? ("above" as const)
             : ("below" as const),
       })),
@@ -2418,7 +2429,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   const plotH = baseY - padT;
 
   // === 4. CURVES & LIVE SOLVED DATA ===
-  const minBits = startBits <= 36 ? 18 : 40;
+  const minBits = startBits <= 36 ? 18 : isPairing ? 34 : 40;
   const catalog = isPairing ? PAIRING_CURVES : PRIME_CURVES;
   const activeCurves = catalog.filter((c) => c.bits >= minBits);
 
@@ -2450,9 +2461,9 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   }
 
   // === 5. UNIFIED COLLINEAR GEOMETRY ===
-  const Y_MIN_LOG = startBits <= 36 ? -3.35 : -1.5;
+  const Y_MIN_LOG = startBits <= 36 ? -3.35 : isPairing ? -3.2 : -1.5;
   const B_REF_BASE = (Y_MIN_LOG + Math.log10(RATE_REF)) / LOG10_2;
-  const segAB0 = startBits <= 36 ? 15 : 36;
+  const segAB0 = startBits <= 36 ? 15 : isPairing ? 30 : 36;
 
   const gapPx = Math.max(16, Math.min(36, Math.round(plotW * 0.026)));
   const SEG_A = isPairing
@@ -2653,7 +2664,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   });
 
   const anchorBits = isPairing
-    ? [42, 49, 52, 64, 100, 124]
+    ? [34, 42, 49, 52, 64, 100, 124]
     : [40, 48, 56, 80, 96, 128, 192, 223, 261];
   const rawXTicks = activeCurves
     .map((c) => ({
@@ -2959,7 +2970,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       fontSize: cfg.labelFontSize,
       priority: p.id === frontierId ? 5 : 4,
       preferSide:
-        p.id === frontierId || p.id === "ss-192" || p.bits <= 32
+        p.id === frontierId || p.id === "ss-128" || p.bits <= 32
           ? ("above" as const)
           : ("below" as const),
     })),

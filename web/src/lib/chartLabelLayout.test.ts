@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildDangerZonePlateSvg,
+  DANGER_ZONE_PRESETS,
+  FALLBACK_LIVE_RECORDS,
+} from "./dangerZonePlate";
+import {
   placeChartLabels,
   rectsOverlap,
   selectNonOverlappingTicks,
@@ -354,5 +359,51 @@ describe("selectNonOverlappingTicks", () => {
     }
     // Highest solved frontier tick is preserved
     expect(pairingTicks).toContain(64);
+  });
+});
+
+describe("buildDangerZonePlateSvg track cutoffs", () => {
+  it("starts Pairing plates at SS-128 (>= 2^34) while keeping Prime plates at 80b (>= 2^40)", () => {
+    const solvedMap = new Map<string, number[]>(Object.entries(FALLBACK_LIVE_RECORDS));
+    const slidePreset = DANGER_ZONE_PRESETS.find((p) => p.id === "slide-16x9")!;
+    const mobileCardPreset = DANGER_ZONE_PRESETS.find((p) => p.id === "mobile-card-4x5")!;
+
+    const pairingSlide = buildDangerZonePlateSvg({
+      track: "pairing",
+      preset: slidePreset,
+      themeId: "day",
+      solvedMap,
+    });
+    expect(pairingSlide).toContain("SS-128");
+    expect(pairingSlide).toContain("SS-192");
+    expect(pairingSlide).toContain("BN-96");
+    expect(pairingSlide).toContain("BLS12-381");
+    expect(pairingSlide).not.toContain("SS-36");
+    expect(pairingSlide).not.toContain("SS-52");
+
+    const pairingMobile = buildDangerZonePlateSvg({
+      track: "pairing",
+      preset: mobileCardPreset,
+      themeId: "night",
+      solvedMap,
+    });
+    expect(pairingMobile).toContain("SS-128");
+    expect(pairingMobile).toContain("SS-192");
+    expect(pairingMobile).toContain("SS-256");
+    expect(pairingMobile).toContain("BN-128");
+    expect(pairingMobile).not.toContain("SS-36");
+    expect(pairingMobile).not.toContain("SS-52");
+
+    const primeSlide = buildDangerZonePlateSvg({
+      track: "prime",
+      preset: slidePreset,
+      themeId: "day",
+      solvedMap,
+    });
+    expect(primeSlide).toContain("80b");
+    expect(primeSlide).toContain("P-521");
+    expect(primeSlide).not.toContain(">36b<");
+    expect(primeSlide).not.toContain(">52b<");
+    expect(primeSlide).not.toContain(">64b<");
   });
 });

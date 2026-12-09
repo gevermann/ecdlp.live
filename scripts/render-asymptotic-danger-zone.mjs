@@ -223,7 +223,7 @@ function buildContactSheetHtml(manifest, dateLabel) {
     <button class="tab" onclick="filterTrack('pairing', this)">Pairing-friendly (${manifest.filter((m) => m.track === "pairing").length})</button>
   </nav>
   ${renderSection("prime", "Prime-Field Curves (ECDLP)", "80b through P-521 compared with generic Pollard's rho scaling.")}
-  ${renderSection("pairing", "Pairing-Friendly Curves (Two-Front)", "SS-192 through BLS12-381 compared with target-field NFS and Pollard's rho scaling.")}
+  ${renderSection("pairing", "Pairing-Friendly Curves (Two-Front)", "SS-128 through BLS12-381 compared with target-field NFS and Pollard's rho scaling.")}
   <script>
     function filterTrack(t, btn) {
       document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
