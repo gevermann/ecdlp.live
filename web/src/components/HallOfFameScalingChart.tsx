@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { DangerZoneExportStudio } from "@/components/DangerZoneExportStudio";
 import { isStagingEnvironment } from "@/components/StagingBanner";
 import { formatCompactDurationMs, formatDurationMs } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
@@ -465,6 +467,7 @@ export function HallOfFameScalingChart({
 }: HallOfFameScalingChartProps) {
   const [basis, setBasis] = useState<TimeBasis>("elapsed");
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
     setBasis("elapsed");
@@ -965,37 +968,61 @@ export function HallOfFameScalingChart({
           </p>
         </div>
 
-        {hasComputeData && (
-          <div
-            role="group"
-            aria-label="Chart time basis"
-            className="inline-flex items-center gap-3 text-xs shrink-0"
+        <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs shrink-0">
+          {hasComputeData && (
+            <div
+              role="group"
+              aria-label="Chart time basis"
+              className="inline-flex items-center gap-3"
+            >
+              <button
+                type="button"
+                onClick={() => setBasis("elapsed")}
+                className={`pb-0.5 border-b transition-colors cursor-pointer ${
+                  effectiveBasis === "elapsed"
+                    ? "border-oxblood text-ink font-semibold"
+                    : "border-transparent text-ink-muted hover:text-ink"
+                }`}
+              >
+                Elapsed
+              </button>
+              <button
+                type="button"
+                onClick={() => setBasis("compute")}
+                className={`pb-0.5 border-b transition-colors cursor-pointer ${
+                  effectiveBasis === "compute"
+                    ? "border-oxblood text-ink font-semibold"
+                    : "border-transparent text-ink-muted hover:text-ink"
+                }`}
+              >
+                Compute (self-reported)
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setExportOpen((open) => !open)}
+            aria-expanded={exportOpen}
+            className={`inline-flex items-center gap-1.5 pb-0.5 border-b transition-colors cursor-pointer ${
+              exportOpen
+                ? "border-oxblood text-oxblood font-semibold"
+                : "border-ink/25 text-ink-secondary hover:border-oxblood hover:text-oxblood"
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => setBasis("elapsed")}
-              className={`pb-0.5 border-b transition-colors cursor-pointer ${
-                effectiveBasis === "elapsed"
-                  ? "border-oxblood text-ink font-semibold"
-                  : "border-transparent text-ink-muted hover:text-ink"
-              }`}
-            >
-              Elapsed
-            </button>
-            <button
-              type="button"
-              onClick={() => setBasis("compute")}
-              className={`pb-0.5 border-b transition-colors cursor-pointer ${
-                effectiveBasis === "compute"
-                  ? "border-oxblood text-ink font-semibold"
-                  : "border-transparent text-ink-muted hover:text-ink"
-              }`}
-            >
-              Compute (self-reported)
-            </button>
-          </div>
-        )}
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{exportOpen ? "Close export" : "Export plate"}</span>
+          </button>
+        </div>
       </div>
+
+      {exportOpen && (
+        <DangerZoneExportStudio
+          track={track}
+          recordsById={recordsById}
+          basis={effectiveBasis}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
 
       {/* Quiet single-line readout + whisper key for filled vs hollow bubbles */}
       {(shownSolved || activeUnbroken) && (

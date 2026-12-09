@@ -28,6 +28,11 @@ import { createSqliteTestD1 } from "./testD1";
 import { CanaryBreachedBanner } from "../../web/src/components/CanaryBreachedBanner";
 import { CanaryMatrix } from "../../web/src/components/CanaryMatrix";
 import { HallOfFameScalingChart } from "../../web/src/components/HallOfFameScalingChart";
+import {
+  buildDangerZonePlateSvg,
+  DANGER_ZONE_PRESETS,
+  FALLBACK_LIVE_RECORDS,
+} from "../../web/src/lib/dangerZonePlate";
 
 const LIVE_BEACON = {
   round: 34541812,
@@ -714,11 +719,50 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(html).toContain(">1s<");
     expect(html).toContain("Generic scaling");
     expect(html).toContain("Production use line");
+    expect(html).toContain("Export plate");
     expect(html).not.toContain("universe age");
     expect(html).not.toContain("asymptotic outlier zone");
     expect(html).not.toContain("publish floor");
     expect(html).not.toContain("ops/s range");
     expect(html).not.toContain("off-chart");
     expect(html).not.toContain("FourQ");
+  });
+
+  it("renders valid multi-venue Asymptotic Danger Zone SVGs across all 9 aspect ratios, Prime & Pairing tracks, and Day & Night themes", () => {
+    const solvedMap = new Map<string, number[]>(Object.entries(FALLBACK_LIVE_RECORDS));
+    expect(DANGER_ZONE_PRESETS.length).toBe(9);
+
+    for (const track of ["prime", "pairing"] as const) {
+      for (const preset of DANGER_ZONE_PRESETS) {
+        for (const themeId of ["day", "night"] as const) {
+          const svg = buildDangerZonePlateSvg({
+            track,
+            preset,
+            themeId,
+            solvedMap,
+            dateLabel: "Dec 2026",
+          });
+          expect(svg.startsWith("<svg ")).toBe(true);
+          expect(svg.endsWith("</svg>")).toBe(true);
+          expect(svg).toContain(`viewBox="0 0 ${preset.width} ${preset.height}"`);
+          expect(svg).not.toContain("NaN");
+          expect(svg).not.toContain("Infinity");
+          expect(svg).not.toContain("undefined");
+          expect(svg).not.toContain("—"); // Zero em-dashes across plates
+          expect(svg).toContain("Production use line");
+          expect(svg).toContain("danger zone");
+          if (track === "prime") {
+            expect(svg).toContain("ECDLP Asymptotic Danger Zone");
+            expect(svg).toContain("secp112r1");
+            expect(svg).toContain("P-521");
+          } else {
+            expect(svg).toContain("Pairing-Curve");
+            expect(svg).toContain("BN254");
+            expect(svg).toContain("BLS12-381");
+            expect(svg).toContain("Illustrative exTNFS break");
+          }
+        }
+      }
+    }
   });
 });

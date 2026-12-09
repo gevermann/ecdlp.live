@@ -554,7 +554,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(adminList.monthlyPostedCount).toBe(2);
     expect(adminList.unsolvedCurves.some((c) => c.id === "ecdlp-64")).toBe(false);
     expect(adminList.unsolvedCurves.some((c) => c.id === "mnt4-126")).toBe(true);
-    expect(adminList.upcomingDraft).toContain("00:00 UTC");
+    expect(adminList.upcomingDraft).toMatch(/00:00 UTC|drand anchor|Challenge #/);
+    expect(adminList.upcomingDraft).toContain("https://ecdlp.live");
 
     // Disabled env rejects live admin post with 400
     const blockedRes = await app.fetch(

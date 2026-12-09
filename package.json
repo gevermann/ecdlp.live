@@ -1,6 +1,6 @@
 {
   "name": "ecdlp-live",
-  "version": "4.10.3",
+  "version": "4.11.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "og:generate": "node scripts/generate-og-previews.mjs --force",
     "og:sync": "node scripts/generate-og-previews.mjs --if-version-changed",
     "og:check": "node scripts/generate-og-previews.mjs --check",
+    "figures:danger-zone": "node scripts/render-asymptotic-danger-zone.mjs",
     "db:migrate:local": "wrangler d1 migrations apply ecdlp-live-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply ecdlp-live-db --remote",
     "db:status": "wrangler d1 migrations list ecdlp-live-db --remote && wrangler d1 time-travel info ecdlp-live-db",

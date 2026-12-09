@@ -3,6 +3,7 @@ dist/
 target/
 .wrangler/
 .backups/
+exports/
 .agents/
 .DS_Store
 *.log
