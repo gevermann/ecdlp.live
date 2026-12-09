@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink } from "lucide-react";
 import { CurveGlyph } from "@/components/CurveGlyph";
+import { OfflineBundleVerifier } from "@/components/OfflineBundleVerifier";
 import { isStagingEnvironment } from "@/components/StagingBanner";
 import { Pow2, Sub } from "@/components/MathText";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,12 @@ function resolveTab(
   if (tabParam === "explanation" || tabParam === "overview") return "explanation";
 
   const cleanHash = hash.replace(/^#/, "").toLowerCase();
-  if (cleanHash === "protocol" || cleanHash === "spec" || cleanHash.startsWith("spec-")) {
+  if (
+    cleanHash === "protocol" ||
+    cleanHash === "spec" ||
+    cleanHash.startsWith("spec-") ||
+    cleanHash === "verify-bundle"
+  ) {
     return "protocol";
   }
   if (cleanHash === "api" || cleanHash.startsWith("api-")) {
@@ -279,10 +285,26 @@ pubkey   = SEC1_v2_compressed(Q) | RFC8032_compressed(Q)${hasFourQ ? " | FourQ_3
   ];
 
   const bundleCliSnippet = `# Verify with the open-source Rust CLI
-ecdlp-solver verify-bundle ecdlp-proof-2556.json
+ecdlp-solver verify --bundle ecdlp-proof-2407.json
 
 # Or verify independently with zero shared code (Python stdlib only)
-python3 scripts/independent-verify-bundle.py https://ecdlp.live/api/proof/2556/bundle`;
+python3 scripts/independent-verify-bundle.py https://ecdlp.live/api/proof/2407/bundle`;
+
+  const bilateralBundleSnippet = `{
+  "schema": "ecdlp.live/offline-verification-bundle/v1",
+  "drand": {
+    "round": 34685812,
+    "randomnessHex": "<64-hex-char SHA-256(sig)>",
+    "signatureHex": "<96-hex-char BLS12-381 G1 beacon signature>"
+  },
+  "curve": {
+    "id": "bn254"
+  },
+  "proof": {
+    "handle": "your_handle",
+    "signatureHex": "<canonical low-s IEEE P1363 / RFC 8032 / SchnorrQ hex>"
+  }
+}`;
 
   const readEndpoints: readonly ApiEndpointDoc[] = [
     {
@@ -689,7 +711,27 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
                 </Link>{" "}
                 is verified on receipt, timestamp-locked (HTTP 202), and held privately as pending
                 validation until confirmed with an independent offline verifier before publishing or
-                flipping the global canary.
+                flipping the global canary. For sensitive asymptotic breakthroughs, researchers can
+                also bypass the server completely and deliver a{" "}
+                <Link to="/protocol#spec-9" className="editorial-link text-oxblood">
+                  private bilateral proof
+                </Link>{" "}
+                under NDA, verified with zero network requests.
+              </p>
+
+              <p>
+                For the companion scholarly monograph, cryptanalytic frontier reconciliation tables,
+                and open-source solver archive, visit{" "}
+                <a
+                  href="https://ecdlp.dev"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="editorial-link inline-flex items-center gap-1 text-ink hover:text-oxblood"
+                >
+                  <span>ecdlp.dev</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+                .
               </p>
             </div>
           </section>
@@ -702,6 +744,13 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
                 className="editorial-link inline-flex items-center gap-1.5 text-oxblood font-medium"
               >
                 <span>Read the formal ecdlp.live-v1 Protocol Specification</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                to="/protocol#verify-bundle"
+                className="editorial-link inline-flex items-center gap-1.5 text-ink-secondary hover:text-oxblood"
+              >
+                <span>Verify an offline bundle locally</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
@@ -797,6 +846,9 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
               </a>
               <a href="#spec-8" className="editorial-link hover:text-oxblood">
                 8. Proof bundle
+              </a>
+              <a href="#spec-9" className="editorial-link hover:text-oxblood">
+                9. Private bilateral proofs
               </a>
             </nav>
           </header>
@@ -1470,6 +1522,92 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
               <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65">
                 <pre className="px-3.5 py-3 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
                   {bundleCliSnippet}
+                </pre>
+              </div>
+            </div>
+
+            <OfflineBundleVerifier defaultOpen={location.hash === "#verify-bundle"} />
+          </section>
+
+          {/* Clause 9: Private Bilateral Proofs & Coordinated Disclosure */}
+          <section id="spec-9" className="space-y-3.5 scroll-mt-20">
+            <h3 className="font-editorial text-[20px] sm:text-[22px] font-medium tracking-[-0.015em] text-ink">
+              9. Private bilateral proofs and coordinated disclosure
+            </h3>
+            <p className="max-w-[68ch] text-[13.5px] leading-[1.68] text-ink-body">
+              Because every daily public key{" "}
+              <code className="font-mono text-[12px] text-ink">Q</code> is derived solely from the
+              public <code className="font-mono text-[12px] text-ink">drand quicknet</code> beacon
+              and RFC 9380, <code className="font-mono text-[12px] text-ink">ecdlp.live-v1</code>{" "}
+              supports three distinct disclosure postures that prove discrete-log capability and
+              freshness without exposing the recovered scalar{" "}
+              <code className="font-mono text-[12px] text-ink">d</code>, attack algorithm, or
+              hardware:
+            </p>
+
+            <div className="max-w-[68ch] space-y-2.5 text-[13.5px] leading-[1.68] text-ink-body">
+              <ul className="space-y-2 list-disc pl-5">
+                <li>
+                  <span className="font-medium text-ink">Method-private scaling ladders:</span>{" "}
+                  Submitting verified signatures across stepping-stone curves (such as ECDLP-96
+                  through P-160 on the prime track, or MNT4-126 through MNT4-298, BLS12-256, and
+                  BN254 on the pairing track) publicly establishes empirical wall-clock scaling and
+                  asymptotic crossover behavior while keeping the solver&apos;s implementation and
+                  mathematical technique completely private.
+                </li>
+                <li>
+                  <span className="font-medium text-ink">
+                    Publicly timestamped quarantine (HTTP 202 receipt):
+                  </span>{" "}
+                  Submitting any proof at or above{" "}
+                  <Pow2 exp={OFFLINE_VALIDATION_MIN_SECURITY_BITS} /> effective work, below the
+                  Production Use Line, or targeting The Vault locks{" "}
+                  <code className="font-mono text-[12px] text-ink">verifiedAtMs</code> and{" "}
+                  <code className="font-mono text-[12px] text-ink">solveMs</code> on receipt and
+                  returns an opaque{" "}
+                  <code className="font-mono text-[12px] text-ink">receiptToken</code>. Handle,
+                  signature, and bundle remain withheld from all public endpoints until confirmed
+                  offline and approved for coordinated publication.
+                </li>
+                <li>
+                  <span className="font-medium text-ink">
+                    Zero-server Private Bilateral Proof (under NDA):
+                  </span>{" "}
+                  A researcher who discovers a sub-square-root or breakthrough attack on a
+                  stepping-stone or production curve (such as P-160, MNT4-298, BN254, P-256, or
+                  BLS12-381) does not need to contact{" "}
+                  <span className="font-medium text-ink">ecdlp.live</span> at all. Signing{" "}
+                  <code className="font-mono text-[12px] text-ink">
+                    ecdlp.live|v1|&lt;curve_id&gt;|&lt;round&gt;|&lt;handle&gt;
+                  </code>{" "}
+                  offline against a fresh daily{" "}
+                  <code className="font-mono text-[12px] text-ink">drand</code> round yields a
+                  self-contained JSON bundle that can be handed privately under NDA to a standards
+                  body (NIST, IETF CFRG, Ethereum Foundation) or journal referee. The recipient
+                  verifies the complete chain locally with zero network access using the{" "}
+                  <a href="#verify-bundle" className="editorial-link text-oxblood">
+                    in-browser offline verifier
+                  </a>
+                  , the Rust CLI, or the zero-dependency Python script, establishing capability and
+                  post-beacon freshness with 100% public math and zero premature public panic.
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-editorial italic text-[14px] text-ink-secondary">
+                  Minimal bilateral offline proof bundle (accepted with zero server metadata)
+                </span>
+                <CopyTextButton
+                  copyKey="bilateral-bundle"
+                  copiedKey={copiedKey}
+                  onCopy={() => copy("bilateral-bundle", bilateralBundleSnippet)}
+                />
+              </div>
+              <div className="overflow-x-auto border-y border-ink/12 bg-paper-lift/65">
+                <pre className="px-3.5 py-3 font-mono text-[12px] leading-[1.65] text-ink whitespace-pre">
+                  {bilateralBundleSnippet}
                 </pre>
               </div>
             </div>

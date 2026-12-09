@@ -1,5 +1,8 @@
 import packageJson from "../../package.json";
 import {
+  ALL_CURVES,
+  dailyAnchorForDate,
+  DRAND_QUICKNET,
   getActiveAuxiliaryCurves,
   getActiveCurves,
   getActivePairingLadderCurves,
@@ -16,8 +19,8 @@ import { getProofBundleRecord, getSolverMetaSummary } from "./db/reads";
 import type { DbClient } from "./db/types";
 import type { SolarThemeResolution } from "./solar";
 
-export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.12.1";
-export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.12.1";
+export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=4.13.0";
+export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=4.13.0";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
@@ -215,6 +218,104 @@ export async function resolveRouteMetaTags(
     );
   }
 
+  // 3b. Per-day challenge permalink: /day/YYYY-MM-DD (used by daily drop & reminder tweets for fresh OG cards)
+  const dayMatch = pathname.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/);
+  if (dayMatch) {
+    const dateParam = dayMatch[1];
+    let anchor: ReturnType<typeof dailyAnchorForDate> | null = null;
+    try {
+      const candidate = dailyAnchorForDate(dateParam);
+      if (candidate.utcDate === dateParam && dateParam >= DRAND_QUICKNET.minContestDate) {
+        anchor = candidate;
+      }
+    } catch {
+      anchor = null;
+    }
+
+    const todayMs = Date.parse(`${today}T00:00:00Z`);
+    const targetMs = Date.parse(`${dateParam}T00:00:00Z`);
+    const maxFutureDays = 2;
+    const isWithinAllowedHorizon =
+      Number.isFinite(todayMs) &&
+      Number.isFinite(targetMs) &&
+      targetMs <= todayMs + maxFutureDays * 86_400_000;
+
+    if (anchor && isWithinAllowedHorizon) {
+      const launchMs = Date.parse(`${DRAND_QUICKNET.announcementDate}T00:00:00Z`);
+      const diffDays = Math.round((targetMs - launchMs) / 86_400_000);
+      const challengeNum = Number.isFinite(diffDays) && diffDays >= 0 ? diffDays + 1 : null;
+      const dayCurves = getActiveCurves(dateParam, includeScheduled);
+      const dayPrimeLadder = getActivePrimeLadderCurves(dateParam, includeScheduled);
+      const dayPairingLadder = getActivePairingLadderCurves(dateParam, includeScheduled);
+      const debutCurves = ALL_CURVES.filter((c) => c.startDate === dateParam);
+      const isUpcoming = dateParam > today;
+      const trackParam = url.searchParams.get("track")?.trim().toLowerCase();
+      const isPairingTrack = trackParam === "pairing";
+      const baseImage = isPairingTrack ? OG_PAIRING_IMAGE_PATH : OG_PRIME_IMAGE_PATH;
+      const dayImagePath = baseImage.includes("?")
+        ? `${baseImage}-${encodeURIComponent(dateParam)}`
+        : `${baseImage}?day=${encodeURIComponent(dateParam)}`;
+
+      const heading =
+        challengeNum !== null
+          ? `Challenge #${challengeNum} (${dateParam} UTC)`
+          : `${dateParam} UTC Daily Challenge`;
+
+      let description: string;
+      if (isUpcoming) {
+        const debutClause =
+          debutCurves.length > 0
+            ? ` (including ${debutCurves.length} new ${debutCurves.length === 1 ? "curve" : "curves"}: ${debutCurves.map((c) => c.displayName).join(", ")})`
+            : "";
+        description = `${heading} drops at 00:00 UTC from drand quicknet #${anchor.round} with ${dayCurves.length} fresh elliptic-curve public keys across ${dayPrimeLadder.length} main prime and ${dayPairingLadder.length} main pairing curves${debutClause}.`;
+      } else {
+        let daySolvedCurves = 0;
+        let dayProofs = 0;
+        let allTimeBrokenCurves = 0;
+        if (db) {
+          try {
+            const [dayStats, everStats] = await Promise.all([
+              db
+                .prepare(
+                  "SELECT COUNT(DISTINCT curve_id) AS curves_solved, COALESCE(SUM(solve_count), 0) AS total_solves FROM daily_winners WHERE round = ?"
+                )
+                .bind(anchor.round)
+                .first<{ curves_solved: number; total_solves: number }>(),
+              db
+                .prepare("SELECT COUNT(*) AS broken_ever FROM curve_records WHERE total_solves > 0")
+                .first<{ broken_ever: number }>(),
+            ]);
+            daySolvedCurves = Number(dayStats?.curves_solved ?? 0);
+            dayProofs = Number(dayStats?.total_solves ?? 0);
+            allTimeBrokenCurves = Number(everStats?.broken_ever ?? 0);
+          } catch {
+            // Gracefully degrade to static curve counts if D1 stats lookup fails
+          }
+        }
+        const statsClause =
+          dayProofs > 0
+            ? `${daySolvedCurves} ${daySolvedCurves === 1 ? "curve" : "curves"} solved on this day (${dayProofs} verified ${dayProofs === 1 ? "proof" : "proofs"}; ${allTimeBrokenCurves} broken all-time).`
+            : allTimeBrokenCurves > 0
+              ? `${allTimeBrokenCurves} curves broken all-time; inspect today's keys or submit a verified proof.`
+              : `Inspect today's derived public keys or submit a verified proof.`;
+        description = `${heading} (drand #${anchor.round}): ${dayCurves.length} fresh prime and pairing-friendly elliptic-curve public keys derived via RFC 9380. ${statsClause}`;
+      }
+
+      const qs = isPairingTrack ? "?track=pairing" : "";
+      return applyEnvironmentMeta(
+        {
+          title: `${heading} | ecdlp.live`,
+          description,
+          canonicalUrl: `${origin}/day/${dateParam}${qs}`,
+          heading,
+          imageUrl: `${origin}${dayImagePath}`,
+          imageAlt: `${heading} on ecdlp.live across ${dayCurves.length} elliptic-curve challenges (drand quicknet #${anchor.round}).`,
+        },
+        opts
+      );
+    }
+  }
+
   if (pathname === "/vault" || pathname === "/famous" || pathname === "/special") {
     return applyEnvironmentMeta(
       {
@@ -279,6 +380,20 @@ export async function resolveRouteMetaTags(
 
   if (pathname === "/how-it-works" || pathname === "/how" || pathname === "/about") {
     const tab = url.searchParams.get("tab")?.trim().toLowerCase();
+    if (tab === "protocol" || tab === "spec") {
+      return applyEnvironmentMeta(
+        {
+          title: "ecdlp.live-v1 Protocol Specification | ecdlp.live",
+          description:
+            "Formal cryptographic protocol specification (ecdlp.live-v1): drand quicknet BLS12-381 schedule, IETF RFC 9380 NUMS derivation, wire formats, strict anti-malleability rules, offline proof bundles, and private bilateral proofs.",
+          canonicalUrl: `${origin}/protocol`,
+          heading: "ecdlp.live-v1 Protocol Specification",
+          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+          imageAlt: "Formal ecdlp.live-v1 cryptographic protocol specification, zero-network offline bundle verifier, and bilateral proof rules.",
+        },
+        opts
+      );
+    }
     if (tab === "api") {
       return applyEnvironmentMeta(
         {

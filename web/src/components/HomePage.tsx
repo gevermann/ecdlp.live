@@ -26,6 +26,8 @@ import {
 import { CURVE_PRESENTATION, SHARED_LOG2_SCALE_MAX } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
+  dailyAnchorForDate,
+  DRAND_QUICKNET,
   getActiveAuxiliaryCurves,
   getActivePairingLadderCurves,
   getActivePrimeLadderCurves,
@@ -42,17 +44,30 @@ const LeaderboardPanel = lazyWithRetry(() =>
 
 interface HomePageProps {
   activeTrack?: CurveTrack;
+  requestedDate?: string;
   onBreachedCanaries: (breaches: BreachedCanaryAlert[]) => void;
   onBreachedSpecialKeys?: (breaches: BreachedSpecialKeyAlert[]) => void;
 }
 
+function challengeDayNumber(utcDate: string): number | null {
+  const launchMs = Date.parse(`${DRAND_QUICKNET.announcementDate}T00:00:00Z`);
+  const targetMs = Date.parse(`${utcDate}T00:00:00Z`);
+  if (!Number.isFinite(launchMs) || !Number.isFinite(targetMs)) return null;
+  const diff = Math.round((targetMs - launchMs) / 86_400_000);
+  return diff >= 0 ? diff + 1 : null;
+}
+
 export function HomePage({
   activeTrack = "prime",
+  requestedDate,
   onBreachedCanaries,
   onBreachedSpecialKeys,
 }: HomePageProps) {
   const navigate = useNavigate();
   const today = todayUtcDate();
+  const isUpcomingDayRoute = Boolean(requestedDate && requestedDate > today);
+  const isArchiveDayRoute = Boolean(requestedDate && requestedDate < today);
+  const queryDate = requestedDate && requestedDate <= today ? requestedDate : today;
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [loadingOverview, setLoadingOverview] = useState<boolean>(true);
@@ -97,14 +112,18 @@ export function HomePage({
   );
 
   useEffect(() => {
-    void loadOverview(today);
+    void loadOverview(queryDate);
     return () => {
       overviewAbortRef.current?.abort();
     };
-  }, [today, loadOverview]);
+  }, [queryDate, loadOverview]);
 
   const isPairing = activeTrack === "pairing";
-  const effectiveDate = overview?.beacon?.utcDate ?? today;
+  const effectiveDate = overview?.beacon?.utcDate ?? queryDate;
+  const upcomingChallengeNum =
+    isUpcomingDayRoute && requestedDate ? challengeDayNumber(requestedDate) : null;
+  const requestedChallengeNum = requestedDate ? challengeDayNumber(requestedDate) : null;
+  void dailyAnchorForDate;
 
   useEffect(() => {
     if (!ledgerOpen) return;
@@ -128,9 +147,10 @@ export function HomePage({
 
   const openCurve = useCallback(
     (curveId: CurveId) => {
-      navigate(`/curve/${curveId}`);
+      const qs = isArchiveDayRoute && requestedDate ? `?date=${encodeURIComponent(requestedDate)}` : "";
+      navigate(`/curve/${curveId}${qs}`);
     },
-    [navigate]
+    [navigate, isArchiveDayRoute, requestedDate]
   );
 
   const includeScheduled = isStagingEnvironment();
@@ -218,16 +238,44 @@ export function HomePage({
 
         <div className="relative flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] leading-[1.35] text-ink-muted">
           <span className="font-medium text-ink">
-            {formatReadableUtcDate(effectiveDate)}
+            {requestedChallengeNum !== null && isArchiveDayRoute
+              ? `Challenge #${requestedChallengeNum} · ${formatReadableUtcDate(effectiveDate)}`
+              : formatReadableUtcDate(effectiveDate)}
           </span>
 
-          {overview && (
+          {isArchiveDayRoute ? (
+            <span className="inline-flex items-center gap-2 text-ink-muted">
+              <span>Archive challenge</span>
+              <span>·</span>
+              <Link to="/" className="editorial-link text-oxblood">
+                View today →
+              </Link>
+            </span>
+          ) : isUpcomingDayRoute && requestedDate ? (
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ink-muted">
+              <span>
+                {upcomingChallengeNum !== null
+                  ? `Challenge #${upcomingChallengeNum} (${formatReadableUtcDate(requestedDate)}) drops at 00:00 UTC`
+                  : `${formatReadableUtcDate(requestedDate)} drops at 00:00 UTC`}
+              </span>
+              {overview && (
+                <>
+                  <span>·</span>
+                  <CountdownWhisper
+                    nextDropSec={overview.nextDropSec}
+                    onReadyRefresh={() => void loadOverview(todayUtcDate())}
+                    className="text-ink-muted"
+                  />
+                </>
+              )}
+            </span>
+          ) : overview ? (
             <CountdownWhisper
               nextDropSec={overview.nextDropSec}
               onReadyRefresh={() => void loadOverview(todayUtcDate())}
               className="text-ink-muted"
             />
-          )}
+          ) : null}
         </div>
       </section>
 
@@ -242,7 +290,7 @@ export function HomePage({
           className="flex items-center gap-5"
         >
           <Link
-            to="/"
+            to={requestedDate ? `/day/${requestedDate}` : "/"}
             role="tab"
             aria-selected={!isPairing}
             data-testid="track-tab-prime"
@@ -260,7 +308,7 @@ export function HomePage({
           </Link>
 
           <Link
-            to="/pairings"
+            to={requestedDate ? `/day/${requestedDate}?track=pairing` : "/pairings"}
             role="tab"
             aria-selected={isPairing}
             data-testid="track-tab-pairing"
@@ -296,7 +344,7 @@ export function HomePage({
       {overviewError && (
         <div className="mb-8 border-t border-b border-crimson/30 py-4 flex items-center justify-between gap-4 text-sm text-crimson">
           <span>{overviewError}</span>
-          <Button variant="outline" size="sm" onClick={() => void loadOverview(today)}>
+          <Button variant="outline" size="sm" onClick={() => void loadOverview(queryDate)}>
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
           </Button>
@@ -550,28 +598,25 @@ export function HomePage({
                   aria-expanded={isExpanded}
                   onClick={() => setAuxOpen((v) => !v)}
                   className={cn(
-                    "group w-full flex items-center justify-between gap-4 px-3 sm:px-3.5 py-2 text-left transition-colors cursor-pointer",
+                    "group w-full flex items-center justify-between gap-4 px-3 sm:px-3.5 py-2.5 text-left transition-colors cursor-pointer",
                     auxBreachedCanaryCount > 0
                       ? "bg-crimson/[0.06] hover:bg-crimson/[0.1]"
                       : auxPendingCount > 0
                         ? "bg-ochre/[0.05] hover:bg-ochre/[0.09]"
-                        : "hover:bg-linen/35"
+                        : "hover:bg-linen/40"
                   )}
                 >
                   <span className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
-                    <span className="font-editorial italic text-[13.5px] text-ink-secondary group-hover:text-oxblood transition-colors shrink-0">
+                    <span className="font-editorial italic text-[14.5px] text-ink group-hover:text-oxblood transition-colors shrink-0">
                       Auxiliary challenges
                     </span>
-                    <span aria-hidden="true" className="text-[11.5px] text-ink-muted">
-                      ·
-                    </span>
-                    <span className="text-[11.5px] text-ink-muted truncate">
-                      {auxNameList}
+                    <span className="text-xs text-ink-muted truncate">
+                      · {auxNameList}
                     </span>
                   </span>
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1.5 text-[11.5px] tabular shrink-0 transition-colors",
+                      "inline-flex items-center gap-1.5 text-xs tabular shrink-0 transition-colors",
                       auxBreachedCanaryCount > 0
                         ? "font-semibold text-crimson"
                         : auxPendingCount > 0
