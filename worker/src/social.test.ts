@@ -1226,7 +1226,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(earlyRes.round).toBe(targetAnchor.round);
     expect(earlyRes.waitedMs).toBe(expectedInitialWait);
     expect(earlyRes.beaconAttempts).toBe(2);
-    expect(earlyRes.materializedCurves).toBe(ALL_CURVES.length);
+    expect(earlyRes.materializedCurves).toBe(34);
     expect(earlyRes.xDropOutcome).toBe("posted");
     expect(sleeps).toEqual([expectedInitialWait, 400]);
     expect(postedTweets).toHaveLength(1);
@@ -1321,7 +1321,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     expect(xWeightedLength(r10m.text)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
     expect(postedTweets).toHaveLength(2);
 
-    // Normal non-debut day omits the debut clause cleanly
+    // Dec 10 debuts MNT4-298 and BLS12-256 (2 new curves)
     const dec10Reminder = composeUpcomingReminderTweet({
       nextUtcDate: "2026-12-10",
       lead: "10m",
@@ -1329,7 +1329,18 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       publicOrigin: "https://ecdlp.live",
     });
     expect(dec10Reminder).toContain("Challenge #5");
-    expect(dec10Reminder).not.toContain("new curves");
+    expect(dec10Reminder).toContain("2 new curves");
     expect(xWeightedLength(dec10Reminder)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+
+    // Normal non-debut day omits the debut clause cleanly
+    const dec11Reminder = composeUpcomingReminderTweet({
+      nextUtcDate: "2026-12-11",
+      lead: "10m",
+      unsolvedCurveIds: ["p160", "p192", "ed25519"],
+      publicOrigin: "https://ecdlp.live",
+    });
+    expect(dec11Reminder).toContain("Challenge #6");
+    expect(dec11Reminder).not.toContain("new curves");
+    expect(xWeightedLength(dec11Reminder)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
   });
 });

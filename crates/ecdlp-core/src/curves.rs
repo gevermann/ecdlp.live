@@ -66,6 +66,10 @@ pub enum CurveId {
     Ss384,
     #[serde(rename = "bn-128")]
     Bn128,
+    #[serde(rename = "mnt4-298")]
+    Mnt4298,
+    #[serde(rename = "bls12-256")]
+    Bls12256,
     #[serde(rename = "bn254")]
     Bn254,
     #[serde(rename = "bls12-381")]
@@ -107,6 +111,8 @@ impl CurveId {
             CurveId::Mnt6159 => "mnt6-159",
             CurveId::Ss384 => "ss-384",
             CurveId::Bn128 => "bn-128",
+            CurveId::Mnt4298 => "mnt4-298",
+            CurveId::Bls12256 => "bls12-256",
             CurveId::Bn254 => "bn254",
             CurveId::Bls12381 => "bls12-381",
         }
@@ -146,6 +152,8 @@ impl CurveId {
             "mnt6-159" => Some(CurveId::Mnt6159),
             "ss-384" => Some(CurveId::Ss384),
             "bn-128" => Some(CurveId::Bn128),
+            "mnt4-298" => Some(CurveId::Mnt4298),
+            "bls12-256" => Some(CurveId::Bls12256),
             "bn254" => Some(CurveId::Bn254),
             "bls12-381" => Some(CurveId::Bls12381),
             _ => None,
@@ -625,6 +633,34 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "Mini-BN254: raising k=2->12 restores 2^64 curve rho as the bottleneck",
+    },
+    CurveSpec {
+        id: CurveId::Mnt4298,
+        display_name: "MNT4-298",
+        alias: "Retired libsnark / ark-mnt4-298 (k=4, 1192b GF(p^4))",
+        tier: "stepping",
+        bits: 298,
+        coord_bytes: 38,
+        sig_bytes: 76,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^75 NFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Retired libsnark recursive-SNARK curve (BCTV14): ~2^75 target-field NFS in 1,192-bit GF(p^4)",
+    },
+    CurveSpec {
+        id: CurveId::Bls12256,
+        display_name: "BLS12-256",
+        alias: "Mini-BLS12 k=12 (x = 0x77a11f9b687, 256b p, 172b r)",
+        tier: "stepping",
+        bits: 172,
+        coord_bytes: 32,
+        sig_bytes: 44,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^85 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Barreto-Lynn-Scott k=12 stepping stone: 172-bit G1 subgroup (~2^85 rho) in 3,070-bit GF(p^12)",
     },
     CurveSpec {
         id: CurveId::Bn254,

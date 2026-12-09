@@ -83,6 +83,14 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "With k=12 pushing the target field to 1,536 bits, 2^64 curve rho is the bottleneck again, 14 bits past 2017's 114-bit BN prime-field world record.",
     shortBenchmark: "2^64 curve rho, 14 bits past 2017's 114-bit BN record",
   },
+  "mnt4-298": {
+    benchmarkNote: "MNT4-298 (retired libsnark recursive-SNARK curve, k=4, 1,192-bit F_{p^4}*) sits at ~2^75 target-field NFS work and has never been broken publicly.",
+    shortBenchmark: "retired libsnark MNT4-298 (~2^75 F_{p^4}* NFS, never broken)",
+  },
+  "bls12-256": {
+    benchmarkNote: "BLS12-256 (k=12, 256-bit p, 172-bit prime subgroup r, 3,070-bit F_{p^12}*) sits at ~2^85 G1 rho work (below ~2^100 GT exTNFS) as the final pairing stepping stone before BN254.",
+    shortBenchmark: "BLS12-256 (~2^85 G1 rho, 3,070-bit F_{p^12}*, never broken)",
+  },
   fourq: {
     benchmarkNote: "FourQ (~2^122.5 ops, Microsoft Research GF(p^2) twisted Edwards Q-curve over p = 2^127 - 1 with 4D GLV-GLS endomorphisms) targets the 128-bit security tier.",
     shortBenchmark: "FourQ GF(p^2) Q-curve (~2^122.5 ops, 4D GLV-GLS)",

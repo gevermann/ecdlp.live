@@ -411,6 +411,38 @@ impl BigWeierstrassCurve {
                 gx: BigUint::one(),
                 gy: BigUint::from(2u32),
             }),
+            // Retired libsnark / ark-mnt4-298 k=4 pairing cycle curve (BCTV14, 298b p/r, h = 1)
+            CurveId::Mnt4298 => Some(Self {
+                id,
+                coord_bytes: 38,
+                scalar_bytes: 38,
+                h2c_map: H2cMapKind::Sswu,
+                z_signed: 31,
+                h2c_l_bytes: 54,
+                p: from_hex("03bcf7bcd473a266249da7b0548ecaeec9635d1330ea41a9e35e51200e12c90cd65a71660001"),
+                a: BigUint::from(2u32),
+                b: from_hex("03545a27639415585ea4d523234fc3edd2a2070a085c7b980f4e9cd21a515d4b0ef528ec0fd5"),
+                n: from_hex("03bcf7bcd473a266249da7b0548ecaeec9635cf44194fb494c07925d6ad3bb4334a400000001"),
+                h: BigUint::one(),
+                gx: from_hex("007a2caf82a1ba85213fe6ca3875aee86aba8f73d69060c4079492b948dea216b5b9c8d2af46"),
+                gy: from_hex("02db619461cc82672f7f159fec2e89d0148dcc9862d36778c1afd96a71e29cba48e710a48ab2"),
+            }),
+            // Mini-BLS12 k=12 stepping stone: SHA-256 NUMS x = 0x77a11f9b687, y^2 = x^3 + 4, 256b p, 172b r
+            CurveId::Bls12256 => Some(Self {
+                id,
+                coord_bytes: 32,
+                scalar_bytes: 22,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: -3,
+                h2c_l_bytes: 48,
+                p: from_hex("e37b46f4f7d348d1dd4c71fc5b0f54ed7e62ce5f08bf6aa9341bb2dbc44ee2d3"),
+                a: BigUint::zero(),
+                b: BigUint::from(4u32),
+                n: from_hex("0c3527c06dcef95cfe3619d6fd4794b9933905316431"),
+                h: from_hex("12a2659915788374ef9a0c"),
+                gx: from_hex("64d3dc3ead5f79cc6e02e79c06fe658eb4b85e0c0f5c2f1f30fbd76d542e14ce"),
+                gy: from_hex("09fd73484e8bbd18651dd896f06524e38b2a47de4d204f59a6788592cc394eb0c"),
+            }),
             // Production BN254 (alt_bn128, Ethereum EIP-196/197): y^2 = x^3 + 3, G1 = (1, 2)
             CurveId::Bn254 => Some(Self {
                 id,
@@ -717,6 +749,8 @@ mod tests {
             (CurveId::Mnt6159, 0x5162738495a6b7c1u64),
             (CurveId::Ss384, 0x468ace013579bdf1u64),
             (CurveId::Bn128, 0x987654321fedcba9u64),
+            (CurveId::Mnt4298, 0x718293a4b5c6d7e9u64),
+            (CurveId::Bls12256, 0x8293a4b5c6d7e8f1u64),
             (CurveId::Bn254, 0x0fedcba987654321u64),
             (CurveId::Bls12381, 0x2468ace013579bdfu64),
         ];
