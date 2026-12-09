@@ -194,6 +194,42 @@ export interface AppOptions {
 const SERVICE_VERSION = packageJson.version;
 const PUBLIC_CORS = cors();
 
+const TRANSIENT_D1_ERROR_RE =
+  /\b(?:D1_ERROR|network connection lost|storage reset|overloaded|internal error|temporarily unavailable|connection reset|sqlite_busy|database is locked)\b/i;
+
+/**
+ * Performs at most one fast bounded retry on transient Cloudflare D1 read blips
+ * (never retrying validation errors or explicit rate-limit errors).
+ */
+export async function withD1ReadRetry<T>(
+  routeLabel: string,
+  fn: () => Promise<T>,
+  retryDelayMs = 40
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof UncachedBeaconLimitError) {
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!TRANSIENT_D1_ERROR_RE.test(msg)) {
+      throw err;
+    }
+    console.warn(
+      JSON.stringify({
+        event: "d1_read_retry",
+        route: routeLabel,
+        error: msg,
+      })
+    );
+    if (retryDelayMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
+    }
+    return await fn();
+  }
+}
+
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 type ValidatedDateAnchorResult =
@@ -613,10 +649,8 @@ export function createApp(options: AppOptions = {}) {
         breachedSpecialKeys,
         pendingSpecialValidationCount,
         curves,
-      } = await getOverviewData(
-        c.env.DB,
-        anchor,
-        reqIncludesScheduled(c.env, c.req.url)
+      } = await withD1ReadRetry("/api/overview", () =>
+        getOverviewData(c.env.DB, anchor, reqIncludesScheduled(c.env, c.req.url))
       );
 
       applyMutableApiCache(c, {
@@ -635,6 +669,14 @@ export function createApp(options: AppOptions = {}) {
         curves,
       });
     } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "api_route_error",
+          route: "/api/overview",
+          date: dateParam,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
       c.header("Cache-Control", "no-store");
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to load overview" },
@@ -671,12 +713,14 @@ export function createApp(options: AppOptions = {}) {
       );
     }
     try {
-      const detail = await getCurveDetailData(
-        c.env.DB,
-        curveRaw,
-        anchor,
-        derivePkFn,
-        usePersistedChallenges
+      const detail = await withD1ReadRetry(`/api/curve/${curveRaw}`, () =>
+        getCurveDetailData(
+          c.env.DB,
+          curveRaw,
+          anchor,
+          derivePkFn,
+          usePersistedChallenges
+        )
       );
 
       applyMutableApiCache(c, {
@@ -690,6 +734,14 @@ export function createApp(options: AppOptions = {}) {
         ...detail,
       });
     } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "api_route_error",
+          route: `/api/curve/${curveRaw}`,
+          date: dateParam,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
       c.header("Cache-Control", "no-store");
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to load curve details" },
@@ -703,10 +755,8 @@ export function createApp(options: AppOptions = {}) {
     try {
       const nowMs = getNowMs();
       const today = todayUtcDate(nowMs);
-      const hof = await getHallOfFameData(
-        c.env.DB,
-        today,
-        reqIncludesScheduled(c.env, c.req.url)
+      const hof = await withD1ReadRetry("/api/hall-of-fame", () =>
+        getHallOfFameData(c.env.DB, today, reqIncludesScheduled(c.env, c.req.url))
       );
       applyMutableApiCache(c, {
         isTodayOrDateless: true,
@@ -719,6 +769,13 @@ export function createApp(options: AppOptions = {}) {
         serverNowMs: nowMs,
       });
     } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: "api_route_error",
+          route: "/api/hall-of-fame",
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
       c.header("Cache-Control", "no-store");
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to load Hall of Fame" },
@@ -776,13 +833,15 @@ export function createApp(options: AppOptions = {}) {
       const anchors = dates.map((dt) => dailyAnchorForDate(dt));
       const includeScheduled = reqIncludesScheduled(c.env, c.req.url);
       const { beacons, challengesByRound, statsMap, breachedCanaries, breachedSpecialKeys } =
-        await getHistoryPageData(
-          c.env.DB,
-          anchors,
-          derivePkFn,
-          usePersistedChallenges,
-          3,
-          includeScheduled
+        await withD1ReadRetry("/api/history", () =>
+          getHistoryPageData(
+            c.env.DB,
+            anchors,
+            derivePkFn,
+            usePersistedChallenges,
+            3,
+            includeScheduled
+          )
         );
 
       const rounds = beacons.map((b) => b.round);
@@ -852,6 +911,14 @@ export function createApp(options: AppOptions = {}) {
         c.header("Retry-After", "10");
         return c.json({ error: err.message }, 429);
       }
+      console.error(
+        JSON.stringify({
+          event: "api_route_error",
+          route: "/api/history",
+          end: endParam,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
       return c.json(
         { error: err instanceof Error ? err.message : "Failed to load drand history" },
         400

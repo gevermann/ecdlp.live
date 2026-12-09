@@ -220,6 +220,8 @@ export function AlgorithmsPage() {
   const hasFourQ = isCurveActiveOnDate("fourq", today, includeScheduled);
   const hasCp3 = isCurveActiveOnDate("cp3-240", today, includeScheduled);
   const hasMnt6 = isCurveActiveOnDate("mnt6-159", today, includeScheduled);
+  const hasMnt4298 = isCurveActiveOnDate("mnt4-298", today, includeScheduled);
+  const hasBls12256 = isCurveActiveOnDate("bls12-256", today, includeScheduled);
   const hasSs384 = isCurveActiveOnDate("ss-384", today, includeScheduled);
 
   const renderCurveParamsDetail = (c: CurveMetadata) => {
@@ -736,6 +738,66 @@ export function AlgorithmsPage() {
             </p>
           </div>
         </div>
+
+        {(hasMnt4298 || hasBls12256) && (
+          <p className="max-w-[74ch] text-[12.5px] leading-relaxed text-ink-body border-t border-ink/10 pt-3.5">
+            <span className="font-editorial italic text-[13.5px] text-ink">
+              Upper pairing stepping stones:
+            </span>{" "}
+            {hasMnt4298 && (
+              <>
+                <Link to="/curve/mnt4-298" className="editorial-link text-ink">
+                  MNT4-298
+                </Link>{" "}
+                (retired libsnark BCTV14,{" "}
+                <code className="font-mono text-[11px]">k = 4</code>) drops from a 149-bit{" "}
+                <code className="font-mono text-[11px]">
+                  G<Sub>1</Sub>
+                </code>{" "}
+                front to ~75–77 bits under 4D Tower-NFS/STNFS in 1,192-bit{" "}
+                <code className="font-mono text-[11px]">
+                  <FieldStar exp="4" />
+                </code>{" "}
+                (Guillevic–Singh,{" "}
+                <a
+                  href="https://eprint.iacr.org/2020/1159"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-ink-secondary hover:text-oxblood hover:underline"
+                >
+                  ePrint 2020/1159
+                </a>
+                ).
+              </>
+            )}
+            {hasMnt4298 && hasBls12256 ? " " : ""}
+            {hasBls12256 && (
+              <>
+                <Link to="/curve/bls12-256" className="editorial-link text-ink">
+                  BLS12-256
+                </Link>{" "}
+                (<code className="font-mono text-[11px]">k = 12</code>, 3,070-bit{" "}
+                <code className="font-mono text-[11px]">
+                  <FieldStar exp="12" />
+                </code>
+                ) flips the bottleneck back to the curve: ~85-bit GLV-6 Pollard’s rho in its 172-bit{" "}
+                <code className="font-mono text-[11px]">
+                  G<Sub>1</Sub>
+                </code>{" "}
+                subgroup versus ~100-bit Special exTNFS (Guillevic,{" "}
+                <a
+                  href="https://eprint.iacr.org/2019/1371"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-ink-secondary hover:text-oxblood hover:underline"
+                >
+                  ePrint 2019/1371
+                </a>
+                ).
+              </>
+            )}
+          </p>
+        )}
       </section>
 
       {/* Complete Domain Parameter Ledger */}

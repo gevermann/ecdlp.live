@@ -11,7 +11,9 @@ import {
   resolveScheduledTargetUtcDate,
   runDailyScheduledMaintenance,
   runUpcomingReminderCron,
+  withD1ReadRetry,
 } from "./index";
+import { resolveRouteMetaTags } from "./ogMeta";
 import {
   ALL_CURVES,
   canonicalMessage,
@@ -298,7 +300,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       currentUtcDate: "2026-12-08",
     });
     expect(dropTweetDec8).toContain("Challenge #3");
-    expect(dropTweetDec8).not.toContain("2026-12-08");
+    expect(dropTweetDec8).toContain("https://ecdlp.live/day/2026-12-08");
+    expect(dropTweetDec8.replace(/https?:\/\/\S+/g, "")).not.toContain("2026-12-08");
     expect(dropTweetDec8).not.toMatch(/[—–]/);
     expect(dropTweetDec8).toContain("6 production canaries");
     expect(dropTweetDec8).not.toMatch(/sext/i);
@@ -312,7 +315,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       currentUtcDate: "2026-12-09",
     });
     expect(dropTweetDec9).toContain("Challenge #4");
-    expect(dropTweetDec9).not.toContain("2026-12-09");
+    expect(dropTweetDec9).toContain("https://ecdlp.live/day/2026-12-09");
+    expect(dropTweetDec9.replace(/https?:\/\/\S+/g, "")).not.toContain("2026-12-09");
     expect(dropTweetDec9).not.toMatch(/[—–]/);
     expect(dropTweetDec9).toContain("10 production canaries");
     expect(xWeightedLength(dropTweetDec9)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
@@ -331,7 +335,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
         currentUtcDate: utc,
       });
       expect(t).toContain(`Challenge #${dayOffset + 1}`);
-      expect(t).not.toContain(utc);
+      expect(t).toContain(`https://ecdlp.live/day/${utc}`);
+      expect(t.replace(/https?:\/\/\S+/g, "")).not.toContain(utc);
       expect(t).not.toMatch(/[—–]/);
       expect(xWeightedLength(t)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
       tenDayDrops.add(t.split("\n")[0].replace(/Challenge #\d+/, "Challenge #X").replace(/drand #\d+/, "drand #R"));
@@ -345,7 +350,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     });
     expect(upcoming).toContain("Challenge #3");
     expect(upcoming).toContain("00:00 UTC");
-    expect(upcoming).not.toContain("2026-12-08");
+    expect(upcoming).toContain("https://ecdlp.live/day/2026-12-08");
+    expect(upcoming.replace(/https?:\/\/\S+/g, "")).not.toContain("2026-12-08");
     expect(upcoming).not.toMatch(/[—–]/);
     expect(xWeightedLength(upcoming)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
   });
@@ -1360,6 +1366,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     });
     expect(dec10Reminder).toContain("Challenge #5");
     expect(dec10Reminder).toContain("2 new curves");
+    expect(dec10Reminder).toContain("https://ecdlp.live/day/2026-12-10");
     expect(xWeightedLength(dec10Reminder)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
 
     // Normal non-debut day omits the debut clause cleanly
@@ -1371,6 +1378,74 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     });
     expect(dec11Reminder).toContain("Challenge #6");
     expect(dec11Reminder).not.toContain("new curves");
+    expect(dec11Reminder).toContain("https://ecdlp.live/day/2026-12-11");
     expect(xWeightedLength(dec11Reminder)).toBeLessThanOrEqual(X_MAX_WEIGHTED_CHARS);
+  });
+
+  it("resolves fresh per-day OG metadata for /day/YYYY-MM-DD (active, upcoming debut, pairing, invalid) and retries transient D1 read blips once", async () => {
+    const { d1 } = createSqliteTestD1();
+
+    // 1. Upcoming Dec 10 reminder unfurl on Dec 9: shows 36 curves + debut names + fresh &day=2026-12-10 image
+    const upcomingMeta = await resolveRouteMetaTags(
+      new URL("https://ecdlp.live/day/2026-12-10"),
+      d1,
+      { publicOrigin: "https://ecdlp.live", todayDate: "2026-12-09" }
+    );
+    expect(upcomingMeta).not.toBeNull();
+    expect(upcomingMeta!.title).toBe("Challenge #5 (2026-12-10 UTC) | ecdlp.live");
+    expect(upcomingMeta!.canonicalUrl).toBe("https://ecdlp.live/day/2026-12-10");
+    expect(upcomingMeta!.imageUrl).toContain("-2026-12-10");
+    expect(upcomingMeta!.description).toContain("36 fresh elliptic-curve public keys");
+    expect(upcomingMeta!.description).toContain("MNT4-298, BLS12-256");
+
+    // 2. Active day on Dec 10 with ?track=pairing selects pairing OG image + &day=2026-12-10
+    const activePairingMeta = await resolveRouteMetaTags(
+      new URL("https://ecdlp.live/day/2026-12-10?track=pairing"),
+      d1,
+      { publicOrigin: "https://ecdlp.live", todayDate: "2026-12-10" }
+    );
+    expect(activePairingMeta).not.toBeNull();
+    expect(activePairingMeta!.imageUrl).toContain("/og-pairings.png");
+    expect(activePairingMeta!.imageUrl).toContain("-2026-12-10");
+    expect(activePairingMeta!.canonicalUrl).toBe("https://ecdlp.live/day/2026-12-10?track=pairing");
+
+    // 3. Far-future or malformed /day/ dates return null (no spoofed OG cards)
+    expect(
+      await resolveRouteMetaTags(new URL("https://ecdlp.live/day/2099-01-01"), d1, {
+        todayDate: "2026-12-09",
+      })
+    ).toBeNull();
+    expect(
+      await resolveRouteMetaTags(new URL("https://ecdlp.live/day/2026-02-30"), d1, {
+        todayDate: "2026-12-09",
+      })
+    ).toBeNull();
+
+    // 4. withD1ReadRetry recovers from a single transient D1_ERROR blip and does not retry non-transient errors
+    let transientAttempts = 0;
+    const recovered = await withD1ReadRetry(
+      "/api/overview",
+      async () => {
+        transientAttempts += 1;
+        if (transientAttempts === 1) throw new Error("D1_ERROR: Network connection lost");
+        return "ok";
+      },
+      0
+    );
+    expect(recovered).toBe("ok");
+    expect(transientAttempts).toBe(2);
+
+    let logicAttempts = 0;
+    await expect(
+      withD1ReadRetry(
+        "/api/overview",
+        async () => {
+          logicAttempts += 1;
+          throw new Error("Invalid query parameter");
+        },
+        0
+      )
+    ).rejects.toThrow("Invalid query parameter");
+    expect(logicAttempts).toBe(1);
   });
 });

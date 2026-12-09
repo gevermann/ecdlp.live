@@ -485,6 +485,7 @@ export function composeDailyDropTweet(opts: {
   const activeUnsolved = opts.unsolvedCurveIds.filter((id) =>
     isCurveActiveOnDate(id, opts.utcDate)
   );
+  const dropUrl = `${origin}/day/${opts.utcDate}`;
   const vars = {
     label,
     challengeNum,
@@ -496,7 +497,7 @@ export function composeDailyDropTweet(opts: {
     u6: formatUnsolvedLine(activeUnsolved, 6, activeCurves.length),
     u4: formatUnsolvedLine(activeUnsolved, 4, activeCurves.length),
     uShort: `${activeUnsolved.length} curves remain unbroken.`,
-    origin,
+    origin: dropUrl,
   };
 
   const pool = isMilestoneChallengeNumber(challengeNum)
@@ -538,6 +539,7 @@ function buildUpcomingTemplateVars(opts: {
   const nextUnsolved = opts.unsolvedCurveIds.filter((id) =>
     isCurveActiveOnDate(id, opts.nextUtcDate)
   );
+  const nextDayUrl = `${origin}/day/${opts.nextUtcDate}`;
   return {
     challengeNum,
     round: nextAnchor.round,
@@ -549,7 +551,7 @@ function buildUpcomingTemplateVars(opts: {
       debutNote,
       u5: formatUnsolvedLine(nextUnsolved, 5, nextActiveCurves.length),
       u3: formatUnsolvedLine(nextUnsolved, 3, nextActiveCurves.length),
-      origin,
+      origin: nextDayUrl,
     },
   };
 }

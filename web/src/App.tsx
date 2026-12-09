@@ -11,10 +11,13 @@ import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useSolarTheme } from "@/lib/solarTheme";
 import {
   ALL_CURVES,
+  dailyAnchorForDate,
+  DRAND_QUICKNET,
   isCurveActiveOnDate,
   isCurveId,
   todayUtcDate,
   type CurveId,
+  type CurveTrack,
 } from "@worker/curves";
 import { getSpecialKeySpec, isSpecialKeySlug, type SpecialKeySlug } from "@worker/specialKeys";
 
@@ -74,6 +77,40 @@ function VaultSlugRedirect() {
   const location = useLocation();
   const target = slug ? `/vault/${encodeURIComponent(slug)}${location.search}` : "/vault";
   return <Navigate to={target} replace />;
+}
+
+function isValidDayParam(raw: string | undefined): raw is string {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  if (raw < DRAND_QUICKNET.minContestDate) return false;
+  try {
+    return dailyAnchorForDate(raw).utcDate === raw;
+  } catch {
+    return false;
+  }
+}
+
+function DayChallengeRoute({
+  onBreachedCanaries,
+  onBreachedSpecialKeys,
+}: {
+  onBreachedCanaries: (breaches: BreachedCanaryAlert[]) => void;
+  onBreachedSpecialKeys: (breaches: BreachedSpecialKeyAlert[]) => void;
+}) {
+  const { utcDate } = useParams<{ utcDate: string }>();
+  const location = useLocation();
+  if (!isValidDayParam(utcDate)) {
+    return <Navigate to="/" replace />;
+  }
+  const trackParam = new URLSearchParams(location.search).get("track")?.trim().toLowerCase();
+  const activeTrack: CurveTrack = trackParam === "pairing" ? "pairing" : "prime";
+  return (
+    <HomePage
+      activeTrack={activeTrack}
+      requestedDate={utcDate}
+      onBreachedCanaries={onBreachedCanaries}
+      onBreachedSpecialKeys={onBreachedSpecialKeys}
+    />
+  );
 }
 
 export function App() {
@@ -169,6 +206,20 @@ export function App() {
         decoded = decodeURIComponent(rawSeg);
       } catch {}
       document.title = `${prefix}${decoded} | ecdlp.live`;
+    } else if (pathname.startsWith("/day/")) {
+      const seg = pathname.slice("/day/".length);
+      if (isValidDayParam(seg)) {
+        const launchMs = Date.parse(`${DRAND_QUICKNET.announcementDate}T00:00:00Z`);
+        const targetMs = Date.parse(`${seg}T00:00:00Z`);
+        const diffDays = Math.round((targetMs - launchMs) / 86_400_000);
+        const dayHeading =
+          Number.isFinite(diffDays) && diffDays >= 0
+            ? `Challenge #${diffDays + 1} (${seg} UTC)`
+            : `${seg} UTC Daily Challenge`;
+        document.title = `${prefix}${dayHeading} | ecdlp.live`;
+      } else {
+        document.title = `${prefix}ecdlp.live | Daily Elliptic Curve Speedrun Leaderboard & Canary`;
+      }
     } else if (pathname.startsWith("/curve/")) {
       const seg = pathname.slice("/curve/".length);
       if (isCurveId(seg) && isCurveActiveOnDate(seg, todayUtcDate(), isStaging)) {
@@ -216,6 +267,15 @@ export function App() {
               element={
                 <HomePage
                   activeTrack="prime"
+                  onBreachedCanaries={setBreachedCanaries}
+                  onBreachedSpecialKeys={setBreachedSpecialKeys}
+                />
+              }
+            />
+            <Route
+              path="/day/:utcDate"
+              element={
+                <DayChallengeRoute
                   onBreachedCanaries={setBreachedCanaries}
                   onBreachedSpecialKeys={setBreachedSpecialKeys}
                 />

@@ -490,11 +490,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoApprox: true,
     log2Work: 75,
     embeddingDegree: 4,
-    secondaryFrontLabel: "149-bit curve subgroup vs. ~75-bit NFS (1,192-bit target field)",
+    secondaryFrontLabel: "149-bit curve subgroup vs. ~75-bit 4D Tower-NFS/STNFS (1,192-bit target field)",
     pairingComparison: {
       groupBits: 149,
       targetBits: 75,
-      targetLabel: "target field (1,192-bit NFS)",
+      targetLabel: "target field (1,192-bit Tower-NFS)",
     },
   },
   "bls12-256": {
@@ -508,11 +508,11 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     rhoApprox: true,
     log2Work: 85,
     embeddingDegree: 12,
-    secondaryFrontLabel: "85-bit curve subgroup (GLV+neg) vs. ~100-bit exTNFS (3,070-bit target field)",
+    secondaryFrontLabel: "85-bit curve subgroup (GLV-6 rho) vs. ~100-bit Special exTNFS (3,070-bit target field)",
     pairingComparison: {
       groupBits: 85,
       targetBits: 100,
-      targetLabel: "target field (3,070-bit exTNFS)",
+      targetLabel: "target field (3,070-bit Special exTNFS)",
     },
   },
   bn254: {
