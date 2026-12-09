@@ -47,6 +47,7 @@ interface AlgoEntry {
 function buildAlgorithms(today: string, includeScheduled: boolean): AlgoEntry[] {
   const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today, includeScheduled);
   const hasBn96 = isCurveActiveOnDate("bn-96", today, includeScheduled);
+  const hasBls12256 = isCurveActiveOnDate("bls12-256", today, includeScheduled);
   const hasFourQ = isCurveActiveOnDate("fourq", today, includeScheduled);
   const hasSs384 = isCurveActiveOnDate("ss-384", today, includeScheduled);
   const hasMnt6 = isCurveActiveOnDate("mnt6-159", today, includeScheduled);
@@ -128,7 +129,8 @@ function buildAlgorithms(today: string, includeScheduled: boolean): AlgoEntry[] 
       notes: (
         <>
           Certain curves of the form y<Sup>2</Sup> = x<Sup>3</Sup> + b (including{" "}
-          {hasSecp144k1 ? "secp144k1, " : ""}secp256k1, {hasBn96 ? "BN-96, " : ""}BN254, and BLS12-381) have a cheap algebraic
+          {hasSecp144k1 ? "secp144k1, " : ""}secp256k1, {hasBn96 ? "BN-96, " : ""}
+          {hasBls12256 ? "BLS12-256, " : ""}BN254, and BLS12-381) have a cheap algebraic
           symmetry that maps each point to two related multiples. Combined with point negation,
           every 6 equivalent points collapse into one search state (a √6 ≈ 2.45× speedup).
           {hasFourQ && (

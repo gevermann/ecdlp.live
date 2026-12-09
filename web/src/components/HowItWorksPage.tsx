@@ -172,6 +172,7 @@ export function HowItWorksPage({ initialTab }: HowItWorksPageProps) {
   const hasBp256 = isCurveActiveOnDate("brainpoolp256r1", today, includeScheduled);
   const hasCp3 = isCurveActiveOnDate("cp3-240", today, includeScheduled);
   const hasMnt6 = isCurveActiveOnDate("mnt6-159", today, includeScheduled);
+  const hasMnt4298 = isCurveActiveOnDate("mnt4-298", today, includeScheduled);
   const hasSecp144k1 = isCurveActiveOnDate("secp144k1", today, includeScheduled);
 
   const hardestPrimeName =
@@ -198,6 +199,7 @@ export function HowItWorksPage({ initialTab }: HowItWorksPageProps) {
     "MNT4-126",
     hasCp3 ? "CP3-240" : null,
     hasMnt6 ? "MNT6-159" : null,
+    hasMnt4298 ? "MNT4-298" : null,
   ].filter((x): x is string => Boolean(x));
   const sswuListText =
     sswuExtras.length <= 1

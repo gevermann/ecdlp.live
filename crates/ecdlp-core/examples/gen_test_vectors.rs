@@ -124,6 +124,14 @@ fn main() {
             "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef1",
         ),
         (CurveId::Bn128, "2468ace013579bdf2468ace013579bdf"),
+        (
+            CurveId::Mnt4298,
+            "0112233445566778899aabbccddeeff00112233445566778899aabbccddeeff0011223344551",
+        ),
+        (
+            CurveId::Bls12256,
+            "0123456789abcdef0123456789abcdef0123456789ab",
+        ),
         (CurveId::Bn254, "102030405060708090a0b0c0d0e0f001102030405060708090a0b0c0d0e0f001"),
         (CurveId::Bls12381, "2030405060708090a0b0c0d0e0f001122030405060708090a0b0c0d0e0f00112"),
     ];

@@ -31,6 +31,8 @@ export type CurveId =
   | "mnt6-159"
   | "ss-384"
   | "bn-128"
+  | "mnt4-298"
+  | "bls12-256"
   | "bn254"
   | "bls12-381";
 
@@ -84,7 +86,7 @@ export interface WeierstrassBigIntParams {
   h2cMap: "sswu" | "svdw" | "bls12-381-g1";
 }
 
-/** All 34 curves (20 non-pairing + 14 Pairing-friendly; 29 main-ladder + 5 auxiliary), ordered by ascending difficulty within each track. */
+/** All 36 curves (20 non-pairing + 16 Pairing-friendly; 31 main-ladder + 5 auxiliary), ordered by ascending difficulty within each track. */
 export const ALL_CURVES: readonly CurveMetadata[] = [
   {
     id: "ecdlp-36",
@@ -437,7 +439,7 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     webcryptoNative: true,
     usageNote: "Maximum-margin NIST Mersenne prime (p = 2⁵²¹ - 1), high-assurance PKI",
   },
-  // Pairing-friendly parallel track (14 curves: 12 above Production Use Line + 2 canaries; 11 main-ladder + 3 auxiliary)
+  // Pairing-friendly parallel track (16 curves: 14 above Production Use Line + 2 canaries; 13 main-ladder + 3 auxiliary)
   {
     id: "ss-36",
     displayName: "SS-36",
@@ -699,6 +701,50 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "Barreto-Naehrig k=12 · 1,536-bit target field",
   },
   {
+    id: "mnt4-298",
+    displayName: "MNT4-298",
+    alias: "Retired libsnark / ark-mnt4-298 (k=4)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    startDate: "2026-12-10",
+    bits: 298,
+    effectiveSecurityBits: 75,
+    coordBytes: 38,
+    sigBytes: 76,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁷⁵ NFS",
+    embeddingDegree: 4,
+    fieldBits: 298,
+    targetFieldBits: 1192,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Retired libsnark recursive-SNARK curve (BCTV14) · 1,192-bit GF(p⁴)",
+  },
+  {
+    id: "bls12-256",
+    displayName: "BLS12-256",
+    alias: "Mini-BLS12 k=12 (x = 0x77a11f9b687)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    startDate: "2026-12-10",
+    bits: 172,
+    effectiveSecurityBits: 85,
+    coordBytes: 32,
+    sigBytes: 44,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁸⁵ ops",
+    embeddingDegree: 12,
+    fieldBits: 256,
+    targetFieldBits: 3070,
+    limitingFront: "G1",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Barreto-Lynn-Scott k=12 · 3,070-bit target field",
+  },
+  {
     id: "bn254",
     displayName: "BN254",
     alias: "alt_bn128 (EIP-196/197)",
@@ -898,6 +944,8 @@ export type BigIntWeierstrassCurveId =
   | "mnt6-159"
   | "ss-384"
   | "bn-128"
+  | "mnt4-298"
+  | "bls12-256"
   | "bn254"
   | "bls12-381";
 
@@ -1259,6 +1307,37 @@ export const SMALL_AND_112_PARAMS: Record<
     h: 1n,
     gx: 1n,
     gy: 2n,
+    h2cMap: "svdw",
+  },
+  // Canonical retired libsnark / ark-mnt4-298 pairing-friendly cycle curve (Ben-Sasson et al. 2014, k=4)
+  "mnt4-298": {
+    id: "mnt4-298",
+    bits: 298,
+    coordBytes: 38,
+    scalarBytes: 38,
+    p: 0x3bcf7bcd473a266249da7b0548ecaeec9635d1330ea41a9e35e51200e12c90cd65a71660001n,
+    a: 2n,
+    b: 0x3545a27639415585ea4d523234fc3edd2a2070a085c7b980f4e9cd21a515d4b0ef528ec0fd5n,
+    n: 0x3bcf7bcd473a266249da7b0548ecaeec9635cf44194fb494c07925d6ad3bb4334a400000001n,
+    h: 1n,
+    gx: 0x7a2caf82a1ba85213fe6ca3875aee86aba8f73d69060c4079492b948dea216b5b9c8d2af46n,
+    gy: 0x2db619461cc82672f7f159fec2e89d0148dcc9862d36778c1afd96a71e29cba48e710a48ab2n,
+    h2cMap: "sswu",
+  },
+  // Barreto-Lynn-Scott k=12 stepping stone (y^2 = x^3 + 4, SHA-256 NUMS seed x = 0x77a11f9b687,
+  // 256-bit p = 3 mod 4, 172-bit prime r = x^4 - x^2 + 1, cofactor h = (x-1)^2/3, G1 = [h](6, y_min))
+  "bls12-256": {
+    id: "bls12-256",
+    bits: 172,
+    coordBytes: 32,
+    scalarBytes: 22,
+    p: 0xe37b46f4f7d348d1dd4c71fc5b0f54ed7e62ce5f08bf6aa9341bb2dbc44ee2d3n,
+    a: 0n,
+    b: 4n,
+    n: 0xc3527c06dcef95cfe3619d6fd4794b9933905316431n,
+    h: 0x12a2659915788374ef9a0cn,
+    gx: 0x64d3dc3ead5f79cc6e02e79c06fe658eb4b85e0c0f5c2f1f30fbd76d542e14cen,
+    gy: 0x9fd73484e8bbd18651dd896f06524e38b2a47de4d204f59a6788592cc394eb0cn,
     h2cMap: "svdw",
   },
   bn254: {
@@ -1659,6 +1738,24 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     map: "SVDW",
     L: 32,
     zSigned: 1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "mnt4-298": {
+    suiteId: "MNT4298G1_XMD:SHA-256_SSWU_RO_",
+    dst: "ECDLP.LIVE-V1-with-MNT4298G1_XMD:SHA-256_SSWU_RO_",
+    hash: "SHA-256",
+    map: "SSWU",
+    L: 54,
+    zSigned: 31,
+    rfcSection: "RFC 9380 §6.6.2",
+  },
+  "bls12-256": {
+    suiteId: "BLS12256G1_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-BLS12256G1_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 48,
+    zSigned: -3,
     rfcSection: "RFC 9380 §6.6.1",
   },
   bn254: {

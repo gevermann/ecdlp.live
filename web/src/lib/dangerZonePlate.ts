@@ -450,6 +450,8 @@ const PAIRING_CURVES: readonly CurveCatalogItem[] = [
   { id: "mnt6-159", label: "MNT6-159", compact: "MNT6-159", bits: 58, tone: "cinnabar", seg: "A" },
   { id: "ss-384", label: "SS-384", compact: "SS-384", bits: 60, tone: "carmine", seg: "A" },
   { id: "bn-128", label: "BN-128", compact: "BN-128", bits: 64, tone: "garnet", seg: "A" },
+  { id: "mnt4-298", label: "MNT4-298", compact: "MNT4-298", bits: 75, tone: "rose", seg: "A" },
+  { id: "bls12-256", label: "BLS12-256", compact: "BLS12-256", bits: 85, tone: "burgundy", seg: "A" },
   { id: "bn254", label: "BN254", compact: "BN254", bits: 100, tone: "burgundy", seg: "A" },
   { id: "bls12-381", label: "BLS12-381", compact: "BLS12-381", bits: 124, tone: "plum", seg: "B" },
 ];
@@ -1330,7 +1332,7 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   const break1Y = yRef(break1X);
   const break2X = SEG_C ? (SEG_B.x1 + SEG_C.x0) / 2 : null;
   const break2Y = break2X !== null ? yRef(break2X) : null;
-  const prodLineX = xOf(isPairing ? 82 : 119);
+  const prodLineX = xOf(isPairing ? 93 : 119);
 
   const coneSpan = Math.max(1, xEnd - padL);
   const CONE_HALF_START = Math.max(13, plotH * 0.075);
@@ -1453,13 +1455,11 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   // Illustrative diamond label clamped strictly inside the hatched zone, left of squiggle #1
   const hypLabel = isPairing ? "exTNFS break" : "Sub-generic break";
   const hypW = estimateLabelWidth(hypLabel, hypFont, true);
-  let hypLblX = isPairing ? pHyp1[0] - hypW * 0.55 : pHyp1[0] - hypW * 0.3;
-  const hypMaxR = break1X - Math.round(8 * k);
-  const hypMinL = isPairing
-    ? Math.max(prodLineX + Math.round(6 * k), xDangerBase + Math.round(6 * k))
-    : Math.max(padL + Math.round(8 * k), xDangerBase + Math.round(6 * k));
-  if (hypLblX + hypW > hypMaxR) hypLblX = hypMaxR - hypW;
+  let hypLblX = isPairing ? pHyp1[0] - hypW * 0.72 : pHyp1[0] - hypW * 0.3;
+  const hypMaxR = break1X - Math.round(9 * k);
+  const hypMinL = Math.max(padL + Math.round(8 * k), xDangerBase + Math.round(6 * k));
   if (hypLblX < hypMinL) hypLblX = hypMinL;
+  if (hypLblX + hypW > hypMaxR) hypLblX = hypMaxR - hypW;
   const hypLblY = Math.min(baseY - Math.round(6 * k), pHyp1[1] + Math.round(18 * k));
 
   // Prominent Danger Zone watermark inside the rightmost hatched segment
@@ -2537,7 +2537,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   const break1Y = yRef(break1X);
   const break2X = SEG_C ? (SEG_B.x1 + SEG_C.x0) / 2 : null;
   const break2Y = break2X !== null ? yRef(break2X) : null;
-  const prodLineX = xOf(isPairing ? 82 : 119);
+  const prodLineX = xOf(isPairing ? 93 : 119);
 
   // Smooth linear narrowing cone proportional to plotH
   const coneSpan = Math.max(1, xEnd - padL);
@@ -2664,7 +2664,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   });
 
   const anchorBits = isPairing
-    ? [34, 42, 49, 52, 64, 100, 124]
+    ? [34, 42, 49, 52, 64, 75, 85, 100, 124]
     : [40, 48, 56, 80, 96, 128, 192, 223, 261];
   const rawXTicks = activeCurves
     .map((c) => ({
@@ -2984,6 +2984,8 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
           u.id === "mnt4-126" ||
           u.id === "cp3-240" ||
           u.id === "ss-384" ||
+          u.id === "mnt4-298" ||
+          u.id === "bls12-256" ||
           u.id === "bn254" ||
           u.id === "bls12-381";
       } else {

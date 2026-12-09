@@ -508,7 +508,7 @@ export function HallOfFameScalingChart({
   const effectiveBasis: TimeBasis = basis === "compute" && hasComputeData ? "compute" : "elapsed";
 
   // Build solved curve records (filled bubbles) + grouped unbroken projections (hollow rings across all segments)
-  const { plotted, unbrokenClusters, hasFourQ, hasHighMarginPrime } = useMemo(() => {
+  const { plotted, unbrokenClusters, hasFourQ, hasHighMarginPrime, hasHighSteppingPairing } = useMemo(() => {
     const solvedItems: PlottedCurve[] = [];
 
     for (const meta of trackCurves) {
@@ -600,6 +600,7 @@ export function HallOfFameScalingChart({
       unbrokenClusters: clusters,
       hasFourQ: trackCurves.some((c) => c.id === "fourq"),
       hasHighMarginPrime: trackCurves.some((c) => c.effectiveSecurityBits >= 220),
+      hasHighSteppingPairing: trackCurves.some((c) => c.id === "bls12-256"),
     };
   }, [trackCurves, recordsById, effectiveBasis, isPairing]);
 
@@ -637,7 +638,7 @@ export function HallOfFameScalingChart({
         ? { b0: 178, b1: 274, x0: 722, x1: w - padR }
         : { b0: 174, b1: 214, x0: 772, x1: w - padR },
     yMinLog: isPairing ? Y_MIN_LOG_PAIRING : Y_MIN_LOG_PRIME,
-    prodLineBits: isPairing ? 82 : hasFourQ ? 119 : 122,
+    prodLineBits: isPairing ? (hasHighSteppingPairing ? 93 : 82) : hasFourQ ? 119 : 122,
     prodLineSeg: isPairing ? "A" : "B",
     coneHalfStart: 27,
     coneHalfEnd: 6.5,
@@ -682,6 +683,8 @@ export function HallOfFameScalingChart({
         c.id === "ed448" ||
         c.id === "p521" ||
         c.id === "bn-128" ||
+        c.id === "mnt4-298" ||
+        c.id === "bls12-256" ||
         c.id === "bn254" ||
         c.id === "bls12-381";
       const prev = map.get(c.effectiveSecurityBits);
@@ -844,7 +847,7 @@ export function HallOfFameScalingChart({
         ? { b0: 178, b1: 274, x0: 270, x1: mw - mPadR }
         : { b0: 174, b1: 214, x0: 288, x1: mw - mPadR },
     yMinLog: isPairing ? Y_MIN_LOG_PAIRING : Y_MIN_LOG_PRIME,
-    prodLineBits: isPairing ? 82 : hasFourQ ? 119 : 122,
+    prodLineBits: isPairing ? (hasHighSteppingPairing ? 93 : 82) : hasFourQ ? 119 : 122,
     prodLineSeg: isPairing ? "A" : "B",
     coneHalfStart: 19,
     coneHalfEnd: 4.8,
