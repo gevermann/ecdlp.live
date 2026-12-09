@@ -16,6 +16,7 @@ import {
   buildSubmissionTemplateVars,
   DAILY_DROP_MILESTONE_TEMPLATES,
   DAILY_DROP_STANDARD_TEMPLATES,
+  formatXHandleMention,
   isMilestoneChallengeNumber,
   selectSubmissionTemplatePool,
   UPCOMING_10M_TEMPLATES,
@@ -1151,10 +1152,11 @@ export function composeSpecialKeyBreachTweet(
   const meta = getCurveMeta(spec.curveId);
   const origin = publicOrigin.replace(/\/+$/, "");
   const keyUrl = `${origin}/vault/${spec.slug}`;
+  const mention = formatXHandleMention(input.handle);
   const candidates = [
-    `Canary alert: ${input.handle} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. ${spec.breachInterpretation} Verify offline: ${keyUrl}`,
-    `Canary alert: ${input.handle} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. Proof #${input.proofId}: ${keyUrl}`,
-    `Canary alert: validated ${meta.displayName} signature recorded for ${spec.name} (${input.handle}). ${keyUrl}`,
+    `Canary alert: ${mention} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. ${spec.breachInterpretation} Verify offline: ${keyUrl}`,
+    `Canary alert: ${mention} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. Proof #${input.proofId}: ${keyUrl}`,
+    `Canary alert: validated ${meta.displayName} signature recorded for ${spec.name} (${mention}). ${keyUrl}`,
   ];
   return fitTweetCandidates(candidates);
 }

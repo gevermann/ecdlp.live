@@ -27,6 +27,7 @@ import {
   challengeNumberForDate,
   classifySubmissionForX,
   composeDailyDropTweet,
+  composeSpecialKeyBreachTweet,
   composeSubmissionTweet,
   composeUpcomingChallengeDraft,
   composeUpcomingReminderTweet,
@@ -57,6 +58,7 @@ import {
   DAILY_FIRST_MODERATE_TEMPLATES,
   FIRST_EVER_BENCHMARK_TEMPLATES,
   FIRST_EVER_GENERAL_TEMPLATES,
+  formatXHandleMention,
   RECORD_BENCHMARK_CURVE_TEMPLATES,
   RECORD_BIG_LEAP_TEMPLATES,
   RECORD_PHOTO_FINISH_TEMPLATES,
@@ -887,6 +889,10 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       proofUrl: "https://ecdlp.live/proof/999999",
     });
 
+    expect(formatXHandleMention("Hatted_Magi")).toBe("@Hatted_Magi");
+    expect(formatXHandleMention("@Hatted_Magi")).toBe("@Hatted_Magi");
+    expect(formatXHandleMention("@@Hatted_Magi")).toBe("@Hatted_Magi");
+
     for (const b of [
       ...FIRST_EVER_BENCHMARK_TEMPLATES,
       ...FIRST_EVER_GENERAL_TEMPLATES,
@@ -898,7 +904,13 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       ...DAILY_FIRST_MODERATE_TEMPLATES,
       ...DAILY_FIRST_MARATHON_TEMPLATES,
     ]) {
-      checkCandidates(b(historicVars));
+      const cands = b(historicVars);
+      checkCandidates(cands);
+      for (const c of cands) {
+        expect(c).toContain("@cryptographic_marathoner");
+        expect(c).not.toContain("@@");
+        expect(c.startsWith("@"), `tweet must not start with @ (X reply suppression): ${c}`).toBe(false);
+      }
     }
 
     const breachVars = buildSubmissionTemplateVars({
@@ -914,8 +926,22 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       proofUrl: "https://ecdlp.live/proof/1000000",
     });
     for (const b of CANARY_BREACH_TEMPLATES) {
-      checkCandidates(b(breachVars));
+      const cands = b(breachVars);
+      checkCandidates(cands);
+      for (const c of cands) {
+        expect(c).toContain("@quantum_canary_tester");
+        expect(c).not.toContain("@@");
+        expect(c.startsWith("@")).toBe(false);
+      }
     }
+
+    const specialTweet = composeSpecialKeyBreachTweet(
+      { slug: "satoshi-genesis", handle: "vault_breaker", proofId: 7 },
+      "https://ecdlp.live"
+    );
+    expect(specialTweet).toContain("@vault_breaker");
+    expect(specialTweet).not.toContain("@@");
+    expect(specialTweet.startsWith("@")).toBe(false);
 
     // Verify historical comparison appears automatically for ECCp-109, secp112r1, and massive speedup on SS-256
     const eccp109First = composeSubmissionTweet(
@@ -938,6 +964,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       "https://ecdlp.live",
       { currentUtcDate: "2026-12-08" }
     );
+    expect(eccp109First).toContain("@cluster_alice");
+    expect(eccp109First.startsWith("@")).toBe(false);
     expect(eccp109First).toMatch(/549 days|10,000 PCs/);
 
     const secp112First = composeSubmissionTweet(
@@ -982,6 +1010,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       "https://ecdlp.live",
       { currentUtcDate: "2026-12-08" }
     );
+    expect(ss256Leap).toContain("@Hatted_Magi");
+    expect(ss256Leap.startsWith("@")).toBe(false);
     expect(ss256Leap).toContain("189x");
 
     // Milestone Challenge #50 triggers a distinct milestone template
