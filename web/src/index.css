@@ -685,11 +685,6 @@ textarea {
 .finch-perched {
   transform-origin: 56% 87%;
   animation: finch-perch-sway 10.6s cubic-bezier(0.23, 1, 0.32, 1) infinite;
-  transition: transform 240ms var(--ease-out);
-}
-
-.finch-perched-alert {
-  transform: rotate(-3.2deg) translateY(-1px);
 }
 
 /* Tapered Production Use Line gallery wire: peak opacity follows the finch's talons across breakpoints */
@@ -770,8 +765,7 @@ textarea {
     opacity: 1 !important;
   }
 
-  .finch-perched,
-  .finch-perched-alert {
+  .finch-perched {
     animation: none !important;
     transform: none !important;
   }
