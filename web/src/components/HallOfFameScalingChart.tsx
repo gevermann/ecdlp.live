@@ -166,9 +166,10 @@ interface CollinearChartGeometry {
   prodLineX: number;
 }
 
-const MIN_CHART_BITS = 40;
-const Y_MIN_LOG = -1.5;
-const B_REF_BASE = (Y_MIN_LOG + Math.log10(RATE_REF_OPS_PER_SEC)) / LOG10_2;
+const MIN_PRIME_CHART_BITS = 40;
+const MIN_PAIRING_CHART_BITS = 34;
+const Y_MIN_LOG_PRIME = -1.5;
+const Y_MIN_LOG_PAIRING = -3.2;
 
 /**
  * Builds a geometrically collinear piecewise log-log frame where every window
@@ -186,6 +187,7 @@ function buildCollinearGeometry(cfg: {
   segA: SegRange;
   segB: SegRange;
   segC: SegRange | null;
+  yMinLog: number;
   prodLineBits: number;
   prodLineSeg: "A" | "B";
   coneHalfStart: number;
@@ -202,6 +204,7 @@ function buildCollinearGeometry(cfg: {
     segA,
     segB,
     segC,
+    yMinLog,
     prodLineBits,
     prodLineSeg,
     coneHalfStart,
@@ -216,7 +219,8 @@ function buildCollinearGeometry(cfg: {
   const sC = segC ? (segC.x1 - segC.x0) / (segC.b1 - segC.b0) : 0;
 
   // Universal straight-line slope M (px up per px right) shared across ALL windows
-  const xRefBase = segA.x0 + sA * (B_REF_BASE - segA.b0);
+  const bRefBase = (yMinLog + Math.log10(RATE_REF_OPS_PER_SEC)) / LOG10_2;
+  const xRefBase = segA.x0 + sA * (bRefBase - segA.b0);
   const slope = (baseY - (padT + topInset)) / (xEnd - xRefBase);
 
   const yRef = (x: number): number => baseY - slope * (x - xRefBase);
@@ -477,12 +481,14 @@ export function HallOfFameScalingChart({
   const isPairing = track === "pairing";
   const today = utcDate ?? todayUtcDate();
   const includeScheduled = isStagingEnvironment();
+  const minChartBits = isPairing ? MIN_PAIRING_CHART_BITS : MIN_PRIME_CHART_BITS;
+
   const trackCurves = useMemo(() => {
     const all = isPairing
       ? getActivePairingCurves(today, includeScheduled)
       : getActivePrimeCurves(today, includeScheduled);
-    return all.filter((c) => c.effectiveSecurityBits >= MIN_CHART_BITS);
-  }, [isPairing, today, includeScheduled]);
+    return all.filter((c) => c.effectiveSecurityBits >= minChartBits);
+  }, [isPairing, today, includeScheduled, minChartBits]);
 
   const hasComputeData = useMemo(() => {
     for (const meta of trackCurves) {
@@ -527,7 +533,7 @@ export function HallOfFameScalingChart({
       const best = timed[0];
       const bits = meta.effectiveSecurityBits;
       const expFastLog = expectedLogSec(bits, RATE_FAST_OPS_PER_SEC);
-      const isOutlier = bits >= 40 && Math.log10(Math.max(best.sec, 1e-4)) < expFastLog - Math.log10(50);
+      const isOutlier = bits >= minChartBits && Math.log10(Math.max(best.sec, 1e-4)) < expFastLog - Math.log10(50);
 
       solvedItems.push({
         curveId: meta.id,
@@ -616,7 +622,7 @@ export function HallOfFameScalingChart({
     padT,
     padB,
     segA: isPairing
-      ? { b0: 36, b1: 106, x0: padL, x1: 734 }
+      ? { b0: 30, b1: 106, x0: padL, x1: 734 }
       : hasHighMarginPrime
         ? { b0: 36, b1: 103, x0: padL, x1: 560 }
         : { b0: 36, b1: 103, x0: padL, x1: 604 },
@@ -630,6 +636,7 @@ export function HallOfFameScalingChart({
       : hasHighMarginPrime
         ? { b0: 178, b1: 274, x0: 722, x1: w - padR }
         : { b0: 174, b1: 214, x0: 772, x1: w - padR },
+    yMinLog: isPairing ? Y_MIN_LOG_PAIRING : Y_MIN_LOG_PRIME,
     prodLineBits: isPairing ? 82 : hasFourQ ? 119 : 122,
     prodLineSeg: isPairing ? "A" : "B",
     coneHalfStart: 27,
@@ -822,7 +829,7 @@ export function HallOfFameScalingChart({
     padT: mPadT,
     padB: mPadB,
     segA: isPairing
-      ? { b0: 36, b1: 106, x0: mPadL, x1: 264 }
+      ? { b0: 30, b1: 106, x0: mPadL, x1: 264 }
       : hasHighMarginPrime
         ? { b0: 36, b1: 103, x0: mPadL, x1: 206 }
         : { b0: 36, b1: 103, x0: mPadL, x1: 220 },
@@ -836,6 +843,7 @@ export function HallOfFameScalingChart({
       : hasHighMarginPrime
         ? { b0: 178, b1: 274, x0: 270, x1: mw - mPadR }
         : { b0: 174, b1: 214, x0: 288, x1: mw - mPadR },
+    yMinLog: isPairing ? Y_MIN_LOG_PAIRING : Y_MIN_LOG_PRIME,
     prodLineBits: isPairing ? 82 : hasFourQ ? 119 : 122,
     prodLineSeg: isPairing ? "A" : "B",
     coneHalfStart: 19,
@@ -963,7 +971,7 @@ export function HallOfFameScalingChart({
           </h2>
           <p className="text-xs text-ink-secondary">
             {isPairing
-              ? "Fastest verified breaks (≥2⁴⁰ work) against target-field NFS and rho scaling."
+              ? "Fastest verified breaks from SS-128 (≥2³⁴ work) upward against target-field NFS and rho scaling."
               : "Fastest verified breaks from 80-bit (≥2⁴⁰ ops) upward against Pollard's rho scaling."}
           </p>
         </div>
