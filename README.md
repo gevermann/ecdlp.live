@@ -16,6 +16,14 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · X tracker: **[@ecdlpl
    Handles are cryptographically bound inside the signature (`^[A-Za-z0-9_]{1,15}$`), preventing MITM front-running and allowing multi-place daily leaderboards without leaking $d$. The verifier enforces non-malleable fixed-width P1363 low-$s$ ECDSA (SHA-256 / SHA-384 / SHA-512, plus strict prime-order subgroup checks on cofactor curves), strict RFC 8032 Ed25519 / PureEd448, and strict cofactorless SchnorrQ on `FourQ`, while D1 enforces `UNIQUE(curve_id, round, handle)` against same-handle re-randomization and `UNIQUE(curve_id, round, r/R)` to reject accidental nonce reuse across handles before it can leak $d$. Valid submissions at or above $2^{60}$ effective work, below the Production Use Line, or targeting `/vault` lock their arrival timestamp and enter offline validation (`202 pending_validation`) before publishing.
 4. **In-Browser Pollard's Rho + Tate Pairing MOV Solver + Native Rust CLI:** Click once in the browser to break `ecdlp-36` via Pollard's rho or `ss-36` via a live Tate pairing MOV transfer into $F_{p^2}^*$ in slim Rust/WebAssembly (~136 KB raw), or install `ecdlp-solver` to attack `ecdlp-52`, `ecdlp-64`, `ss-36`, and `ss-52` across all CPU cores.
 
+## Daily scoring
+
+Each curve ranks submissions by **solve time**: the elapsed wall-clock from the beacon’s `00:00:00 UTC`
+round time to the moment a signed submission arrives at the server (`solveMs = receivedAtMs − beaconTimeMs`).
+Arrival is timestamped once the full request body (the signature) has been received, and a submission
+is scored only after its handle-bound signature verifies against that day’s derived target public key
+`Q`. The lowest `solveMs` per curve each UTC day is the day’s record.
+
 ## Architecture
 
 - **`crates/ecdlp-core`**: Pure-Rust 34-curve crypto engine, full IETF RFC 9380 hash-to-curve keygen (`h2c.rs`, `ed448.rs`, `fourq.rs`), canonical non-malleable verifier + RFC 6979/8032/SchnorrQ signers, Crandall-batched negation-map Pollard's rho (`rho.rs`), and supersingular $k=2$ Tate pairing + conjugation-map $G_T$ MOV solver (`mov.rs`).

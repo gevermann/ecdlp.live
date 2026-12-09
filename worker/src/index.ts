@@ -1635,6 +1635,14 @@ export function createApp(options: AppOptions = {}) {
         return c.json({ error: "Invalid JSON payload" }, 400);
       }
 
+      // Fairness: the score clock stops at submission ARRIVAL, captured here once the full request
+      // body (hence the signature) has been read — NOT at handler entry (a client could open the
+      // connection before the beacon and stream the body late to backdate its score) and NOT after
+      // the server’s own beacon fetch (which would charge the server’s variable upstream drand
+      // latency to the competitor). A valid signature proves possession of the beacon-derived Q by
+      // this moment.
+      const receivedAtMs = getNowMs();
+
       if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, "unknown", "bad_payload"));
         return c.json({ error: "Request body must be a JSON object" }, 400);
@@ -1790,7 +1798,21 @@ export function createApp(options: AppOptions = {}) {
 
       // 5. Offline validation quarantine for >=60-bit curves & production canaries
       const verifiedAtMs = getNowMs();
-      const solveMs = Math.max(0, verifiedAtMs - beacon.beaconTimeSec * 1000);
+      const beaconTimeMs = beacon.beaconTimeSec * 1000;
+      // Final guard: a submission whose arrival predates its beacon round time is rejected, never
+      // clamped to a winning 0. The round-level future-round check normally rejects this earlier; this
+      // backstops clock skew and keeps solveMs strictly non-negative without a silent Math.max(0, ...).
+      if (receivedAtMs < beaconTimeMs) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "pre_beacon_arrival"));
+        return c.json(
+          { error: "Submission arrived before the beacon round time" },
+          422
+        );
+      }
+      // Score from arrival (receivedAtMs), not the post-verification wall clock, so the server’s own
+      // beacon-fetch/verify latency is never charged to the competitor. verifiedAtMs stays truthful
+      // (the instant verification completed) for the persisted verified_at_ms column and the receipt.
+      const solveMs = receivedAtMs - beaconTimeMs;
       const telemetry = extractSubmitterTelemetry(c.req.raw);
 
       if (requiresOfflineValidation(curveRaw)) {

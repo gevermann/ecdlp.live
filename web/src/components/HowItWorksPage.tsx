@@ -923,6 +923,20 @@ curl -sS -X POST https://ecdlp.live/api/submissions \\
                 </pre>
               </div>
             </div>
+
+            <p className="max-w-[68ch] text-[13.5px] leading-[1.68] text-ink-body">
+              <span className="font-editorial italic text-ink-secondary">Scoring.</span> A
+              submission’s <code className="font-mono text-[12px] text-ink">solveMs</code> is the
+              elapsed time from the beacon’s{" "}
+              <code className="font-mono text-[12px] text-ink">00:00:00 UTC</code> round time to the
+              moment the signed submission arrives at the server (
+              <code className="font-mono text-[12px] text-ink">solveMs = receivedAtMs − beaconTimeMs</code>).
+              Arrival is timestamped once the full request body (the signature) has been received, and
+              a submission is scored only after that signature verifies against the day’s derived{" "}
+              <code className="font-mono text-[12px] text-ink">Q</code>. The lowest{" "}
+              <code className="font-mono text-[12px] text-ink">solveMs</code> per curve each UTC day
+              is that day’s record.
+            </p>
           </section>
 
           {/* Clause 3: Deterministic NUMS Public Key Derivation */}
