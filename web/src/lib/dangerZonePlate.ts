@@ -18,13 +18,17 @@ export type DangerZoneArchetype =
   | "compact-chat"
   | "square"
   | "portrait"
-  | "vertical";
+  | "vertical"
+  | "mobile-chat"
+  | "mobile-square"
+  | "mobile-portrait"
+  | "mobile-phone";
 
 export interface DangerZonePreset {
   id: string;
   name: string;
   shortName: string;
-  group: "Slides & Stage" | "Twitter / X & Social" | "Messages & Mobile";
+  group: "Small Screen & Messages" | "Twitter / X & Social" | "Large Slides & Stage";
   aspect: string;
   venue: string;
   width: number;
@@ -282,40 +286,52 @@ export const DANGER_ZONE_THEMES: Record<DangerZoneThemeId, ThemePalette> = {
 
 export const DANGER_ZONE_PRESETS: readonly DangerZonePreset[] = [
   {
-    id: "slide-16x9",
-    name: "Conference Slide (16:9 · 4K)",
-    shortName: "Conference Slide · 16:9 (4K)",
-    group: "Slides & Stage",
-    aspect: "16:9",
-    venue: "Keynote, PowerPoint, Google Slides, conference projectors",
-    width: 1920,
-    height: 1080,
-    scale: 2,
-    archetype: "stage-wide",
-  },
-  {
-    id: "slide-4x3",
-    name: "Academic Slide / Paper Plate (4:3)",
-    shortName: "Academic / Beamer · 4:3",
-    group: "Slides & Stage",
+    id: "mobile-chat-4x3",
+    name: "Phone Chat Bubble (4:3 · Small Screen)",
+    shortName: "Chat Bubble · 4:3 (Small Screen)",
+    group: "Small Screen & Messages",
     aspect: "4:3",
-    venue: "LaTeX Beamer, university lectures, technical reports, PDF figures",
-    width: 1440,
-    height: 1080,
-    scale: 2,
-    archetype: "stage-tall",
+    venue: "iMessage, Signal, WhatsApp, Slack & Discord bubbles (readable unexpanded)",
+    width: 440,
+    height: 330,
+    scale: 3,
+    archetype: "mobile-chat",
   },
   {
-    id: "banner-21x9",
-    name: "Ultrawide Banner / Stage Hero (21:9)",
-    shortName: "Ultrawide Banner · 21:9",
-    group: "Slides & Stage",
-    aspect: "21:9",
-    venue: "Ultrawide stage screens, newsletter heroes, GitHub README headers",
-    width: 1680,
-    height: 720,
-    scale: 2,
-    archetype: "panoramic",
+    id: "mobile-square-1x1",
+    name: "Phone Square (1:1 · Small Screen)",
+    shortName: "Phone Square · 1:1 (Small Screen)",
+    group: "Small Screen & Messages",
+    aspect: "1:1",
+    venue: "Messages, mobile X / Bluesky, Discord & Telegram",
+    width: 420,
+    height: 420,
+    scale: 3,
+    archetype: "mobile-square",
+  },
+  {
+    id: "mobile-card-4x5",
+    name: "Phone Portrait Card (4:5 · Small Screen)",
+    shortName: "Phone Portrait · 4:5 (Small Screen)",
+    group: "Small Screen & Messages",
+    aspect: "4:5",
+    venue: "Phone-native iMessage, WhatsApp, Signal & mobile X portrait",
+    width: 420,
+    height: 525,
+    scale: 3,
+    archetype: "mobile-portrait",
+  },
+  {
+    id: "mobile-phone-9x16",
+    name: "Full-Screen Phone Poster (9:16 · Small Screen)",
+    shortName: "Full-Screen Phone · 9:16 (Small Screen)",
+    group: "Small Screen & Messages",
+    aspect: "9:16",
+    venue: "Full-screen phone view, vertical stories & mobile saves",
+    width: 400,
+    height: 712,
+    scale: 3,
+    archetype: "mobile-phone",
   },
   {
     id: "twitter-16x9",
@@ -343,51 +359,51 @@ export const DANGER_ZONE_PRESETS: readonly DangerZonePreset[] = [
   },
   {
     id: "square-1x1",
-    name: "Square Feed / Messages (1:1)",
-    shortName: "Square Feed · 1:1",
+    name: "High-Detail Square Plate (1:1)",
+    shortName: "High-Detail Square · 1:1",
     group: "Twitter / X & Social",
     aspect: "1:1",
-    venue: "iMessage, Signal, WhatsApp, X carousels, Instagram & LinkedIn",
+    venue: "Desktop X carousels, LinkedIn, Instagram & print handouts",
     width: 1080,
     height: 1080,
     scale: 2,
     archetype: "square",
   },
   {
-    id: "messages-3x2",
-    name: "Compact Chat / Inline Message (3:2)",
-    shortName: "Compact Chat · 3:2",
-    group: "Messages & Mobile",
-    aspect: "3:2",
-    venue: "Slack, Discord, Signal, iMessage & email inline previews",
-    width: 960,
-    height: 640,
+    id: "slide-16x9",
+    name: "Conference Slide (16:9 · 4K)",
+    shortName: "Conference Slide · 16:9 (4K)",
+    group: "Large Slides & Stage",
+    aspect: "16:9",
+    venue: "Keynote, PowerPoint, Google Slides, conference projectors",
+    width: 1920,
+    height: 1080,
     scale: 2,
-    archetype: "compact-chat",
+    archetype: "stage-wide",
   },
   {
-    id: "messages-4x5",
-    name: "Mobile Portrait / Messages (4:5)",
-    shortName: "Mobile Portrait · 4:5",
-    group: "Messages & Mobile",
-    aspect: "4:5",
-    venue: "Phone-native iMessage, WhatsApp, Signal & portrait social feeds",
-    width: 1080,
-    height: 1350,
+    id: "slide-4x3",
+    name: "Academic Slide / Paper Plate (4:3)",
+    shortName: "Academic / Beamer · 4:3",
+    group: "Large Slides & Stage",
+    aspect: "4:3",
+    venue: "LaTeX Beamer, university lectures, technical reports, PDF figures",
+    width: 1440,
+    height: 1080,
     scale: 2,
-    archetype: "portrait",
+    archetype: "stage-tall",
   },
   {
-    id: "story-9x16",
-    name: "Full-Screen Phone / Vertical Poster (9:16)",
-    shortName: "Full-Screen Phone · 9:16",
-    group: "Messages & Mobile",
-    aspect: "9:16",
-    venue: "Full-height mobile screen shares, vertical stories & phone posters",
-    width: 720,
-    height: 1280,
+    id: "banner-21x9",
+    name: "Ultrawide Banner / Stage Hero (21:9)",
+    shortName: "Ultrawide Banner · 21:9",
+    group: "Large Slides & Stage",
+    aspect: "21:9",
+    venue: "Ultrawide stage screens, newsletter heroes, GitHub README headers",
+    width: 1680,
+    height: 720,
     scale: 2,
-    archetype: "vertical",
+    archetype: "panoramic",
   },
 ];
 
@@ -486,6 +502,12 @@ const LIVE_BULBS = [
 
 export function inferDangerZoneArchetype(width: number, height: number): DangerZoneArchetype {
   const ratio = width / height;
+  if (width <= 540) {
+    if (ratio >= 1.15) return "mobile-chat";
+    if (ratio >= 0.92) return "mobile-square";
+    if (ratio >= 0.7) return "mobile-portrait";
+    return "mobile-phone";
+  }
   if (ratio >= 2.15) return "panoramic";
   if (ratio >= 1.82) return "social-og";
   if (ratio >= 1.62) return width >= 1500 ? "stage-wide" : "social-wide";
@@ -1025,9 +1047,16 @@ function smallAxisSquiggleY(xAxis: number, yCenter: number, theme: ThemePalette,
 }
 
 /**
- * Generates a 100% self-contained, venue-tailored vector SVG plate for Prime or Pairing-friendly tracks.
+ * Dedicated phone-native small-screen SVG renderer (400-440px logical width @ 3x Retina).
+ *
+ * Designed specifically for small screens (iMessage/Signal/WhatsApp bubbles, Slack previews,
+ * mobile social feeds, and full-screen phones) where every label, tick, and takeaway must be
+ * immediately readable at ~320-390px physical width without pinch-zooming:
+ * - True phone-scale typography (20-26px headline, 11-13px labels & ticks, 12-16px callout)
+ * - Plots all curves along the collinear cone while labeling only 5-6 iconic security landmarks
+ * - Streamlined 5-6 anchor axis ticks, bolder strokes, zero overlapping text
  */
-export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): string {
+function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   const {
     track,
     preset,
@@ -1046,7 +1075,842 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   const theme = DANGER_ZONE_THEMES[themeId];
   const W = preset.width;
   const H = preset.height;
-  const arch = preset.archetype;
+  const arch = preset.archetype as "mobile-chat" | "mobile-square" | "mobile-portrait" | "mobile-phone";
+  const idPrefix = `dz-${track}-${preset.id}-${themeId}-`;
+
+  const isChat = arch === "mobile-chat";
+  const isSquare = arch === "mobile-square";
+  const isPortrait = arch === "mobile-portrait";
+  const isPhone = arch === "mobile-phone";
+  const hasTopBar = isPortrait || isPhone;
+  const hasCallout = isPortrait || isPhone;
+
+  const k = Math.max(0.85, Math.min(1.25, W / (isChat ? 440 : isPhone ? 400 : 420)));
+
+  const padX = Math.round((isChat ? 16 : 18) * k);
+  const padTop = Math.round((isChat ? 13 : isSquare ? 16 : isPortrait ? 18 : 22) * k);
+  const padBot = Math.round((isChat ? 10 : isSquare ? 13 : isPortrait ? 14 : 18) * k);
+  const innerW = W - padX * 2;
+
+  const titleSize = +((isChat ? 20 : isSquare ? 22 : isPortrait ? 23.5 : isPairing ? 25.5 : 23.2) * k).toFixed(1);
+  const subSize = +((isChat ? 10.8 : isSquare ? 11.6 : isPortrait ? 12 : 12.6) * k).toFixed(1);
+  const wordmarkH = +((isChat ? 14.5 : isSquare ? 15.5 : isPortrait ? 16 : 17) * k).toFixed(1);
+  const wordmarkW = (1134 / 196) * wordmarkH;
+  const axisFont = +((isChat ? 10.2 : isSquare ? 10.8 : 11.2) * k).toFixed(1);
+  const axisTitleFont = +((isChat ? 10.2 : 11) * k).toFixed(1);
+  const labelFont = +((isChat ? 11 : isSquare ? 11.4 : 11.8) * k).toFixed(1);
+  const dotR = +((isChat ? 4.4 : 4.8) * k).toFixed(1);
+  const hollowR = +((isChat ? 3.7 : 4.1) * k).toFixed(1);
+  const bandFont = +((isChat ? 11.4 : isSquare ? 12.2 : 12.6) * k).toFixed(1);
+  const prodFont = +((isChat ? 10.8 : 11.6) * k).toFixed(1);
+  const hypFont = +((isChat ? 10.4 : 11.2) * k).toFixed(1);
+  const wmFont = +((isChat ? 13.5 : isSquare ? 14.5 : 15) * k).toFixed(1);
+  const legendFont = +((isChat ? 10.2 : isSquare ? 10.6 : 11) * k).toFixed(1);
+
+  const titleText = isChat
+    ? isPairing
+      ? "Pairing Danger Zone"
+      : "ECDLP Danger Zone"
+    : isPairing
+      ? isPhone
+        ? "Pairing-Curve Asymptotic Danger Zone"
+        : "Pairing Asymptotic Danger Zone"
+      : "ECDLP Asymptotic Danger Zone";
+
+  const subtitleText = isChat
+    ? isPairing
+      ? "Hardware shifts up the cone; a red-zone break is asymptotic."
+      : "Hardware shifts up the cone; a red-zone break is asymptotic."
+    : isPairing
+      ? "Hardware shifts vertically in the cone. A break in red signals a sharper exTNFS or quantum attack."
+      : "Hardware shifts vertically in the cone. A break in red signals a new algorithm or quantum attack.";
+
+  const brandTag = isPairing ? `Pairing canary · ${dateLabel}` : `Prime canary · ${dateLabel}`;
+
+  // === 1. PHONE-NATIVE MASTHEAD ===
+  let mastheadSvg = "";
+  let headerRuleY: number;
+
+  if (hasTopBar) {
+    const wm = renderWordmarkSvg(padX, padTop, wordmarkH, theme, idPrefix);
+    mastheadSvg += wm.svg;
+    mastheadSvg += `<text x="${(W - padX).toFixed(1)}" y="${(padTop + wordmarkH * 0.74).toFixed(1)}" text-anchor="end" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(11.4 * k).toFixed(1)}">${escapeXml(brandTag)}</text>`;
+    const barY = padTop + wordmarkH + Math.round(10 * k);
+    mastheadSvg += `<line x1="${padX}" y1="${barY}" x2="${W - padX}" y2="${barY}" stroke="${theme.rule}" stroke-opacity="0.12" stroke-width="1" />`;
+
+    const titleLines =
+      isPhone && isPairing
+        ? ["Pairing-Curve", "Asymptotic Danger Zone"]
+        : wrapTextLines(titleText, innerW, titleSize, true);
+    let curY = barY + Math.round(10 * k) + titleSize * 0.85;
+    for (const line of titleLines) {
+      mastheadSvg += `<text x="${padX}" y="${curY.toFixed(1)}" fill="${theme.ink}" font-family="Newsreader, Georgia, serif" font-size="${titleSize}" font-weight="500" letter-spacing="-0.02em">${escapeXml(line)}</text>`;
+      curY += titleSize * 1.12;
+    }
+    const subLines = wrapTextLines(subtitleText, innerW, subSize, false);
+    curY += Math.round(2 * k);
+    for (const line of subLines) {
+      mastheadSvg += `<text x="${padX}" y="${curY.toFixed(1)}" fill="${theme.inkBody}" font-family="Archivo, sans-serif" font-size="${subSize}">${escapeXml(line)}</text>`;
+      curY += subSize * 1.42;
+    }
+    headerRuleY = curY + Math.round(4 * k);
+    mastheadSvg += `<line x1="${padX}" y1="${headerRuleY.toFixed(1)}" x2="${W - padX}" y2="${headerRuleY.toFixed(1)}" stroke="${theme.rule}" stroke-opacity="0.11" stroke-width="1" />`;
+  } else {
+    // Compact single-header for 4:3 chat bubble & 1:1 phone square
+    const wmX = W - padX - wordmarkW;
+    const wm = renderWordmarkSvg(wmX, padTop + 2, wordmarkH, theme, idPrefix);
+    mastheadSvg += wm.svg;
+    const titleMaxW = innerW - wordmarkW - Math.round(10 * k);
+    const effTitleSize =
+      estimateLabelWidth(titleText, titleSize, true) > titleMaxW
+        ? +(titleSize * Math.max(0.84, titleMaxW / estimateLabelWidth(titleText, titleSize, true))).toFixed(1)
+        : titleSize;
+    const titleY = padTop + effTitleSize * 0.85;
+    mastheadSvg += `<text x="${padX}" y="${titleY.toFixed(1)}" fill="${theme.ink}" font-family="Newsreader, Georgia, serif" font-size="${effTitleSize}" font-weight="500" letter-spacing="-0.02em">${escapeXml(titleText)}</text>`;
+
+    const subLines = wrapTextLines(subtitleText, innerW, subSize, false);
+    let curY = titleY + Math.round((isChat ? 14 : 16) * k);
+    for (const line of subLines) {
+      mastheadSvg += `<text x="${padX}" y="${curY.toFixed(1)}" fill="${theme.inkBody}" font-family="Archivo, sans-serif" font-size="${subSize}">${escapeXml(line)}</text>`;
+      curY += subSize * 1.38;
+    }
+    headerRuleY = curY + Math.round(2 * k);
+    mastheadSvg += `<line x1="${padX}" y1="${headerRuleY.toFixed(1)}" x2="${W - padX}" y2="${headerRuleY.toFixed(1)}" stroke="${theme.rule}" stroke-opacity="0.12" stroke-width="1" />`;
+  }
+
+  // === 2. FOOTER & BELOW-CHART TAKEAWAY RESERVATION ===
+  const footerHeight = isChat
+    ? Math.round(22 * k)
+    : isPhone
+      ? Math.round(52 * k)
+      : Math.round(38 * k);
+  const footerRuleY = H - padBot - footerHeight;
+
+  let calloutH = 0;
+  let calloutY = 0;
+  let readingKeyH = 0;
+  let readingKeyY = 0;
+  const calloutTitleSize = +((isPhone ? 15.8 : 14.8) * k).toFixed(1);
+  const calloutBodySize = +((isPhone ? 12.2 : 11.6) * k).toFixed(1);
+  const calloutNoteSize = +((isPhone ? 11.2 : 10.6) * k).toFixed(1);
+  const calloutTitle = "Danger zone: asymptotic breakthrough";
+  const calloutBody = isPairing
+    ? "A verified break in ≤ 1 yr at ≥ 2⁷⁰ work cannot come from faster hardware alone; it indicates a sharper exTNFS or quantum attack."
+    : "A verified break in ≤ 1 yr at ≥ 2⁷⁰ work cannot come from faster hardware alone; it indicates a sub-generic or quantum attack.";
+  const calloutNote = "Publishing window ≤ 1 yr · far below hardware cone";
+  let calloutBodyLines: string[] = [];
+
+  if (hasCallout) {
+    calloutBodyLines = wrapTextLines(calloutBody, innerW - Math.round(14 * k), calloutBodySize, false);
+    calloutH =
+      Math.round(calloutTitleSize * 1.2) +
+      Math.round(calloutBodyLines.length * calloutBodySize * 1.38) +
+      (isPhone ? Math.round(calloutNoteSize * 1.55) : 0) +
+      Math.round(8 * k);
+    if (isPhone) {
+      readingKeyH = Math.round(76 * k);
+      readingKeyY = footerRuleY - Math.round(14 * k) - readingKeyH;
+      calloutY = readingKeyY - Math.round(16 * k) - calloutH;
+    } else {
+      calloutY = footerRuleY - Math.round(14 * k) - calloutH;
+    }
+  }
+
+  // === 3. CHART FRAME ===
+  const chartTopY = headerRuleY + Math.round((isChat ? 6 : 8) * k);
+  const chartBotY = hasCallout ? calloutY - Math.round(12 * k) : footerRuleY - Math.round(6 * k);
+  const plotPadL = Math.round((isChat ? 42 : 44) * k);
+  const plotPadR = Math.round(10 * k);
+  const plotPadT = Math.round((isChat ? 12 : 15) * k);
+  const plotPadB = Math.round((isChat ? 29 : 34) * k);
+
+  const padL = padX + plotPadL;
+  const xEnd = W - padX - plotPadR;
+  const padT = chartTopY + plotPadT;
+  const baseY = chartBotY - plotPadB;
+  const plotW = xEnd - padL;
+  const plotH = baseY - padT;
+
+  // === 4. CURVES & CURATED LANDMARKS ===
+  const minBits = startBits <= 36 ? 18 : 40;
+  const catalog = isPairing ? PAIRING_CURVES : PRIME_CURVES;
+  const activeCurves = catalog.filter((c) => c.bits >= minBits);
+
+  // Curated landmark IDs labeled on small screens so zero text turns into soup
+  const primeLandmarks = isChat
+    ? new Set(["ecdlp-80", "secp112r1", "p160", "p256", "p521"])
+    : new Set(["ecdlp-80", "secp112r1", "p160", "p192", "p256", "p521"]);
+  const pairingLandmarks = new Set(["ss-192", "ss-256", "bn-128", "bn254", "bls12-381"]);
+  const landmarkIds = isPairing ? pairingLandmarks : primeLandmarks;
+
+  const solvedItems: Array<CurveCatalogItem & { displayLabel: string; accent: string; sec: number; others: number[]; isLandmark: boolean }> = [];
+  const unbrokenItems: Array<CurveCatalogItem & { displayLabel: string; accent: string; isLandmark: boolean }> = [];
+
+  for (const c of activeCurves) {
+    const idsToCheck = c.clusterIds ?? [c.id];
+    let bestSecs: number[] = [];
+    for (const cid of idsToCheck) {
+      const secs = solvedMap.get(cid);
+      if (secs && secs.length > 0) bestSecs = bestSecs.concat(secs);
+    }
+    bestSecs.sort((a, b) => a - b);
+
+    const displayLabel = c.id === "p256" ? "P-256" : c.compact;
+    const accent = theme.tones[c.tone] ?? theme.oxblood;
+    const isLandmark = landmarkIds.has(c.id);
+
+    if (bestSecs.length > 0) {
+      solvedItems.push({ ...c, displayLabel, accent, sec: bestSecs[0], others: bestSecs.slice(1), isLandmark });
+    } else {
+      unbrokenItems.push({ ...c, displayLabel, accent, isLandmark });
+    }
+  }
+
+  // Always promote the current frontier solved curve to a landmark
+  const lastSolved = solvedItems[solvedItems.length - 1];
+  if (lastSolved) lastSolved.isLandmark = true;
+  const frontierId = lastSolved?.id ?? (isPairing ? "ss-256" : "secp112r1");
+
+  // === 5. COLLINEAR STRAIGHT-LINE + NARROWING CONE GEOMETRY ===
+  const Y_MIN_LOG = startBits <= 36 ? -3.35 : -1.5;
+  const B_REF_BASE = (Y_MIN_LOG + Math.log10(RATE_REF)) / LOG10_2;
+  const segAB0 = startBits <= 36 ? 15 : 36;
+
+  const gapPx = Math.max(12, Math.min(18, Math.round(plotW * 0.042)));
+  const SEG_A = isPairing
+    ? { b0: segAB0, b1: 106, x0: padL, x1: padL + Math.round((plotW - gapPx) * 0.74) }
+    : { b0: segAB0, b1: 103, x0: padL, x1: padL + Math.round((plotW - gapPx * 2) * 0.56) };
+  const SEG_B = isPairing
+    ? { b0: 112, b1: 136, x0: SEG_A.x1 + gapPx, x1: xEnd }
+    : {
+        b0: 117,
+        b1: 137,
+        x0: SEG_A.x1 + gapPx,
+        x1: SEG_A.x1 + gapPx + Math.round((plotW - gapPx * 2) * 0.16),
+      };
+  const SEG_C = isPairing
+    ? null
+    : { b0: 178, b1: 274, x0: SEG_B.x1 + gapPx, x1: xEnd };
+
+  const sA = (SEG_A.x1 - SEG_A.x0) / (SEG_A.b1 - SEG_A.b0);
+  const sB = (SEG_B.x1 - SEG_B.x0) / (SEG_B.b1 - SEG_B.b0);
+  const sC = SEG_C ? (SEG_C.x1 - SEG_C.x0) / (SEG_C.b1 - SEG_C.b0) : 0;
+
+  const topInset = Math.max(8, Math.round(plotH * 0.04));
+  const xRefBase = SEG_A.x0 + sA * (B_REF_BASE - SEG_A.b0);
+  const slope = (baseY - (padT + topInset)) / (xEnd - xRefBase);
+  const yRef = (x: number) => baseY - slope * (x - xRefBase);
+
+  const xOf = (bits: number) => {
+    if (bits <= SEG_A.b1) return SEG_A.x0 + (bits - SEG_A.b0) * sA;
+    if (!SEG_C || bits <= SEG_B.b1 + 8) return SEG_B.x0 + (bits - SEG_B.b0) * sB;
+    return SEG_C.x0 + (bits - SEG_C.b0) * sC;
+  };
+
+  const pyA = (slope * sA) / LOG10_2;
+  const pyB = (slope * sB) / LOG10_2;
+  const pyC = SEG_C ? (slope * sC) / LOG10_2 : pyB;
+  const refA0 = expectedLogSec(SEG_A.b0);
+  const refB0 = expectedLogSec(SEG_B.b0);
+  const refC0 = SEG_C ? expectedLogSec(SEG_C.b0) : refB0;
+  const yA0 = yRef(SEG_A.x0);
+  const yB0 = yRef(SEG_B.x0);
+  const yC0 = SEG_C ? yRef(SEG_C.x0) : yB0;
+
+  const yOfLog = (logSec: number, seg: "A" | "B" | "C" = "A") => {
+    if (seg === "A") return yA0 - pyA * (logSec - refA0);
+    if (seg === "B") return yB0 - pyB * (logSec - refB0);
+    return yC0 - pyC * (logSec - refC0);
+  };
+  const yOfSec = (sec: number) => yOfLog(Math.log10(Math.max(sec, 1e-4)), "A");
+
+  const break1X = (SEG_A.x1 + SEG_B.x0) / 2;
+  const break1Y = yRef(break1X);
+  const break2X = SEG_C ? (SEG_B.x1 + SEG_C.x0) / 2 : null;
+  const break2Y = break2X !== null ? yRef(break2X) : null;
+  const prodLineX = xOf(isPairing ? 82 : 119);
+
+  const coneSpan = Math.max(1, xEnd - padL);
+  const CONE_HALF_START = Math.max(13, plotH * 0.075);
+  const CONE_HALF_END = Math.max(4.2, plotH * 0.02);
+  const coneHalfY = (x: number) => {
+    const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
+    return CONE_HALF_START * (1 - t) + CONE_HALF_END * t;
+  };
+
+  const u0 = yRef(padL) - coneHalfY(padL);
+  const u1 = yRef(xEnd) - coneHalfY(xEnd);
+  const l0 = yRef(padL) + coneHalfY(padL);
+  const l1 = yRef(xEnd) + coneHalfY(xEnd);
+  const c0 = yRef(padL);
+  const c1 = yRef(xEnd);
+
+  const conePath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${padL.toFixed(1)},${l0.toFixed(1)} Z`;
+  const coneUpperPath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)}`;
+  const coneLowerPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)}`;
+  const refPath = `M ${padL.toFixed(1)},${c0.toFixed(1)} L ${xEnd.toFixed(1)},${c1.toFixed(1)}`;
+
+  // === 6. ASYMPTOTIC DANGER ZONE ===
+  const yOneYear = yOfLog(Math.log10(SEC_PER_YEAR), "A");
+  const lowerRailSlope = (l0 - l1) / coneSpan;
+  const dangerMarginY = Math.max(18, plotH * 0.095);
+  const xDangerBase = padL + (l0 + dangerMarginY - baseY) / lowerRailSlope;
+  const xDangerElbow = padL + (l0 + dangerMarginY - yOneYear) / lowerRailSlope;
+
+  const dangerPolyPath = [
+    `M ${xDangerBase.toFixed(1)},${baseY.toFixed(1)}`,
+    `L ${xDangerElbow.toFixed(1)},${yOneYear.toFixed(1)}`,
+    `L ${xEnd.toFixed(1)},${yOneYear.toFixed(1)}`,
+    `L ${xEnd.toFixed(1)},${baseY.toFixed(1)}`,
+    "Z",
+  ].join(" ");
+  const dangerTopEdgePath = [
+    `M ${xDangerBase.toFixed(1)},${baseY.toFixed(1)}`,
+    `L ${xDangerElbow.toFixed(1)},${yOneYear.toFixed(1)}`,
+    `L ${xEnd.toFixed(1)},${yOneYear.toFixed(1)}`,
+  ].join(" ");
+
+  const sqScale = 0.72 * k;
+  const dangerBreak1 = verticalSquiggleMask(break1X, yOneYear - 3, baseY + 3, 1.8 * k, 2.8, 4.4 * k);
+  const dangerBreak2 =
+    break2X !== null
+      ? verticalSquiggleMask(break2X, yOneYear - 3, baseY + 3, 1.8 * k, 2.8, 4.4 * k)
+      : null;
+
+  // === 7. ILLUSTRATIVE SUB-GENERIC / exTNFS BREAK ===
+  const pAnchor: [number, number] = lastSolved
+    ? [xOf(lastSolved.bits), yOfSec(lastSolved.sec)]
+    : [xOf(isPairing ? 49 : 56), yOfSec(isPairing ? 429 : 104581)];
+  const hyp1Bits = isPairing ? 100 : 80;
+  const hyp2Bits = isPairing ? 124 : 128;
+  const yHyp1 = Math.max(
+    yOneYear + plotH * 0.095,
+    Math.min(baseY - plotH * 0.14, yOfSec(isPairing ? 345_600 : 259_200))
+  );
+  const pHyp1: [number, number] = [xOf(hyp1Bits), yHyp1];
+  const pHypExitA: [number, number] = [SEG_A.x1, Math.max(yOneYear + plotH * 0.06, yHyp1 - plotH * 0.025)];
+  const pHypEnterB: [number, number] = [SEG_B.x0, Math.max(yOneYear + plotH * 0.052, yHyp1 - plotH * 0.035)];
+  const pHyp2: [number, number] = [xOf(hyp2Bits), Math.max(yOneYear + plotH * 0.045, yHyp1 - plotH * 0.045)];
+  const pHypExitB: [number, number] = [
+    isPairing ? Math.min(xEnd - 8, xOf(130)) : SEG_B.x1,
+    Math.max(yOneYear + plotH * 0.04, yHyp1 - plotH * 0.052),
+  ];
+
+  const hypSegAPath = `M ${pAnchor[0].toFixed(1)},${pAnchor[1].toFixed(1)} C ${(pAnchor[0] + (pHyp1[0] - pAnchor[0]) * 0.36).toFixed(1)},${(pAnchor[1] + 1).toFixed(1)} ${(pHyp1[0] - (pHyp1[0] - pAnchor[0]) * 0.36).toFixed(1)},${(pHyp1[1] + 3).toFixed(1)} ${pHyp1[0].toFixed(1)},${pHyp1[1].toFixed(1)} L ${pHypExitA[0].toFixed(1)},${pHypExitA[1].toFixed(1)}`;
+  const hypSegBPath = `M ${pHypEnterB[0].toFixed(1)},${pHypEnterB[1].toFixed(1)} Q ${pHyp2[0].toFixed(1)},${(pHyp2[1] + 1.5).toFixed(1)} ${pHypExitB[0].toFixed(1)},${pHypExitB[1].toFixed(1)}`;
+
+  // === 8. STREAMLINED ANCHOR TICKS ===
+  const yTicks: Array<{ label: string; log: number; seg: "A" | "B" | "C"; strong?: boolean }> = isPairing
+    ? [
+        { label: "1s", log: 0, seg: "A", strong: true },
+        { label: "1h", log: Math.log10(3600), seg: "A" },
+        { label: "1 yr", log: Math.log10(SEC_PER_YEAR), seg: "A", strong: true },
+        { label: "10¹⁰ yr", log: Math.log10(SEC_PER_YEAR) + 10, seg: "A" },
+        { label: "10¹⁸ yr", log: Math.log10(SEC_PER_YEAR) + 18, seg: "B" },
+      ]
+    : [
+        { label: "1s", log: 0, seg: "A", strong: true },
+        { label: "1h", log: Math.log10(3600), seg: "A" },
+        { label: "1 yr", log: Math.log10(SEC_PER_YEAR), seg: "A", strong: true },
+        { label: "10¹⁰ yr", log: Math.log10(SEC_PER_YEAR) + 10, seg: "A" },
+        ...(isChat ? [] : [{ label: "10¹⁹ yr", log: Math.log10(SEC_PER_YEAR) + 19, seg: "B" as const }]),
+        { label: "10⁵⁹ yr", log: Math.log10(SEC_PER_YEAR) + 59, seg: "C" },
+      ];
+
+  const xTickBits = isPairing
+    ? [42, 49, 64, 100, 124]
+    : isChat
+      ? [40, 56, 80, 128, 261]
+      : [40, 56, 80, 96, 128, 261];
+  const xTicks = xTickBits.map((bits) => ({
+    bits,
+    x: xOf(bits),
+    isSolved: solvedItems.some((si) => si.bits === bits),
+  }));
+
+  // === 9. BIG, CLEAN IN-PLOT ANNOTATIONS ===
+  // Cone label sits cleanly left-aligned in the wide-open upper-left sky above the cone!
+  const bandTitle = isPairing ? "Two-front scaling cone" : "Pollard's rho cone";
+  const bandX = padL + Math.round(10 * k);
+  const bandW = estimateLabelWidth(bandTitle, bandFont, true);
+  const bandY = Math.max(
+    padT + bandFont + 4,
+    Math.min(
+      yRef(bandX + bandW) - coneHalfY(bandX + bandW) - Math.round(10 * k),
+      padT + plotH * 0.42
+    )
+  );
+
+  // Production line label anchored LEFT of the vertical crimson wire in the open top sky
+  const prodLabel = "Production line";
+  const prodLabelX = prodLineX - Math.round(6 * k);
+  const prodLabelY = padT + Math.round(10 * k);
+
+  // Illustrative diamond label clamped strictly inside the hatched zone, left of squiggle #1
+  const hypLabel = isPairing ? "exTNFS break" : "Sub-generic break";
+  const hypW = estimateLabelWidth(hypLabel, hypFont, true);
+  let hypLblX = isPairing ? pHyp1[0] - hypW * 0.55 : pHyp1[0] - hypW * 0.3;
+  const hypMaxR = break1X - Math.round(8 * k);
+  const hypMinL = isPairing
+    ? Math.max(prodLineX + Math.round(6 * k), xDangerBase + Math.round(6 * k))
+    : Math.max(padL + Math.round(8 * k), xDangerBase + Math.round(6 * k));
+  if (hypLblX + hypW > hypMaxR) hypLblX = hypMaxR - hypW;
+  if (hypLblX < hypMinL) hypLblX = hypMinL;
+  const hypLblY = Math.min(baseY - Math.round(6 * k), pHyp1[1] + Math.round(18 * k));
+
+  // Prominent Danger Zone watermark inside the rightmost hatched segment
+  const wmSeg = SEG_C ?? SEG_B;
+  const wmSegW = wmSeg.x1 - wmSeg.x0;
+  const wmX = (wmSeg.x0 + wmSeg.x1) / 2;
+  const wmLines =
+    estimateLabelWidth("Danger zone", wmFont, true) > wmSegW - Math.round(12 * k)
+      ? ["Danger", "zone"]
+      : ["Danger zone"];
+  const wmCenterY = isPairing ? yOneYear + (baseY - yOneYear) * 0.60 : (yOneYear + baseY) / 2;
+  const wmLineH = wmFont * 1.15;
+  const wmTopY =
+    wmLines.length === 1 ? wmCenterY + wmFont * 0.34 : wmCenterY - wmLineH * 0.2;
+
+  const fixedObstacles: Rect[] = [
+    computeTextBox(bandX, bandY, "start", bandW, bandFont),
+    computeTextBox(prodLabelX, prodLabelY, "end", estimateLabelWidth(prodLabel, prodFont, true), prodFont),
+    { left: prodLineX - 4, right: prodLineX + 4, top: padT, bottom: baseY },
+    {
+      left: break1X - 11,
+      right: break1X + 11,
+      top: break1Y - coneHalfY(break1X) - 8,
+      bottom: break1Y + coneHalfY(break1X) + 8,
+    },
+    ...(break2X !== null && break2Y !== null
+      ? [
+          {
+            left: break2X - 11,
+            right: break2X + 11,
+            top: break2Y - coneHalfY(break2X) - 8,
+            bottom: break2Y + coneHalfY(break2X) + 8,
+          },
+        ]
+      : []),
+    { left: pHyp1[0] - 8, right: pHyp1[0] + 8, top: pHyp1[1] - 8, bottom: pHyp1[1] + 8 },
+    { left: pHyp2[0] - 8, right: pHyp2[0] + 8, top: pHyp2[1] - 8, bottom: pHyp2[1] + 8 },
+    computeTextBox(hypLblX, hypLblY, "start", hypW, hypFont),
+    ...wmLines.map((wl, i) =>
+      computeTextBox(wmX, wmTopY + i * wmLineH, "middle", estimateLabelWidth(wl, wmFont, true), wmFont)
+    ),
+  ];
+
+  // Place ONLY the 5-6 curated landmark labels (zero overlapping dust on small screens!)
+  const landmarkInputs: LabelInput[] = [
+    ...solvedItems
+      .filter((p) => p.isLandmark)
+      .map((p) => ({
+        id: p.id,
+        text: p.displayLabel,
+        cx: xOf(p.bits),
+        cy: yOfSec(p.sec),
+        dotRadius: p.id === frontierId ? dotR * 1.15 : dotR,
+        fontSize: labelFont,
+        priority: p.id === "ss-192" ? 5 : p.id === frontierId ? (isPairing ? 4 : 5) : 4,
+        preferSide:
+          p.id === "secp112r1" || p.id === "ss-192"
+            ? ("above" as const)
+            : ("below" as const),
+      })),
+    ...unbrokenItems
+      .filter((u) => u.isLandmark)
+      .map((u) => ({
+        id: u.id,
+        text: u.displayLabel,
+        cx: xOf(u.bits),
+        cy: yRef(xOf(u.bits)),
+        dotRadius: hollowR,
+        fontSize: labelFont,
+        priority: u.id === "p256" || u.id === "p521" || u.id === "bn254" || u.id === "bls12-381" ? 4 : 3,
+        preferSide:
+          u.id === "p160" || u.id === "bn-128"
+            ? ("above" as const)
+            : ("below" as const),
+      })),
+  ];
+
+  const placedLabels = placeChartLabels(landmarkInputs, {
+    bounds: {
+      left: padL + 3,
+      right: xEnd - 2,
+      top: padT - 6,
+      bottom: baseY - 4,
+    },
+    fixedObstacles,
+    softPointObstacles: [
+      ...solvedItems.filter((p) => !p.isLandmark).map((p) => ({ x: xOf(p.bits), y: yOfSec(p.sec), r: dotR })),
+      ...unbrokenItems.filter((u) => !u.isLandmark).map((u) => ({ x: xOf(u.bits), y: yRef(xOf(u.bits)), r: hollowR })),
+    ],
+    polyline: solvedItems.map((p) => ({ x: xOf(p.bits), y: yOfSec(p.sec) })),
+    gapX: 5,
+    gapY: 4,
+    compact: true,
+    scaleFactor: 0.85 * k,
+  });
+  const placedById = new Map(placedLabels.map((pl) => [pl.id, pl]));
+
+  const observedPath =
+    solvedItems.length >= 2
+      ? "M " + solvedItems.map((p) => `${xOf(p.bits).toFixed(1)},${yOfSec(p.sec).toFixed(1)}`).join(" L ")
+      : "";
+
+  // === 10. BELOW-CHART CALLOUT & READING KEY (Portrait 4:5 & Full-Screen Phone 9:16) ===
+  let belowSvg = "";
+  if (hasCallout) {
+    const textX = padX + Math.round(12 * k);
+    const ty = calloutY + calloutTitleSize * 0.92;
+    const linesSvg = calloutBodyLines
+      .map((line, i) => {
+        const y = ty + Math.round(6 * k) + calloutBodySize * (i * 1.38 + 0.95);
+        return `<text x="${textX}" y="${y.toFixed(1)}" fill="${theme.inkBody}" font-family="Archivo, sans-serif" font-size="${calloutBodySize}">${escapeXml(line)}</text>`;
+      })
+      .join("");
+    const noteSvg = isPhone
+      ? `<text x="${textX}" y="${(ty + Math.round(6 * k) + calloutBodyLines.length * calloutBodySize * 1.38 + calloutNoteSize * 1.25).toFixed(1)}" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${calloutNoteSize}">${escapeXml(calloutNote)}</text>`
+      : "";
+
+    belowSvg = `<g>
+      <line x1="${padX}" y1="${calloutY}" x2="${padX}" y2="${(calloutY + calloutH).toFixed(1)}" stroke="${theme.danger}" stroke-width="${(2.6 * k).toFixed(1)}" />
+      <text x="${textX}" y="${ty.toFixed(1)}" fill="${theme.dangerText}" font-family="Newsreader, Georgia, serif" font-size="${calloutTitleSize}" font-weight="600" font-style="italic">${escapeXml(calloutTitle)}</text>
+      ${linesSvg}
+      ${noteSvg}
+    </g>`;
+
+    if (isPhone) {
+      const colGap = Math.round(14 * k);
+      const colW = (innerW - colGap) / 2;
+      const headFs = +(12.6 * k).toFixed(1);
+      const bodyFs = +(11.4 * k).toFixed(1);
+      const leftLines = wrapTextLines("Faster rigs shift breaks vertically inside the cone.", colW, bodyFs, false);
+      const rightLines = wrapTextLines("New math or quantum bends into the red zone.", colW, bodyFs, false);
+      belowSvg += `<g>
+        <line x1="${padX}" y1="${readingKeyY}" x2="${W - padX}" y2="${readingKeyY}" stroke="${theme.rule}" stroke-opacity="0.10" stroke-width="1" />
+        <text x="${padX}" y="${(readingKeyY + 18 * k).toFixed(1)}" fill="${theme.oxblood}" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="600" font-size="${headFs}">Hardware scaling</text>
+        ${leftLines
+          .map(
+            (l, i) =>
+              `<text x="${padX}" y="${(readingKeyY + 34 * k + i * bodyFs * 1.38).toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${bodyFs}">${escapeXml(l)}</text>`
+          )
+          .join("")}
+        <text x="${(padX + colW + colGap).toFixed(1)}" y="${(readingKeyY + 18 * k).toFixed(1)}" fill="${theme.dangerText}" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="600" font-size="${headFs}">Asymptotic break</text>
+        ${rightLines
+          .map(
+            (l, i) =>
+              `<text x="${(padX + colW + colGap).toFixed(1)}" y="${(readingKeyY + 34 * k + i * bodyFs * 1.38).toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${bodyFs}">${escapeXml(l)}</text>`
+          )
+          .join("")}
+      </g>`;
+    }
+  }
+
+  // === 11. STREAMLINED PHONE FOOTER LEGEND ===
+  let footerSvg = `<line x1="${padX}" y1="${footerRuleY.toFixed(1)}" x2="${W - padX}" y2="${footerRuleY.toFixed(1)}" stroke="${theme.rule}" stroke-opacity="0.10" stroke-width="1" />`;
+  const renderSmallGlyph = (kind: string, gx: number, gy: number, fs: number) => {
+    const r = Math.max(3.4, fs * 0.34);
+    const sw = Math.max(12, fs * 1.2);
+    const sh = Math.max(7, fs * 0.65);
+    const cy = gy - fs * 0.32;
+    if (kind === "solid") {
+      return {
+        w: r * 2 + 5,
+        svg: `<circle cx="${(gx + r).toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${theme.tones.terracotta}" />`,
+      };
+    }
+    if (kind === "hollow") {
+      return {
+        w: r * 2 + 5,
+        svg: `<circle cx="${(gx + r).toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${theme.paper}" stroke="${theme.tones.garnet}" stroke-width="1.6" />`,
+      };
+    }
+    if (kind === "cone") {
+      return {
+        w: sw + 5,
+        svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.oxblood}" fill-opacity="0.16" /><line x1="${gx.toFixed(1)}" y1="${(cy - sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy - sh / 2).toFixed(1)}" stroke="${theme.oxblood}" stroke-opacity="0.45" stroke-width="1" /><line x1="${gx.toFixed(1)}" y1="${(cy + sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy + sh / 2).toFixed(1)}" stroke="${theme.oxblood}" stroke-opacity="0.45" stroke-width="1" />`,
+      };
+    }
+    return {
+      w: sw + 5,
+      svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="url(#${idPrefix}danger-hatch)" /><rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.danger}" fill-opacity="0.14" /><line x1="${gx.toFixed(1)}" y1="${(cy - sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy - sh / 2).toFixed(1)}" stroke="${theme.danger}" stroke-opacity="0.7" stroke-dasharray="2.5 1.8" stroke-width="1.2" />`,
+    };
+  };
+
+  const legItems = isChat
+    ? [
+        { kind: "solid", label: "Confirmed" },
+        { kind: "hollow", label: "Projected" },
+        { kind: "danger", label: "Danger zone" },
+      ]
+    : [
+        { kind: "solid", label: "Confirmed" },
+        { kind: "hollow", label: "Projected" },
+        { kind: "cone", label: isPairing ? "Two-front cone" : "Rho cone" },
+        { kind: "danger", label: "Danger zone" },
+      ];
+
+  if (isChat) {
+    const legY = footerRuleY + Math.round(15 * k);
+    let lx = padX;
+    for (const item of legItems) {
+      const g = renderSmallGlyph(item.kind, lx, legY, legendFont);
+      footerSvg += g.svg;
+      footerSvg += `<text x="${(lx + g.w).toFixed(1)}" y="${legY.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+      lx += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(12 * k);
+    }
+    footerSvg += `<text x="${(W - padX).toFixed(1)}" y="${legY.toFixed(1)}" text-anchor="end" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.06).toFixed(1)}">ecdlp.live</text>`;
+  } else if (isPhone) {
+    const row1Y = footerRuleY + Math.round(16 * k);
+    const row2Y = row1Y + Math.round(17 * k);
+    const colY = row2Y + Math.round(17 * k);
+    const col2X = padX + innerW * 0.52;
+    [legItems[0], legItems[1]].forEach((item, i) => {
+      const bx = i === 0 ? padX : col2X;
+      const g = renderSmallGlyph(item.kind, bx, row1Y, legendFont);
+      footerSvg += g.svg;
+      footerSvg += `<text x="${(bx + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+    });
+    [legItems[2], legItems[3]].forEach((item, i) => {
+      const bx = i === 0 ? padX : col2X;
+      const g = renderSmallGlyph(item.kind, bx, row2Y, legendFont);
+      footerSvg += g.svg;
+      footerSvg += `<text x="${(bx + g.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+    });
+    footerSvg += `<text x="${(W / 2).toFixed(1)}" y="${colY.toFixed(1)}" text-anchor="middle" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.05).toFixed(1)}">ecdlp.live · Built by cryptography.consulting</text>`;
+  } else {
+    // 1:1 phone square & 4:5 phone portrait: 2 tidy rows, colophon right on row 2
+    const row1Y = footerRuleY + Math.round(15 * k);
+    const row2Y = row1Y + Math.round(17 * k);
+    let lx1 = padX;
+    for (const item of legItems.slice(0, 3)) {
+      const g = renderSmallGlyph(item.kind, lx1, row1Y, legendFont);
+      footerSvg += g.svg;
+      footerSvg += `<text x="${(lx1 + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+      lx1 += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(13 * k);
+    }
+    const g4 = renderSmallGlyph(legItems[3].kind, padX, row2Y, legendFont);
+    footerSvg += g4.svg;
+    footerSvg += `<text x="${(padX + g4.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(legItems[3].label)}</text>`;
+    footerSvg += `<text x="${(W - padX).toFixed(1)}" y="${row2Y.toFixed(1)}" text-anchor="end" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.04).toFixed(1)}">ecdlp.live · cryptography.consulting</text>`;
+  }
+
+  const dR1 = +(5.4 * k).toFixed(1);
+  const dR2 = +(4.8 * k).toFixed(1);
+  const axisTitle = isPairing
+    ? "Effective security work (log₂ ops)"
+    : "Pollard's rho work (log₂ ops)";
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+  <defs>
+    ${embeddedFontCss ? `<style>${embeddedFontCss}</style>` : ""}
+    <radialGradient id="${idPrefix}bg-grad" cx="50%" cy="0%" r="92%" fx="50%" fy="0%">
+      <stop offset="0%" stop-color="${theme.bgTop}" />
+      <stop offset="55%" stop-color="${theme.bgMid}" />
+      <stop offset="100%" stop-color="${theme.bgBot}" />
+    </radialGradient>
+    <pattern id="${idPrefix}danger-hatch" width="${(7.5 * k).toFixed(1)}" height="${(7.5 * k).toFixed(1)}" patternTransform="rotate(-42)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="${(7.5 * k).toFixed(1)}" stroke="${theme.danger}" stroke-opacity="${(theme.dangerHatchOp * 1.15).toFixed(2)}" stroke-width="${(1.1 * k).toFixed(2)}" />
+    </pattern>
+    <linearGradient id="${idPrefix}danger-wash" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="${theme.danger}" stop-opacity="${(theme.dangerWash0 * 1.15).toFixed(3)}" />
+      <stop offset="50%" stop-color="${theme.danger}" stop-opacity="${(theme.dangerWash50 * 1.15).toFixed(3)}" />
+      <stop offset="100%" stop-color="${theme.prodLine}" stop-opacity="${(theme.dangerWash100 * 1.15).toFixed(3)}" />
+    </linearGradient>
+    <linearGradient id="${idPrefix}prod-wire" gradientUnits="userSpaceOnUse" x1="${prodLineX.toFixed(1)}" y1="${(padT - 3).toFixed(1)}" x2="${prodLineX.toFixed(1)}" y2="${baseY.toFixed(1)}">
+      <stop offset="0%" stop-color="${theme.prodLine}" stop-opacity="0" />
+      <stop offset="6%" stop-color="${theme.prodLine}" stop-opacity="0.74" />
+      <stop offset="94%" stop-color="${theme.prodLine}" stop-opacity="0.74" />
+      <stop offset="100%" stop-color="${theme.prodLine}" stop-opacity="0" />
+    </linearGradient>
+    <clipPath id="${idPrefix}clip-plot">
+      <rect x="${padL}" y="${(padT - 8).toFixed(1)}" width="${plotW}" height="${(plotH + 8).toFixed(1)}" />
+    </clipPath>
+    <radialGradient id="${idPrefix}ecdlp-spill" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E32" stop-opacity="0.86" />
+      <stop offset="44%" stop-color="#C86618" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#171412" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="${idPrefix}ecdlp-glass" cx="46%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#FFFDF4" />
+      <stop offset="28%" stop-color="#FFE18F" />
+      <stop offset="62%" stop-color="#E48822" />
+      <stop offset="88%" stop-color="#8A3E0E" />
+      <stop offset="100%" stop-color="#451C06" />
+    </radialGradient>
+    <radialGradient id="${idPrefix}ecdlp-glass-warm" cx="46%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#FFF4D4" />
+      <stop offset="28%" stop-color="#F7C96B" />
+      <stop offset="62%" stop-color="#D27418" />
+      <stop offset="88%" stop-color="#76320A" />
+      <stop offset="100%" stop-color="#3A1705" />
+    </radialGradient>
+    <radialGradient id="${idPrefix}ecdlp-core" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="46%" stop-color="#FFF0B8" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#EC962A" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#${idPrefix}bg-grad)" />
+  ${mastheadSvg}
+
+  <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${baseY}" stroke="${theme.rule}" stroke-opacity="${theme.spineOp}" stroke-width="1" />
+
+  ${yTicks
+    .map((t) => {
+      const y = yOfLog(t.log, t.seg);
+      return `<g>
+      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${xEnd}" y2="${y.toFixed(1)}" stroke="${theme.rule}" stroke-opacity="${t.strong ? theme.gridStrongOp : theme.gridNormOp}" stroke-width="1" />
+      <text x="${(padL - 7 * k).toFixed(1)}" y="${(y + axisFont * 0.34).toFixed(1)}" text-anchor="end" fill="${t.seg === "A" ? theme.inkMuted : theme.inkFaint}" font-size="${axisFont}" font-family="Archivo, sans-serif">${t.label}</text>
+    </g>`;
+    })
+    .join("")}
+
+  ${xTicks
+    .map((t) => `<g>
+      <line x1="${t.x.toFixed(1)}" y1="${padT}" x2="${t.x.toFixed(1)}" y2="${baseY}" stroke="${theme.rule}" stroke-opacity="${t.isSolved ? theme.gridXSolvedOp : theme.gridXUnbrokenOp}" stroke-width="1" />
+      <line x1="${t.x.toFixed(1)}" y1="${baseY}" x2="${t.x.toFixed(1)}" y2="${(baseY + 4 * k).toFixed(1)}" stroke="${theme.rule}" stroke-opacity="0.28" stroke-width="1" />
+      <text x="${t.x.toFixed(1)}" y="${(baseY + axisFont * 1.48).toFixed(1)}" text-anchor="middle" fill="${t.isSolved ? theme.inkBody : theme.inkFaint}" font-size="${axisFont}" font-weight="${t.isSolved ? 600 : 400}" font-family="Archivo, sans-serif">${t.bits}</text>
+    </g>`)
+    .join("")}
+
+  <g clip-path="url(#${idPrefix}clip-plot)">
+    <path d="${dangerPolyPath}" fill="url(#${idPrefix}danger-wash)" />
+    <path d="${dangerPolyPath}" fill="url(#${idPrefix}danger-hatch)" />
+    <path d="${dangerTopEdgePath}" fill="none" stroke="${theme.danger}" stroke-opacity="${(theme.dangerEdgeOp * 1.15).toFixed(2)}" stroke-dasharray="4.5 3" stroke-width="${(1.5 * k).toFixed(2)}" />
+    <path d="${dangerBreak1.maskPoly}" fill="${theme.paper}" />
+    <path d="${dangerBreak1.leftPath}" fill="none" stroke="${theme.danger}" stroke-opacity="${theme.dangerSquiggleOp}" stroke-width="1" />
+    <path d="${dangerBreak1.rightPath}" fill="none" stroke="${theme.danger}" stroke-opacity="${theme.dangerSquiggleOp}" stroke-width="1" />
+    ${
+      dangerBreak2
+        ? `<path d="${dangerBreak2.maskPoly}" fill="${theme.paper}" />
+    <path d="${dangerBreak2.leftPath}" fill="none" stroke="${theme.danger}" stroke-opacity="${theme.dangerSquiggleOp}" stroke-width="1" />
+    <path d="${dangerBreak2.rightPath}" fill="none" stroke="${theme.danger}" stroke-opacity="${theme.dangerSquiggleOp}" stroke-width="1" />`
+        : ""
+    }
+  </g>
+
+  ${wmLines
+    .map(
+      (wl, i) =>
+        `<text x="${wmX.toFixed(1)}" y="${(wmTopY + i * wmLineH).toFixed(1)}" text-anchor="middle" fill="${theme.dangerText}" fill-opacity="0.94" stroke="${theme.paper}" stroke-width="${(3.8 * k).toFixed(1)}" stroke-linejoin="round" paint-order="stroke" font-size="${wmFont}" font-weight="600" font-style="italic" font-family="Newsreader, Georgia, serif">${escapeXml(wl)}</text>`
+    )
+    .join("\n  ")}
+
+  <g clip-path="url(#${idPrefix}clip-plot)">
+    <path d="${conePath}" fill="${theme.oxblood}" fill-opacity="${(theme.coneFillOp * 1.18).toFixed(3)}" />
+    <path d="${coneUpperPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${(theme.coneEdgeOp * 1.15).toFixed(2)}" stroke-width="1.05" />
+    <path d="${coneLowerPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${(theme.coneEdgeOp * 1.15).toFixed(2)}" stroke-width="1.05" />
+    <path d="${refPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${(theme.coneRefOp * 1.12).toFixed(2)}" stroke-dasharray="4 3" stroke-width="1.4" />
+    ${corridorSquiggle(break1X, break1Y, slope, coneHalfY(break1X), theme, sqScale)}
+    ${break2X !== null && break2Y !== null ? corridorSquiggle(break2X, break2Y, slope, coneHalfY(break2X), theme, sqScale) : ""}
+  </g>
+
+  <text x="${bandX.toFixed(1)}" y="${bandY.toFixed(1)}" text-anchor="start" fill="${theme.oxblood}" font-size="${bandFont}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">${escapeXml(bandTitle)}</text>
+
+  <line x1="${prodLineX.toFixed(1)}" y1="${(padT - 3).toFixed(1)}" x2="${prodLineX.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="url(#${idPrefix}prod-wire)" stroke-width="1.5" stroke-dasharray="3.5 2.5" />
+  <text x="${prodLabelX.toFixed(1)}" y="${prodLabelY.toFixed(1)}" text-anchor="end" fill="${theme.prodLine}" font-size="${prodFont}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">${escapeXml(prodLabel)}</text>
+
+  <g clip-path="url(#${idPrefix}clip-plot)">
+    <path d="${hypSegAPath}" fill="none" stroke="${theme.danger}" stroke-opacity="0.7" stroke-dasharray="2.4 3.4" stroke-width="1.5" />
+    <path d="${hypSegBPath}" fill="none" stroke="${theme.danger}" stroke-opacity="0.65" stroke-dasharray="2.4 3.4" stroke-width="1.5" />
+  </g>
+  <polygon points="${pHyp1[0].toFixed(1)},${(pHyp1[1] - dR1).toFixed(1)} ${(pHyp1[0] + dR1).toFixed(1)},${pHyp1[1].toFixed(1)} ${pHyp1[0].toFixed(1)},${(pHyp1[1] + dR1).toFixed(1)} ${(pHyp1[0] - dR1).toFixed(1)},${pHyp1[1].toFixed(1)}" fill="${theme.paper}" stroke="${theme.danger}" stroke-width="1.75" />
+  <polygon points="${pHyp2[0].toFixed(1)},${(pHyp2[1] - dR2).toFixed(1)} ${(pHyp2[0] + dR2).toFixed(1)},${pHyp2[1].toFixed(1)} ${pHyp2[0].toFixed(1)},${(pHyp2[1] + dR2).toFixed(1)} ${(pHyp2[0] - dR2).toFixed(1)},${pHyp2[1].toFixed(1)}" fill="${theme.paper}" stroke="${theme.danger}" stroke-width="1.6" stroke-opacity="0.9" />
+  <text x="${hypLblX.toFixed(1)}" y="${hypLblY.toFixed(1)}" text-anchor="start" fill="${theme.dangerText}" stroke="${theme.paper}" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke" font-size="${hypFont}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">${escapeXml(hypLabel)}</text>
+
+  ${placedLabels
+    .filter((pl) => pl.leader)
+    .map(
+      (pl) =>
+        `<line x1="${pl.leader!.x1.toFixed(1)}" y1="${pl.leader!.y1.toFixed(1)}" x2="${pl.leader!.x2.toFixed(1)}" y2="${pl.leader!.y2.toFixed(1)}" stroke="${theme.inkMuted}" stroke-opacity="0.45" stroke-width="0.9" />`
+    )
+    .join("")}
+
+  ${observedPath ? `<path d="${observedPath}" fill="none" stroke="${theme.rule}" stroke-opacity="${(theme.observedPathOp * 1.15).toFixed(2)}" stroke-width="1.5" />` : ""}
+
+  ${unbrokenItems
+    .map((u) => {
+      const cx = xOf(u.bits);
+      const cy = yRef(cx);
+      const r = u.isLandmark ? hollowR : hollowR * 0.72;
+      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${theme.paper}" stroke="${u.accent}" stroke-opacity="${u.isLandmark ? 1 : 0.72}" stroke-width="${u.isLandmark ? 1.8 : 1.3}" />`;
+    })
+    .join("")}
+
+  ${solvedItems
+    .map((p) => {
+      const cx = xOf(p.bits);
+      const cy = yOfSec(p.sec);
+      const r = p.id === frontierId ? dotR * 1.18 : p.isLandmark ? dotR : dotR * 0.76;
+      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${p.accent}" stroke="${theme.paper}" stroke-width="${p.isLandmark ? 1.6 : 1.1}" />`;
+    })
+    .join("")}
+
+  ${unbrokenItems
+    .filter((u) => u.isLandmark)
+    .map((u) => {
+      const pl = placedById.get(u.id);
+      if (!pl) return "";
+      const fill = u.seg === "A" ? theme.inkBody : theme.inkDeepLabel;
+      return `<text x="${pl.x.toFixed(1)}" y="${pl.y.toFixed(1)}" text-anchor="${pl.textAnchor}" fill="${fill}" stroke="${theme.paper}" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke" font-size="${labelFont}" font-weight="600" font-family="Archivo, sans-serif">${escapeXml(u.displayLabel)}</text>`;
+    })
+    .join("")}
+
+  ${solvedItems
+    .filter((p) => p.isLandmark)
+    .map((p) => {
+      const pl = placedById.get(p.id);
+      if (!pl) return "";
+      const isFrontier = p.id === frontierId;
+      return `<text x="${pl.x.toFixed(1)}" y="${pl.y.toFixed(1)}" text-anchor="${pl.textAnchor}" fill="${isFrontier ? p.accent : theme.ink}" stroke="${theme.paper}" stroke-width="3.8" stroke-linejoin="round" paint-order="stroke" font-size="${labelFont}" font-weight="${isFrontier ? 700 : 600}" font-family="Archivo, sans-serif">${escapeXml(p.displayLabel)}</text>`;
+    })
+    .join("")}
+
+  <line x1="${padL}" y1="${baseY}" x2="${xEnd}" y2="${baseY}" stroke="${theme.rule}" stroke-opacity="${theme.baselineOp}" stroke-width="1.15" />
+  ${smallAxisSquiggleX(break1X, baseY, theme, sqScale)}
+  ${break2X !== null ? smallAxisSquiggleX(break2X, baseY, theme, sqScale) : ""}
+  ${smallAxisSquiggleY(padL, break1Y, theme, sqScale)}
+  ${break2Y !== null ? smallAxisSquiggleY(padL, break2Y, theme, sqScale) : ""}
+
+  <text x="${(padL + plotW / 2).toFixed(1)}" y="${(chartBotY - Math.round(4 * k)).toFixed(1)}" text-anchor="middle" fill="${theme.inkMuted}" font-size="${axisTitleFont}" font-family="Archivo, sans-serif">${escapeXml(axisTitle)}</text>
+
+  ${belowSvg}
+  ${footerSvg}
+</svg>`;
+}
+
+/**
+ * Generates a 100% self-contained, venue-tailored vector SVG plate for Prime or Pairing-friendly tracks.
+ */
+export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): string {
+  if (opts.preset.archetype.startsWith("mobile-")) {
+    return buildSmallScreenPlateSvg(opts);
+  }
+  const {
+    track,
+    preset,
+    themeId,
+    solvedMap,
+    startBits = 80,
+    dateLabel = new Date().toLocaleDateString("en-US", {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
+    embeddedFontCss = "",
+  } = opts;
+
+  const isPairing = track === "pairing";
+  const theme = DANGER_ZONE_THEMES[themeId];
+  const W = preset.width;
+  const H = preset.height;
+  const arch = preset.archetype as Exclude<
+    DangerZoneArchetype,
+    "mobile-chat" | "mobile-square" | "mobile-portrait" | "mobile-phone"
+  >;
   const isNarrow = arch === "vertical" || arch === "portrait" || arch === "square";
   const isCompactPlot = arch === "vertical" || arch === "compact-chat";
   const belowCallout = isNarrow;
@@ -1378,7 +2242,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   };
 
   const baseCfg = cfgByArch[arch];
-  const nominalW: Record<DangerZoneArchetype, number> = {
+  const nominalW: Record<typeof arch, number> = {
     "stage-wide": 1920,
     "stage-tall": 1440,
     "social-wide": 1200,

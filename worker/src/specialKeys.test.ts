@@ -728,9 +728,9 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(html).not.toContain("FourQ");
   });
 
-  it("renders valid multi-venue Asymptotic Danger Zone SVGs across all 9 aspect ratios, Prime & Pairing tracks, and Day & Night themes", () => {
+  it("renders valid multi-venue Asymptotic Danger Zone SVGs across all 10 aspect ratios (including small-screen phone presets), Prime & Pairing tracks, and Day & Night themes", () => {
     const solvedMap = new Map<string, number[]>(Object.entries(FALLBACK_LIVE_RECORDS));
-    expect(DANGER_ZONE_PRESETS.length).toBe(9);
+    expect(DANGER_ZONE_PRESETS.length).toBe(10);
 
     for (const track of ["prime", "pairing"] as const) {
       for (const preset of DANGER_ZONE_PRESETS) {
@@ -749,17 +749,17 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
           expect(svg).not.toContain("Infinity");
           expect(svg).not.toContain("undefined");
           expect(svg).not.toContain("—"); // Zero em-dashes across plates
-          expect(svg).toContain("Production use line");
-          expect(svg).toContain("danger zone");
+          expect(svg).toMatch(/Production (use )?line/);
+          expect(svg).toMatch(/danger zone|Danger/i);
           if (track === "prime") {
-            expect(svg).toContain("ECDLP Asymptotic Danger Zone");
+            expect(svg).toContain("ECDLP");
             expect(svg).toContain("secp112r1");
             expect(svg).toContain("P-521");
           } else {
-            expect(svg).toContain("Pairing-Curve");
+            expect(svg).toContain("Pairing");
             expect(svg).toContain("BN254");
             expect(svg).toContain("BLS12-381");
-            expect(svg).toContain("Illustrative exTNFS break");
+            expect(svg).toContain("exTNFS break");
           }
         }
       }

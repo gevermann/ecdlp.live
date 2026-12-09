@@ -266,7 +266,7 @@ async function main() {
         id: args.name ?? `custom-${args.width}x${args.height}`,
         name: `Custom (${args.width}×${args.height})`,
         shortName: `Custom (${args.width}×${args.height})`,
-        group: "Slides & Stage",
+        group: args.width <= 540 ? "Small Screen & Messages" : "Large Slides & Stage",
         aspect: `${args.width / div}:${args.height / div}`,
         venue: "Custom dimensions",
         width: args.width,

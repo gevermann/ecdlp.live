@@ -21,10 +21,17 @@ interface DangerZoneExportStudioProps {
 }
 
 const PRESET_GROUPS: ReadonlyArray<DangerZonePreset["group"]> = [
-  "Slides & Stage",
+  "Small Screen & Messages",
   "Twitter / X & Social",
-  "Messages & Mobile",
+  "Large Slides & Stage",
 ];
+
+function defaultPresetForViewport(): string {
+  if (typeof window !== "undefined" && window.innerWidth < 640) {
+    return "mobile-card-4x5";
+  }
+  return "slide-16x9";
+}
 
 export function DangerZoneExportStudio({
   track,
@@ -32,7 +39,7 @@ export function DangerZoneExportStudio({
   basis,
   onClose,
 }: DangerZoneExportStudioProps) {
-  const [presetId, setPresetId] = useState<string>("slide-16x9");
+  const [presetId, setPresetId] = useState<string>(() => defaultPresetForViewport());
   const [themeId, setThemeId] = useState<DangerZoneThemeId>(() => getActiveTheme());
   const [themePinned, setThemePinned] = useState(false);
   const [busyFormat, setBusyFormat] = useState<"png" | "svg" | null>(null);
@@ -242,8 +249,9 @@ export function DangerZoneExportStudio({
           <div
             className="w-full [&>svg]:block [&>svg]:w-full [&>svg]:h-auto shadow-xs"
             style={{
-              maxWidth:
-                aspectRatio < 0.85
+              maxWidth: preset.archetype.startsWith("mobile-")
+                ? `${Math.min(preset.width, 380)}px`
+                : aspectRatio < 0.85
                   ? "300px"
                   : aspectRatio < 1.15
                     ? "440px"
