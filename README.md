@@ -21,6 +21,10 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · X tracker: **[@ecdlpl
 
 Each curve ranks submissions by elapsed wall-clock time from the `00:00:00 UTC` drand round timestamp to submission arrival (`solveMs = receivedAtMs - beaconTimeSec * 1000`). `receivedAtMs` is stamped immediately once the complete `POST /api/submissions` JSON body (including `signature_hex`) has been read, prior to D1 reads, parallel hedged drand beacon fetching, key derivation, and signature verification. Stamping at body completion prevents open-early streaming backdating, arrivals predating the beacon round time are rejected with HTTP `422` (`pre_beacon_arrival`) rather than clamped to `0`, and `verifiedAtMs` remains the truthful post-verification timestamp. Optional `compute_ms` is self-reported and never overrides ranking.
 
+## Solver Profile Links
+
+Handles carry no account, so `/solver/:handle` pages show an X link only when it appears in [`worker/src/solverLinks.json`](worker/src/solverLinks.json). To add yours, open a pull request with one line keyed by your exact handle, for example `"gunnar": { "x": "dadstrengthday" }`. Keep entries in alphabetical order. A maintainer merges the entry after confirming the X account belongs to the solver.
+
 ## Architecture
 
 - **`crates/ecdlp-core`**: Pure-Rust 41-curve crypto engine, full RFC 9380 hash-to-curve keygen (`h2c.rs`, `ed448.rs`, `fourq.rs`), canonical non-malleable verifier + RFC 6979/8032/SchnorrQ signers, Crandall-batched negation-map Pollard's rho (`rho.rs`), and supersingular $k=2$ Tate pairing + conjugation-map $G_T$ MOV solver (`mov.rs`).

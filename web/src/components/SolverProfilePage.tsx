@@ -24,6 +24,7 @@ import { cn, formatDurationMs, formatExactDurationMs, formatReadableUtcDate, for
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useProofAudit } from "@/lib/useProofAudit";
 import { validateHandle, type CurveId } from "@worker/curves";
+import { getSolverLinks, xProfileUrl } from "@worker/solverLinks";
 
 interface SolverProfilePageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
@@ -165,6 +166,7 @@ export function SolverProfilePage({
   }
 
   const displayHandle = data?.handle ?? rawHandle;
+  const links = data ? getSolverLinks(data.handle) : null;
   const dateRange =
     data && data.firstSeenUtcDate === data.lastSeenUtcDate
       ? formatReadableUtcDate(data.firstSeenUtcDate)
@@ -243,6 +245,19 @@ export function SolverProfilePage({
                 </>
               )}
             </p>
+            {links?.x && (
+              <p className="text-xs text-ink-muted">
+                <a
+                  href={xProfileUrl(links.x)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group inline-flex items-center gap-0.5 py-1 text-ink-secondary hover:text-oxblood transition-colors"
+                >
+                  <span>@{links.x} on X</span>
+                  <ArrowUpRight className="h-3 w-3 text-ink-muted/75 group-hover:text-oxblood" />
+                </a>
+              </p>
+            )}
           </div>
         ) : null}
       </section>
