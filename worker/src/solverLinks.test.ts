@@ -1,11 +1,28 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HANDLE_REGEX, isBlockedHandle } from "./curves";
 import solverLinksJson from "./solverLinks.json";
-import { X_USERNAME_REGEX, getSolverLinks, xProfileUrl } from "./solverLinks";
+import {
+  X_USERNAME_REGEX,
+  linksForProfile,
+  lookupSolverLinks,
+  xProfileUrl,
+  type SolverLinkRegistry,
+} from "./solverLinks";
 
 const ALLOWED_KEYS = new Set(["x"]);
+const REGISTRY_PATH = path.resolve(__dirname, "solverLinks.json");
 
-describe("solverLinks.json", () => {
+/**
+ * Reads top-level keys in source order. `JSON.parse` and `Object.keys` move integer-like
+ * keys such as `2` and `10` to the front, so ordering is checked on the file text.
+ */
+function sourceOrderKeys(text: string): string[] {
+  return [...text.matchAll(/^ {2}"([^"]+)"\s*:/gm)].map((m) => m[1]);
+}
+
+describe("solverLinks.json (live registry)", () => {
   const entries = Object.entries(solverLinksJson as Record<string, Record<string, unknown>>);
 
   it("keys every entry by a valid, unblocked solver handle", () => {
@@ -26,28 +43,62 @@ describe("solverLinks.json", () => {
     }
   });
 
-  it("keeps handles in case-insensitive alphabetical order for clean diffs", () => {
-    const handles = entries.map(([handle]) => handle);
-    const sorted = [...handles].sort((a, b) =>
-      a.toLowerCase().localeCompare(b.toLowerCase())
-    );
-    expect(handles).toEqual(sorted);
+  it("lists handles in case-insensitive alphabetical source order, one per line", () => {
+    const keys = sourceOrderKeys(fs.readFileSync(REGISTRY_PATH, "utf8"));
+    expect(keys).toHaveLength(entries.length);
+    const sorted = [...keys].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    expect(keys).toEqual(sorted);
   });
 });
 
-describe("getSolverLinks", () => {
-  it("matches handles exactly", () => {
-    expect(getSolverLinks("grittygrease")).toEqual({ x: "grittygrease" });
-    expect(getSolverLinks("GrittyGrease")).toBeNull();
-    expect(getSolverLinks("nobody_listed")).toBeNull();
+describe("sourceOrderKeys", () => {
+  it("keeps integer-like handles in file order", () => {
+    const text = '{\n  "10": { "x": "a" },\n  "2": { "x": "b" }\n}\n';
+    expect(sourceOrderKeys(text)).toEqual(["10", "2"]);
+    expect(Object.keys(JSON.parse(text))).toEqual(["2", "10"]);
+  });
+});
+
+describe("lookupSolverLinks (fixture registry)", () => {
+  const fixture: SolverLinkRegistry = {
+    alice: { x: "alice_x" },
+    Alice: { x: "other_alice" },
+    constructor: { x: "ctor_x" },
+  };
+
+  it("matches handles exactly and case-sensitively", () => {
+    expect(lookupSolverLinks(fixture, "alice")).toEqual({ x: "alice_x" });
+    expect(lookupSolverLinks(fixture, "Alice")).toEqual({ x: "other_alice" });
+    expect(lookupSolverLinks(fixture, "ALICE")).toBeNull();
+    expect(lookupSolverLinks(fixture, "nobody")).toBeNull();
+  });
+
+  it("returns listed entries for handles that shadow Object.prototype names", () => {
+    expect(lookupSolverLinks(fixture, "constructor")).toEqual({ x: "ctor_x" });
   });
 
   it("ignores inherited object keys", () => {
-    expect(getSolverLinks("constructor")).toBeNull();
-    expect(getSolverLinks("__proto__")).toBeNull();
+    expect(lookupSolverLinks(fixture, "toString")).toBeNull();
+    expect(lookupSolverLinks(fixture, "__proto__")).toBeNull();
+    expect(lookupSolverLinks({}, "constructor")).toBeNull();
+  });
+});
+
+describe("linksForProfile (route guard)", () => {
+  const fixture: SolverLinkRegistry = { alice: { x: "alice_x" } };
+
+  it("returns links when the response belongs to the route", () => {
+    expect(linksForProfile(fixture, "alice", "alice")).toEqual({ x: "alice_x" });
+    expect(linksForProfile(fixture, "alice", "ALICE")).toEqual({ x: "alice_x" });
   });
 
-  it("builds X profile URLs", () => {
+  it("drops links from a stale response after navigating to another handle", () => {
+    expect(linksForProfile(fixture, "alice", "bob")).toBeNull();
+  });
+});
+
+describe("xProfileUrl", () => {
+  it("builds X profile URLs on a fixed origin", () => {
     expect(xProfileUrl("dadstrengthday")).toBe("https://x.com/dadstrengthday");
   });
 });

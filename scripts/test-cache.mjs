@@ -4,7 +4,7 @@
  *
  * Splits verification into:
  *   - `typecheck`      (tsc -p tsconfig.build.json --noEmit)
- *   - `fast`           (13 quick UI, protocol, API, DB, social & chart suites)
+ *   - `fast`           (quick UI, protocol, API, DB, social & chart suites)
  *   - `crypto-core`    (40-curve BigInt RFC 9380/ECDSA/EdDSA/SchnorrQ + Python audit)
  *   - `e2e-quarantine` (Worker + SQLite D1 quarantine, pending receipt & canary banner E2E)
  *
@@ -81,7 +81,7 @@ const TIER_SPEC = {
     computeHash: computeWebTreeHash,
   },
   fast: {
-    label: "fast (13 UI, protocol, API, DB & social suites)",
+    label: "fast (UI, protocol, API, DB & social suites)",
     kind: "vitest",
     files: FAST_TEST_FILES,
     computeHash: computeFastTestTreeHash,

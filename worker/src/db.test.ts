@@ -35,6 +35,7 @@ import { recordVerifiedSubmission } from "./db/submissions";
 import { CURVE_BITMASK, decodeCurveBitmask } from "./db/types";
 import { deleteSubmissionAtomically } from "./db/admin";
 import { pruneAgedForensics } from "./db/telemetry";
+import { getSolverMetaSummary } from "./db/reads";
 
 const LIVE_BEACON = {
   round: 34541812,
@@ -3494,5 +3495,31 @@ describe("Database preservation & non-destructive migration invariants", () => {
 
     const dualEc = SPECIAL_KEYS.find((k) => k.slug === "dual-ec-p256");
     expect(dualEc?.keyNature).toBe("alleged_trapdoor");
+  });
+});
+
+describe("Solver handle resolution", () => {
+  function seedSolver(rawDb: ReturnType<typeof createSqliteTestD1>["rawDb"], handle: string, totalSolves: number) {
+    rawDb
+      .prepare(
+        `INSERT INTO solver_stats (
+           handle, daily_wins, total_solves, curves_broken_mask,
+           curves_broken_count, fastest_solve_ms, first_seen_utc_date
+         ) VALUES (?, 0, ?, 0, 0, 1000, '2026-12-06')`
+      )
+      .run(handle, totalSolves);
+  }
+
+  it("prefers exact matches and accepts a case-folded match only when it is unique", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedSolver(rawDb, "gunnar", 3);
+    seedSolver(rawDb, "Gunnar", 5);
+    seedSolver(rawDb, "solo_Solver", 2);
+
+    expect((await getSolverMetaSummary(d1, "gunnar"))?.handle).toBe("gunnar");
+    expect((await getSolverMetaSummary(d1, "Gunnar"))?.handle).toBe("Gunnar");
+    expect(await getSolverMetaSummary(d1, "GUNNAR")).toBeNull();
+    expect((await getSolverMetaSummary(d1, "SOLO_solver"))?.handle).toBe("solo_Solver");
+    expect(await getSolverMetaSummary(d1, "nobody")).toBeNull();
   });
 });

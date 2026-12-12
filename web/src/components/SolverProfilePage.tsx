@@ -24,7 +24,7 @@ import { cn, formatDurationMs, formatExactDurationMs, formatReadableUtcDate, for
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useProofAudit } from "@/lib/useProofAudit";
 import { validateHandle, type CurveId } from "@worker/curves";
-import { getSolverLinks, xProfileUrl } from "@worker/solverLinks";
+import { SOLVER_LINKS, linksForProfile, xProfileUrl } from "@worker/solverLinks";
 
 interface SolverProfilePageProps {
   onBreachedCanaries?: (breaches: BreachedCanaryAlert[]) => void;
@@ -35,7 +35,16 @@ const PAGE_SIZE = 100;
 const INITIAL_VISIBLE_PROOFS = 10;
 const UNFOLD_STEP = 15;
 
-export function SolverProfilePage({
+/**
+ * Remounts the profile whenever the route handle changes, so a pending or failed request
+ * for the new handle can never render the previous solver's profile or contact link.
+ */
+export function SolverProfilePage(props: SolverProfilePageProps) {
+  const { handle = "" } = useParams<{ handle: string }>();
+  return <SolverProfileView key={handle.trim()} {...props} />;
+}
+
+function SolverProfileView({
   onBreachedCanaries,
   onBreachedSpecialKeys,
 }: SolverProfilePageProps) {
@@ -166,7 +175,7 @@ export function SolverProfilePage({
   }
 
   const displayHandle = data?.handle ?? rawHandle;
-  const links = data ? getSolverLinks(data.handle) : null;
+  const links = data ? linksForProfile(SOLVER_LINKS, data.handle, rawHandle) : null;
   const dateRange =
     data && data.firstSeenUtcDate === data.lastSeenUtcDate
       ? formatReadableUtcDate(data.firstSeenUtcDate)
@@ -253,7 +262,7 @@ export function SolverProfilePage({
                   rel="noopener noreferrer"
                   className="group inline-flex items-center gap-0.5 py-1 text-ink-secondary hover:text-oxblood transition-colors"
                 >
-                  <span>@{links.x} on X</span>
+                  <span>X contact @{links.x}</span>
                   <ArrowUpRight className="h-3 w-3 text-ink-muted/75 group-hover:text-oxblood" />
                 </a>
               </p>

@@ -23,7 +23,9 @@ Each curve ranks submissions by elapsed wall-clock time from the `00:00:00 UTC` 
 
 ## Solver Profile Links
 
-Handles carry no account, so `/solver/:handle` pages show an X link only when it appears in [`worker/src/solverLinks.json`](worker/src/solverLinks.json). To add yours, open a pull request with one line keyed by your exact handle, for example `"gunnar": { "x": "dadstrengthday" }`. Keep entries in alphabetical order. A maintainer merges the entry after confirming the X account belongs to the solver.
+A `/solver/:handle` page can show a maintainer-reviewed X contact for the handle, listed in [`worker/src/solverLinks.json`](worker/src/solverLinks.json). Handles carry no account or key, so anyone can submit proofs under a listed handle. The contact identifies who answers for the handle; it does not attribute every proof filed under it.
+
+To add an entry, open a pull request with one line keyed by your exact, case-sensitive handle, for example `"gunnar": { "x": "dadstrengthday" }`, and keep entries in alphabetical order. The pull request should link a public post from the X account that names the handle and the pull request. It should also come from a GitHub account that has submitted proofs under the handle or that the maintainer already knows. A maintainer merges the entry once that evidence checks out.
 
 ## Architecture
 
