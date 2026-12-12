@@ -1336,9 +1336,10 @@ interface SolverStatsLookupRow {
 }
 
 /**
- * Resolves a route handle to one `solver_stats` row. An exact match always wins. A
- * case-folded match is accepted only when it identifies a single row, so `/solver/GUNNAR`
- * returns no profile when both `gunnar` and `Gunnar` exist.
+ * Resolves a route handle to one `solver_stats` row with at least one solve. An exact match
+ * always wins. A case-folded match is accepted only when it identifies a single row, so
+ * `/solver/GUNNAR` returns no profile when both `gunnar` and `Gunnar` exist. Zero-solve rows
+ * are skipped so they can never block or shadow an active solver.
  */
 async function resolveSolverStatsRow(
   db: DbClient,
@@ -1348,7 +1349,7 @@ async function resolveSolverStatsRow(
     .prepare(
       `SELECT handle, daily_wins, total_solves, curves_broken_count, fastest_solve_ms, first_seen_utc_date
        FROM solver_stats
-       WHERE handle = ?`
+       WHERE handle = ? AND total_solves > 0`
     )
     .bind(rawHandle)
     .first<SolverStatsLookupRow>();
@@ -1358,7 +1359,7 @@ async function resolveSolverStatsRow(
     .prepare(
       `SELECT handle, daily_wins, total_solves, curves_broken_count, fastest_solve_ms, first_seen_utc_date
        FROM solver_stats
-       WHERE LOWER(handle) = LOWER(?)
+       WHERE LOWER(handle) = LOWER(?) AND total_solves > 0
        LIMIT 2`
     )
     .bind(rawHandle)

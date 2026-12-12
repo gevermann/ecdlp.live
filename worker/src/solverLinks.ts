@@ -21,18 +21,21 @@ export const X_USERNAME_REGEX = /^[A-Za-z0-9_]{1,15}$/;
 
 export const SOLVER_LINKS: SolverLinkRegistry = solverLinksJson;
 
-/** Returns the registry entry for an exact handle, ignoring inherited object keys. */
+/**
+ * Returns the validated registry entry for an exact handle. Inherited object keys never
+ * match, and a malformed X username is dropped at runtime rather than rendered, so a bad
+ * entry that skipped the test suite still cannot produce a broken or injected URL.
+ */
 export function lookupSolverLinks(
   registry: SolverLinkRegistry,
   handle: string
 ): SolverLinks | null {
   if (!Object.hasOwn(registry, handle)) return null;
-  return registry[handle] ?? null;
-}
-
-/** Returns the reviewed links for an exact handle, or `null` when none are listed. */
-export function getSolverLinks(handle: string): SolverLinks | null {
-  return lookupSolverLinks(SOLVER_LINKS, handle);
+  const entry: unknown = registry[handle];
+  if (typeof entry !== "object" || entry === null) return null;
+  const x = (entry as { x?: unknown }).x;
+  if (typeof x !== "string" || !X_USERNAME_REGEX.test(x)) return null;
+  return { x };
 }
 
 /**
@@ -49,6 +52,10 @@ export function linksForProfile(
   return lookupSolverLinks(registry, responseHandle);
 }
 
+/** Builds an X profile URL on a fixed origin. Throws on anything but a valid X username. */
 export function xProfileUrl(username: string): string {
+  if (!X_USERNAME_REGEX.test(username)) {
+    throw new Error(`Invalid X username: ${JSON.stringify(username)}`);
+  }
   return `https://x.com/${username}`;
 }

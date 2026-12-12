@@ -3522,4 +3522,41 @@ describe("Solver handle resolution", () => {
     expect((await getSolverMetaSummary(d1, "SOLO_solver"))?.handle).toBe("solo_Solver");
     expect(await getSolverMetaSummary(d1, "nobody")).toBeNull();
   });
+
+  it("ignores zero-solve rows so they never block or shadow an active solver", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedSolver(rawDb, "active_one", 4);
+    seedSolver(rawDb, "ACTIVE_ONE", 0);
+    seedSolver(rawDb, "ghost", 0);
+    seedSolver(rawDb, "Ghost", 2);
+
+    // A zero-solve case variant does not make the folded match ambiguous.
+    expect((await getSolverMetaSummary(d1, "Active_One"))?.handle).toBe("active_one");
+    // An exact zero-solve row does not shadow the active case variant.
+    expect((await getSolverMetaSummary(d1, "ghost"))?.handle).toBe("Ghost");
+  });
+
+  it("returns 404 from the solver API, OG image, and generic meta for an ambiguous case-folded handle", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedSolver(rawDb, "gunnar", 3);
+    seedSolver(rawDb, "Gunnar", 5);
+    const app = createApp();
+
+    const exact = await app.fetch(new Request("https://ecdlp.live/api/solver/gunnar"), { DB: d1 });
+    expect(exact.status).toBe(200);
+    expect(((await exact.json()) as { handle: string }).handle).toBe("gunnar");
+
+    const ambiguous = await app.fetch(new Request("https://ecdlp.live/api/solver/GUNNAR"), { DB: d1 });
+    expect(ambiguous.status).toBe(404);
+
+    const ambiguousOg = await app.fetch(new Request("https://ecdlp.live/api/solver/GUNNAR/og.png"), { DB: d1 });
+    expect(ambiguousOg.status).toBe(404);
+
+    const meta = await resolveRouteMetaTags(new URL("https://ecdlp.live/solver/GUNNAR"), d1);
+    expect(meta?.imageUrl).toBe(`https://ecdlp.live${OG_PRIME_IMAGE_PATH}`);
+    expect(meta?.canonicalUrl).toBe("https://ecdlp.live/solver/GUNNAR");
+
+    const exactMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/solver/Gunnar"), d1);
+    expect(exactMeta?.description).toContain("5 verified");
+  });
 });

@@ -66,12 +66,6 @@ function SolverProfileView({
 
   const { auditState, verifyProof } = useProofAudit();
 
-  // Reset filter when navigating between handles
-  useEffect(() => {
-    setCurveFilter("all");
-    setVisibleCount(INITIAL_VISIBLE_PROOFS);
-  }, [rawHandle]);
-
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_PROOFS);
   }, [curveFilter]);
@@ -260,6 +254,7 @@ function SolverProfileView({
                   href={xProfileUrl(links.x)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  title="Maintainer-reviewed contact for this handle. Handles are unauthenticated, so anyone can submit proofs under one; the contact does not attribute every proof listed here."
                   className="group inline-flex items-center gap-0.5 py-1 text-ink-secondary hover:text-oxblood transition-colors"
                 >
                   <span>X contact @{links.x}</span>

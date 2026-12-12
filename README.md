@@ -25,7 +25,9 @@ Each curve ranks submissions by elapsed wall-clock time from the `00:00:00 UTC` 
 
 A `/solver/:handle` page can show a maintainer-reviewed X contact for the handle, listed in [`worker/src/solverLinks.json`](worker/src/solverLinks.json). Handles carry no account or key, so anyone can submit proofs under a listed handle. The contact identifies who answers for the handle; it does not attribute every proof filed under it.
 
-To add an entry, open a pull request with one line keyed by your exact, case-sensitive handle, for example `"gunnar": { "x": "dadstrengthday" }`, and keep entries in alphabetical order. The pull request should link a public post from the X account that names the handle and the pull request. It should also come from a GitHub account that has submitted proofs under the handle or that the maintainer already knows. A maintainer merges the entry once that evidence checks out.
+To add an entry, open a pull request with one line keyed by your exact, case-sensitive handle, for example `"gunnar": { "x": "dadstrengthday" }`. Keep one entry per line, sorted case-insensitively in ASCII order. The pull request should link a public post from the X account that names the handle and the pull request. Nothing in the protocol ties a GitHub account or a new proof to past submissions, so the maintainer relies on that post and, where possible, on knowing the solver. A maintainer merges the entry once that evidence checks out.
+
+If you rename or delete your X account, open a pull request that updates or removes your entry. Otherwise someone else could register the old username and inherit the link.
 
 ## Architecture
 
