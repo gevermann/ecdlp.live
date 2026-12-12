@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ecdlp-core",
     "crates/ecdlp-wasm",
+    "crates/d6-kangaroo-bridge",
     "crates/ecdlp-solver",
 ]
 

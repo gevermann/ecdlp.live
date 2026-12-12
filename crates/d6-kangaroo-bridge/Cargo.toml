@@ -1,0 +1,10 @@
+[package]
+name = "d6-kangaroo-bridge"
+version.workspace = true
+edition.workspace = true
+description = "Safe Rust FFI bridge to the C11 hexagonal D_6 GLV-ball and multi-curve CIOS Montgomery Kangaroo solvers"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "d6_kangaroo_bridge"
+path = "src/lib.rs"

@@ -110,8 +110,9 @@ export function OfflineBundleVerifier({ defaultOpen = false }: OfflineBundleVeri
         >
           <p className="max-w-[66ch] text-xs leading-relaxed text-ink-body">
             Runs every check from Clauses 8 and 10 locally in memory on published, Vault, or
-            bilateral proof bundles (including SEAL snapshots, MTL Mode ML-DSA-65 Signed Ladders,
-            and RFC 10049 Roughtime anchors) without uploading anything.
+            direct offline proof bundles (including beta transparency log SEAL snapshots, MTL Mode
+            ML-DSA-65 Signed Ladders, and optional external timestamp attestations) without
+            uploading anything.
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 text-xs">

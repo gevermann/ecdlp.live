@@ -51,6 +51,9 @@ const FamousKeysPage = lazyWithRetry(() =>
 const FamousKeyDetailPage = lazyWithRetry(() =>
   import("@/components/FamousKeyDetailPage").then((m) => ({ default: m.FamousKeyDetailPage }))
 );
+const TransparencyLogPage = lazyWithRetry(() =>
+  import("@/components/TransparencyLogPage").then((m) => ({ default: m.TransparencyLogPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -151,6 +154,13 @@ export function App() {
       document.title = `${prefix}Pairing-Friendly Curves | ecdlp.live`;
     } else if (pathname === "/history" || pathname === "/drand" || pathname === "/drand-history") {
       document.title = `${prefix}drand History & Daily Challenges | ecdlp.live`;
+    } else if (pathname === "/log" || pathname.startsWith("/log/")) {
+      const lmMatch = pathname.match(/^\/log\/(?:landmark|bucket\/time)\/(\d+)$/);
+      if (lmMatch) {
+        document.title = `${prefix}Time Bucket #${lmMatch[1]} · Transparency Log (Beta) | ecdlp.live`;
+      } else {
+        document.title = `${prefix}Ordered Transparency Log (Beta) | ecdlp.live`;
+      }
     } else if (pathname === "/hall-of-fame" || pathname === "/hof" || pathname === "/records") {
       document.title = `${prefix}Hall of Fame | ecdlp.live`;
     } else if (pathname === "/vault" || pathname === "/famous" || pathname === "/special") {
@@ -345,6 +355,20 @@ export function App() {
             />
             <Route path="/drand" element={<Navigate to="/history" replace />} />
             <Route path="/drand-history" element={<Navigate to="/history" replace />} />
+            <Route path="/log" element={<TransparencyLogPage mode="overview" />} />
+            <Route path="/log/landmark/:index" element={<TransparencyLogPage mode="landmark" />} />
+            <Route
+              path="/log/bucket/time/:index"
+              element={<TransparencyLogPage mode="landmark" />}
+            />
+            <Route
+              path="/log/bucket/curve/:utcDate/:curveId"
+              element={<TransparencyLogPage mode="curve-bucket" />}
+            />
+            <Route
+              path="/log/bucket/vault/:slug"
+              element={<TransparencyLogPage mode="vault-bucket" />}
+            />
             <Route
               path="/hall-of-fame"
               element={

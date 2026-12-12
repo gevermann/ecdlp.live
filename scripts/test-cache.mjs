@@ -57,6 +57,7 @@ export const FAST_TEST_FILES = [
   "web/src/lib/movTrace.test.ts",
   "web/src/lib/offlineBundleVerify.test.ts",
   "web/src/lib/predictedZone.test.ts",
+  "web/src/lib/useDropCountdown.test.ts",
 ];
 
 export const CRYPTO_CORE_TEST_FILES = ["worker/src/crypto.test.ts"];

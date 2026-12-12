@@ -46,6 +46,8 @@ pub enum CurveId {
     Ss36,
     #[serde(rename = "ss-52")]
     Ss52,
+    #[serde(rename = "ss-68")]
+    Ss68,
     #[serde(rename = "ss-128")]
     Ss128,
     #[serde(rename = "ss-192")]
@@ -109,6 +111,7 @@ impl CurveId {
             CurveId::P521 => "p521",
             CurveId::Ss36 => "ss-36",
             CurveId::Ss52 => "ss-52",
+            CurveId::Ss68 => "ss-68",
             CurveId::Ss128 => "ss-128",
             CurveId::Ss192 => "ss-192",
             CurveId::Bn96 => "bn-96",
@@ -154,6 +157,7 @@ impl CurveId {
             "p521" => Some(CurveId::P521),
             "ss-36" => Some(CurveId::Ss36),
             "ss-52" => Some(CurveId::Ss52),
+            "ss-68" => Some(CurveId::Ss68),
             "ss-128" => Some(CurveId::Ss128),
             "ss-192" => Some(CurveId::Ss192),
             "bn-96" => Some(CurveId::Bn96),
@@ -509,6 +513,20 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: true,
         webcrypto_native: false,
         usage_note: "Supersingular k=2 CPU sprint (MOV crossover in 108b GF(p^2))",
+    },
+    CurveSpec {
+        id: CurveId::Ss68,
+        display_name: "SS-68",
+        alias: "Supersingular k=2 (68b p, 60b r, 136b GF(p^2))",
+        tier: "stepping",
+        bits: 60,
+        coord_bytes: 9,
+        sig_bytes: 16,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "2^30 ops",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "Supersingular k=2 · 136-bit target field (60-bit prime subgroup)",
     },
     CurveSpec {
         id: CurveId::Ss128,

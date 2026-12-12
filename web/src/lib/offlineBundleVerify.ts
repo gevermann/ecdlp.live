@@ -519,18 +519,18 @@ function verifyEmbeddedTransparencyLog(
       id: "tlog-mtl",
       label: `MTL Mode Signed Ladder (${TLOG_MTL_SUITE})`,
       ok: true,
-      detail: `Landmark #${lmIndex} authenticated via rung (${mtlRes.matchedRung?.[0]},${mtlRes.matchedRung?.[1]}) + ML-DSA-65 signature`,
+      detail: `Checkpoint #${lmIndex} authenticated via rung (${mtlRes.matchedRung?.[0]},${mtlRes.matchedRung?.[1]}) + ML-DSA-65 signature`,
     });
 
     stageId = "tlog-roughtime";
-    // Optional RFC 10049 Roughtime not-after anchors
+    // Optional external signed timestamp attestations (not-after)
     const rtAnchors = Array.isArray(lmObj.roughtimeAnchors)
       ? lmObj.roughtimeAnchors.filter(isRecord)
       : [];
     if (rtAnchors.length > 0) {
       const expectedNonce = deriveRoughtimeNonceForLadder(signedLadderBytes);
       for (const anchor of rtAnchors) {
-        const srvName = asString(anchor.serverName) ?? "roughtime";
+        const srvName = asString(anchor.serverName) ?? "external-timestamp";
         const srvPkHex = asString(anchor.serverPublicKeyHex) ?? "";
         const reqHex = asString(anchor.requestPacketHex) ?? "";
         const respHex = asString(anchor.responsePacketHex) ?? "";
@@ -543,17 +543,17 @@ function verifyEmbeddedTransparencyLog(
         if (!rtRes.valid) {
           checks.push({
             id: "tlog-roughtime",
-            label: `RFC 10049 Roughtime anchor (${srvName})`,
+            label: `External timestamp attestation (${srvName})`,
             ok: false,
             detail: rtRes.error,
           });
-          return { ok: false, error: `Roughtime anchor failed: ${rtRes.error}` };
+          return { ok: false, error: `External timestamp attestation failed: ${rtRes.error}` };
         }
         checks.push({
           id: "tlog-roughtime",
-          label: `RFC 10049 Roughtime anchor (${srvName})`,
+          label: `External timestamp attestation (${srvName})`,
           ok: true,
-          detail: `Verified Ed25519 SREP not-after ${new Date(rtRes.midpointSec * 1000).toISOString()} (+/-${rtRes.radiusSec}s)`,
+          detail: `Verified signed not-after timestamp ${new Date(rtRes.midpointSec * 1000).toISOString()} (+/-${rtRes.radiusSec}s)`,
         });
       }
     }
@@ -567,8 +567,8 @@ function verifyEmbeddedTransparencyLog(
         stageId === "tlog-mtl"
           ? `MTL Mode Signed Ladder (${TLOG_MTL_SUITE})`
           : stageId === "tlog-roughtime"
-            ? "RFC 10049 Roughtime anchor"
-            : "Transparency log verification (Clause 10)",
+            ? "External timestamp attestation"
+            : "Transparency log verification (Clause 10 · beta)",
       ok: false,
       detail: msg,
     });
@@ -577,7 +577,7 @@ function verifyEmbeddedTransparencyLog(
 }
 
 /**
- * Verifies any `ecdlp.live` daily proof bundle, minimal bilateral NDA proof bundle,
+ * Verifies any `ecdlp.live` daily proof bundle, minimal direct offline proof bundle,
  * or Vault special-key bundle 100% locally in memory with ZERO network requests.
  */
 export async function verifyOfflineBundleJson(

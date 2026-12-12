@@ -1,12 +1,14 @@
 /**
- * D1 Persistence & Landmark Sealing Engine for ecdlp.live Clause 10
+ * D1 Persistence & Checkpoint Sealing Engine for ecdlp.live Clause 10 (Beta)
  * (Bucketized SEAL Public Snapshots + MTL Mode Signed Ladders + Curve-Bucket
- * Salted Quarantine Commitments + RFC 10049 Roughtime Anchors).
+ * Salted Quarantine Commitments + Optional External Timestamp Attestations).
  */
 import {
   ALL_CURVES,
   dailyAnchorForDate,
+  DRAND_QUICKNET,
   isCurveId,
+  todayUtcDate,
   type CurveId,
 } from "../curves";
 import { SPECIAL_KEYS, isSpecialKeySlug, type SpecialKeySlug } from "../specialKeys";
@@ -1037,18 +1039,85 @@ export async function ingestExternalRoughtimeAnchor(
 // Public Query & Bundle Proof Builders
 // ---------------------------------------------------------------------------
 
+export interface TlogWindowEntry {
+  leafIndex: number;
+  leafType: 1 | 2;
+  scope: "curve" | "vault";
+  bucketKey: string;
+  utcDate: string | null;
+  targetId: string;
+  round: number | null;
+  receivedAtMs: number;
+  solveMs: number;
+  contentHashHex: string;
+  sealedLandmarkIndex: number | null;
+  submissionId: number | null;
+  specialSubmissionId: number | null;
+  handle: string | null;
+  binding: string | null;
+}
+
+interface TlogLeafWithPublicMetaRow extends TlogLeafRow {
+  public_handle: string | null;
+  public_binding: string | null;
+}
+
+function shiftUtcDate(utcDate: string, deltaDays: number): string {
+  const ms = Date.parse(`${utcDate}T00:00:00Z`);
+  return new Date(ms + deltaDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+function mapWindowEntry(r: TlogLeafWithPublicMetaRow): TlogWindowEntry {
+  const leafType: 1 | 2 = Number(r.leaf_type) === 2 ? 2 : 1;
+  return {
+    leafIndex: Number(r.leaf_index),
+    leafType,
+    scope: r.scope,
+    bucketKey: r.bucket_key,
+    utcDate: r.utc_date,
+    targetId: r.target_id,
+    round: r.round !== null ? Number(r.round) : null,
+    receivedAtMs: Number(r.received_at_ms),
+    solveMs: Number(r.solve_ms),
+    contentHashHex: r.content_hash_hex,
+    sealedLandmarkIndex:
+      r.sealed_landmark_index !== null ? Number(r.sealed_landmark_index) : null,
+    submissionId: leafType === 1 && r.submission_id !== null ? Number(r.submission_id) : null,
+    specialSubmissionId:
+      leafType === 1 && r.special_submission_id !== null ? Number(r.special_submission_id) : null,
+    handle: leafType === 1 ? (r.public_handle ?? null) : null,
+    binding: leafType === 1 ? (r.public_binding ?? null) : null,
+  };
+}
+
 function formatLandmarkPayload(
   row: TlogLandmarkRow,
   anchors: TlogRoughtimeAnchorRow[],
-  condensedSigHex?: string
+  condensedSigHex?: string,
+  extra?: {
+    totalLandmarks?: number;
+    windowEntries?: TlogWindowEntry[];
+  }
 ) {
   const ladder = decodeMtlLadder(hexToBytes(row.mtl_ladder_hex));
   const dayHeads = JSON.parse(row.day_heads_json) as TlogDayHeadEntry[];
+  const idx = Number(row.landmark_index);
+  const totalLandmarks = extra?.totalLandmarks ?? idx + 1;
+  const windowEntries = extra?.windowEntries;
   return {
-    landmarkIndex: Number(row.landmark_index),
+    beta: true as const,
+    landmarkIndex: idx,
     slotKey: row.slot_key,
     sealedAtMs: Number(row.sealed_at_ms),
     sealedAtUtc: new Date(Number(row.sealed_at_ms)).toISOString(),
+    navigation: {
+      prevLandmarkIndex: idx > 0 ? idx - 1 : null,
+      nextLandmarkIndex: idx + 1 < totalLandmarks ? idx + 1 : null,
+      totalLandmarks,
+    },
+    ...(windowEntries !== undefined
+      ? { windowLeafCount: windowEntries.length, windowEntries }
+      : {}),
     drand: {
       round: Number(row.drand_round),
       randomnessHex: row.drand_randomness_hex,
@@ -1128,9 +1197,12 @@ export async function getTlogStatusSummary(db: DbClient, keypair: MtlKeypair | n
         ).results ?? []
       : [];
 
+    const totalLandmarks = latestLm ? Number(latestLm.landmark_index) + 1 : 0;
+
     return {
       protocol: TLOG_PROTOCOL_ID,
       mtlSuite: TLOG_MTL_SUITE,
+      beta: true as const,
       configured: keypair !== null || latestLm !== null,
       sidHex: keypair?.sidHex ?? latestLm?.mtl_sid_hex ?? null,
       mlDsaPublicKeyHex: keypair?.publicKeyHex ?? latestLm?.mtl_public_key_hex ?? null,
@@ -1138,14 +1210,18 @@ export async function getTlogStatusSummary(db: DbClient, keypair: MtlKeypair | n
       totalLeaves: Number(counts?.total_leaves ?? 0),
       unsealedLeaves: Number(counts?.unsealed_leaves ?? 0),
       quarantineLeaves: Number(counts?.quarantine_leaves ?? 0),
+      totalLandmarks,
       latestLandmarkIndex: latestLm ? Number(latestLm.landmark_index) : null,
-      latestLandmark: latestLm ? formatLandmarkPayload(latestLm, anchors) : null,
+      latestLandmark: latestLm
+        ? formatLandmarkPayload(latestLm, anchors, undefined, { totalLandmarks })
+        : null,
     };
   } catch (err) {
     if (isMissingTlogTableError(err)) {
       return {
         protocol: TLOG_PROTOCOL_ID,
         mtlSuite: TLOG_MTL_SUITE,
+        beta: true as const,
         configured: false,
         sidHex: keypair?.sidHex ?? null,
         mlDsaPublicKeyHex: keypair?.publicKeyHex ?? null,
@@ -1153,8 +1229,103 @@ export async function getTlogStatusSummary(db: DbClient, keypair: MtlKeypair | n
         totalLeaves: 0,
         unsealedLeaves: 0,
         quarantineLeaves: 0,
+        totalLandmarks: 0,
         latestLandmarkIndex: null,
         latestLandmark: null,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function listTlogLandmarks(
+  db: DbClient,
+  opts?: { limit?: number; offset?: number }
+) {
+  const limit = Math.max(1, Math.min(100, Math.trunc(opts?.limit ?? 30)));
+  const offset = Math.max(0, Math.trunc(opts?.offset ?? 0));
+  try {
+    const [countRow, rowsRes] = await Promise.all([
+      db
+        .prepare(`SELECT COUNT(*) AS total FROM tlog_landmarks`)
+        .first<{ total: number }>(),
+      db
+        .prepare(
+          `SELECT
+             l.landmark_index,
+             l.slot_key,
+             l.sealed_at_ms,
+             l.drand_round,
+             l.pub_snapshot_hex,
+             l.total_leaf_count,
+             l.day_count,
+             l.mtl_sid_hex,
+             l.mtl_signature_hex,
+             COUNT(lf.id) AS window_leaf_count,
+             SUM(CASE WHEN lf.leaf_type = 1 THEN 1 ELSE 0 END) AS window_public_count,
+             SUM(CASE WHEN lf.leaf_type = 2 THEN 1 ELSE 0 END) AS window_quarantine_count
+           FROM tlog_landmarks l
+           LEFT JOIN tlog_leaves lf ON lf.sealed_landmark_index = l.landmark_index
+           GROUP BY l.landmark_index
+           ORDER BY l.landmark_index DESC
+           LIMIT ? OFFSET ?`
+        )
+        .bind(limit, offset)
+        .all<{
+          landmark_index: number;
+          slot_key: string;
+          sealed_at_ms: number;
+          drand_round: number;
+          pub_snapshot_hex: string;
+          total_leaf_count: number;
+          day_count: number;
+          mtl_sid_hex: string;
+          mtl_signature_hex: string;
+          window_leaf_count: number;
+          window_public_count: number | null;
+          window_quarantine_count: number | null;
+        }>(),
+    ]);
+
+    const totalLandmarks = Number(countRow?.total ?? 0);
+    const items = (rowsRes.results ?? []).map((r) => ({
+      landmarkIndex: Number(r.landmark_index),
+      slotKey: r.slot_key,
+      sealedAtMs: Number(r.sealed_at_ms),
+      sealedAtUtc: new Date(Number(r.sealed_at_ms)).toISOString(),
+      drandRound: Number(r.drand_round),
+      pubSnapshotHex: r.pub_snapshot_hex,
+      totalLeafCount: Number(r.total_leaf_count),
+      dayCount: Number(r.day_count),
+      windowLeafCount: Number(r.window_leaf_count ?? 0),
+      windowPublicCount: Number(r.window_public_count ?? 0),
+      windowQuarantineCount: Number(r.window_quarantine_count ?? 0),
+      mtlSidHex: r.mtl_sid_hex,
+      signaturePreviewHex: r.mtl_signature_hex.slice(0, 32),
+      signatureBytes: Math.floor(r.mtl_signature_hex.length / 2),
+    }));
+
+    return {
+      protocol: TLOG_PROTOCOL_ID,
+      mtlSuite: TLOG_MTL_SUITE,
+      beta: true as const,
+      totalLandmarks,
+      limit,
+      offset,
+      hasMore: offset + items.length < totalLandmarks,
+      landmarks: items,
+    };
+  } catch (err) {
+    if (isMissingTlogTableError(err)) {
+      return {
+        protocol: TLOG_PROTOCOL_ID,
+        mtlSuite: TLOG_MTL_SUITE,
+        beta: true as const,
+        totalLandmarks: 0,
+        limit,
+        offset,
+        hasMore: false,
+        landmarks: [],
       };
     }
     throw err;
@@ -1179,12 +1350,25 @@ export async function getTlogLandmarkPayload(db: DbClient, landmarkIndex?: numbe
       .first<{ landmark_index: number }>();
     const totalLandmarks = latestRow ? Number(latestRow.landmark_index) + 1 : Number(row.landmark_index) + 1;
 
-    const [anchorsRes, nodeMap] = await Promise.all([
+    const [anchorsRes, nodeMap, windowLeavesRes] = await Promise.all([
       db
         .prepare(`SELECT * FROM tlog_roughtime_anchors WHERE landmark_index = ? ORDER BY id ASC`)
         .bind(row.landmark_index)
         .all<TlogRoughtimeAnchorRow>(),
       loadMtlNodeMap(db),
+      db
+        .prepare(
+          `SELECT l.*,
+                  CASE WHEN l.leaf_type = 1 THEN COALESCE(s.handle, ss.handle) ELSE NULL END AS public_handle,
+                  CASE WHEN l.leaf_type = 1 THEN COALESCE(s.binding, ss.binding) ELSE NULL END AS public_binding
+           FROM tlog_leaves l
+           LEFT JOIN submissions s ON l.leaf_type = 1 AND l.submission_id = s.id
+           LEFT JOIN special_submissions ss ON l.leaf_type = 1 AND l.special_submission_id = ss.id
+           WHERE l.sealed_landmark_index = ?
+           ORDER BY l.received_at_ms ASC, l.id ASC`
+        )
+        .bind(row.landmark_index)
+        .all<TlogLeafWithPublicMetaRow>(),
     ]);
 
     const authPath = mtlBuildAuthPath(
@@ -1195,7 +1379,11 @@ export async function getTlogLandmarkPayload(db: DbClient, landmarkIndex?: numbe
       hexToBytes(row.mtl_randomizer_hex)
     );
     const condensedHex = bytesToHex(encodeMtlCondensedSignature(authPath));
-    return formatLandmarkPayload(row, anchorsRes.results ?? [], condensedHex);
+    const windowEntries = (windowLeavesRes.results ?? []).map(mapWindowEntry);
+    return formatLandmarkPayload(row, anchorsRes.results ?? [], condensedHex, {
+      totalLandmarks,
+      windowEntries,
+    });
   } catch (err) {
     if (isMissingTlogTableError(err)) return null;
     throw err;
@@ -1204,6 +1392,7 @@ export async function getTlogLandmarkPayload(db: DbClient, landmarkIndex?: numbe
 
 export interface BucketProofPayload {
   protocol: string;
+  beta: true;
   scope: "curve" | "vault";
   bucketKey: string;
   utcDate: string | null;
@@ -1211,12 +1400,22 @@ export interface BucketProofPayload {
   leafCount: number;
   isUnbroken: boolean;
   bucketHeadHex: string;
+  navigation: {
+    prevUtcDate: string | null;
+    nextUtcDate: string | null;
+    prevSlug: SpecialKeySlug | null;
+    nextSlug: SpecialKeySlug | null;
+  };
   leaves: Array<{
     leafIndex: number;
     leafType: number;
     leafHex: string;
     decoded: DecodedBucketLeaf;
     sealedLandmarkIndex: number | null;
+    submissionId: number | null;
+    specialSubmissionId: number | null;
+    handle: string | null;
+    binding: string | null;
   }>;
   dayContext?: {
     utcDate: string;
@@ -1280,20 +1479,30 @@ export async function getTlogBucketProof(
       maxLandmarkIndex !== undefined
         ? await db
             .prepare(
-              `SELECT * FROM tlog_leaves
-               WHERE bucket_key = ? AND sealed_landmark_index IS NOT NULL AND sealed_landmark_index <= ?
-               ORDER BY leaf_index ASC`
+              `SELECT l.*,
+                      CASE WHEN l.leaf_type = 1 THEN COALESCE(s.handle, ss.handle) ELSE NULL END AS public_handle,
+                      CASE WHEN l.leaf_type = 1 THEN COALESCE(s.binding, ss.binding) ELSE NULL END AS public_binding
+               FROM tlog_leaves l
+               LEFT JOIN submissions s ON l.leaf_type = 1 AND l.submission_id = s.id
+               LEFT JOIN special_submissions ss ON l.leaf_type = 1 AND l.special_submission_id = ss.id
+               WHERE l.bucket_key = ? AND l.sealed_landmark_index IS NOT NULL AND l.sealed_landmark_index <= ?
+               ORDER BY l.leaf_index ASC`
             )
             .bind(bucketKey, maxLandmarkIndex)
-            .all<TlogLeafRow>()
+            .all<TlogLeafWithPublicMetaRow>()
         : await db
             .prepare(
-              `SELECT * FROM tlog_leaves
-               WHERE bucket_key = ?
-               ORDER BY leaf_index ASC`
+              `SELECT l.*,
+                      CASE WHEN l.leaf_type = 1 THEN COALESCE(s.handle, ss.handle) ELSE NULL END AS public_handle,
+                      CASE WHEN l.leaf_type = 1 THEN COALESCE(s.binding, ss.binding) ELSE NULL END AS public_binding
+               FROM tlog_leaves l
+               LEFT JOIN submissions s ON l.leaf_type = 1 AND l.submission_id = s.id
+               LEFT JOIN special_submissions ss ON l.leaf_type = 1 AND l.special_submission_id = ss.id
+               WHERE l.bucket_key = ?
+               ORDER BY l.leaf_index ASC`
             )
             .bind(bucketKey)
-            .all<TlogLeafRow>();
+            .all<TlogLeafWithPublicMetaRow>();
 
     const leafRows = leavesRes.results ?? [];
     const leafBytes = leafRows.map((r) => hexToBytes(r.leaf_hex));
@@ -1356,8 +1565,30 @@ export async function getTlogBucketProof(
       };
     }
 
+    let navigation: BucketProofPayload["navigation"];
+    if (target.scope === "curve") {
+      const prevDate = shiftUtcDate(target.utcDate, -1);
+      const nextDate = shiftUtcDate(target.utcDate, 1);
+      const today = todayUtcDate();
+      navigation = {
+        prevUtcDate: prevDate >= DRAND_QUICKNET.minContestDate ? prevDate : null,
+        nextUtcDate: nextDate <= today ? nextDate : null,
+        prevSlug: null,
+        nextSlug: null,
+      };
+    } else {
+      const idx = SPECIAL_KEYS.findIndex((s) => s.slug === target.specialSlug);
+      navigation = {
+        prevUtcDate: null,
+        nextUtcDate: null,
+        prevSlug: idx > 0 ? SPECIAL_KEYS[idx - 1].slug : null,
+        nextSlug: idx >= 0 && idx + 1 < SPECIAL_KEYS.length ? SPECIAL_KEYS[idx + 1].slug : null,
+      };
+    }
+
     return {
       protocol: TLOG_PROTOCOL_ID,
+      beta: true,
       scope: target.scope,
       bucketKey,
       utcDate: target.scope === "curve" ? target.utcDate : null,
@@ -1365,14 +1596,23 @@ export async function getTlogBucketProof(
       leafCount: leafRows.length,
       isUnbroken: leafRows.length === 0,
       bucketHeadHex,
-      leaves: leafRows.map((r) => ({
-        leafIndex: Number(r.leaf_index),
-        leafType: Number(r.leaf_type),
-        leafHex: r.leaf_hex,
-        decoded: decodeBucketLeaf(hexToBytes(r.leaf_hex)),
-        sealedLandmarkIndex:
-          r.sealed_landmark_index !== null ? Number(r.sealed_landmark_index) : null,
-      })),
+      navigation,
+      leaves: leafRows.map((r) => {
+        const lt = Number(r.leaf_type);
+        return {
+          leafIndex: Number(r.leaf_index),
+          leafType: lt,
+          leafHex: r.leaf_hex,
+          decoded: decodeBucketLeaf(hexToBytes(r.leaf_hex)),
+          sealedLandmarkIndex:
+            r.sealed_landmark_index !== null ? Number(r.sealed_landmark_index) : null,
+          submissionId: lt === 1 && r.submission_id !== null ? Number(r.submission_id) : null,
+          specialSubmissionId:
+            lt === 1 && r.special_submission_id !== null ? Number(r.special_submission_id) : null,
+          handle: lt === 1 ? (r.public_handle ?? null) : null,
+          binding: lt === 1 ? (r.public_binding ?? null) : null,
+        };
+      }),
       ...(dayContext ? { dayContext } : {}),
       ...(vaultContext ? { vaultContext } : {}),
       snapshot: {
@@ -1394,6 +1634,7 @@ export async function getTlogBucketProof(
 export interface BundleTransparencyLogProof {
   protocol: string;
   mtlSuite: string;
+  beta: true;
   status: "sealed" | "unsealed";
   bucketKey: string;
   leafIndex: number;
@@ -1428,12 +1669,17 @@ export interface BundleTransparencyLogProof {
     landmarkIndex: number;
     slotKey: string;
     sealedAtMs: number;
+    windowLeafCount?: number;
+    prevLandmarkIndex?: number | null;
+    nextLandmarkIndex?: number | null;
+    totalLandmarks?: number;
     drandRound: number;
     drandRandomnessHex: string;
     prevRoughtimeSrepSha256Hex: string;
     landmarkMessageHex: string;
     mtlSidHex: string;
     mtlPublicKeyHex: string;
+    mlDsaSignatureHex?: string;
     condensedSignatureHex: string;
     signedLadderHex: string;
     roughtimeAnchors: Array<{
@@ -1488,6 +1734,7 @@ export async function getBundleTransparencyLogProof(
       return {
         protocol: TLOG_PROTOCOL_ID,
         mtlSuite: TLOG_MTL_SUITE,
+        beta: true,
         status: "unsealed",
         bucketKey: leaf.bucket_key,
         leafIndex: Number(leaf.leaf_index),
@@ -1522,6 +1769,7 @@ export async function getBundleTransparencyLogProof(
     return {
       protocol: TLOG_PROTOCOL_ID,
       mtlSuite: TLOG_MTL_SUITE,
+      beta: true,
       status: "sealed",
       bucketKey: leaf.bucket_key,
       leafIndex: Number(leaf.leaf_index),
@@ -1561,12 +1809,17 @@ export async function getBundleTransparencyLogProof(
         landmarkIndex: bucketProof.landmark.landmarkIndex,
         slotKey: bucketProof.landmark.slotKey,
         sealedAtMs: bucketProof.landmark.sealedAtMs,
+        windowLeafCount: bucketProof.landmark.windowLeafCount,
+        prevLandmarkIndex: bucketProof.landmark.navigation.prevLandmarkIndex,
+        nextLandmarkIndex: bucketProof.landmark.navigation.nextLandmarkIndex,
+        totalLandmarks: bucketProof.landmark.navigation.totalLandmarks,
         drandRound: bucketProof.landmark.drand.round,
         drandRandomnessHex: bucketProof.landmark.drand.randomnessHex,
         prevRoughtimeSrepSha256Hex: bucketProof.landmark.prevRoughtimeSrepSha256Hex,
         landmarkMessageHex: bucketProof.landmark.landmarkMessageHex,
         mtlSidHex: bucketProof.landmark.mtl.sidHex,
         mtlPublicKeyHex: bucketProof.landmark.mtl.publicKeyHex,
+        mlDsaSignatureHex: bucketProof.landmark.mtl.signatureHex,
         condensedSignatureHex: bucketProof.landmark.mtl.condensedSignatureHex ?? "",
         signedLadderHex: bucketProof.landmark.mtl.signedLadderHex,
         roughtimeAnchors: bucketProof.landmark.roughtimeAnchors.map((a) => ({

@@ -6,6 +6,7 @@ description = "High-performance multi-threaded Pollard's rho ECDLP solver CLI fo
 
 [dependencies]
 ecdlp-core = { path = "../ecdlp-core" }
+d6-kangaroo-bridge = { path = "../d6-kangaroo-bridge" }
 bls12_381 = { version = "0.9", features = ["experimental"] }
 clap = { version = "4", features = ["derive"] }
 ureq = { version = "2", features = ["json"] }

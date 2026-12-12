@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "@/components/icons";
 import { CanaryMatrix } from "@/components/CanaryMatrix";
 import { ComplexityMeter } from "@/components/ComplexityMeter";
-import { CountdownWhisper } from "@/components/CountdownWhisper";
+import { CountdownWhisper, DropCountdownMoment } from "@/components/CountdownWhisper";
 import { CurveGlyph } from "@/components/CurveGlyph";
 import { ProductionUseLineRule } from "@/components/ProductionUseLineRule";
 import { isStagingEnvironment } from "@/components/StagingBanner";
@@ -29,6 +29,7 @@ import {
 import { CURVE_PRESENTATION, sortCurvesByOnlineLadder } from "@/lib/humanCopy";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { selectHomeHighlights, type RankedHomeHighlight } from "@/lib/predictedZone";
+import { useDropCountdown } from "@/lib/useDropCountdown";
 import {
   dailyAnchorForDate,
   DRAND_QUICKNET,
@@ -68,10 +69,10 @@ export function HomePage({
   onBreachedSpecialKeys,
 }: HomePageProps) {
   const navigate = useNavigate();
-  const today = todayUtcDate();
-  const isUpcomingDayRoute = Boolean(requestedDate && requestedDate > today);
-  const isArchiveDayRoute = Boolean(requestedDate && requestedDate < today);
-  const queryDate = requestedDate && requestedDate <= today ? requestedDate : today;
+  const [liveToday, setLiveToday] = useState<string>(() => todayUtcDate());
+  const isUpcomingDayRoute = Boolean(requestedDate && requestedDate > liveToday);
+  const isArchiveDayRoute = Boolean(requestedDate && requestedDate < liveToday);
+  const queryDate = requestedDate && requestedDate <= liveToday ? requestedDate : liveToday;
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [loadingOverview, setLoadingOverview] = useState<boolean>(true);
@@ -91,32 +92,38 @@ export function HomePage({
   }, [activeTrack]);
 
   const loadOverview = useCallback(
-    async (targetDate: string) => {
+    async (targetDate: string, opts?: { explicitDate?: boolean; silent?: boolean }) => {
       overviewAbortRef.current?.abort();
       const ac = new AbortController();
       overviewAbortRef.current = ac;
-      setLoadingOverview(true);
+      if (!opts?.silent) setLoadingOverview(true);
       setOverviewError(null);
       try {
-        const data = await fetchOverview(targetDate, ac.signal);
-        if (ac.signal.aborted) return;
+        const data = await fetchOverview(targetDate, ac.signal, {
+          explicitDate: opts?.explicitDate,
+        });
+        if (ac.signal.aborted) return null;
         setOverview(data);
         onBreachedCanaries(data.breachedCanaries);
         onBreachedSpecialKeys?.(data.breachedSpecialKeys ?? []);
+        return data;
       } catch (err) {
-        if (ac.signal.aborted) return;
-        setOverviewError(
-          err instanceof Error ? err.message : "Could not load today's challenges"
-        );
+        if (ac.signal.aborted) return null;
+        if (!opts?.silent) {
+          setOverviewError(
+            err instanceof Error ? err.message : "Could not load today's challenges"
+          );
+        }
+        throw err;
       } finally {
-        if (!ac.signal.aborted) setLoadingOverview(false);
+        if (!ac.signal.aborted && !opts?.silent) setLoadingOverview(false);
       }
     },
     [onBreachedCanaries, onBreachedSpecialKeys]
   );
 
   useEffect(() => {
-    void loadOverview(queryDate);
+    void loadOverview(queryDate).catch(() => {});
     return () => {
       overviewAbortRef.current?.abort();
     };
@@ -128,6 +135,30 @@ export function HomePage({
     isUpcomingDayRoute && requestedDate ? challengeDayNumber(requestedDate) : null;
   const requestedChallengeNum = requestedDate ? challengeDayNumber(requestedDate) : null;
   void dailyAnchorForDate;
+
+  const handleDropRollover = useCallback(
+    async (targetUtcDate: string, ctx: { preview: boolean }): Promise<boolean> => {
+      if (ctx.preview) {
+        const refreshed = await loadOverview(effectiveDate, { silent: true });
+        return Boolean(refreshed);
+      }
+      const data = await fetchOverview(targetUtcDate, undefined, { explicitDate: true });
+      if (data.beacon.utcDate !== targetUtcDate) return false;
+      setOverview(data);
+      setLiveToday(targetUtcDate);
+      onBreachedCanaries(data.breachedCanaries);
+      onBreachedSpecialKeys?.(data.breachedSpecialKeys ?? []);
+      return true;
+    },
+    [effectiveDate, loadOverview, onBreachedCanaries, onBreachedSpecialKeys]
+  );
+
+  const dropCountdown = useDropCountdown({
+    nextDropSec: overview?.nextDropSec ?? null,
+    explicitTargetDate: isUpcomingDayRoute ? requestedDate : undefined,
+    disabled: isArchiveDayRoute,
+    onRollover: handleDropRollover,
+  });
 
   useEffect(() => {
     if (!ledgerOpen) return;
@@ -226,7 +257,8 @@ export function HomePage({
                   <span>·</span>
                   <CountdownWhisper
                     nextDropSec={overview.nextDropSec}
-                    onReadyRefresh={() => void loadOverview(todayUtcDate())}
+                    countdown={dropCountdown}
+                    onReadyRefresh={() => void loadOverview(todayUtcDate(), { explicitDate: true }).catch(() => {})}
                     className="text-ink-muted"
                   />
                 </>
@@ -235,12 +267,15 @@ export function HomePage({
           ) : overview ? (
             <CountdownWhisper
               nextDropSec={overview.nextDropSec}
-              onReadyRefresh={() => void loadOverview(todayUtcDate())}
+              countdown={dropCountdown}
+              onReadyRefresh={() => void loadOverview(todayUtcDate(), { explicitDate: true }).catch(() => {})}
               className="text-ink-muted"
             />
           ) : null}
         </div>
       </section>
+
+      <DropCountdownMoment countdown={dropCountdown} />
 
       {/* Parallel Track Switcher: active oxblood underline floats directly on paper */}
       <div
@@ -652,9 +687,13 @@ export function HomePage({
           const workSuffix = item.curve.expectedRhoOps.split(" ").slice(1).join(" ") || "ops";
           const isCanaryBreach = kind === "primary" && item.curve.belowProductionLine;
           const isImpressive = kind === "impressive";
-          const showOutsideNote = item.zone.outsidePredictedZone && !isCanaryBreach;
+          const isSubgeneric = item.zone.belowPrecompFrontier;
+          const isPrecomp = item.zone.inPrecompFrontier;
+          const showRegimeNote = (isSubgeneric || isPrecomp) && !isCanaryBreach;
           const label = isImpressive
-            ? "Most impressive"
+            ? isSubgeneric
+              ? "Most impressive"
+              : "Precomputation break"
             : isCanaryBreach
               ? "Canary breach"
               : activeTrack === "pairing"
@@ -671,9 +710,11 @@ export function HomePage({
                 "group block border-b px-3 sm:px-3.5 py-2.5 sm:py-3 transition-colors cursor-pointer",
                 isCanaryBreach
                   ? "border-crimson/35 bg-crimson/[0.05] hover:bg-crimson/[0.09]"
-                  : isImpressive || showOutsideNote
+                  : isSubgeneric
                     ? "border-crimson/25 bg-crimson/[0.035] hover:bg-crimson/[0.07]"
-                    : "border-ink/12 hover:bg-linen/45"
+                    : isPrecomp
+                      ? "border-ochre/30 bg-ochre/[0.045] hover:bg-ochre/[0.08]"
+                      : "border-ink/12 hover:bg-linen/45"
               )}
             >
               <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-x-4 gap-y-1">
@@ -681,9 +722,11 @@ export function HomePage({
                   <span
                     className={cn(
                       "font-editorial italic text-sm transition-colors shrink-0",
-                      isCanaryBreach || isImpressive
+                      isCanaryBreach || (isImpressive && isSubgeneric)
                         ? "text-crimson font-medium"
-                        : "text-ink group-hover:text-oxblood"
+                        : isImpressive && isPrecomp
+                          ? "text-ochre font-medium"
+                          : "text-ink group-hover:text-oxblood"
                     )}
                   >
                     {label}
@@ -717,15 +760,22 @@ export function HomePage({
                       exp={pres.log2Work}
                       suffix={workSuffix}
                     />
-                    {showOutsideNote && (
+                    {showRegimeNote && (
                       <>
                         {" "}
                         ·{" "}
                         <span
-                          className="text-crimson font-medium"
-                          title={`Faster than the predicted scaling cone floor (~${formatFloorHint(item.zone.predictedFloorSec)})`}
+                          className={cn(
+                            "font-medium",
+                            isSubgeneric ? "text-crimson" : "text-ochre"
+                          )}
+                          title={
+                            isSubgeneric
+                              ? `Faster than the asymptotic precomputation frontier (~${formatFloorHint(item.zone.precompFloorSec)})`
+                              : `Faster than the cold-start scaling cone (~${formatFloorHint(item.zone.predictedFloorSec)}), within the precomputation frontier`
+                          }
                         >
-                          outside predicted zone
+                          {isSubgeneric ? "below precomputation frontier" : "precomputation frontier"}
                         </span>
                       </>
                     )}{" "}

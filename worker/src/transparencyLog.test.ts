@@ -734,18 +734,91 @@ describe("Clause 10: End-to-End Worker + D1 + Quarantine Privacy + Offline Bundl
     // Notice our Worker test overrode Q for ecdlp-36 to a known private key, so check verifyOfflineBundleJson
     // on a real-Q proof bundle too (using realEcdlp36Q below), AND verify every tlog field here!
     const tlog = bundleObj.transparencyLog as {
+      beta?: boolean;
       status: string;
       leafIndex: number;
       landmark: {
         landmarkIndex: number;
+        windowLeafCount?: number;
+        prevLandmarkIndex?: number | null;
+        nextLandmarkIndex?: number | null;
+        mlDsaSignatureHex?: string;
         roughtimeAnchors: Array<{ serverName: string }>;
       };
     };
+    expect(tlog.beta).toBe(true);
     expect(tlog.status).toBe("sealed");
     expect(tlog.leafIndex).toBe(0);
     expect(tlog.landmark.landmarkIndex).toBe(0);
+    expect(tlog.landmark.windowLeafCount).toBe(1);
+    expect(tlog.landmark.prevLandmarkIndex).toBeNull();
+    expect(tlog.landmark.nextLandmarkIndex).toBe(1);
+    expect(tlog.landmark.mlDsaSignatureHex?.length).toBe(3309 * 2);
     expect(tlog.landmark.roughtimeAnchors).toHaveLength(1);
     expect(tlog.landmark.roughtimeAnchors[0].serverName).toBe("test-roughtime");
+
+    // 5b. Verify paginated /api/tlog/landmarks, prev/next navigation, and windowEntries privacy!
+    const listRes = await app.fetch(
+      new Request("https://staging.ecdlp.live/api/tlog/landmarks?limit=10"),
+      env
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      beta: boolean;
+      totalLandmarks: number;
+      landmarks: Array<{
+        landmarkIndex: number;
+        windowLeafCount: number;
+        windowPublicCount: number;
+        windowQuarantineCount: number;
+      }>;
+    };
+    expect(listBody.beta).toBe(true);
+    expect(listBody.totalLandmarks).toBe(3);
+    expect(listBody.landmarks.map((l) => l.landmarkIndex)).toEqual([2, 1, 0]);
+
+    // Inspect Landmark #1 (the quarantined HTTP 202 commitment): ZERO handle/signature/binding leakage!
+    const lm1Res = await app.fetch(
+      new Request("https://staging.ecdlp.live/api/tlog/ladder/1"),
+      env
+    );
+    expect(lm1Res.status).toBe(200);
+    const lm1Body = (await lm1Res.json()) as {
+      navigation: { prevLandmarkIndex: number | null; nextLandmarkIndex: number | null; totalLandmarks: number };
+      windowEntries: Array<{
+        leafType: number;
+        handle: string | null;
+        binding: string | null;
+        submissionId: number | null;
+      }>;
+    };
+    expect(lm1Body.navigation).toEqual({
+      prevLandmarkIndex: 0,
+      nextLandmarkIndex: 2,
+      totalLandmarks: 3,
+    });
+    expect(lm1Body.windowEntries).toHaveLength(1);
+    expect(lm1Body.windowEntries[0].leafType).toBe(2);
+    expect(lm1Body.windowEntries[0].handle).toBeNull();
+    expect(lm1Body.windowEntries[0].binding).toBeNull();
+    expect(lm1Body.windowEntries[0].submissionId).toBeNull();
+
+    // Inspect Landmark #0 (public ecdlp-36 solution): exposes handle + submissionId cleanly
+    const lm0Res = await app.fetch(
+      new Request("https://staging.ecdlp.live/api/tlog/ladder/0"),
+      env
+    );
+    const lm0Body = (await lm0Res.json()) as {
+      navigation: { prevLandmarkIndex: number | null; nextLandmarkIndex: number | null };
+      windowEntries: Array<{ leafType: number; handle: string | null; submissionId: number | null }>;
+    };
+    expect(lm0Body.navigation.prevLandmarkIndex).toBeNull();
+    expect(lm0Body.navigation.nextLandmarkIndex).toBe(1);
+    expect(lm0Body.windowEntries[0]).toMatchObject({
+      leafType: 1,
+      handle: "alice",
+      submissionId: subBody.submission.id,
+    });
 
     // 6. Verify FULL zero-network verifyOfflineBundleJson on a real-Q proof bundle (using embedded SAMPLE_OFFLINE_BUNDLE_JSON's real proof #2407!)
     const { SAMPLE_OFFLINE_BUNDLE_JSON } = await import("../../web/src/lib/offlineBundleVerify");
@@ -796,6 +869,26 @@ describe("Clause 10: End-to-End Worker + D1 + Quarantine Privacy + Offline Bundl
     expect(verifiedReport.valid).toBe(true);
     expect(verifiedReport.checks.some((c) => c.id === "tlog-seal" && c.ok)).toBe(true);
     expect(verifiedReport.checks.some((c) => c.id === "tlog-mtl" && c.ok)).toBe(true);
+
+    // Also exercise the lazy browser verifier helpers directly
+    const {
+      verifyProofBundleTransparencyLog,
+      verifyLandmarkDetailInBrowser,
+      verifyBucketProofInBrowser,
+    } = await import("../../web/src/lib/tlogVerify");
+    const browserBundleRes = verifyProofBundleTransparencyLog(bundleWithTlog as never);
+    expect(browserBundleRes?.status).toBe("verified");
+    const lm0Full = await (
+      await app.fetch(new Request("https://staging.ecdlp.live/api/tlog/ladder/0"), env)
+    ).json();
+    expect(verifyLandmarkDetailInBrowser(lm0Full as never).status).toBe("verified");
+    const bucketFull = await (
+      await app.fetch(
+        new Request("https://staging.ecdlp.live/api/tlog/bucket/curve/2026-12-05/ecdlp-36"),
+        env
+      )
+    ).json();
+    expect(verifyBucketProofInBrowser(bucketFull as never).status).toBe("verified");
 
     // Tamper 1 hex char in signedLadderHex -> offline verifier MUST reject!
     const tampered = JSON.parse(JSON.stringify(bundleWithTlog)) as {

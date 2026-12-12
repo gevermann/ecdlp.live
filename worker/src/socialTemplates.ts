@@ -48,6 +48,10 @@ export const CURVE_HISTORICAL_BENCHMARKS: Partial<Record<CurveId, HistoricalBenc
     benchmarkNote: "Retired NIST P-192 (2^96 ops) has never been broken publicly and sits near BN254's exTNFS estimate.",
     shortBenchmark: "retired NIST P-192 (2^96 ops, never broken)",
   },
+  "ss-68": {
+    benchmarkNote: "Auxiliary supersingular k=2 curve (68-bit p, 60-bit prime subgroup, 136-bit F_{p^2}* target field, h=216) sitting at 2^30 ops between SS-52 and SS-128.",
+    shortBenchmark: "68-bit p, 136-bit F_{p^2}* supersingular k=2 (2^30 ops)",
+  },
   "ss-192": {
     benchmarkNote: "Direct rho on SS-192 would cost 2^95 ops, yet the Tate pairing drops it to ~2^42 NFS precomp in 384-bit F_{p^2}* plus fast daily descent.",
     shortBenchmark: "384-bit F_{p^2}* NFS (~2^42 precomp + daily descent)",

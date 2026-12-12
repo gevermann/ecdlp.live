@@ -62,22 +62,61 @@ describe("predictedZone evaluation & homepage highlight ranking", () => {
     expect(evaluatePredictedZone(52, 6_176_126, "pairing").outsidePredictedZone).toBe(false); // MNT4-126 (floor ~25.9s)
   });
 
-  it("flags breaks strictly faster than the predicted cone lower edge as outsidePredictedZone", () => {
-    const eccp109Fast = evaluatePredictedZone(54, 15_000, "prime"); // floor ~60s
-    expect(eccp109Fast.outsidePredictedZone).toBe(true);
-    expect(eccp109Fast.decadesBelowFloor).toBeGreaterThan(0.5);
+  it("distinguishes precomputation-frontier solves from sub-generic breaks across both tracks", () => {
+    // Faster than cold-start cone floor, but within the ~2/3-bit precomputation frontier -> "precomp"
+    const eccp109Pre = evaluatePredictedZone(54, 15_000, "prime"); // cold floor ~60s, precomp floor ~22ms
+    expect(eccp109Pre.regime).toBe("precomp");
+    expect(eccp109Pre.outsidePredictedZone).toBe(true);
+    expect(eccp109Pre.inPrecompFrontier).toBe(true);
+    expect(eccp109Pre.belowPrecompFrontier).toBe(false);
+    expect(eccp109Pre.decadesBelowFloor).toBeGreaterThan(0.5);
+    expect(eccp109Pre.decadesBelowPrecomp).toBe(0);
 
-    const ss256Fast = evaluatePredictedZone(49, 1_800, "pairing"); // floor ~2.87s
-    expect(ss256Fast.outsidePredictedZone).toBe(true);
-    expect(ss256Fast.decadesBelowFloor).toBeGreaterThan(0.15);
+    const ss256Pre = evaluatePredictedZone(49, 1_800, "pairing"); // cold floor ~2.9s, precomp floor ~2ms
+    expect(ss256Pre.regime).toBe("precomp");
+    expect(ss256Pre.outsidePredictedZone).toBe(true);
+    expect(ss256Pre.inPrecompFrontier).toBe(true);
+    expect(ss256Pre.belowPrecompFrontier).toBe(false);
+    expect(ss256Pre.decadesBelowFloor).toBeGreaterThan(0.15);
 
-    const mnt6Fast = evaluatePredictedZone(54, 30_000, "pairing"); // floor ~114s
-    expect(mnt6Fast.outsidePredictedZone).toBe(true);
+    const ss512Pre = evaluatePredictedZone(70, 300_000, "pairing"); // 5m vs cold floor ~164d, precomp floor ~36s
+    expect(ss512Pre.regime).toBe("precomp");
+    expect(ss512Pre.inPrecompFrontier).toBe(true);
+    expect(ss512Pre.belowPrecompFrontier).toBe(false);
+
+    // Strictly faster than the ~2/3-bit precomputation frontier -> "subgeneric"
+    const ss512Sub = evaluatePredictedZone(70, 5_000, "pairing"); // 5s < ~36s precomp floor
+    expect(ss512Sub.regime).toBe("subgeneric");
+    expect(ss512Sub.outsidePredictedZone).toBe(true);
+    expect(ss512Sub.inPrecompFrontier).toBe(false);
+    expect(ss512Sub.belowPrecompFrontier).toBe(true);
+    expect(ss512Sub.decadesBelowPrecomp).toBeGreaterThan(0.5);
+
+    // Production canaries broken within 1 yr are always "subgeneric"
+    const bn254Sub = evaluatePredictedZone(100, 31_557_600_000, "pairing"); // 1 yr < ~1.16 yr precomp floor
+    expect(bn254Sub.regime).toBe("subgeneric");
+    expect(bn254Sub.belowPrecompFrontier).toBe(true);
+
+    const p256Sub = evaluatePredictedZone(128, 31_557_600_000, "prime"); // 1 yr << ~10^5.7 yr precomp floor
+    expect(p256Sub.regime).toBe("subgeneric");
+    expect(p256Sub.belowPrecompFrontier).toBe(true);
 
     // Warm-ups below minPredictedZoneBits never trigger even at 1ms
-    expect(evaluatePredictedZone(18, 1, "prime").outsidePredictedZone).toBe(false);
-    expect(evaluatePredictedZone(32, 1, "prime").outsidePredictedZone).toBe(false);
-    expect(evaluatePredictedZone(26, 1, "pairing").outsidePredictedZone).toBe(false);
+    expect(evaluatePredictedZone(18, 1, "prime").regime).toBe("cold");
+    expect(evaluatePredictedZone(32, 1, "prime").regime).toBe("cold");
+    expect(evaluatePredictedZone(26, 1, "pairing").regime).toBe("cold");
+  });
+
+  it("prioritizes sub-generic breaks ahead of precomputation-frontier solves in mostImpressive", () => {
+    const curves = [
+      makeCurveItem("eccp-131", { id: 20, handle: "precomp_solver", solveMs: 60_000 }), // 1m -> precomp (floor ~3.5s)
+      makeCurveItem("p160", { id: 21, handle: "subgeneric_solver", solveMs: 60_000 }), // 1m -> subgeneric (precomp floor ~1h)
+      makeCurveItem("p192", { id: 22, handle: "frontier_solver", solveMs: 31_557_600_000 * 1e8 }), // cold-start hardest
+    ];
+    const res = selectHomeHighlights(curves, "prime");
+    expect(res.primary?.curve.id).toBe("p192");
+    expect(res.mostImpressive?.curve.id).toBe("p160");
+    expect(res.mostImpressive?.zone.regime).toBe("subgeneric");
   });
 
   it("returns only the hardest curve when no break falls outside the predicted zone", () => {

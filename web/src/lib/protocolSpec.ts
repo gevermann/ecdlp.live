@@ -341,8 +341,8 @@ return (x, y)                                  # caller adds Q0 + Q1 then multip
 
 export const SPEC_H2C_SVDW_ALGO = `# Path B: Shallue-van de Woestijne (RFC 9380 §6.6.1)
 # Used by: secp144k1 (a=0, b=7), SS-36/52/128/192/256/320/384 (SHA-256, h=4),
-#          SS-512 (SHA-512, h=4), BN-96/128/254 (h=1), BLS12-184/256 (h>1),
-#          BLS24-509 (SHA-512, h>1).
+#          SS-68 (SHA-256, h=216), SS-512 (SHA-512, h=4), BN-96/128/254 (h=1),
+#          BLS12-184/256 (h>1), BLS24-509 (SHA-512, h>1).
 # Precomputed per-curve constants from Z = zSigned mod p and g(x) = x^3 + A*x + B:
 c1 = g(Z) mod p
 c2 = (-Z) * 2^(-1) mod p
@@ -482,16 +482,16 @@ export const SPEC_TLOG_SEAL_ALGO = `# 10.1 Bucketized SEAL Public Snapshots (dra
    vault_head   = KDF_pub("vault", u64_be(N_v) || SHA-384(pd_{v_0} || ... || pd_{v_{V-1}}))
    pub_snapshot = KDF_pub("snapshot", u64_be(D) || u64_be(N_total) || SHA-384(vault_head || day_head(d_0) || ... || day_head(d_{D-1})))`;
 
-export const SPEC_TLOG_MTL_ALGO = `# 10.2 MTL Mode Signed Ladders & Roughtime Anchoring (draft-harvey-cfrg-mtl-mode-09, RFC 10049)
+export const SPEC_TLOG_MTL_ALGO = `# 10.2 MTL Mode Signed Ladders & Time Anchoring (Beta; draft-harvey-cfrg-mtl-mode-09)
 # Suite:         ML-DSA-65-MTL-SHAKE-192  (n = 24B, SID = 48B, FIPS 204 ML-DSA-65 pk = 1,952B, sig = 3,309B)
 # MTL Context:   MTL_CTX = UTF8("ecdlp.live:mtl-v1:ML-DSA-65-MTL-SHAKE-192")
 # Leaf Context:  ctx_msg = UTF8("ecdlp.live:landmark:v1")  (OLEN = 22)
 # Series ID:     SID = cSHAKE256(ml_dsa65_pk, dkLen=48, personalization="ecdlp.live:mtl-sid:v1")
 
-1. Canonical 174-byte Landmark message (index k = 0, 1, 2, ...):
+1. Canonical 174-byte Checkpoint message (index k = 0, 1, 2, ...):
    LM_k = UTF8("ecdlp.live:landmark:v1") || u64_be(k) || u64_be(sealed_at_ms) || u64_be(drand_round)
           || drand_randomness_32B || pub_snapshot_48B || u64_be(total_leaves) || u64_be(day_count)
-          || prev_roughtime_srep_sha256_32B
+          || prev_external_anchor_sha256_32B
 
 2. Tweakable MTL hashes (draft-harvey-cfrg-mtl-mode-09 §11.1, ADRS(L,R) = u64_be(L) || u64_be(R)):
    H_leaf(SID, k, Rand_24B, LM_k) = cSHAKE256(SID || ADRS(k, k) || Rand_24B || u8(22) || ctx_msg || LM_k, dkLen=24, S=MTL_CTX)
@@ -502,13 +502,13 @@ export const SPEC_TLOG_MTL_ALGO = `# 10.2 MTL Mode Signed Ladders & Roughtime An
    Ladder        = u16_be(0) || SID_48B || u16_be(rung_count) || concat(u64_be(L) || u64_be(R) || H_24B)
    SignedLadder  = Ladder || u32_be(3309) || ML-DSA-65.Sign(sk, Ladder, ctx=MTL_CTX)
    CondensedSig  = SID_48B || u16_be(0) || Rand_24B || u64_be(k) || u64_be(rung_L) || u64_be(rung_R)
-                   || u16_be(sib_count) || concat(sibling_24B)    # <= 460B at 35,770 Landmarks/yr (0B PQ sig)
+                   || u16_be(sib_count) || concat(sibling_24B)    # <= 460B at 35,770 Checkpoints/yr (0B PQ sig)
    Backward compatibility (§6.8): auth_path for leaf k verifies against any cached Ladder N' with k < N' <= N.
 
-4. Bidirectional time bracketing:
-   Not-before: verified drand quicknet round inside LM_k.
-   Not-after:  RFC 10049 Roughtime NONC = SHA-512("ecdlp.live:rt:v1:" || SignedLadder)[0..32];
-               verify Ed25519 CERT/DELE + SREP + SHA-512[0..32] Merkle PATH against server key.`;
+4. Time anchoring:
+   Not-before: verified drand quicknet round embedded inside LM_k.
+   Not-after (optional): external signed timestamp attestation committing to
+               SHA-512("ecdlp.live:rt:v1:" || SignedLadder)[0..32].`;
 
 export const SPEC_BUNDLE_SCHEMA = `{
   "schema": "ecdlp.live/offline-verification-bundle/v1",
@@ -551,6 +551,7 @@ export const SPEC_BUNDLE_SCHEMA = `{
   "transparencyLog": {
     "protocol": "ecdlp.live/transparency-log/v1",
     "mtlSuite": "ML-DSA-65-MTL-SHAKE-192",
+    "beta": true,
     "status": "sealed",
     "bucketKey": "curve:2026-12-10:ecdlp-36",
     "leafIndex": 0,
@@ -561,11 +562,12 @@ export const SPEC_BUNDLE_SCHEMA = `{
     "snapshot": { "pubSnapshotHex": "<96-hex-char 48B>", "vaultHeadHex": "...", "dayHeads": [], "totalLeafCount": 1, "dayCount": 1 },
     "landmark": {
       "landmarkIndex": 0,
+      "windowLeafCount": 1,
       "mtlSidHex": "<96-hex-char 48B SID>",
       "mtlPublicKeyHex": "<3904-hex-char 1952B ML-DSA-65 pk>",
+      "mlDsaSignatureHex": "<6618-hex-char 3309B ML-DSA-65 sig>",
       "condensedSignatureHex": "<MTL §9.2 Condensed auth_path>",
-      "signedLadderHex": "<MTL §9.3 Signed Ladder with 3309B ML-DSA-65 sig>",
-      "roughtimeAnchors": []
+      "signedLadderHex": "<MTL §9.3 Signed Ladder with 3309B ML-DSA-65 sig>"
     }
   }
 }`;
@@ -619,6 +621,11 @@ export const PROTOCOL_GOLDEN_VECTORS = {
         compressedHex: "0210dc394ee9cb304a90fe192e93c14ea8",
         secondaryLabel: "Montgomery u (16B BE)",
         secondaryHex: "1b86e3f99475daf53ba8c3d93e6b243f",
+      },
+      {
+        curveId: "ss-68",
+        pathLabel: "Path B: SVDW (SHA-256, h=216)",
+        compressedHex: "0309140acf68445d873b",
       },
       {
         curveId: "bn254",
@@ -983,7 +990,9 @@ export function buildPlainTextProtocolSpec(
     "- **Salted identity commitment:** Set `x = identity` with a 512-bit random salt (256-bit quantum preimage bound under Grover's algorithm; a 256-bit salt gives ~2^128 quantum queries), opening `(identity, salt)` later.",
     "- **Pre-computed PQ signature hash:** Set `x = pq_sig` with a random salt over a fixed claim statement signed prior to submission.",
     "",
-    "## 10. Ordered Transparency Log (Bucketized SEAL Snapshots & MTL Mode Landmarks)",
+    "## 10. Ordered Transparency Log (Beta)",
+    "",
+    "Status: **Beta.** Bucket cadence, wire fields, and log signing keys may evolve during beta; downloaded proof bundles remain self-contained and verifiable offline.",
     "",
     "Every accepted submission (`201 Created` or `202 Accepted` quarantine) and every quarantine approval appends a fixed `129`-byte record to an ordered per-contest bucket (`curve:<YYYY-MM-DD>:<curve_id>` or `vault:<slug>`). The full ledger state folds into a Specialized Bucketized SEAL Public Snapshot (`draft-sullivan-seal-concrete-01` §5.3 & §5.3.1, `SHA-384` wide-chaining inner hash per §6.3) and seals on an adaptive tapered schedule into an append-only **Merkle Tree Ladder (MTL) Mode** log (`draft-harvey-cfrg-mtl-mode-09`, `ML-DSA-65-MTL-SHAKE-192`).",
     "",
@@ -998,11 +1007,11 @@ export function buildPlainTextProtocolSpec(
     "### 10.2 Curve-Bucket Salted Quarantine Commitments (Private Until Revealed)",
     "- Because ECDSA (`RFC 6979`) and `Ed25519` signatures are deterministic functions of `(d, msg)`, an unsalted hash of a withheld submission leaks an offline equality-testing oracle (`draft-sullivan-cfrg-raae-04` §4.7.3).",
     "- On `HTTP 202`, the server samples a fresh `32`-byte randomizer `rand_32B` (kept off-log in isolated storage and returned privately in `receipt.quarantineLog.openingRandomizerHex` and authenticated `GET /api/pending-status/<token>`), logs only `leaf_type = 0x02` containing `C = SHA-256(\"ecdlp.live:quarantine-commit:v1:\" || rand_32B || UTF8(digest_input))` inside the target curve's or Vault key's bucket, and locks `received_ms` and `solve_ms` immediately.",
-    "- Public bucket endpoints (`/api/tlog/bucket/curve/<date>/<curve_id>`, `/api/tlog/bucket/vault/<slug>`) expose only `(0x02, idx, received_ms, solve_ms, C)` while matching the per-curve `pendingValidationCount` badge. The submitter holds `(rand_32B, digest_input)` and can prove arrival priority independently against the sealed Landmark even without server cooperation.",
+    "- Public bucket endpoints (`/api/tlog/bucket/curve/<date>/<curve_id>`, `/api/tlog/bucket/vault/<slug>`) expose only `(0x02, idx, received_ms, solve_ms, C)` while matching the per-curve `pendingValidationCount` badge. The submitter holds `(rand_32B, digest_input)` and can prove arrival priority independently against the sealed checkpoint even without server cooperation.",
     "- Upon approval, the disclosed `0x01` public leaf appends to the same bucket with `quarantine_origin = (q_idx, C)` permanently linking back to its original `HTTP 202` commitment.",
     "",
-    "### 10.3 Adaptive Tapered Landmarks & MTL Mode Signed Ladders (`ML-DSA-65-MTL-SHAKE-192`)",
-    "Landmarks follow a `98`-slot/day UTC schedule (empty windows emit no Landmark, preserving strict monotonic index growth):",
+    "### 10.3 Adaptive Tapered Time Buckets & MTL Mode Signed Ladders (`ML-DSA-65-MTL-SHAKE-192`)",
+    "Checkpoints seal time buckets on a `98`-slot/day UTC schedule (empty windows emit no checkpoint, preserving strict monotonic index growth):",
     "- `00:00:00-00:02:00 UTC`: every `3s` (`40` slots, opening sprint)",
     "- `00:02:00-00:15:00 UTC`: every `30s` (`26` slots, active race)",
     "- `00:15:00-01:00:00 UTC`: every `5m` (`9` slots, first-hour settle)",
@@ -1011,9 +1020,9 @@ export function buildPlainTextProtocolSpec(
     "```text",
     SPEC_TLOG_MTL_ALGO,
     "```",
-    "- Amortized post-quantum signatures: each Landmark signs only the compact binary-rung Ladder (`<= 16` rungs over `35,770` Landmarks/year) with one `3,309 B` `ML-DSA-65` signature (`<= 4,053 B` Signed Ladder). Individual proofs carry `0 B` of post-quantum signature (`<= 460 B` Condensed authentication path) or embed the Signed Ladder for standalone offline verification inside `GET /api/proof/<id>/bundle`.",
+    "- Amortized post-quantum signatures: each checkpoint signs only the compact binary-rung Ladder (`<= 16` rungs over `35,770` checkpoints/year) with one `3,309 B` `ML-DSA-65` signature (`<= 4,053 B` Signed Ladder). Individual proofs carry `0 B` of post-quantum signature (`<= 460 B` Condensed authentication path) or embed the Signed Ladder for standalone offline verification inside `GET /api/proof/<id>/bundle`.",
     "- Backward compatibility (`draft-harvey-cfrg-mtl-mode-09` §6.8): an authentication path computed against ladder `N` verifies against any older cached ladder `N'` satisfying `landmark_index < N' <= N`.",
-    "- Bidirectional time bracketing & scope boundaries: `drand_round` inside `LM_k` proves `not-before`, while `RFC 10049` Roughtime receipts (submitted over TCP or permissionlessly via `POST /api/tlog/landmark/<index>/roughtime`) prove `not-after`. `RFC 10049` v1 is Ed25519-only (§9.5), while `ML-DSA-65` protects the Signed Ladder post-quantum; intra-slot ordering within a `3s` Phase-1 slice remains server-sequenced.",
+    "- Time anchoring & scope boundaries: `drand_round` inside `LM_k` proves `not-before`, and optional externally signed timestamp attestations (`POST /api/tlog/landmark/<index>/timestamp`) provide `not-after` witnesses. `ML-DSA-65` protects the Signed Ladder post-quantum; intra-slot ordering within a `3s` Phase-1 slice remains server-sequenced.",
     "",
     "## 11. Golden Test Vectors",
     "",

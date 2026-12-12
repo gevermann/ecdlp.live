@@ -137,6 +137,7 @@ import {
   getTlogLandmarkPayload,
   getTlogStatusSummary,
   ingestExternalRoughtimeAnchor,
+  listTlogLandmarks,
   sealTransparencyLandmark,
   type BundleTransparencyLogProof,
 } from "./db/tlog";
@@ -704,6 +705,7 @@ export function createApp(options: AppOptions = {}) {
       return c.json({
         beacon,
         nextDropSec: anchor.midnightSec + 86400,
+        serverNowMs: nowMs,
         totalVerifiedBreaks,
         breachedCanaries,
         breachedSpecialKeys,
@@ -773,6 +775,7 @@ export function createApp(options: AppOptions = {}) {
 
       return c.json({
         nextDropSec: anchor.midnightSec + 86400,
+        serverNowMs: nowMs,
         ...detail,
       });
     } catch (err) {
@@ -3081,7 +3084,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
 
-  // ================= ORDERED TRANSPARENCY LOG API (CLAUSE 10) =================
+  // ================= ORDERED TRANSPARENCY LOG API (CLAUSE 10, BETA) =================
 
   app.get("/api/tlog/status", async (c) => {
     const keypair = resolveTlogKeypair(c.env);
@@ -3090,6 +3093,18 @@ export function createApp(options: AppOptions = {}) {
     );
     c.header("Cache-Control", "public, max-age=3, s-maxage=3, must-revalidate");
     return c.json(summary);
+  });
+
+  app.get("/api/tlog/landmarks", async (c) => {
+    const rawLimit = Number(c.req.query("limit") ?? 30);
+    const rawOffset = Number(c.req.query("offset") ?? 0);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.trunc(rawLimit))) : 30;
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.trunc(rawOffset)) : 0;
+    const list = await withD1ReadRetry(`tlog:landmarks:${limit}:${offset}`, () =>
+      listTlogLandmarks(c.env.DB, { limit, offset })
+    );
+    c.header("Cache-Control", "public, max-age=3, s-maxage=3, must-revalidate");
+    return c.json(list);
   });
 
   app.get("/api/tlog/ladder", async (c) => {
@@ -3179,16 +3194,16 @@ export function createApp(options: AppOptions = {}) {
   });
 
   /**
-   * Permissionless ingestion of externally obtained RFC 10049 Roughtime receipts
-   * (e.g., from UDP Roughtime servers). Verifies Ed25519 DELE + SREP + Merkle PATH
-   * + NONC commitment to the sealed Signed Ladder before storing.
+   * Permissionless ingestion of externally signed timestamp attestations anchoring
+   * a sealed Checkpoint's Signed Ladder. Verifies signature, Merkle path, and
+   * commitment nonce before storing.
    */
-  app.post("/api/tlog/landmark/:index/roughtime", async (c) => {
+  const handleExternalTimestampAnchor = async (c: Context<{ Bindings: Env }>) => {
     c.header("Cache-Control", "no-store");
     const rl = await checkEdgeRateLimit(
       c.env.SUBMIT_RATE_LIMITER,
       c.req.raw,
-      "ecdlp:tlog-roughtime"
+      "ecdlp:tlog-timestamp"
     );
     if (rl === "denied") {
       c.header("Retry-After", "60");
@@ -3238,7 +3253,10 @@ export function createApp(options: AppOptions = {}) {
       return c.json({ error: res.error }, res.status as 400 | 404 | 422);
     }
     return c.json({ ok: true, landmarkIndex: idx, anchor: res.verified }, 201);
-  });
+  };
+
+  app.post("/api/tlog/landmark/:index/timestamp", handleExternalTimestampAnchor);
+  app.post("/api/tlog/landmark/:index/roughtime", handleExternalTimestampAnchor);
 
   // ================= PROTECTED ADMIN API =================
 

@@ -37,7 +37,10 @@ export function Footer(_props: FooterProps) {
             </span>
           </div>
 
-          <nav aria-label="Footer" className="flex items-center gap-x-6">
+          <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <Link to="/log" className="hover:text-ink transition-colors">
+              Log <span className="font-editorial italic text-oxblood/85">(beta)</span>
+            </Link>
             <Link to="/protocol" className="hover:text-ink transition-colors">
               Protocol
             </Link>

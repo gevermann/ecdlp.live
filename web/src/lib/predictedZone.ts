@@ -3,19 +3,26 @@ import type { CurveTrack } from "@worker/curves";
 
 /**
  * Shared generic-scaling predicted zone model used by both:
- *   1. /hall-of-fame scaling chart (Danger Zone lower boundary & outlier callout)
+ *   1. /history scaling chart (cold-start cone, precomputation frontier, and outlier readout)
  *   2. Homepage bottom highlight ranking ("Latest frontier break" + "Most impressive")
  *
- * Reference ray: expected wall-clock time at ~10^12 ops/s (fast multi-GPU rig / NFS equivalent).
- * Predicted zone: smoothly narrowing cone around the reference ray matching the
- * visual scaling cone drawn in HallOfFameScalingChart.tsx. Any verified wall-clock
- * solve strictly below `predictedFloorLogSec` lies in the Danger Zone (outside the
- * predicted zone).
+ * Three-tier regime classification:
+ *   - "cold": at or above the lower edge of the cold-start generic scaling cone
+ *     (Pollard's rho or cold-start target-field NFS around 10^12 ops/s).
+ *   - "precomp": strictly faster than the cold-start cone floor, yet at or above the
+ *     asymptotic (~2/3-bit) precomputation frontier floor (balanced T = S = N^(1/3)
+ *     for prime curves; curve-wide NFS/FFS individual-log descent for pairing curves).
+ *   - "subgeneric": strictly faster than the asymptotic precomputation frontier floor,
+ *     indicating a sub-generic algorithmic or quantum break.
  */
 
 export const RATE_REF_OPS_PER_SEC = 1e12;
 export const RATE_FAST_OPS_PER_SEC = 1e13;
 export const LOG10_2 = Math.LOG10E * Math.LN2;
+/** Hardware margin (0.5 decades ≈ 3.16x above 10^12 ops/s) below the 2/3-bit precomputation ray. */
+export const PRECOMP_HARDWARE_SLACK_DECADES = 0.5;
+
+export type PredictedZoneRegime = "cold" | "precomp" | "subgeneric";
 
 /** Minimum effective security bits eligible for predicted-zone anomaly detection. */
 export function minPredictedZoneBits(track: CurveTrack): number {
@@ -31,7 +38,7 @@ export function expectedLogSec(
 }
 
 /**
- * Half-width of the predicted scaling cone in log10(seconds) (decades),
+ * Half-width of the predicted cold-start scaling cone in log10(seconds) (decades),
  * smoothly narrowing as effective security bits increase.
  * Matches the rendered narrowing cone in HallOfFameScalingChart.tsx to ~0.01 decades.
  */
@@ -45,24 +52,55 @@ export function predictedConeHalfDecades(
   return Math.max(0.8, 2.8 - 0.018 * (effectiveSecurityBits - 36));
 }
 
+/**
+ * Asymptotic (~2/3-bit) precomputation frontier floor in log10(seconds).
+ * Always bounded at or below the cold-start cone floor, and stays strictly above 1 yr
+ * for every production canary (BN254 >= 1.16 yr, P-256 >= 10^5.7 yr, BLS12-381 >= 10^4.9 yr).
+ */
+export function precompFrontierFloorLogSec(
+  effectiveSecurityBits: number,
+  track: CurveTrack
+): number {
+  const coldFloor =
+    expectedLogSec(effectiveSecurityBits, RATE_REF_OPS_PER_SEC) -
+    predictedConeHalfDecades(effectiveSecurityBits, track);
+  const asymptoticPrecomp =
+    expectedLogSec((2 / 3) * effectiveSecurityBits, RATE_REF_OPS_PER_SEC) -
+    PRECOMP_HARDWARE_SLACK_DECADES;
+  return Math.min(coldFloor, asymptoticPrecomp);
+}
+
 export interface PredictedZoneEvaluation {
   eligible: boolean;
+  /** Three-tier classification: on cold-start scaling, inside precomputation frontier, or sub-generic. */
+  regime: PredictedZoneRegime;
   /** Reference ray log10(seconds) at 10^12 ops/s. */
   expectedRefLogSec: number;
-  /** Lower edge of the predicted cone in log10(seconds); below this is the Danger Zone. */
+  /** Lower edge of the cold-start predicted cone in log10(seconds). */
   predictedFloorLogSec: number;
-  /** Lower edge of the predicted cone in seconds. */
+  /** Lower edge of the cold-start predicted cone in seconds. */
   predictedFloorSec: number;
+  /** Lower edge of the asymptotic (~2/3-bit) precomputation frontier in log10(seconds). */
+  precompFloorLogSec: number;
+  /** Lower edge of the asymptotic (~2/3-bit) precomputation frontier in seconds. */
+  precompFloorSec: number;
   /** Observed duration in log10(seconds). */
   observedLogSec: number;
-  /** True when observed time is strictly faster than the predicted cone lower edge. */
+  /** True when observed time is strictly faster than the cold-start cone lower edge (`precomp` or `subgeneric`). */
   outsidePredictedZone: boolean;
-  /** Positive orders of magnitude (decades) faster than the predicted floor, or 0 if inside/above. */
+  /** True when observed time sits inside the precomputation frontier (faster than cold-start, above sub-generic). */
+  inPrecompFrontier: boolean;
+  /** True when observed time is strictly faster than the asymptotic precomputation frontier floor. */
+  belowPrecompFrontier: boolean;
+  /** Positive orders of magnitude (decades) faster than the cold-start cone floor, or 0 if inside/above. */
   decadesBelowFloor: number;
+  /** Positive orders of magnitude (decades) faster than the precomputation frontier floor, or 0 if inside/above. */
+  decadesBelowPrecomp: number;
 }
 
 /**
- * Evaluate a verified wall-clock solve time (`solveMs`) against the track's predicted cone.
+ * Evaluate a verified wall-clock solve time (`solveMs`) against the track's cold-start cone
+ * and asymptotic precomputation frontier.
  * Always pass server-verified `solveMs` (never self-reported `computeMs`) for public ranking.
  */
 export function evaluatePredictedZone(
@@ -74,20 +112,36 @@ export function evaluatePredictedZone(
   const halfDecades = predictedConeHalfDecades(effectiveSecurityBits, track);
   const predictedFloorLogSec = expectedRefLogSec - halfDecades;
   const predictedFloorSec = Math.pow(10, predictedFloorLogSec);
+  const precompFloorLogSec = precompFrontierFloorLogSec(effectiveSecurityBits, track);
+  const precompFloorSec = Math.pow(10, precompFloorLogSec);
   const sec = Math.max(durationMs / 1000, 1e-4);
   const observedLogSec = Math.log10(sec);
   const eligible = effectiveSecurityBits >= minPredictedZoneBits(track);
-  const rawBelow = predictedFloorLogSec - observedLogSec;
-  const outsidePredictedZone = eligible && rawBelow > 0;
+  const rawBelowCold = predictedFloorLogSec - observedLogSec;
+  const rawBelowPrecomp = precompFloorLogSec - observedLogSec;
+  const outsidePredictedZone = eligible && rawBelowCold > 0;
+  const belowPrecompFrontier = eligible && rawBelowPrecomp > 0;
+  const inPrecompFrontier = outsidePredictedZone && !belowPrecompFrontier;
+  const regime: PredictedZoneRegime = belowPrecompFrontier
+    ? "subgeneric"
+    : inPrecompFrontier
+      ? "precomp"
+      : "cold";
 
   return {
     eligible,
+    regime,
     expectedRefLogSec,
     predictedFloorLogSec,
     predictedFloorSec,
+    precompFloorLogSec,
+    precompFloorSec,
     observedLogSec,
     outsidePredictedZone,
-    decadesBelowFloor: outsidePredictedZone ? rawBelow : 0,
+    inPrecompFrontier,
+    belowPrecompFrontier,
+    decadesBelowFloor: outsidePredictedZone ? rawBelowCold : 0,
+    decadesBelowPrecomp: belowPrecompFrontier ? rawBelowPrecomp : 0,
   };
 }
 
@@ -186,6 +240,15 @@ export function selectHomeHighlights(
     }))
     .filter((item) => item.zone.outsidePredictedZone)
     .sort((a, b) => {
+      if (a.zone.belowPrecompFrontier !== b.zone.belowPrecompFrontier) {
+        return a.zone.belowPrecompFrontier ? -1 : 1;
+      }
+      if (
+        a.zone.belowPrecompFrontier &&
+        Math.abs(b.zone.decadesBelowPrecomp - a.zone.decadesBelowPrecomp) > 1e-9
+      ) {
+        return b.zone.decadesBelowPrecomp - a.zone.decadesBelowPrecomp;
+      }
       if (Math.abs(b.zone.decadesBelowFloor - a.zone.decadesBelowFloor) > 1e-9) {
         return b.zone.decadesBelowFloor - a.zone.decadesBelowFloor;
       }

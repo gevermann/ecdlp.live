@@ -459,14 +459,66 @@ export function proofOgImageUrl(
   return `/api/proof/${proofId}/og.png?v=2${dl}`;
 }
 
+let latestClockOffsetMs = 0;
+let hasServerClockSync = false;
+
+/** Best estimate of (authoritative UTC ms - client Date.now()). */
+export function getServerClockOffsetMs(): number {
+  return latestClockOffsetMs;
+}
+
+/** True once at least one API response has synchronized the client clock against Cloudflare/origin UTC. */
+export function isServerClockSynced(): boolean {
+  return hasServerClockSync;
+}
+
+function recordServerClockSample(
+  resp: Response,
+  t0Ms: number,
+  t1Ms: number,
+  originServerNowMs?: number
+): void {
+  const midpointMs = Math.round((t0Ms + t1Ms) / 2);
+  const rawAge = resp.headers.get("Age");
+  const ageSec = rawAge !== null ? Number(rawAge) : 0;
+  const isFreshOrigin =
+    typeof originServerNowMs === "number" &&
+    Number.isFinite(originServerNowMs) &&
+    (!Number.isFinite(ageSec) || ageSec <= 1);
+
+  if (isFreshOrigin) {
+    latestClockOffsetMs = originServerNowMs - midpointMs;
+    hasServerClockSync = true;
+    return;
+  }
+
+  const dateHeader = resp.headers.get("Date");
+  if (dateHeader) {
+    const parsedMs = Date.parse(dateHeader);
+    if (Number.isFinite(parsedMs)) {
+      // HTTP Date header has 1-second resolution (truncated); +500ms centers the quantization error.
+      latestClockOffsetMs = parsedMs + 500 - midpointMs;
+      hasServerClockSync = true;
+    }
+  }
+}
+
 export async function fetchOverview(
   utcDate?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: { explicitDate?: boolean }
 ): Promise<OverviewResponse> {
   const today = todayUtcDate();
-  const qs = utcDate && utcDate !== today ? `?date=${encodeURIComponent(utcDate)}` : "";
-  const resp = await fetch(`/api/overview${qs}`, { signal });
+  const useDateParam = Boolean(utcDate && (opts?.explicitDate || utcDate !== today));
+  const qs = useDateParam && utcDate ? `?date=${encodeURIComponent(utcDate)}` : "";
+  const t0 = Date.now();
+  const resp = await fetch(`/api/overview${qs}`, {
+    signal,
+    ...(opts?.explicitDate ? { cache: "no-store" as const } : {}),
+  });
+  const t1 = Date.now();
   const data = (await resp.json()) as OverviewResponse & { error?: string; retryAfterSec?: number };
+  recordServerClockSample(resp, t0, t1, data.serverNowMs);
   if (!resp.ok) {
     throw new ApiError(data.error || `HTTP ${resp.status}`, {
       status: resp.status,
@@ -482,15 +534,23 @@ export async function fetchOverview(
 export async function fetchCurveDetail(
   curveId: CurveId,
   utcDate?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: { explicitDate?: boolean }
 ): Promise<CurveDetailResponse> {
   const today = todayUtcDate();
-  const qs = utcDate && utcDate !== today ? `?date=${encodeURIComponent(utcDate)}` : "";
-  const resp = await fetch(`/api/curve/${encodeURIComponent(curveId)}${qs}`, { signal });
+  const useDateParam = Boolean(utcDate && (opts?.explicitDate || utcDate !== today));
+  const qs = useDateParam && utcDate ? `?date=${encodeURIComponent(utcDate)}` : "";
+  const t0 = Date.now();
+  const resp = await fetch(`/api/curve/${encodeURIComponent(curveId)}${qs}`, {
+    signal,
+    ...(opts?.explicitDate ? { cache: "no-store" as const } : {}),
+  });
+  const t1 = Date.now();
   const data = (await resp.json()) as CurveDetailResponse & {
     error?: string;
     retryAfterSec?: number;
   };
+  recordServerClockSample(resp, t0, t1, data.serverNowMs);
   if (!resp.ok) {
     throw new ApiError(data.error || `HTTP ${resp.status}`, {
       status: resp.status,
@@ -905,6 +965,74 @@ export async function submitProof(payload: {
   return data;
 }
 
+export interface ProofTransparencyLog {
+  protocol: string;
+  mtlSuite: string;
+  beta?: boolean;
+  status: "sealed" | "unsealed";
+  bucketKey: string;
+  leafIndex: number;
+  leafHex: string;
+  contentHashHex: string;
+  quarantineOrigin: {
+    quarantineLeafIndex: number;
+    commitmentHex: string;
+  } | null;
+  bucketLeafRunHex: string[];
+  bucketHeadHex: string;
+  dayContext?: {
+    utcDate: string;
+    drandRound: number;
+    dayLeafCount: number;
+    dayHeadHex: string;
+    bucketHeadsHex: string[];
+  };
+  vaultContext?: {
+    vaultLeafCount: number;
+    vaultHeadHex: string;
+    vaultBucketHeadsHex: string[];
+  };
+  snapshot?: {
+    pubSnapshotHex: string;
+    vaultHeadHex: string;
+    dayHeads: Array<{
+      utcDate: string;
+      drandRound: number;
+      dayLeafCount: number;
+      dayHeadHex: string;
+    }>;
+    totalLeafCount: number;
+    dayCount: number;
+  };
+  landmark?: {
+    landmarkIndex: number;
+    slotKey: string;
+    sealedAtMs: number;
+    windowLeafCount?: number;
+    prevLandmarkIndex?: number | null;
+    nextLandmarkIndex?: number | null;
+    totalLandmarks?: number;
+    drandRound: number;
+    drandRandomnessHex: string;
+    prevRoughtimeSrepSha256Hex: string;
+    landmarkMessageHex: string;
+    mtlSidHex: string;
+    mtlPublicKeyHex: string;
+    mlDsaSignatureHex?: string;
+    condensedSignatureHex: string;
+    signedLadderHex: string;
+    roughtimeAnchors: Array<{
+      serverName: string;
+      serverPublicKeyHex: string;
+      midpointSec: number;
+      radiusSec: number;
+      srepSha256Hex: string;
+      requestPacketHex: string;
+      responsePacketHex: string;
+    }>;
+  };
+}
+
 export interface ProofBundleResponse {
   schema: string;
   canonicalUrl?: string;
@@ -943,6 +1071,7 @@ export interface ProofBundleResponse {
     computeMsSelfReported: number | null;
     clientMeta: string | null;
   };
+  transparencyLog?: ProofTransparencyLog | null;
   offlineVerifyCommands: {
     fetchDrandBeacon: string;
     downloadPrebuiltBinaries?: string;
@@ -1222,4 +1351,282 @@ export async function fetchAnonHandle(): Promise<string> {
       });
   }
   return inFlightAnonHandle;
+}
+
+// =============================================================================
+// Ordered Transparency Log (Clause 10, Beta) Client API
+// =============================================================================
+
+export interface TlogWindowEntryItem {
+  leafIndex: number;
+  leafType: 1 | 2;
+  scope: "curve" | "vault";
+  bucketKey: string;
+  utcDate: string | null;
+  targetId: string;
+  round: number | null;
+  receivedAtMs: number;
+  solveMs: number;
+  contentHashHex: string;
+  sealedLandmarkIndex: number | null;
+  submissionId: number | null;
+  specialSubmissionId: number | null;
+  handle: string | null;
+  binding: string | null;
+}
+
+export interface TlogLandmarkDetailResponse {
+  beta?: boolean;
+  landmarkIndex: number;
+  slotKey: string;
+  sealedAtMs: number;
+  sealedAtUtc: string;
+  navigation: {
+    prevLandmarkIndex: number | null;
+    nextLandmarkIndex: number | null;
+    totalLandmarks: number;
+  };
+  windowLeafCount?: number;
+  windowEntries?: TlogWindowEntryItem[];
+  drand: {
+    round: number;
+    randomnessHex: string;
+    signatureHex: string;
+  };
+  snapshot: {
+    pubSnapshotHex: string;
+    vaultHeadHex: string;
+    dayHeads: Array<{
+      utcDate: string;
+      drandRound: number;
+      dayLeafCount: number;
+      dayHeadHex: string;
+    }>;
+    totalLeafCount: number;
+    dayCount: number;
+  };
+  prevRoughtimeSrepSha256Hex: string;
+  landmarkMessageHex: string;
+  mtl: {
+    suite: string;
+    sidHex: string;
+    publicKeyHex: string;
+    randomizerHex: string;
+    leafHashHex: string;
+    rungCount: number;
+    rungs: Array<{
+      leftIndex: number;
+      rightIndex: number;
+      hashHex: string;
+    }>;
+    ladderHex: string;
+    signatureHex: string;
+    signedLadderHex: string;
+    condensedSignatureHex?: string;
+  };
+  roughtimeNonceHex: string;
+  roughtimeAnchors: Array<{
+    serverName: string;
+    serverPublicKeyHex: string;
+    midpointSec: number;
+    radiusSec: number;
+    srepSha256Hex: string;
+    requestPacketHex: string;
+    responsePacketHex: string;
+    anchoredAtMs: number;
+  }>;
+}
+
+export interface TlogStatusResponse {
+  protocol: string;
+  mtlSuite: string;
+  beta?: boolean;
+  configured: boolean;
+  sidHex: string | null;
+  mlDsaPublicKeyHex: string | null;
+  taperedSchedule: ReadonlyArray<{
+    phase: number;
+    label: string;
+    windowUtc: string;
+    cadenceSec: number;
+    slotCount: number;
+  }>;
+  totalLeaves: number;
+  unsealedLeaves: number;
+  quarantineLeaves: number;
+  totalLandmarks?: number;
+  latestLandmarkIndex: number | null;
+  latestLandmark: TlogLandmarkDetailResponse | null;
+}
+
+export interface TlogLandmarkSummaryItem {
+  landmarkIndex: number;
+  slotKey: string;
+  sealedAtMs: number;
+  sealedAtUtc: string;
+  drandRound: number;
+  pubSnapshotHex: string;
+  totalLeafCount: number;
+  dayCount: number;
+  windowLeafCount: number;
+  windowPublicCount: number;
+  windowQuarantineCount: number;
+  mtlSidHex: string;
+  signaturePreviewHex: string;
+  signatureBytes: number;
+}
+
+export interface TlogLandmarksListResponse {
+  protocol: string;
+  mtlSuite: string;
+  beta?: boolean;
+  totalLandmarks: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  landmarks: TlogLandmarkSummaryItem[];
+}
+
+export interface TlogBucketProofResponse {
+  protocol: string;
+  beta?: boolean;
+  scope: "curve" | "vault";
+  bucketKey: string;
+  utcDate: string | null;
+  targetId: string;
+  leafCount: number;
+  isUnbroken: boolean;
+  bucketHeadHex: string;
+  navigation?: {
+    prevUtcDate: string | null;
+    nextUtcDate: string | null;
+    prevSlug: SpecialKeySlug | null;
+    nextSlug: SpecialKeySlug | null;
+  };
+  leaves: Array<{
+    leafIndex: number;
+    leafType: number;
+    leafHex: string;
+    decoded: {
+      leafType: 1 | 2;
+      leafIndex: number;
+      isFinal: boolean;
+      receivedAtMs: number;
+      solveMs: number;
+      contentHashHex: string;
+      bindingHashHex: string;
+      quarantineOriginLeafIndex: number | null;
+      quarantineOriginCommitmentHex: string | null;
+    };
+    sealedLandmarkIndex: number | null;
+    submissionId: number | null;
+    specialSubmissionId: number | null;
+    handle: string | null;
+    binding: string | null;
+  }>;
+  dayContext?: {
+    utcDate: string;
+    drandRound: number;
+    dayLeafCount: number;
+    dayHeadHex: string;
+    bucketHeads: Array<{
+      curveId: CurveId;
+      bucketKey: string;
+      leafCount: number;
+      headHex: string;
+    }>;
+  };
+  vaultContext?: {
+    vaultLeafCount: number;
+    vaultHeadHex: string;
+    vaultBucketHeads: Array<{
+      slug: SpecialKeySlug;
+      bucketKey: string;
+      leafCount: number;
+      headHex: string;
+    }>;
+  };
+  snapshot: {
+    landmarkIndex: number | null;
+    pubSnapshotHex: string;
+    vaultHeadHex: string;
+    dayHeads: Array<{
+      utcDate: string;
+      drandRound: number;
+      dayLeafCount: number;
+      dayHeadHex: string;
+    }>;
+    totalLeafCount: number;
+    dayCount: number;
+  };
+  landmark: TlogLandmarkDetailResponse | null;
+}
+
+export async function fetchTlogStatus(signal?: AbortSignal): Promise<TlogStatusResponse> {
+  const resp = await fetch("/api/tlog/status", { signal });
+  const data = (await resp.json()) as TlogStatusResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function fetchTlogLandmarks(
+  opts?: { limit?: number; offset?: number },
+  signal?: AbortSignal
+): Promise<TlogLandmarksListResponse> {
+  const qs = new URLSearchParams();
+  if (opts?.limit !== undefined) qs.set("limit", String(opts.limit));
+  if (opts?.offset !== undefined && opts.offset > 0) qs.set("offset", String(opts.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/tlog/landmarks${suffix}`, { signal });
+  const data = (await resp.json()) as TlogLandmarksListResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function fetchTlogLandmark(
+  landmarkIndex: number,
+  signal?: AbortSignal
+): Promise<TlogLandmarkDetailResponse> {
+  const resp = await fetch(`/api/tlog/ladder/${landmarkIndex}`, { signal });
+  const data = (await resp.json()) as TlogLandmarkDetailResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function fetchTlogCurveBucket(
+  utcDate: string,
+  curveId: CurveId,
+  landmarkIndex?: number,
+  signal?: AbortSignal
+): Promise<TlogBucketProofResponse> {
+  const qs = landmarkIndex !== undefined ? `?landmark=${landmarkIndex}` : "";
+  const resp = await fetch(
+    `/api/tlog/bucket/curve/${encodeURIComponent(utcDate)}/${encodeURIComponent(curveId)}${qs}`,
+    { signal }
+  );
+  const data = (await resp.json()) as TlogBucketProofResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
+}
+
+export async function fetchTlogVaultBucket(
+  slug: SpecialKeySlug,
+  landmarkIndex?: number,
+  signal?: AbortSignal
+): Promise<TlogBucketProofResponse> {
+  const qs = landmarkIndex !== undefined ? `?landmark=${landmarkIndex}` : "";
+  const resp = await fetch(`/api/tlog/bucket/vault/${encodeURIComponent(slug)}${qs}`, { signal });
+  const data = (await resp.json()) as TlogBucketProofResponse & { error?: string };
+  if (!resp.ok) {
+    throw new ApiError(data.error || `HTTP ${resp.status}`, { status: resp.status });
+  }
+  return data;
 }

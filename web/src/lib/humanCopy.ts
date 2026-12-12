@@ -329,7 +329,7 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 261,
     noPrecompLog2: 261,
   },
-  // Pairing-friendly parallel track (20 curves: 16 main + 4 auxiliary)
+  // Pairing-friendly parallel track (21 curves: 16 main + 5 auxiliary)
   "ss-36": {
     curveName: "SS-36",
     specAlias: null,
@@ -353,6 +353,24 @@ export const CURVE_PRESENTATION: Record<CurveId, CurvePresentation> = {
     log2Work: 15,
     noPrecompLog2: 26,
     embeddingDegree: 2,
+  },
+  "ss-68": {
+    curveName: "SS-68",
+    specAlias: null,
+    useCase: "Supersingular k=2 · 136-bit target field (60-bit prime subgroup)",
+    mobileSummary: "Supersingular k=2 · 136-bit field",
+    bandLabel: "Sprint",
+    ...toneTokens("olive"),
+    rhoShort: "2²⁰",
+    log2Work: 20,
+    noPrecompLog2: 30,
+    embeddingDegree: 2,
+    secondaryFrontLabel: "30-bit curve subgroup vs. 30-bit cold / 20-bit online precomputed work (136-bit target field)",
+    pairingComparison: {
+      groupBits: 30,
+      targetBits: 30,
+      targetLabel: "Index calculus on 136-bit GF(p²)",
+    },
   },
   "ss-128": {
     curveName: "SS-128",

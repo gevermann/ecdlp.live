@@ -449,7 +449,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
     expect(pyOut).toContain("VERDICT: INDEPENDENT VAULT AUDIT PASSED.");
   });
 
-  it("verifies curve125, eccp-131, secp144k1, fourq, ed448, p521, brainpoolp256r1, cp3-240, mnt6-159, bls12-184, ss-512, mnt4-298, and bls12-256 bundles independently through scripts/independent-verify-bundle.py", async () => {
+  it("verifies curve125, eccp-131, secp144k1, fourq, ed448, p521, brainpoolp256r1, ss-68, cp3-240, mnt6-159, bls12-184, ss-512, mnt4-298, and bls12-256 bundles independently through scripts/independent-verify-bundle.py", async () => {
     const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
     // Seed 2026-12-06 beacon (round 34570612 matching Rust vectors)
     const round = 34570612;
@@ -468,7 +468,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
       );
 
     const rustVecs: Record<
-      "curve125" | "eccp-131" | "secp144k1" | "fourq" | "ed448" | "p521" | "brainpoolp256r1" | "cp3-240" | "mnt6-159" | "bls12-184" | "ss-512" | "mnt4-298" | "bls12-256" | "mnt6-124" | "bls24-509",
+      "curve125" | "eccp-131" | "secp144k1" | "fourq" | "ed448" | "p521" | "brainpoolp256r1" | "ss-68" | "cp3-240" | "mnt6-159" | "bls12-184" | "ss-512" | "mnt4-298" | "bls12-256" | "mnt6-124" | "bls24-509",
       { pubHex: string; sigHex: string; drandDerivedHex: string; expectedStatus: 201 | 202; cofactor: bigint }
     > = {
       curve125: {
@@ -576,6 +576,13 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
         expectedStatus: 202,
         cofactor: 4n,
       },
+      "ss-68": {
+        pubHex: "0207fa8a3623c8b4f47c",
+        sigHex: "086bba9071c2e6090001ee1e9ce5748d",
+        drandDerivedHex: "0309140acf68445d873b",
+        expectedStatus: 201,
+        cofactor: 216n,
+      },
     };
 
     const app = createApp({
@@ -607,6 +614,7 @@ describe("Offline validation quarantine lifecycle & independent Python audit", (
       "mnt6-124",
       "bls24-509",
       "ss-512",
+      "ss-68",
     ] as const) {
       const vec = rustVecs[curveId];
       const submitResp = await app.fetch(

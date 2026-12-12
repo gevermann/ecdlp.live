@@ -352,11 +352,71 @@ export async function resolveRouteMetaTags(
       {
         title: "ecdlp.live-v1 Protocol Specification | ecdlp.live",
         description:
-          "Formal cryptographic protocol specification (ecdlp.live-v1): drand quicknet BLS12-381 schedule, RFC 9380 NUMS derivation, wire formats, strict anti-malleability rules, offline proof bundles, and Clause 10 Ordered Transparency Log.",
+          "Formal cryptographic protocol specification (ecdlp.live-v1): drand quicknet BLS12-381 schedule, RFC 9380 NUMS derivation, wire formats, strict anti-malleability rules, offline proof bundles, and Clause 10 ordered transparency log (beta).",
         canonicalUrl: `${origin}/protocol`,
         heading: "ecdlp.live-v1 Protocol Specification",
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
-        imageAlt: "Formal ecdlp.live-v1 cryptographic protocol specification, RFC 9380 suites, verification rules, and Clause 10 transparency log.",
+        imageAlt: "Formal ecdlp.live-v1 cryptographic protocol specification, RFC 9380 suites, verification rules, and beta transparency log.",
+      },
+      opts
+    );
+  }
+
+  if (pathname === "/log" || pathname.startsWith("/log/")) {
+    const landmarkMatch = pathname.match(/^\/log\/(?:landmark|bucket\/time)\/(\d+)$/);
+    if (landmarkMatch) {
+      const lmIdx = landmarkMatch[1];
+      return applyEnvironmentMeta(
+        {
+          title: `Time Bucket #${lmIdx} · Transparency Log (Beta) | ecdlp.live`,
+          description: `Sealed transparency log time bucket #${lmIdx} (beta): ML-DSA-65-MTL-SHAKE-192 Signed Ladder, SEAL snapshot heads, and included solutions on ecdlp.live.`,
+          canonicalUrl: `${origin}/log/landmark/${lmIdx}`,
+          heading: `Transparency Log Time Bucket #${lmIdx} (Beta)`,
+          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+          imageAlt: `ecdlp.live beta ordered transparency log checkpoint #${lmIdx} signed with ML-DSA-65-MTL-SHAKE-192.`,
+        },
+        opts
+      );
+    }
+    const curveBucketMatch = pathname.match(/^\/log\/bucket\/curve\/(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)$/);
+    if (curveBucketMatch) {
+      const [, utcDate, curveId] = curveBucketMatch;
+      return applyEnvironmentMeta(
+        {
+          title: `${curveId} (${utcDate}) · Transparency Log (Beta) | ecdlp.live`,
+          description: `Bucketized SEAL public snapshot proof for ${curveId} on ${utcDate} UTC in the ecdlp.live beta ordered transparency log.`,
+          canonicalUrl: `${origin}/log/bucket/curve/${utcDate}/${curveId}`,
+          heading: `${curveId} Bucket (${utcDate} UTC) · Transparency Log (Beta)`,
+          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+          imageAlt: `ecdlp.live beta transparency log SEAL bucket for ${curveId} on ${utcDate} UTC.`,
+        },
+        opts
+      );
+    }
+    const vaultBucketMatch = pathname.match(/^\/log\/bucket\/vault\/([a-z0-9-]+)$/);
+    if (vaultBucketMatch) {
+      const [, slug] = vaultBucketMatch;
+      return applyEnvironmentMeta(
+        {
+          title: `${slug} · Vault Transparency Log (Beta) | ecdlp.live`,
+          description: `Bucketized SEAL public snapshot proof for Vault target ${slug} in the ecdlp.live beta ordered transparency log.`,
+          canonicalUrl: `${origin}/log/bucket/vault/${slug}`,
+          heading: `${slug} Vault Bucket · Transparency Log (Beta)`,
+          imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+          imageAlt: `ecdlp.live beta transparency log SEAL bucket for Vault target ${slug}.`,
+        },
+        opts
+      );
+    }
+    return applyEnvironmentMeta(
+      {
+        title: "Ordered Transparency Log (Beta) | ecdlp.live",
+        description:
+          "Beta ordered transparency log for ecdlp.live: segmented Bucketized SEAL public snapshots, ML-DSA-65-MTL-SHAKE-192 signed time-bucket checkpoints, and per-curve verification.",
+        canonicalUrl: `${origin}/log`,
+        heading: "Ordered Transparency Log (Beta)",
+        imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
+        imageAlt: "ecdlp.live beta ordered transparency log with Bucketized SEAL snapshots and ML-DSA-65 Signed Ladders.",
       },
       opts
     );
@@ -369,11 +429,11 @@ export async function resolveRouteMetaTags(
         {
           title: "ecdlp.live-v1 Protocol Specification | ecdlp.live",
           description:
-            "Formal cryptographic protocol specification (ecdlp.live-v1): drand quicknet BLS12-381 schedule, RFC 9380 NUMS derivation, wire formats, strict anti-malleability rules, offline proof bundles, disclosure properties, and Clause 10 Ordered Transparency Log.",
+            "Formal cryptographic protocol specification (ecdlp.live-v1): drand quicknet BLS12-381 schedule, RFC 9380 NUMS derivation, wire formats, strict anti-malleability rules, offline proof bundles, disclosure properties, and Clause 10 ordered transparency log (beta).",
           canonicalUrl: `${origin}/protocol`,
           heading: "ecdlp.live-v1 Protocol Specification",
           imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
-          imageAlt: "Formal ecdlp.live-v1 cryptographic protocol specification, zero-network offline bundle verifier, and Clause 10 transparency log.",
+          imageAlt: "Formal ecdlp.live-v1 cryptographic protocol specification, zero-network offline bundle verifier, and beta transparency log.",
         },
         opts
       );

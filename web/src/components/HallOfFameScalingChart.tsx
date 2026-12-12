@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Download } from "@/components/icons";
-import { Sup } from "@/components/MathText";
+import { Sub, Sup } from "@/components/MathText";
 import { isStagingEnvironment } from "@/components/StagingBanner";
 import { formatCompactDurationMs, formatDurationMs, formatExactDurationMs } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
@@ -26,6 +26,7 @@ import {
   expectedLogSec,
   LOG10_2,
   RATE_REF_OPS_PER_SEC,
+  type PredictedZoneRegime,
 } from "@/lib/predictedZone";
 import {
   getActivePairingCurves,
@@ -126,7 +127,7 @@ interface PlottedCurve {
   bestSec: number;
   bestEntry: LeaderboardEntry;
   otherSecs: number[];
-  isOutlier: boolean;
+  regime: PredictedZoneRegime;
 }
 
 interface UnbrokenCluster {
@@ -163,9 +164,13 @@ interface CollinearChartGeometry {
   yOfLog: (logSec: number, seg?: "auto" | "A" | "B" | "C") => number;
   yOfSec: (sec: number) => number;
   coneHalfY: (x: number) => number;
+  preDepthY: (x: number) => number;
+  preLowerY: (x: number) => number;
   conePath: string;
   coneUpperPath: string;
   coneLowerPath: string;
+  precompPath: string;
+  precompLowerPath: string;
   refPath: string;
   prodLineX: number;
 }
@@ -196,6 +201,8 @@ function buildCollinearGeometry(cfg: {
   prodLineSeg: "A" | "B";
   coneHalfStart: number;
   coneHalfEnd: number;
+  preApronStart: number;
+  preApronEnd: number;
   topInset: number;
 }): CollinearChartGeometry {
   const {
@@ -213,6 +220,8 @@ function buildCollinearGeometry(cfg: {
     prodLineSeg,
     coneHalfStart,
     coneHalfEnd,
+    preApronStart,
+    preApronEnd,
     topInset,
   } = cfg;
   const baseY = h - padB;
@@ -273,23 +282,33 @@ function buildCollinearGeometry(cfg: {
   const break2X = segC ? (segB.x1 + segC.x0) / 2 : null;
   const break2Y = break2X !== null ? yRef(break2X) : null;
 
-  // Smooth linear narrowing cone centered on the straight reference ray
+  // Smooth linear narrowing cone centered on the straight reference ray,
+  // plus a flush widening straight-line precomputation frontier apron beneath it.
   const coneSpan = Math.max(1, xEnd - padL);
   const coneHalfY = (x: number): number => {
     const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
     return coneHalfStart * (1 - t) + coneHalfEnd * t;
   };
+  const preDepthY = (x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
+    return preApronStart * (1 - t) + preApronEnd * t;
+  };
+  const preLowerY = (x: number): number => yRef(x) + coneHalfY(x) + preDepthY(x);
 
   const u0 = yRef(padL) - coneHalfY(padL);
   const u1 = yRef(xEnd) - coneHalfY(xEnd);
   const l0 = yRef(padL) + coneHalfY(padL);
   const l1 = yRef(xEnd) + coneHalfY(xEnd);
+  const pl0 = l0 + preDepthY(padL);
+  const pl1 = l1 + preDepthY(xEnd);
   const c0 = yRef(padL);
   const c1 = yRef(xEnd);
 
   const conePath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${padL.toFixed(1)},${l0.toFixed(1)} Z`;
   const coneUpperPath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)}`;
   const coneLowerPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)}`;
+  const precompPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${xEnd.toFixed(1)},${pl1.toFixed(1)} L ${padL.toFixed(1)},${pl0.toFixed(1)} Z`;
+  const precompLowerPath = `M ${padL.toFixed(1)},${pl0.toFixed(1)} L ${xEnd.toFixed(1)},${pl1.toFixed(1)}`;
   const refPath = `M ${padL.toFixed(1)},${c0.toFixed(1)} L ${xEnd.toFixed(1)},${c1.toFixed(1)}`;
 
   const prodLineX =
@@ -311,9 +330,13 @@ function buildCollinearGeometry(cfg: {
     yOfLog,
     yOfSec,
     coneHalfY,
+    preDepthY,
+    preLowerY,
     conePath,
     coneUpperPath,
     coneLowerPath,
+    precompPath,
+    precompLowerPath,
     refPath,
     prodLineX,
   };
@@ -364,78 +387,127 @@ function AxisSquiggleY({ x, y, compact = false }: { x: number; y: number; compac
 }
 
 /**
- * Crisp perpendicular double-wave squiggle slicing cleanly across the continuous
- * narrowing cone at a scale jump, sized proportionally to the cone's local width.
+ * Unified vertical double-wave squiggle slicing cleanly across both the cold-start
+ * cone and the flush precomputation frontier apron at a scale jump. Stays strictly
+ * within `cx ± 5px` so it aligns dead-center with AxisSquiggleX and never drifts
+ * horizontally into nearby curve labels or the Production Use Line.
  */
 function CorridorSquiggle({
   cx,
-  cy,
-  slope,
-  coneHalfY,
+  yTop,
+  ySeam,
+  yBot,
   compact = false,
 }: {
   cx: number;
-  cy: number;
-  slope: number;
-  coneHalfY: number;
+  yTop: number;
+  ySeam: number;
+  yBot: number;
   compact?: boolean;
 }) {
-  // Unit tangent along the upward-right centerline (dx > 0, dy < 0)
-  const len = Math.hypot(1, slope);
-  const ux = 1 / len;
-  const uy = -slope / len;
-  // Unit normal perpendicular to the centerline
-  const nx = -uy;
-  const ny = ux;
-  // Local perpendicular half-width of the cone + gentle editorial overhang
-  const halfH = coneHalfY * (1 / len) + (compact ? 4.5 : 6.0);
-  const curve = compact ? 2.2 : 3.2;
-  const sep = compact ? 2.6 : 3.6;
+  const over = compact ? 3.5 : 5.0;
+  const top = yTop - over;
+  const bot = yBot + over;
+  const span = Math.max(12, bot - top);
+  const amp = compact ? 1.5 : 2.1;
+  const gap = compact ? 4.0 : 5.6;
+  const periods = Math.max(1.5, span / (compact ? 26 : 36));
+  const steps = 36;
 
-  const wavePoints = (offset: number) => {
-    const mx = cx + ux * offset;
-    const my = cy + uy * offset;
-    const ax = mx - nx * halfH;
-    const ay = my - ny * halfH;
-    const bx = mx + nx * halfH;
-    const by = my + ny * halfH;
-    const c1x = mx - nx * (halfH * 0.35) + ux * curve;
-    const c1y = my - ny * (halfH * 0.35) + uy * curve;
-    const c2x = mx + nx * (halfH * 0.35) - ux * curve;
-    const c2y = my + ny * (halfH * 0.35) - uy * curve;
-    return { ax, ay, bx, by, c1x, c1y, c2x, c2y };
+  const leftAll: Array<[number, number]> = [];
+  const rightAll: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const y = top + t * span;
+    const dx = Math.sin(t * Math.PI * 2 * periods) * amp;
+    leftAll.push([cx - gap / 2 + dx, y]);
+    rightAll.push([cx + gap / 2 + dx, y]);
+  }
+
+  const maskPath =
+    "M " +
+    leftAll.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ") +
+    " L " +
+    [...rightAll]
+      .reverse()
+      .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
+      .join(" L ") +
+    " Z";
+
+  // Split continuous wave strokes cleanly at the cone/precomp seam (ySeam)
+  const splitAt = (pts: Array<[number, number]>) => {
+    const upper: Array<[number, number]> = [];
+    const lower: Array<[number, number]> = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p[1] <= ySeam) {
+        upper.push(p);
+      } else {
+        if (lower.length === 0 && upper.length > 0) {
+          const prev = upper[upper.length - 1];
+          const frac = (ySeam - prev[1]) / Math.max(1e-6, p[1] - prev[1]);
+          const sx = prev[0] + frac * (p[0] - prev[0]);
+          const seamPt: [number, number] = [sx, ySeam];
+          upper.push(seamPt);
+          lower.push(seamPt);
+        }
+        lower.push(p);
+      }
+    }
+    const toD = (arr: Array<[number, number]>) =>
+      arr.length >= 2
+        ? "M " + arr.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ")
+        : "";
+    return { upperD: toD(upper), lowerD: toD(lower) };
   };
 
-  const w1 = wavePoints(-sep);
-  const w2 = wavePoints(sep);
-  const p1 = `M ${w1.ax.toFixed(1)},${w1.ay.toFixed(1)} C ${w1.c1x.toFixed(1)},${w1.c1y.toFixed(1)} ${w1.c2x.toFixed(1)},${w1.c2y.toFixed(1)} ${w1.bx.toFixed(1)},${w1.by.toFixed(1)}`;
-  const p2 = `M ${w2.ax.toFixed(1)},${w2.ay.toFixed(1)} C ${w2.c1x.toFixed(1)},${w2.c1y.toFixed(1)} ${w2.c2x.toFixed(1)},${w2.c2y.toFixed(1)} ${w2.bx.toFixed(1)},${w2.by.toFixed(1)}`;
-  // Paper-colored ribbon strictly between the two waves to create a clean cut through the cone
-  const maskPath =
-    `M ${w1.ax.toFixed(1)},${w1.ay.toFixed(1)} ` +
-    `C ${w1.c1x.toFixed(1)},${w1.c1y.toFixed(1)} ${w1.c2x.toFixed(1)},${w1.c2y.toFixed(1)} ${w1.bx.toFixed(1)},${w1.by.toFixed(1)} ` +
-    `L ${w2.bx.toFixed(1)},${w2.by.toFixed(1)} ` +
-    `C ${w2.c2x.toFixed(1)},${w2.c2y.toFixed(1)} ${w2.c1x.toFixed(1)},${w2.c1y.toFixed(1)} ${w2.ax.toFixed(1)},${w2.ay.toFixed(1)} Z`;
+  const leftSplit = splitAt(leftAll);
+  const rightSplit = splitAt(rightAll);
+  const sw = compact ? 0.9 : 1.05;
 
   return (
     <g>
       <path d={maskPath} fill="var(--bg-paper)" />
-      <path
-        d={p1}
-        fill="none"
-        stroke="var(--accent-oxblood)"
-        strokeOpacity={0.58}
-        strokeWidth={compact ? 0.95 : 1.05}
-        strokeLinecap="round"
-      />
-      <path
-        d={p2}
-        fill="none"
-        stroke="var(--accent-oxblood)"
-        strokeOpacity={0.58}
-        strokeWidth={compact ? 0.95 : 1.05}
-        strokeLinecap="round"
-      />
+      {leftSplit.upperD && (
+        <path
+          d={leftSplit.upperD}
+          fill="none"
+          stroke="var(--accent-oxblood)"
+          strokeOpacity={0.56}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+      )}
+      {rightSplit.upperD && (
+        <path
+          d={rightSplit.upperD}
+          fill="none"
+          stroke="var(--accent-oxblood)"
+          strokeOpacity={0.56}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+      )}
+      {leftSplit.lowerD && (
+        <path
+          d={leftSplit.lowerD}
+          fill="none"
+          stroke="var(--accent-ochre)"
+          strokeOpacity={0.54}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+      )}
+      {rightSplit.lowerD && (
+        <path
+          d={rightSplit.lowerD}
+          fill="none"
+          stroke="var(--accent-ochre)"
+          strokeOpacity={0.54}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+      )}
     </g>
   );
 }
@@ -516,11 +588,11 @@ export function HallOfFameScalingChart({
 
       const best = timed[0];
       const bits = meta.effectiveSecurityBits;
-      const isOutlier = evaluatePredictedZone(
+      const regime = evaluatePredictedZone(
         bits,
         best.sec * 1000,
         isPairing ? "pairing" : "prime"
-      ).outsidePredictedZone;
+      ).regime;
 
       solvedItems.push({
         curveId: meta.id,
@@ -530,7 +602,7 @@ export function HallOfFameScalingChart({
         bestSec: best.sec,
         bestEntry: best.entry,
         otherSecs: timed.slice(1).map((t) => t.sec),
-        isOutlier,
+        regime,
       });
     }
 
@@ -705,6 +777,8 @@ export function HallOfFameScalingChart({
     prodLineSeg: isPairing ? "A" : "B",
     coneHalfStart: 27,
     coneHalfEnd: 6.5,
+    preApronStart: Math.max(11, Math.round((baseY - padT) * 0.038)),
+    preApronEnd: Math.max(48, Math.round((baseY - padT) * 0.178)),
     topInset: 12,
   });
 
@@ -772,16 +846,25 @@ export function HallOfFameScalingChart({
     ...(mnt4Shortcut ? [[mnt4Shortcut.id, mnt4Shortcut.accent] as const] : []),
   ]);
 
-  // Corridor annotation placed cleanly in open space above the narrowing cone
-  const bandLabelText = "Generic scaling";
+  // Corridor annotations placed cleanly in open space above the cold-start cone
+  // and below the widening precomputation frontier apron.
+  const bandLabelText = "Cold-start generic scaling";
+  const mBandLabelText = "Cold-start scaling";
   const dBandLabelBits = 74;
   const dBandLabelAnchorX = xOf(dBandLabelBits);
   const dBandLabelX = dBandLabelAnchorX - 8;
   const dBandLabelY = dGeo.yRef(dBandLabelAnchorX) - dGeo.coneHalfY(dBandLabelAnchorX) - 10;
 
+  const preLabelText = "Precomputation frontier";
+  const mPreLabelText = "Precomp frontier";
+  const dPreLabelX = xOf(isPairing ? 70 : 78);
+  const dPreLabelY = Math.min(baseY - 14, dGeo.preLowerY(dPreLabelX) + 15);
+  const dP160FadeFrac = Math.max(0.15, Math.min(0.7, (xOf(80) - padL) / Math.max(1, w - padR - padL)));
+
   // Desktop fixed obstacles for collision-free label placement
   const desktopFixedObstacles: Rect[] = [
     computeTextBox(dBandLabelX, dBandLabelY, "end", estimateLabelWidth(bandLabelText, 11), 11),
+    computeTextBox(dPreLabelX, dPreLabelY, "start", estimateLabelWidth(preLabelText, 10.5), 10.5),
     computeTextBox(
       dProdLineX + 6,
       padT + 11.5,
@@ -796,20 +879,20 @@ export function HallOfFameScalingChart({
       top: padT,
       bottom: baseY,
     },
-    // Keep labels clear of the perpendicular corridor squiggles
+    // Keep labels clear of the unified vertical corridor squiggles (spanning cone + precomp apron)
     {
-      left: dGeo.break1X - 15,
-      right: dGeo.break1X + 15,
-      top: dGeo.break1Y - dGeo.coneHalfY(dGeo.break1X) - 10,
-      bottom: dGeo.break1Y + dGeo.coneHalfY(dGeo.break1X) + 10,
+      left: dGeo.break1X - 9,
+      right: dGeo.break1X + 9,
+      top: dGeo.break1Y - dGeo.coneHalfY(dGeo.break1X) - 8,
+      bottom: dGeo.preLowerY(dGeo.break1X) + 8,
     },
     ...(dGeo.break2X !== null && dGeo.break2Y !== null
       ? [
           {
-            left: dGeo.break2X - 15,
-            right: dGeo.break2X + 15,
-            top: dGeo.break2Y - dGeo.coneHalfY(dGeo.break2X) - 10,
-            bottom: dGeo.break2Y + dGeo.coneHalfY(dGeo.break2X) + 10,
+            left: dGeo.break2X - 9,
+            right: dGeo.break2X + 9,
+            top: dGeo.break2Y - dGeo.coneHalfY(dGeo.break2X) - 8,
+            bottom: dGeo.preLowerY(dGeo.break2X) + 8,
           },
         ]
       : []),
@@ -926,6 +1009,8 @@ export function HallOfFameScalingChart({
     prodLineSeg: isPairing ? "A" : "B",
     coneHalfStart: 19,
     coneHalfEnd: 4.8,
+    preApronStart: Math.max(8, Math.round((mBaseY - mPadT) * 0.038)),
+    preApronEnd: Math.max(32, Math.round((mBaseY - mPadT) * 0.178)),
     topInset: 10,
   });
 
@@ -957,9 +1042,16 @@ export function HallOfFameScalingChart({
     mPadT + 22,
     mGeo.yRef(mBandLabelAnchorX) - mGeo.coneHalfY(mBandLabelAnchorX) - 8
   );
+  const mPreLabelX = Math.min(
+    mxOf(isPairing ? 68 : 74),
+    (isPairing ? mProdLineX : mGeo.break1X) - estimateLabelWidth(mPreLabelText, 8.5) - 6
+  );
+  const mPreLabelY = Math.min(mBaseY - 12, mGeo.preLowerY(mPreLabelX) + 12);
+  const mP160FadeFrac = Math.max(0.15, Math.min(0.7, (mxOf(80) - mPadL) / Math.max(1, mw - mPadR - mPadL)));
 
   const mobileFixedObstacles: Rect[] = [
-    computeTextBox(mBandLabelX, mBandLabelY, "end", estimateLabelWidth(bandLabelText, 9), 9),
+    computeTextBox(mBandLabelX, mBandLabelY, "end", estimateLabelWidth(mBandLabelText, 9), 9),
+    computeTextBox(mPreLabelX, mPreLabelY, "start", estimateLabelWidth(mPreLabelText, 8.5), 8.5),
     computeTextBox(
       mProdLineX - 4,
       mPadT + 9,
@@ -974,18 +1066,18 @@ export function HallOfFameScalingChart({
       bottom: mBaseY,
     },
     {
-      left: mGeo.break1X - 10,
-      right: mGeo.break1X + 10,
-      top: mGeo.break1Y - mGeo.coneHalfY(mGeo.break1X) - 8,
-      bottom: mGeo.break1Y + mGeo.coneHalfY(mGeo.break1X) + 8,
+      left: mGeo.break1X - 7,
+      right: mGeo.break1X + 7,
+      top: mGeo.break1Y - mGeo.coneHalfY(mGeo.break1X) - 6,
+      bottom: mGeo.preLowerY(mGeo.break1X) + 6,
     },
     ...(mGeo.break2X !== null && mGeo.break2Y !== null
       ? [
           {
-            left: mGeo.break2X - 10,
-            right: mGeo.break2X + 10,
-            top: mGeo.break2Y - mGeo.coneHalfY(mGeo.break2X) - 8,
-            bottom: mGeo.break2Y + mGeo.coneHalfY(mGeo.break2X) + 8,
+            left: mGeo.break2X - 7,
+            right: mGeo.break2X + 7,
+            top: mGeo.break2Y - mGeo.coneHalfY(mGeo.break2X) - 6,
+            bottom: mGeo.preLowerY(mGeo.break2X) + 6,
           },
         ]
       : []),
@@ -1079,7 +1171,7 @@ export function HallOfFameScalingChart({
           </h2>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs shrink-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs min-w-0 max-w-full sm:shrink-0">
           {onTrackChange && (
             <div
               role="group"
@@ -1247,8 +1339,11 @@ export function HallOfFameScalingChart({
                     : formatCompactDurationMs(Math.round(shownSolved.bestSec * 1000))}
                 </span>
                 <span>by {shownSolved.bestEntry.handle}</span>
-                {shownSolved.isOutlier && (
-                  <span className="font-semibold text-crimson">· outside predicted zone</span>
+                {shownSolved.regime === "subgeneric" && (
+                  <span className="font-semibold text-crimson">· below precomputation frontier</span>
+                )}
+                {shownSolved.regime === "precomp" && (
+                  <span className="font-semibold text-ochre">· precomputation frontier</span>
                 )}
               </>
             ) : null}
@@ -1269,6 +1364,10 @@ export function HallOfFameScalingChart({
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-2 w-2 rounded-full border-[1.5px] border-oxblood bg-paper" />
               <span>Projected</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-2 w-3 bg-ochre/15 border-b border-dotted border-ochre/65" />
+              <span>Precomputation</span>
             </span>
             {mnt4Shortcut && (
               <span className="inline-flex items-center gap-1.5">
@@ -1295,6 +1394,36 @@ export function HallOfFameScalingChart({
             <clipPath id={`hof-clip-m-${track}`}>
               <rect x={mPadL} y={mPadT - 6} width={mw - mPadR - mPadL} height={mBaseY - (mPadT - 6)} />
             </clipPath>
+            {!isPairing && (
+              <>
+                <linearGradient
+                  id="hof-precomp-fill-m-prime"
+                  gradientUnits="userSpaceOnUse"
+                  x1={mPadL}
+                  y1={0}
+                  x2={mw - mPadR}
+                  y2={0}
+                >
+                  <stop offset="0%" stopColor="var(--accent-ochre)" stopOpacity={0.064} />
+                  <stop offset={`${(mP160FadeFrac * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.064} />
+                  <stop offset={`${(Math.min(1, mP160FadeFrac + 0.18) * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.042} />
+                  <stop offset="100%" stopColor="var(--accent-ochre)" stopOpacity={0.036} />
+                </linearGradient>
+                <linearGradient
+                  id="hof-precomp-rail-m-prime"
+                  gradientUnits="userSpaceOnUse"
+                  x1={mPadL}
+                  y1={0}
+                  x2={mw - mPadR}
+                  y2={0}
+                >
+                  <stop offset="0%" stopColor="var(--accent-ochre)" stopOpacity={0.44} />
+                  <stop offset={`${(mP160FadeFrac * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.44} />
+                  <stop offset={`${(Math.min(1, mP160FadeFrac + 0.16) * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.18} />
+                  <stop offset="100%" stopColor="var(--accent-ochre)" stopOpacity={0.14} />
+                </linearGradient>
+              </>
+            )}
           </defs>
 
           {/* Left Y-axis spine */}
@@ -1384,9 +1513,22 @@ export function HallOfFameScalingChart({
             <tspan baselineShift="sub" fontSize="72%">2</tspan>)
           </text>
 
-          {/* Continuous straight-line reference + smooth narrowing asymptotic cone */}
+          {/* Continuous straight-line reference + smooth narrowing cold-start cone + flush precomputation frontier apron */}
           <g clipPath={`url(#hof-clip-m-${track})`}>
-            <path d={mGeo.conePath} fill="var(--accent-oxblood)" fillOpacity={0.07} />
+            <path
+              d={mGeo.precompPath}
+              fill={isPairing ? "var(--accent-ochre)" : "url(#hof-precomp-fill-m-prime)"}
+              fillOpacity={isPairing ? 0.064 : 1}
+            />
+            <path
+              d={mGeo.precompLowerPath}
+              fill="none"
+              stroke={isPairing ? "var(--accent-ochre)" : "url(#hof-precomp-rail-m-prime)"}
+              strokeOpacity={isPairing ? 0.44 : 1}
+              strokeDasharray="2 3"
+              strokeWidth={0.85}
+            />
+            <path d={mGeo.conePath} fill="var(--accent-oxblood)" fillOpacity={0.075} />
             <path
               d={mGeo.coneUpperPath}
               fill="none"
@@ -1398,7 +1540,7 @@ export function HallOfFameScalingChart({
               d={mGeo.coneLowerPath}
               fill="none"
               stroke="var(--accent-oxblood)"
-              strokeOpacity={0.2}
+              strokeOpacity={0.22}
               strokeWidth={0.85}
             />
             <path
@@ -1411,17 +1553,17 @@ export function HallOfFameScalingChart({
             />
             <CorridorSquiggle
               cx={mGeo.break1X}
-              cy={mGeo.break1Y}
-              slope={mGeo.slope}
-              coneHalfY={mGeo.coneHalfY(mGeo.break1X)}
+              yTop={mGeo.break1Y - mGeo.coneHalfY(mGeo.break1X)}
+              ySeam={mGeo.break1Y + mGeo.coneHalfY(mGeo.break1X)}
+              yBot={mGeo.preLowerY(mGeo.break1X)}
               compact
             />
             {mGeo.break2X !== null && mGeo.break2Y !== null && (
               <CorridorSquiggle
                 cx={mGeo.break2X}
-                cy={mGeo.break2Y}
-                slope={mGeo.slope}
-                coneHalfY={mGeo.coneHalfY(mGeo.break2X)}
+                yTop={mGeo.break2Y - mGeo.coneHalfY(mGeo.break2X)}
+                ySeam={mGeo.break2Y + mGeo.coneHalfY(mGeo.break2X)}
+                yBot={mGeo.preLowerY(mGeo.break2X)}
                 compact
               />
             )}
@@ -1437,7 +1579,20 @@ export function HallOfFameScalingChart({
             fontStyle="italic"
             fontFamily="Newsreader, Georgia, serif"
           >
-            {bandLabelText}
+            {mBandLabelText}
+          </text>
+
+          <text
+            x={mPreLabelX}
+            y={mPreLabelY}
+            textAnchor="start"
+            fill="var(--accent-ochre)"
+            fillOpacity={0.92}
+            fontSize="8.5"
+            fontStyle="italic"
+            fontFamily="Newsreader, Georgia, serif"
+          >
+            {mPreLabelText}
           </text>
 
           {/* Production use line */}
@@ -1701,6 +1856,36 @@ export function HallOfFameScalingChart({
             <clipPath id={`hof-clip-d-${track}`}>
               <rect x={padL} y={padT - 8} width={w - padR - padL} height={baseY - (padT - 8)} />
             </clipPath>
+            {!isPairing && (
+              <>
+                <linearGradient
+                  id="hof-precomp-fill-d-prime"
+                  gradientUnits="userSpaceOnUse"
+                  x1={padL}
+                  y1={0}
+                  x2={w - padR}
+                  y2={0}
+                >
+                  <stop offset="0%" stopColor="var(--accent-ochre)" stopOpacity={0.062} />
+                  <stop offset={`${(dP160FadeFrac * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.062} />
+                  <stop offset={`${(Math.min(1, dP160FadeFrac + 0.18) * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.04} />
+                  <stop offset="100%" stopColor="var(--accent-ochre)" stopOpacity={0.034} />
+                </linearGradient>
+                <linearGradient
+                  id="hof-precomp-rail-d-prime"
+                  gradientUnits="userSpaceOnUse"
+                  x1={padL}
+                  y1={0}
+                  x2={w - padR}
+                  y2={0}
+                >
+                  <stop offset="0%" stopColor="var(--accent-ochre)" stopOpacity={0.44} />
+                  <stop offset={`${(dP160FadeFrac * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.44} />
+                  <stop offset={`${(Math.min(1, dP160FadeFrac + 0.16) * 100).toFixed(1)}%`} stopColor="var(--accent-ochre)" stopOpacity={0.18} />
+                  <stop offset="100%" stopColor="var(--accent-ochre)" stopOpacity={0.14} />
+                </linearGradient>
+              </>
+            )}
           </defs>
 
           {/* Subtle left Y-axis spine */}
@@ -1805,9 +1990,22 @@ export function HallOfFameScalingChart({
             <tspan baselineShift="sub" fontSize="72%">2</tspan>)
           </text>
 
-          {/* Continuous straight-line reference + smooth narrowing asymptotic cone */}
+          {/* Continuous straight-line reference + smooth narrowing cold-start cone + flush precomputation frontier apron */}
           <g clipPath={`url(#hof-clip-d-${track})`}>
-            <path d={dGeo.conePath} fill="var(--accent-oxblood)" fillOpacity={0.07} />
+            <path
+              d={dGeo.precompPath}
+              fill={isPairing ? "var(--accent-ochre)" : "url(#hof-precomp-fill-d-prime)"}
+              fillOpacity={isPairing ? 0.062 : 1}
+            />
+            <path
+              d={dGeo.precompLowerPath}
+              fill="none"
+              stroke={isPairing ? "var(--accent-ochre)" : "url(#hof-precomp-rail-d-prime)"}
+              strokeOpacity={isPairing ? 0.44 : 1}
+              strokeDasharray="2 3"
+              strokeWidth={0.95}
+            />
+            <path d={dGeo.conePath} fill="var(--accent-oxblood)" fillOpacity={0.078} />
             <path
               d={dGeo.coneUpperPath}
               fill="none"
@@ -1819,7 +2017,7 @@ export function HallOfFameScalingChart({
               d={dGeo.coneLowerPath}
               fill="none"
               stroke="var(--accent-oxblood)"
-              strokeOpacity={0.2}
+              strokeOpacity={0.22}
               strokeWidth={0.9}
             />
             <path
@@ -1832,21 +2030,21 @@ export function HallOfFameScalingChart({
             />
             <CorridorSquiggle
               cx={dGeo.break1X}
-              cy={dGeo.break1Y}
-              slope={dGeo.slope}
-              coneHalfY={dGeo.coneHalfY(dGeo.break1X)}
+              yTop={dGeo.break1Y - dGeo.coneHalfY(dGeo.break1X)}
+              ySeam={dGeo.break1Y + dGeo.coneHalfY(dGeo.break1X)}
+              yBot={dGeo.preLowerY(dGeo.break1X)}
             />
             {dGeo.break2X !== null && dGeo.break2Y !== null && (
               <CorridorSquiggle
                 cx={dGeo.break2X}
-                cy={dGeo.break2Y}
-                slope={dGeo.slope}
-                coneHalfY={dGeo.coneHalfY(dGeo.break2X)}
+                yTop={dGeo.break2Y - dGeo.coneHalfY(dGeo.break2X)}
+                ySeam={dGeo.break2Y + dGeo.coneHalfY(dGeo.break2X)}
+                yBot={dGeo.preLowerY(dGeo.break2X)}
               />
             )}
           </g>
 
-          {/* Quiet italic corridor label */}
+          {/* Quiet italic corridor labels */}
           <text
             x={dBandLabelX}
             y={dBandLabelY}
@@ -1858,6 +2056,19 @@ export function HallOfFameScalingChart({
             fontFamily="Newsreader, Georgia, serif"
           >
             {bandLabelText}
+          </text>
+
+          <text
+            x={dPreLabelX}
+            y={dPreLabelY}
+            textAnchor="start"
+            fill="var(--accent-ochre)"
+            fillOpacity={0.92}
+            fontSize="10.5"
+            fontStyle="italic"
+            fontFamily="Newsreader, Georgia, serif"
+          >
+            {preLabelText}
           </text>
 
           {/* Production use line */}
@@ -2118,6 +2329,25 @@ export function HallOfFameScalingChart({
           {dGeo.break2Y !== null && <AxisSquiggleY x={padL} y={dGeo.break2Y} />}
         </svg>
       </div>
+      </div>
+
+      {/* Steady 920px one-line archival footnote for the precomputation frontier */}
+      <div className="mx-auto w-full max-w-[920px] px-5 sm:px-8">
+        <p className="text-[11px] text-ink-muted leading-relaxed">
+          {isPairing ? (
+            <>
+              Light ochre band marks an asymptotic ~2/3-bit precomputation frontier covering
+              per-family NFS/FFS individual-log shortcuts and G<Sub>1</Sub> preprocessing across the
+              horizon.
+            </>
+          ) : (
+            <>
+              Light ochre band marks the balanced generic precomputation bound (T = S = N
+              <Sup>1/3</Sup>, ~2/3-bit online work); practical offline preprocessing walls off
+              before P-160 (P ≈ 2<Sup>107</Sup>), indicated by the fading dotted rail.
+            </>
+          )}
+        </p>
       </div>
     </section>
   );

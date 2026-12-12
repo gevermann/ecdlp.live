@@ -299,6 +299,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "d6-kangaroo-bridge"
+version = "5.0.0"
+
+[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -357,6 +361,7 @@ dependencies = [
  "bls12_381",
  "chrono",
  "clap",
+ "d6-kangaroo-bridge",
  "ecdlp-core",
  "hex",
  "serde",

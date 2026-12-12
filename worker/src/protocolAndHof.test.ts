@@ -73,7 +73,7 @@ describe("ecdlp.live-v1 self-contained protocol specification & golden vectors",
     }
   });
 
-  it("exposes complete domain parameters including generator G for all 40 curves in JSON and Markdown", () => {
+  it("exposes complete domain parameters including generator G for all 41 curves in JSON and Markdown", () => {
     const jsonRaw = buildActiveCurveRegistryJson("2026-12-10", true);
     const parsed = JSON.parse(jsonRaw) as {
       spec: string;
@@ -558,10 +558,28 @@ describe("Wall-clock <1s / 0.1s tenths vs exact local compute formatting", () =>
 
   it("enforces SS-512 SHA-512 in /llms-full.txt, shared /feed.xml <1s timing formatter, and tlog_quarantine_openings stripping", () => {
     const llmsFull = buildLlmsFullTxt("https://ecdlp.live", "2026-12-10", true);
+    const llmsTxt = buildLlmsTxt("https://ecdlp.live", "2026-12-10", true);
+    const mdSpec = buildPlainTextProtocolSpec("2026-12-10", true);
     expect(llmsFull).toContain("SHA-512 on `P-521`, `BLS24-509` and `SS-512`");
     expect(llmsFull).toContain("/api/tlog/status");
+    expect(llmsFull).toContain("/log");
+    expect(llmsFull.toLowerCase()).toContain("beta");
     expect(llmsFull).not.toMatch(/\bNDA\b/i);
     expect(llmsFull).not.toMatch(/bilateral/i);
+
+    // Transparency log is a generic beta system: zero Roughtime/RFC 10049 framing in public specs/docs/UI
+    for (const text of [llmsTxt, llmsFull, mdSpec]) {
+      expect(text).not.toMatch(/roughtime|10049/i);
+    }
+    for (const rel of [
+      "web/src/components/HowItWorksPage.tsx",
+      "web/src/components/TransparencyLogPage.tsx",
+      "web/src/components/ProofDetailPage.tsx",
+      "web/src/components/OfflineBundleVerifier.tsx",
+    ]) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+      expect(src, `${rel} must not use Roughtime framing`).not.toMatch(/\broughtime\b|rfc 10049/i);
+    }
 
     const workerSrc = fs.readFileSync(
       path.resolve(process.cwd(), "worker/src/index.ts"),

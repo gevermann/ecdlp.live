@@ -247,6 +247,22 @@ impl BigWeierstrassCurve {
                 gx: from_hex("00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66"),
                 gy: from_hex("011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650"),
             }),
+            // Supersingular k=2 auxiliary pairing curve (68-bit prime p ≡ 7 mod 8, 60-bit prime subgroup n, h = 216, 136-bit GF(p^2))
+            CurveId::Ss68 => Some(Self {
+                id,
+                coord_bytes: 9,
+                scalar_bytes: 8,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: 1,
+                h2c_l_bytes: 25,
+                p: from_hex("c9a5eb21bf1ad0167"),
+                a: BigUint::one(),
+                b: BigUint::zero(),
+                n: from_hex("0eefd8873d903557"),
+                h: BigUint::from(216u32),
+                gx: from_hex("19"),
+                gy: from_hex("5ff68a210bab86a18"),
+            }),
             // Supersingular k=2 pairing curve with SHA-256 NUMS non-Crandall 128-bit prime p (GNFS target GF(p^2) = 256b)
             // Seed: SHA-256("ecdlp.live:v1:ss-128:prime")[:16] | 2^127 | 3, stepping by +4 to first (p, (p+1)/4) prime pair (step 1437)
             CurveId::Ss128 => Some(Self {
@@ -806,6 +822,7 @@ mod tests {
             (CurveId::P192, 0x5566778899aabbccu64),
             (CurveId::BrainpoolP256r1, 0x66778899aabbccddu64),
             (CurveId::P521, 0x778899aabbccddeeu64),
+            (CurveId::Ss68, 0x0123456789abcde1u64),
             (CurveId::Ss128, 0x123456789abcdef1u64),
             (CurveId::Ss192, 0x13579bdf2468ace1u64),
             (CurveId::Bn96, 0x2468ace013579bdfu64),
@@ -832,7 +849,13 @@ mod tests {
             assert_eq!(c.scalar_mul_raw(&c.generator(), &c.n), BigPoint::Inf, "{} n*G != Inf", cid.as_str());
             if matches!(
                 cid,
-                CurveId::Ss128 | CurveId::Ss192 | CurveId::Ss256 | CurveId::Ss320 | CurveId::Ss384
+                CurveId::Ss68
+                    | CurveId::Ss128
+                    | CurveId::Ss192
+                    | CurveId::Ss256
+                    | CurveId::Ss320
+                    | CurveId::Ss384
+                    | CurveId::Ss512
             ) {
                 assert!(c.is_on_curve(&BigUint::zero(), &BigUint::zero()));
                 assert!(!c.is_in_subgroup(&BigUint::zero(), &BigUint::zero()));

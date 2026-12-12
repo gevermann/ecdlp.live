@@ -127,6 +127,11 @@ export const CURVE_DOSSIER: Record<CurveId, CurveDossier> = {
     origin: "Constructed benchmark; not used in production. Compares G_1 Pollard's rho against MOV transfer in browser or native CPU.",
     weaknesses: "MOV Tate-pairing transfer maps the 50-bit subgroup into 104-bit GF(p^2)*, falling in seconds to browser WASM or native CPU solvers.",
   },
+  "ss-68": {
+    category: "Pairing-friendly · Supersingular (y^2 = x^3 + x, k = 2, h = 216)",
+    origin: "Constructed auxiliary benchmark; not used in production. Bridges SS-52 and SS-128 at a 68-bit prime base field (136-bit GF(p^2)* target field) with a 60-bit prime subgroup.",
+    weaknesses: "Balanced around 2^30 cold work (2^20 online with per-curve precomputation) between Pollard's rho on its 60-bit prime subgroup and index calculus in 136-bit GF(p^2)*; cofactor h = 216 requires strict subgroup checks.",
+  },
   "ss-128": {
     category: "Pairing-friendly · Supersingular (y^2 = x^3 + x, k = 2, h = 4)",
     origin: "Constructed benchmark; not used in production. Smallest supersingular stepping stone for academic F_{p^2} NFS experiments.",

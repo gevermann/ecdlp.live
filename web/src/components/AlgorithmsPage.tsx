@@ -146,8 +146,10 @@ function buildAlgorithms(today: string, includeScheduled: boolean): AlgoEntry[] 
           Bounded-interval walk when d lies in a known range of width w ≪ n: classic Pollard’s
           Kangaroo runs in ~2√w ops (without equivalence classes), while Gaudry–Schost with ±P
           equivalence classes improves this to ~1.36√w (with later refinements down to ~1.253√w and
-          ~1.10√w). Inapplicable on ecdlp.live because daily targets are uniform over the full
-          group.
+          ~1.10√w), and hexagonal D<Sub>6</Sub> GLV-ball walks reach ~0.74√N on symmetric{" "}
+          y<Sup>2</Sup> = x<Sup>3</Sup> + b curves (available via{" "}
+          <code className="font-mono text-[11px] text-ink">ecdlp-solver kangaroo</code>).
+          Inapplicable on ecdlp.live because daily targets are uniform over the full group.
         </>
       ),
     },
@@ -549,6 +551,7 @@ export function AlgorithmsPage() {
               , or inspect the open-source Rust solver (
               {[
                 { label: "rho core", path: "crates/ecdlp-core/src/rho.rs" },
+                { label: "D6 kangaroo bridge", path: "crates/d6-kangaroo-bridge/src/lib.rs" },
                 { label: "native CLI", path: "crates/ecdlp-solver/src/main.rs" },
                 { label: "browser WASM", path: "crates/ecdlp-wasm/src/lib.rs" },
               ].map((f, idx) => (

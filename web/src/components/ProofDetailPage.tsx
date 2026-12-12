@@ -27,6 +27,7 @@ import {
 } from "@/lib/api";
 import { verifyBeaconInBrowser, type BrowserBeaconVerification } from "@/lib/beaconVerify";
 import { checkSignatureInBrowser, type BrowserCheckResult } from "@/lib/crypto";
+import type { BrowserTlogVerification } from "@/lib/tlogVerify";
 import { formatDurationMs, formatExactDurationMs, formatReadableUtcDate } from "@/lib/format";
 import { CURVE_PRESENTATION } from "@/lib/humanCopy";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
@@ -78,6 +79,8 @@ export function ProofDetailPage() {
   const [checkingBeacon, setCheckingBeacon] = useState<boolean>(false);
   const [sigAudit, setSigAudit] = useState<BrowserCheckResult | null>(null);
   const [checkingSig, setCheckingSig] = useState<boolean>(false);
+  const [tlogAudit, setTlogAudit] = useState<BrowserTlogVerification | null>(null);
+  const [checkingTlog, setCheckingTlog] = useState<boolean>(false);
   const [previewOpen, setPreviewOpen] = useState<boolean>(false);
 
   const { copiedKey, copy } = useCopyFeedback(1600);
@@ -115,6 +118,28 @@ export function ProofDetailPage() {
       } finally {
         if (!signal?.aborted) setCheckingBeacon(false);
       }
+
+      if (data.transparencyLog) {
+        setCheckingTlog(true);
+        try {
+          const { verifyProofBundleTransparencyLog } = await import("@/lib/tlogVerify");
+          const tRes = verifyProofBundleTransparencyLog(data);
+          if (!signal?.aborted) setTlogAudit(tRes);
+        } catch {
+          if (!signal?.aborted) {
+            setTlogAudit({
+              status: "failed",
+              suite: data.transparencyLog.mtlSuite,
+              detail: "Could not verify transparency log proof in browser.",
+            });
+          }
+        } finally {
+          if (!signal?.aborted) setCheckingTlog(false);
+        }
+      } else {
+        setTlogAudit(null);
+        setCheckingTlog(false);
+      }
     },
     []
   );
@@ -126,6 +151,7 @@ export function ProofDetailPage() {
       setError(null);
       setBeaconAudit(null);
       setSigAudit(null);
+      setTlogAudit(null);
       setPreviewOpen(false);
       try {
         const res = await fetchProofBundle(proofId, signal);
@@ -413,6 +439,38 @@ export function ProofDetailPage() {
                     </>
                   )}
                 </span>
+
+                {bundle.transparencyLog && (
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    {checkingTlog ? (
+                      <>
+                        <ShieldCheck className="h-4 w-4 text-ochre" />
+                        <span className="text-ink-secondary">Verifying log (beta)…</span>
+                      </>
+                    ) : tlogAudit?.status === "verified" ? (
+                      <span
+                        title={tlogAudit.detail}
+                        className="inline-flex items-center gap-1.5 text-moss"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>Transparency log verified (beta)</span>
+                      </span>
+                    ) : tlogAudit?.status === "unsealed" ? (
+                      <span
+                        title={tlogAudit.detail}
+                        className="inline-flex items-center gap-1.5 text-ochre"
+                      >
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span>Queued for checkpoint (beta)</span>
+                      </span>
+                    ) : (
+                      <>
+                        <AlertCircle className="h-4 w-4 text-crimson" />
+                        <span className="text-crimson">Log check failed</span>
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -669,6 +727,183 @@ export function ProofDetailPage() {
                       className="font-sans"
                     />
                   </div>
+                </dd>
+              </div>
+
+              {/* Ordered Transparency Log (Clause 10, Beta) */}
+              <div className="py-3 grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-x-6 gap-y-1.5">
+                <dt className="space-y-0.5 font-sans">
+                  <div className="text-ink-muted">
+                    Transparency log{" "}
+                    <span className="font-editorial italic text-oxblood">(beta)</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-ink-faint">
+                    {bundle.transparencyLog
+                      ? `${bundle.transparencyLog.mtlSuite} · Leaf #${bundle.transparencyLog.leafIndex}`
+                      : "Clause 10 · SEAL + MTL"}
+                  </div>
+                  <div>
+                    <Link
+                      to="/protocol#spec-10"
+                      className="editorial-link text-[11px] text-ink-secondary hover:text-oxblood"
+                    >
+                      Clause 10 spec
+                    </Link>
+                  </div>
+                </dt>
+                <dd className="space-y-2.5 min-w-0">
+                  {bundle.transparencyLog ? (
+                    <>
+                      {/* Time bucket (Checkpoint) + prev/next bucket links */}
+                      {bundle.transparencyLog.status === "sealed" &&
+                      bundle.transparencyLog.landmark ? (
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <Link
+                                to={`/log/landmark/${bundle.transparencyLog.landmark.landmarkIndex}`}
+                                className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
+                              >
+                                <span>
+                                  Time bucket #{bundle.transparencyLog.landmark.landmarkIndex}
+                                  {bundle.transparencyLog.landmark.windowLeafCount !== undefined
+                                    ? ` (${bundle.transparencyLog.landmark.windowLeafCount} ${bundle.transparencyLog.landmark.windowLeafCount === 1 ? "solution" : "solutions"})`
+                                    : ""}
+                                </span>
+                                <ArrowRight className="h-3 w-3 shrink-0" />
+                              </Link>
+                              <span className="font-mono text-[11px] text-ink-muted">
+                                {bundle.transparencyLog.landmark.slotKey}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-x-3 text-[11px]">
+                              {bundle.transparencyLog.landmark.prevLandmarkIndex !== null &&
+                              bundle.transparencyLog.landmark.prevLandmarkIndex !== undefined ? (
+                                <Link
+                                  to={`/log/landmark/${bundle.transparencyLog.landmark.prevLandmarkIndex}`}
+                                  className="inline-flex items-center gap-0.5 text-ink-secondary hover:text-oxblood transition-colors"
+                                >
+                                  <ArrowLeft className="h-3 w-3" />
+                                  <span>
+                                    Bucket #{bundle.transparencyLog.landmark.prevLandmarkIndex}
+                                  </span>
+                                </Link>
+                              ) : (
+                                <span className="text-ink-muted">Genesis bucket</span>
+                              )}
+                              {bundle.transparencyLog.landmark.nextLandmarkIndex !== null &&
+                              bundle.transparencyLog.landmark.nextLandmarkIndex !== undefined && (
+                                <Link
+                                  to={`/log/landmark/${bundle.transparencyLog.landmark.nextLandmarkIndex}`}
+                                  className="inline-flex items-center gap-0.5 text-ink-secondary hover:text-oxblood transition-colors"
+                                >
+                                  <span>
+                                    Bucket #{bundle.transparencyLog.landmark.nextLandmarkIndex}
+                                  </span>
+                                  <ArrowRight className="h-3 w-3" />
+                                </Link>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* ML-DSA-65 checkpoint signature */}
+                          <div className="pt-1.5 border-t border-ink/12 space-y-0.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+                              <span>
+                                Checkpoint signature ({bundle.transparencyLog.mtlSuite} · 3,309 B)
+                              </span>
+                              <div className="flex items-center gap-x-3">
+                                {bundle.transparencyLog.landmark.mlDsaSignatureHex && (
+                                  <CopyButton
+                                    copied={copiedKey === "tlog-sig"}
+                                    onClick={() =>
+                                      copy(
+                                        "tlog-sig",
+                                        bundle.transparencyLog!.landmark!.mlDsaSignatureHex!
+                                      )
+                                    }
+                                    label="Copy ML-DSA sig"
+                                  />
+                                )}
+                                <CopyButton
+                                  copied={copiedKey === "tlog-ladder"}
+                                  onClick={() =>
+                                    copy(
+                                      "tlog-ladder",
+                                      bundle.transparencyLog!.landmark!.signedLadderHex
+                                    )
+                                  }
+                                  label="Copy signed ladder"
+                                />
+                              </div>
+                            </div>
+                            <div className="font-mono text-[11px] text-ink [overflow-wrap:anywhere] select-all">
+                              {(
+                                bundle.transparencyLog.landmark.mlDsaSignatureHex ??
+                                bundle.transparencyLog.landmark.signedLadderHex
+                              ).slice(0, 96)}
+                              …
+                              {(
+                                bundle.transparencyLog.landmark.mlDsaSignatureHex ??
+                                bundle.transparencyLog.landmark.signedLadderHex
+                              ).slice(-24)}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-ink-secondary">
+                          Logged at leaf #{bundle.transparencyLog.leafIndex}; awaiting the next
+                          scheduled checkpoint signature.{" "}
+                          <Link to="/log" className="editorial-link text-oxblood">
+                            Open transparency log →
+                          </Link>
+                        </div>
+                      )}
+
+                      {/* Curve SEAL bucket link & head */}
+                      <div className="pt-1.5 border-t border-ink/12 space-y-0.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+                          <Link
+                            to={`/log/bucket/curve/${bundle.drand.utcDate}/${bundle.curve.id}`}
+                            className="inline-flex items-center gap-1 font-medium text-ink-secondary hover:text-oxblood transition-colors"
+                          >
+                            <span>
+                              Curve bucket ({bundle.transparencyLog.bucketKey} ·{" "}
+                              {bundle.transparencyLog.bucketLeafRunHex.length}{" "}
+                              {bundle.transparencyLog.bucketLeafRunHex.length === 1
+                                ? "entry"
+                                : "entries"}
+                              )
+                            </span>
+                            <ArrowRight className="h-3 w-3 shrink-0" />
+                          </Link>
+                          <CopyButton
+                            copied={copiedKey === "tlog-bucket"}
+                            onClick={() =>
+                              copy("tlog-bucket", bundle.transparencyLog!.bucketHeadHex)
+                            }
+                            label="Copy head"
+                          />
+                        </div>
+                        <div className="font-mono text-[11px] text-ink-secondary [overflow-wrap:anywhere] select-all">
+                          {bundle.transparencyLog.bucketHeadHex}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+                      <span>
+                        Recorded before the beta transparency log launched (2026-12-10 22:59 UTC).
+                      </span>
+                      <Link
+                        to="/log"
+                        className="inline-flex items-center gap-1 font-medium text-oxblood hover:underline"
+                      >
+                        <span>Browse transparency log (beta)</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  )}
                 </dd>
               </div>
             </dl>

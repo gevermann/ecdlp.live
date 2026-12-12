@@ -2,6 +2,10 @@ use bls12_381::hash_to_curve::{ExpandMsgXmd, HashToCurve};
 use bls12_381::{G1Affine, G1Projective, G2Affine};
 use chrono::{NaiveDate, Utc};
 use clap::{Parser, Subcommand};
+use d6_kangaroo_bridge::{
+    derive_target_generic, solve_d6_2d_secp256k1, solve_generic_curve, solve_gr_1d_secp256k1,
+    verify_scalar_generic, CurveTarget, CustomCurveSpec, SolveConfig, SolveResult, SolverMode,
+};
 use ecdlp_core::curves::{
     canonical_message_with_binding, validate_binding, validate_handle, CurveId,
 };
@@ -102,6 +106,147 @@ enum Commands {
         #[arg(long)]
         signature: Option<String>,
     },
+
+    /// Solve bounded 2D GLV-ball (Hexagonal D_6) or 1D interval (Galbraith-Ruprai) ECDLP targets on real curves up to 384 bits
+    Kangaroo {
+        /// Built-in curve (secp256k1, bn254, pallas, vesta, grumpkin, bls12-381, secp112r1, secp128r1, secp160r1, p256) or "custom"
+        #[arg(long, default_value = "secp256k1")]
+        curve: String,
+
+        /// Solver mode: d6-2d, d6-wild, gr-1d, gr-1d-classic, vow-1d, gs2d-w1, or gs2d-w2
+        #[arg(long, default_value = "d6-2d")]
+        mode: String,
+
+        /// Search-space bit width log2(N)
+        #[arg(long, default_value_t = 32)]
+        bits: u32,
+
+        /// Optional explicit 2D GLV-ball radius R (overrides --bits for 2D modes)
+        #[arg(long)]
+        radius: Option<i64>,
+
+        /// Target point X coordinate (hex; omit when using --demo-k1)
+        #[arg(long)]
+        qx: Option<String>,
+
+        /// Target point Y coordinate (hex; omit when using --demo-k1)
+        #[arg(long)]
+        qy: Option<String>,
+
+        /// Derive and solve a self-verified target Q = [demo_k1]G (1D) or [demo_k1 + demo_k2*lambda]G (2D)
+        #[arg(long, allow_hyphen_values = true)]
+        demo_k1: Option<i64>,
+
+        /// Optional second GLV coordinate k2 when using --demo-k1 in 2D modes
+        #[arg(long, default_value_t = 0, allow_hyphen_values = true)]
+        demo_k2: i64,
+
+        /// Worker thread count (defaults to available parallelism)
+        #[arg(long)]
+        threads: Option<usize>,
+
+        /// Montgomery-batched walks per worker thread
+        #[arg(long, default_value_t = 64)]
+        batch: usize,
+
+        /// Optional distinguished-point trailing-zero bits (default: auto)
+        #[arg(long)]
+        dp_bits: Option<u32>,
+
+        /// Optional step table size (64, 128, or 256)
+        #[arg(long)]
+        step_table: Option<usize>,
+
+        /// Optional wild radius/box fraction rho or b
+        #[arg(long)]
+        wild_frac: Option<f64>,
+
+        /// Deterministic PRNG / hash salt seed
+        #[arg(long, default_value_t = 0x2026_1211)]
+        seed: u64,
+
+        /// Custom curve prime modulus p (hex; required when --curve custom)
+        #[arg(long)]
+        p: Option<String>,
+
+        /// Custom curve coefficient a (hex; required when --curve custom)
+        #[arg(long)]
+        a: Option<String>,
+
+        /// Custom curve coefficient b (hex; required when --curve custom)
+        #[arg(long)]
+        b: Option<String>,
+
+        /// Custom curve prime subgroup order r (hex; required when --curve custom)
+        #[arg(long)]
+        r: Option<String>,
+
+        /// Custom curve generator Gx (hex; required when --curve custom)
+        #[arg(long)]
+        gx: Option<String>,
+
+        /// Custom curve generator Gy (hex; required when --curve custom)
+        #[arg(long)]
+        gy: Option<String>,
+
+        /// Optional custom j=0 cube root of unity beta mod p (hex)
+        #[arg(long)]
+        beta: Option<String>,
+
+        /// Optional custom j=0 GLV eigenvalue lambda mod r (hex)
+        #[arg(long)]
+        lambda: Option<String>,
+
+        /// Emit machine-readable JSON output
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+fn parse_kangaroo_mode(s: &str) -> Result<SolverMode, String> {
+    match s.trim().to_lowercase().as_str() {
+        "d6-2d" => Ok(SolverMode::D6_2d),
+        "d6-wild" => Ok(SolverMode::D6Wild),
+        "gr-1d" => Ok(SolverMode::Gr1d),
+        "gr-1d-classic" => Ok(SolverMode::Gr1dClassic),
+        "vow-1d" => Ok(SolverMode::Vow1d),
+        "gs2d-w1" => Ok(SolverMode::Gs2dW1),
+        "gs2d-w2" => Ok(SolverMode::Gs2dW2),
+        other => Err(format!(
+            "unknown kangaroo mode '{}' (expected d6-2d, d6-wild, gr-1d, gr-1d-classic, vow-1d, gs2d-w1, or gs2d-w2)",
+            other
+        )),
+    }
+}
+
+fn is_2d_kangaroo_mode(mode: SolverMode) -> bool {
+    matches!(
+        mode,
+        SolverMode::D6_2d | SolverMode::D6Wild | SolverMode::Gs2dW1 | SolverMode::Gs2dW2
+    )
+}
+
+fn dispatch_kangaroo_solve(
+    curve_name: &str,
+    custom: Option<&CustomCurveSpec<'_>>,
+    mode: SolverMode,
+    qx: &str,
+    qy: &str,
+    bits: u32,
+    cfg: &SolveConfig,
+) -> Result<SolveResult, String> {
+    if custom.is_none() && curve_name.eq_ignore_ascii_case("secp256k1") {
+        match mode {
+            SolverMode::D6_2d => return solve_d6_2d_secp256k1(qx, qy, bits, cfg),
+            SolverMode::Gr1d => return solve_gr_1d_secp256k1(qx, qy, bits, cfg),
+            _ => {}
+        }
+    }
+    let target = match custom {
+        Some(spec) => CurveTarget::Custom(spec),
+        None => CurveTarget::Named(curve_name),
+    };
+    solve_generic_curve(target, mode, qx, qy, bits, cfg)
 }
 
 #[derive(Debug, Deserialize)]
@@ -678,6 +823,159 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Commands::Kangaroo {
+            curve,
+            mode,
+            bits,
+            radius,
+            qx,
+            qy,
+            demo_k1,
+            demo_k2,
+            threads,
+            batch,
+            dp_bits,
+            step_table,
+            wild_frac,
+            seed,
+            p,
+            a,
+            b,
+            r,
+            gx,
+            gy,
+            beta,
+            lambda,
+            json,
+        } => {
+            let parsed_mode = parse_kangaroo_mode(&mode).unwrap_or_else(|e| die(&e));
+            let is_custom = curve.eq_ignore_ascii_case("custom");
+            let custom_spec = if is_custom {
+                Some(CustomCurveSpec {
+                    name: "custom",
+                    p_hex: p.as_deref().unwrap_or_else(|| die("--p is required when --curve custom")),
+                    a_hex: a.as_deref().unwrap_or_else(|| die("--a is required when --curve custom")),
+                    b_hex: b.as_deref().unwrap_or_else(|| die("--b is required when --curve custom")),
+                    r_hex: r.as_deref().unwrap_or_else(|| die("--r is required when --curve custom")),
+                    gx_hex: gx.as_deref().unwrap_or_else(|| die("--gx is required when --curve custom")),
+                    gy_hex: gy.as_deref().unwrap_or_else(|| die("--gy is required when --curve custom")),
+                    beta_hex: beta.as_deref(),
+                    lambda_hex: lambda.as_deref(),
+                })
+            } else {
+                None
+            };
+            let curve_target = match custom_spec.as_ref() {
+                Some(spec) => CurveTarget::Custom(spec),
+                None => CurveTarget::Named(curve.as_str()),
+            };
+
+            let (target_qx, target_qy, expected_scalar) = if let Some(k1) = demo_k1 {
+                let derived = derive_target_generic(
+                    curve_target,
+                    is_2d_kangaroo_mode(parsed_mode),
+                    k1,
+                    demo_k2,
+                )
+                .unwrap_or_else(|e| die(&format!("failed to derive demo target: {}", e)));
+                (derived.qx_hex, derived.qy_hex, Some(derived.scalar_hex))
+            } else {
+                let qx_s = qx
+                    .map(|s| strip_hex_prefix(&s))
+                    .unwrap_or_else(|| die("--qx and --qy are required unless --demo-k1 is provided"));
+                let qy_s = qy
+                    .map(|s| strip_hex_prefix(&s))
+                    .unwrap_or_else(|| die("--qx and --qy are required unless --demo-k1 is provided"));
+                (qx_s, qy_s, None)
+            };
+
+            let n_threads = threads.unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(4)
+            });
+            let cfg = SolveConfig {
+                threads: n_threads,
+                batch_size: batch,
+                dp_bits,
+                step_table_len: step_table,
+                wild_frac,
+                radius,
+                seed,
+                quiet: json,
+            };
+
+            let res = dispatch_kangaroo_solve(
+                &curve,
+                custom_spec.as_ref(),
+                parsed_mode,
+                &target_qx,
+                &target_qy,
+                bits,
+                &cfg,
+            )
+            .unwrap_or_else(|e| die(&format!("kangaroo solve failed: {}", e)));
+
+            let verified = verify_scalar_generic(
+                curve_target,
+                &target_qx,
+                &target_qy,
+                &res.scalar_hex,
+            )
+            .unwrap_or_else(|e| die(&format!("scalar verification error: {}", e)));
+            if !verified {
+                die("internal error: recovered scalar failed [x]G == Q verification");
+            }
+            if let Some(ref exp) = expected_scalar {
+                if &res.scalar_hex != exp {
+                    die(&format!(
+                        "internal error: recovered scalar {} does not match demo secret {}",
+                        res.scalar_hex, exp
+                    ));
+                }
+            }
+
+            let mops = if res.wall_secs > 0.0 {
+                (res.total_ops as f64) / (res.wall_secs * 1e6)
+            } else {
+                0.0
+            };
+            if json {
+                let report = serde_json::json!({
+                    "curve": curve,
+                    "mode": parsed_mode.as_str(),
+                    "bits": bits,
+                    "verified": verified,
+                    "scalar_hex": res.scalar_hex,
+                    "qx_hex": target_qx,
+                    "qy_hex": target_qy,
+                    "total_ops": res.total_ops,
+                    "walk_ops": res.walk_ops,
+                    "la_ops": res.la_ops,
+                    "rst_ops": res.rst_ops,
+                    "dps": res.dps,
+                    "wall_secs": res.wall_secs,
+                    "mops_per_sec": mops,
+                });
+                println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+            } else {
+                println!(
+                    "[verified {} {}] bits={} threads={} ops={} (walk={} la={} rst={} dps={}) time={:.3}s ({:.2} Mops/s)\n  scalar = 0x{}",
+                    curve,
+                    parsed_mode.as_str(),
+                    bits,
+                    n_threads,
+                    res.total_ops,
+                    res.walk_ops,
+                    res.la_ops,
+                    res.rst_ops,
+                    res.dps,
+                    res.wall_secs,
+                    mops,
+                    res.scalar_hex
+                );
+            }
+        }
     }
 }
 
@@ -820,5 +1118,68 @@ mod tests {
         )
         .unwrap();
         assert!(!unbound.valid);
+    }
+
+    #[test]
+    fn test_kangaroo_mode_parser_and_solves() {
+        assert_eq!(parse_kangaroo_mode("d6-2d").unwrap(), SolverMode::D6_2d);
+        assert_eq!(parse_kangaroo_mode("gr-1d").unwrap(), SolverMode::Gr1d);
+        assert!(parse_kangaroo_mode("invalid-mode").is_err());
+
+        let cfg = SolveConfig {
+            threads: 4,
+            batch_size: 32,
+            dp_bits: Some(4),
+            step_table_len: None,
+            wild_frac: None,
+            radius: None,
+            seed: 0x5151_2026,
+            quiet: true,
+        };
+
+        // Dedicated Solinas secp256k1 D_6 2D GLV-ball path
+        let t_k1 = derive_target_generic("secp256k1".into(), true, 1201, -733).unwrap();
+        let r_k1 = dispatch_kangaroo_solve(
+            "secp256k1",
+            None,
+            SolverMode::D6_2d,
+            &t_k1.qx_hex,
+            &t_k1.qy_hex,
+            24,
+            &cfg,
+        )
+        .unwrap();
+        assert_eq!(r_k1.scalar_hex, t_k1.scalar_hex);
+        assert!(
+            verify_scalar_generic("secp256k1".into(), &t_k1.qx_hex, &t_k1.qy_hex, &r_k1.scalar_hex)
+                .unwrap()
+        );
+
+        // Generic CIOS path: 381-bit BLS12-381 G1 (d6-2d) & secp112r1 (gr-1d)
+        let t_bls = derive_target_generic("bls12-381".into(), true, -911, 523).unwrap();
+        let r_bls = dispatch_kangaroo_solve(
+            "bls12-381",
+            None,
+            SolverMode::D6_2d,
+            &t_bls.qx_hex,
+            &t_bls.qy_hex,
+            24,
+            &cfg,
+        )
+        .unwrap();
+        assert_eq!(r_bls.scalar_hex, t_bls.scalar_hex);
+
+        let t_112 = derive_target_generic("secp112r1".into(), false, -2_345_678, 0).unwrap();
+        let r_112 = dispatch_kangaroo_solve(
+            "secp112r1",
+            None,
+            SolverMode::Gr1d,
+            &t_112.qx_hex,
+            &t_112.qy_hex,
+            24,
+            &cfg,
+        )
+        .unwrap();
+        assert_eq!(r_112.scalar_hex, t_112.scalar_hex);
     }
 }

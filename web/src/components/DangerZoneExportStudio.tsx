@@ -130,7 +130,7 @@ export function DangerZoneExportStudio({
         <div className="space-y-0.5">
           <h3 className="font-editorial italic text-base font-medium text-ink leading-snug">
             {track === "pairing"
-              ? "Pairing-Curve Asymptotic Danger Zone plate"
+              ? "Pairing Curve Asymptotic Danger Zone plate"
               : "ECDLP Asymptotic Danger Zone plate"}
           </h3>
           <p className="text-xs text-ink-secondary leading-relaxed">

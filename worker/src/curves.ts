@@ -21,6 +21,7 @@ export type CurveId =
   | "p521"
   | "ss-36"
   | "ss-52"
+  | "ss-68"
   | "ss-128"
   | "ss-192"
   | "bn-96"
@@ -485,6 +486,29 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     browserSolvable: true,
     webcryptoNative: false,
     usageNote: "Supersingular k=2 · browser or native CPU",
+  },
+  {
+    id: "ss-68",
+    displayName: "SS-68",
+    alias: "Supersingular k=2 (y² = x³ + x, h = 216)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    auxiliary: true,
+    startDate: "2026-12-13",
+    bits: 60,
+    effectiveSecurityBits: 30,
+    coordBytes: 9,
+    sigBytes: 16,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "2³⁰ ops",
+    embeddingDegree: 2,
+    fieldBits: 68,
+    targetFieldBits: 136,
+    limitingFront: "balanced",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Supersingular k=2 · 136-bit target field (60-bit prime subgroup)",
   },
   {
     id: "ss-128",
@@ -1034,6 +1058,7 @@ export type BigIntWeierstrassCurveId =
   | "brainpoolp256r1"
   | "ss-36"
   | "ss-52"
+  | "ss-68"
   | "ss-128"
   | "ss-192"
   | "bn-96"
@@ -1271,6 +1296,20 @@ export const SMALL_AND_112_PARAMS: Record<
     h: 4n,
     gx: 0x6n,
     gy: 0x12bd3ad70c8a42n,
+    h2cMap: "svdw",
+  },
+  "ss-68": {
+    id: "ss-68",
+    bits: 60,
+    coordBytes: 9,
+    scalarBytes: 8,
+    p: 0xc9a5eb21bf1ad0167n,
+    a: 1n,
+    b: 0n,
+    n: 0x0eefd8873d903557n,
+    h: 216n,
+    gx: 0x19n,
+    gy: 0x5ff68a210bab86a18n,
     h2cMap: "svdw",
   },
   "ss-128": {
@@ -1815,6 +1854,15 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     map: "SVDW",
     L: 23,
     zSigned: -1,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "ss-68": {
+    suiteId: "SS68_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS68_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 25,
+    zSigned: 1,
     rfcSection: "RFC 9380 §6.6.1",
   },
   "ss-128": {

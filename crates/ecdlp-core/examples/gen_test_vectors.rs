@@ -105,6 +105,7 @@ fn main() {
             CurveId::P521,
             "00aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aa",
         ),
+        (CurveId::Ss68, "0123456789abcde1"),
         (CurveId::Ss128, "123456789abcdef0123456789abcdef1"),
         (CurveId::Ss192, "13579bdf2468ace013579bdf2468ace013579bdf2468ace1"),
         (CurveId::Bn96, "2468ace013579bdf2468ace1"),

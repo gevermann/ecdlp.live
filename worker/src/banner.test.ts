@@ -94,6 +94,7 @@ const TEST_SCALARS: Record<CurveId, string> = {
   p521: "00aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aa",
   "ss-36": "0713579bdf",
   "ss-52": "06543210fedcab",
+  "ss-68": "0123456789abcde1",
   "ss-128": "123456789abcdef0123456789abcdef1",
   "ss-192": "13579bdf2468ace013579bdf2468ace013579bdf2468ace1",
   "bn-96": "2468ace013579bdf2468ace1",
@@ -146,6 +147,7 @@ const CURVE_ORDERS: Record<Exclude<CurveId, "ed25519" | "ed448" | "fourq">, { n:
   },
   "ss-36": { n: SMALL_AND_112_PARAMS["ss-36"].n, scalarBytes: 5 },
   "ss-52": { n: SMALL_AND_112_PARAMS["ss-52"].n, scalarBytes: 7 },
+  "ss-68": { n: SMALL_AND_112_PARAMS["ss-68"].n, scalarBytes: 8 },
   "ss-128": { n: SMALL_AND_112_PARAMS["ss-128"].n, scalarBytes: 16 },
   "ss-192": { n: SMALL_AND_112_PARAMS["ss-192"].n, scalarBytes: 24 },
   "bn-96": { n: SMALL_AND_112_PARAMS["bn-96"].n, scalarBytes: 12 },
@@ -529,7 +531,7 @@ function createTestD1(): D1Database {
 
 describe("Difficulty sorting & Production Use Line invariants", () => {
   it("orders 20 prime-track curves (18 main + 2 aux) and 20 pairing-friendly curves (16 main + 4 aux) strictly by ascending effective security", () => {
-    expect(ALL_CURVES).toHaveLength(40);
+    expect(ALL_CURVES).toHaveLength(41);
     expect(PRIME_CURVES.map((c) => c.id)).toEqual([
       "ecdlp-36",
       "ecdlp-52",
@@ -575,6 +577,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
     expect(PAIRING_CURVES.map((c) => c.id)).toEqual([
       "ss-36",
       "ss-52",
+      "ss-68",
       "ss-128",
       "ss-192",
       "bn-96",
@@ -613,6 +616,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "bls24-509",
     ]);
     expect(AUXILIARY_CURVES.map((c) => c.id)).toEqual([
+      "ss-68",
       "ss-256",
       "ss-320",
       "ss-384",
@@ -649,6 +653,7 @@ describe("Difficulty sorting & Production Use Line invariants", () => {
       "p192",
       "ss-36",
       "ss-52",
+      "ss-68",
       "ss-128",
       "ss-192",
       "bn-96",
@@ -1012,12 +1017,12 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
     return { app, DB, env, postSubmission, approvePending, getJson };
   }
 
-  it("keeps banner OFF when validated signatures are submitted for ALL 29 curves above the production line", async () => {
+  it("keeps banner OFF when validated signatures are submitted for ALL 30 curves above the production line", async () => {
     const { postSubmission, approvePending, getJson } = createWiredTestHarness();
     const aboveLineCurves: CurveId[] = ALL_CURVES.filter((c) => !c.belowProductionLine).map(
       (c) => c.id
     );
-    expect(aboveLineCurves).toHaveLength(29);
+    expect(aboveLineCurves).toHaveLength(30);
 
     for (const curveId of aboveLineCurves) {
       const sig = signTestScalar(curveId, LIVE_BEACON.round, "speed_runner", TEST_SCALARS[curveId]);
@@ -1053,7 +1058,7 @@ describe("Production Use Line banner trigger — full Worker + SQLite D1 end-to-
       breachedCanaries: unknown[];
     }>(`/api/overview?date=${LIVE_BEACON.utcDate}`);
     expect(overview.status).toBe(200);
-    expect(overview.body.totalVerifiedBreaks).toBe(29);
+    expect(overview.body.totalVerifiedBreaks).toBe(30);
     expect(overview.body.breachedCanaries).toEqual([]);
 
     const history = await getJson<{ breachedCanaries: unknown[] }>(
@@ -1285,8 +1290,10 @@ describe("HowItWorksPage 3-tab archival layout & formal ecdlp.live-v1 protocol s
     // Tab 1: Explanation
     const expHtml = renderRoute("/how-it-works");
     expect(expHtml).not.toContain("—");
-    expect(expHtml).toContain("The daily challenge");
-    expect(expHtml).toContain("Fairness and independent verification");
+    expect(expHtml).toContain("What ecdlp.live measures");
+    expect(expHtml).toContain("How a daily drop works");
+    expect(expHtml).toContain("The Production Use Line and the canary");
+    expect(expHtml).toContain("How high-stakes breaks are handled");
     expect(expHtml).toContain('href="/protocol"');
     expect(expHtml).toContain('href="/protocol#spec-9"');
     expect(expHtml).not.toContain("1. Scope, notation, and identifiers");

@@ -78,6 +78,7 @@ export const CURVE_VISUALS: Record<CurveId, CurveVisualSpec> = {
   p521: { accentHex: "#1D2F5F", bandLabel: "Production", family: "weierstrass_a3" },
   "ss-36": { accentHex: "#0C635C", bandLabel: "Warm-up", family: "supersingular_k2" },
   "ss-52": { accentHex: "#166B3A", bandLabel: "Sprint", family: "supersingular_k2" },
+  "ss-68": { accentHex: "#2F6A1B", bandLabel: "Sprint", family: "supersingular_k2" },
   "ss-128": { accentHex: "#2F6A1B", bandLabel: "Marathon", family: "supersingular_k2" },
   "ss-192": { accentHex: "#7A5B00", bandLabel: "Marathon", family: "supersingular_k2" },
   "bn-96": { accentHex: "#8D5200", bandLabel: "Marathon", family: "bn_bls12" },

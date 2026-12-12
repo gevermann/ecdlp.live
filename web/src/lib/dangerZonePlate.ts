@@ -94,6 +94,11 @@ interface ThemePalette {
   coneEdgeOp: number;
   coneRefOp: number;
   coneSquiggleOp: number;
+  precomp: string;
+  precompText: string;
+  precompFillOp: number;
+  precompEdgeOp: number;
+  precompSquiggleOp: number;
   prodLine: string;
   danger: string;
   dangerText: string;
@@ -156,7 +161,7 @@ const RATE_REF = 1e12;
 
 function formatCompactDurationSec(sec: number): string {
   const ms = Math.round(sec * 1000);
-  if (ms < 1000) return `${ms}ms`;
+  if (ms < 1000) return "<1s";
   const tenths = Math.round(ms / 100);
   if (tenths < 100) return `${(tenths / 10).toFixed(1)}s`;
   const roundedSec = Math.round(sec);
@@ -213,10 +218,15 @@ export const DANGER_ZONE_THEMES: Record<DangerZoneThemeId, ThemePalette> = {
     inkDeepLabel: "#3a191c",
     rule: "#1b1414",
     oxblood: "#6d2222",
-    coneFillOp: 0.076,
+    coneFillOp: 0.08,
     coneEdgeOp: 0.22,
     coneRefOp: 0.5,
-    coneSquiggleOp: 0.62,
+    coneSquiggleOp: 0.6,
+    precomp: "#8a5a19",
+    precompText: "#7a4e1e",
+    precompFillOp: 0.068,
+    precompEdgeOp: 0.44,
+    precompSquiggleOp: 0.52,
     prodLine: "#7f1226",
     danger: "#a61c24",
     dangerText: "#8f1820",
@@ -274,10 +284,15 @@ export const DANGER_ZONE_THEMES: Record<DangerZoneThemeId, ThemePalette> = {
     inkDeepLabel: "#e4d8ca",
     rule: "#ede6da",
     oxblood: "#d46d64",
-    coneFillOp: 0.105,
+    coneFillOp: 0.108,
     coneEdgeOp: 0.28,
     coneRefOp: 0.58,
-    coneSquiggleOp: 0.68,
+    coneSquiggleOp: 0.66,
+    precomp: "#d1a554",
+    precompText: "#d1a554",
+    precompFillOp: 0.078,
+    precompEdgeOp: 0.48,
+    precompSquiggleOp: 0.56,
     prodLine: "#cf6774",
     danger: "#e06d70",
     dangerText: "#f08a8e",
@@ -477,6 +492,7 @@ const PRIME_CURVES: readonly CurveCatalogItem[] = [
 const PAIRING_CURVES: readonly CurveCatalogItem[] = [
   { id: "ss-36", label: "SS-36", compact: "SS-36", bits: 18, tone: "teal", seg: "A" },
   { id: "ss-52", label: "SS-52", compact: "SS-52", bits: 26, tone: "forest", seg: "A" },
+  { id: "ss-68", label: "SS-68", compact: "SS-68", bits: 30, tone: "olive", seg: "A" },
   { id: "ss-128", label: "SS-128", compact: "SS-128", bits: 34, tone: "ochre", seg: "A" },
   { id: "ss-192", label: "SS-192", compact: "SS-192", bits: 42, tone: "ochre", seg: "A" },
   { id: "bn-96", label: "BN-96", compact: "BN-96", bits: 47, tone: "amber", seg: "A" },
@@ -813,48 +829,85 @@ function renderWordmarkSvg(x: number, y: number, height: number, theme: ThemePal
   };
 }
 
-function corridorSquiggle(
+/**
+ * Unified vertical double-wave squiggle slicing cleanly across both the cold-start
+ * cone and the flush precomputation frontier apron at a scale jump. Stays strictly
+ * within `cx ± (gap/2 + amp)` so it aligns dead-center with smallAxisSquiggleX and
+ * dangerBreak1/2 and never drifts horizontally into nearby labels or prodLineX.
+ */
+function corridorVerticalSquiggle(
   cx: number,
-  cy: number,
-  localSlope: number,
-  localConeHalfY: number,
+  yTop: number,
+  ySeam: number,
+  yBot: number,
   theme: ThemePalette,
   s: number
 ) {
-  const len = Math.hypot(1, localSlope);
-  const ux = 1 / len;
-  const uy = -localSlope / len;
-  const nx = -uy;
-  const ny = ux;
-  const halfH = localConeHalfY * (1 / len) + 7.5 * s;
-  const curve = 3.8 * s;
-  const sep = 4.4 * s;
-  const wave = (offset: number) => {
-    const mx = cx + ux * offset;
-    const my = cy + uy * offset;
-    const ax = mx - nx * halfH,
-      ay = my - ny * halfH;
-    const bx = mx + nx * halfH,
-      by = my + ny * halfH;
-    const c1x = mx - nx * (halfH * 0.35) + ux * curve,
-      c1y = my - ny * (halfH * 0.35) + uy * curve;
-    const c2x = mx + nx * (halfH * 0.35) - ux * curve,
-      c2y = my + ny * (halfH * 0.35) - uy * curve;
-    return { ax, ay, bx, by, c1x, c1y, c2x, c2y };
-  };
-  const w1 = wave(-sep);
-  const w2 = wave(sep);
-  const p1 = `M ${w1.ax.toFixed(1)},${w1.ay.toFixed(1)} C ${w1.c1x.toFixed(1)},${w1.c1y.toFixed(1)} ${w1.c2x.toFixed(1)},${w1.c2y.toFixed(1)} ${w1.bx.toFixed(1)},${w1.by.toFixed(1)}`;
-  const p2 = `M ${w2.ax.toFixed(1)},${w2.ay.toFixed(1)} C ${w2.c1x.toFixed(1)},${w2.c1y.toFixed(1)} ${w2.c2x.toFixed(1)},${w2.c2y.toFixed(1)} ${w2.bx.toFixed(1)},${w2.by.toFixed(1)}`;
+  const over = 5.5 * s;
+  const top = yTop - over;
+  const bot = yBot + over;
+  const span = Math.max(14, bot - top);
+  const amp = 2.1 * s;
+  const gap = 5.6 * s;
+  const periods = Math.max(1.5, span / (38 * s));
+  const steps = 40;
+
+  const leftAll: Array<[number, number]> = [];
+  const rightAll: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const y = top + t * span;
+    const dx = Math.sin(t * Math.PI * 2 * periods) * amp;
+    leftAll.push([cx - gap / 2 + dx, y]);
+    rightAll.push([cx + gap / 2 + dx, y]);
+  }
+
   const mask =
-    `M ${w1.ax.toFixed(1)},${w1.ay.toFixed(1)} ` +
-    `C ${w1.c1x.toFixed(1)},${w1.c1y.toFixed(1)} ${w1.c2x.toFixed(1)},${w1.c2y.toFixed(1)} ${w1.bx.toFixed(1)},${w1.by.toFixed(1)} ` +
-    `L ${w2.bx.toFixed(1)},${w2.by.toFixed(1)} ` +
-    `C ${w2.c2x.toFixed(1)},${w2.c2y.toFixed(1)} ${w2.c1x.toFixed(1)},${w2.c1y.toFixed(1)} ${w2.ax.toFixed(1)},${w2.ay.toFixed(1)} Z`;
+    "M " +
+    leftAll.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ") +
+    " L " +
+    [...rightAll]
+      .reverse()
+      .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
+      .join(" L ") +
+    " Z";
+
+  const splitAt = (pts: Array<[number, number]>) => {
+    const upper: Array<[number, number]> = [];
+    const lower: Array<[number, number]> = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p[1] <= ySeam) {
+        upper.push(p);
+      } else {
+        if (lower.length === 0 && upper.length > 0) {
+          const prev = upper[upper.length - 1];
+          const frac = (ySeam - prev[1]) / Math.max(1e-6, p[1] - prev[1]);
+          const sx = prev[0] + frac * (p[0] - prev[0]);
+          const seamPt: [number, number] = [sx, ySeam];
+          upper.push(seamPt);
+          lower.push(seamPt);
+        }
+        lower.push(p);
+      }
+    }
+    const toD = (arr: Array<[number, number]>) =>
+      arr.length >= 2
+        ? "M " + arr.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L ")
+        : "";
+    return { upperD: toD(upper), lowerD: toD(lower) };
+  };
+
+  const leftSplit = splitAt(leftAll);
+  const rightSplit = splitAt(rightAll);
+  const sw = Math.max(0.9, Math.min(1.15, 1.05 * s)).toFixed(2);
+
   return `
     <path d="${mask}" fill="${theme.paper}" />
-    <path d="${p1}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneSquiggleOp}" stroke-width="${Math.max(0.9, Math.min(1.15, 1.05 * s)).toFixed(2)}" stroke-linecap="round" />
-    <path d="${p2}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneSquiggleOp}" stroke-width="${Math.max(0.9, Math.min(1.15, 1.05 * s)).toFixed(2)}" stroke-linecap="round" />
+    ${leftSplit.upperD ? `<path d="${leftSplit.upperD}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneSquiggleOp}" stroke-width="${sw}" stroke-linecap="round" />` : ""}
+    ${rightSplit.upperD ? `<path d="${rightSplit.upperD}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneSquiggleOp}" stroke-width="${sw}" stroke-linecap="round" />` : ""}
+    ${leftSplit.lowerD ? `<path d="${leftSplit.lowerD}" fill="none" stroke="${theme.precomp}" stroke-opacity="${theme.precompSquiggleOp}" stroke-width="${sw}" stroke-linecap="round" />` : ""}
+    ${rightSplit.lowerD ? `<path d="${rightSplit.lowerD}" fill="none" stroke="${theme.precomp}" stroke-opacity="${theme.precompSquiggleOp}" stroke-width="${sw}" stroke-linecap="round" />` : ""}
   `;
 }
 
@@ -984,17 +1037,15 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
       : "ECDLP Danger Zone"
     : isPairing
       ? isPhone
-        ? "Pairing-Curve Asymptotic Danger Zone"
+        ? "Pairing Curve Asymptotic Danger Zone"
         : "Pairing Asymptotic Danger Zone"
       : "ECDLP Asymptotic Danger Zone";
 
   const subtitleText = isChat
-    ? isPairing
-      ? "Hardware shifts up the cone; a red-zone break is asymptotic."
-      : "Hardware shifts up the cone; a red-zone break is asymptotic."
+    ? "Hardware stays in the cone; ochre marks precomputation; red is sub-generic."
     : isPairing
-      ? "Hardware shifts vertically in the cone. A break in red signals a sharper exTNFS or quantum attack."
-      : "Hardware shifts vertically in the cone. A break in red signals a new algorithm or quantum attack.";
+      ? "Hardware stays in the cone; ochre bounds ~2/3-bit precomputation; red signals sharper exTNFS or quantum."
+      : "Hardware stays in the cone; ochre bounds ~2/3-bit precomputation (< P-160); red signals sub-generic or quantum.";
 
   const brandTag = isPairing ? `Pairing canary · ${dateLabel}` : `Prime canary · ${dateLabel}`;
 
@@ -1011,7 +1062,7 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
 
     const titleLines =
       isPhone && isPairing
-        ? ["Pairing-Curve", "Asymptotic Danger Zone"]
+        ? ["Pairing Curve", "Asymptotic Danger Zone"]
         : wrapTextLines(titleText, innerW, titleSize, true);
     let curY = barY + Math.round(10 * k) + titleSize * 0.85;
     for (const line of titleLines) {
@@ -1066,9 +1117,11 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
   const calloutNoteSize = Math.round(11 * k);
   const calloutTitle = "Danger zone: sub-generic regime";
   const calloutBody = isPairing
-    ? "A verified break in ≤ 1 yr at ≥ 2⁷⁰ work cannot come from faster hardware alone; it indicates a sharper exTNFS or quantum attack."
-    : "A verified break in ≤ 1 yr at ≥ 2⁷⁰ work cannot come from faster hardware alone; it indicates a sub-generic or quantum attack.";
-  const calloutNote = "Publishing window ≤ 1 yr · far below hardware cone";
+    ? "A verified break in ≤ 1 yr at ≥ 2⁷⁰ work beats both cold-start scaling and ~2/3-bit precomputation, indicating a sharper exTNFS or quantum attack."
+    : "A verified break in ≤ 1 yr at ≥ 2⁷⁰ ops beats both Pollard's rho and ~2/3-bit precomputation, indicating a sub-generic or quantum attack.";
+  const calloutNote = isPairing
+    ? "Publishing window ≤ 1 yr · below precomputation frontier"
+    : "Publishing window ≤ 1 yr · practical Prime precomp ends < P-160";
   let calloutBodyLines: string[] = [];
 
   if (hasCallout) {
@@ -1215,25 +1268,37 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
     const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
     return CONE_HALF_START * (1 - t) + CONE_HALF_END * t;
   };
+  const PRE_APRON_START = Math.max(8, plotH * 0.038);
+  const PRE_APRON_END = Math.max(26, plotH * 0.178);
+  const preDepthY = (x: number) => {
+    const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
+    return PRE_APRON_START * (1 - t) + PRE_APRON_END * t;
+  };
+  const preLowerY = (x: number) => yRef(x) + coneHalfY(x) + preDepthY(x);
+  const p160FadeFrac = Math.max(0.15, Math.min(0.7, (xOf(80) - padL) / coneSpan));
 
   const u0 = yRef(padL) - coneHalfY(padL);
   const u1 = yRef(xEnd) - coneHalfY(xEnd);
   const l0 = yRef(padL) + coneHalfY(padL);
   const l1 = yRef(xEnd) + coneHalfY(xEnd);
+  const pl0 = l0 + PRE_APRON_START;
+  const pl1 = l1 + PRE_APRON_END;
   const c0 = yRef(padL);
   const c1 = yRef(xEnd);
 
   const conePath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${padL.toFixed(1)},${l0.toFixed(1)} Z`;
   const coneUpperPath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)}`;
   const coneLowerPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)}`;
+  const precompPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${xEnd.toFixed(1)},${pl1.toFixed(1)} L ${padL.toFixed(1)},${pl0.toFixed(1)} Z`;
+  const precompLowerPath = `M ${padL.toFixed(1)},${pl0.toFixed(1)} L ${xEnd.toFixed(1)},${pl1.toFixed(1)}`;
   const refPath = `M ${padL.toFixed(1)},${c0.toFixed(1)} L ${xEnd.toFixed(1)},${c1.toFixed(1)}`;
 
-  // === 6. ASYMPTOTIC DANGER ZONE ===
+  // === 6. ASYMPTOTIC DANGER ZONE (shifted cleanly below precomp frontier with bare-paper moat) ===
   const yOneYear = yOfLog(Math.log10(SEC_PER_YEAR), "A");
-  const lowerRailSlope = (l0 - l1) / coneSpan;
-  const dangerMarginY = Math.max(18, plotH * 0.095);
-  const xDangerBase = padL + (l0 + dangerMarginY - baseY) / lowerRailSlope;
-  const xDangerElbow = padL + (l0 + dangerMarginY - yOneYear) / lowerRailSlope;
+  const preLowerSlope = (pl0 - pl1) / coneSpan;
+  const dangerMarginY = Math.max(8, plotH * 0.04);
+  const xDangerBase = padL + (pl0 + dangerMarginY - baseY) / preLowerSlope;
+  const xDangerElbow = padL + (pl0 + dangerMarginY - yOneYear) / preLowerSlope;
 
   const dangerPolyPath = [
     `M ${xDangerBase.toFixed(1)},${baseY.toFixed(1)}`,
@@ -1289,7 +1354,7 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
 
   // === 9. BIG, CLEAN IN-PLOT ANNOTATIONS ===
   // Cone label sits cleanly left-aligned in the wide-open upper-left sky above the cone!
-  const bandTitle = isPairing ? "Two-front scaling cone" : "Pollard's rho cone";
+  const bandTitle = isPairing ? "Cold-start two-front" : "Cold-start rho cone";
   const bandX = padL + Math.round(10 * k);
   const bandW = estimateLabelWidth(bandTitle, bandFont, true);
   const bandY = Math.max(
@@ -1299,6 +1364,14 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
       padT + plotH * 0.42
     )
   );
+
+  // Precomputation frontier label placed cleanly in the open wedge below preLowerY and above 1 yr
+  const preFont = Math.round((isChat ? 9.5 : 10.5) * k);
+  const preTitle = isChat ? "Precomp" : "Precomp frontier";
+  const preW = estimateLabelWidth(preTitle, preFont, true);
+  const preX = Math.min(xEnd - preW - Math.round(4 * k), Math.max(prodLineX + Math.round(6 * k), xDangerElbow + Math.round(10 * k)));
+  const preY = Math.min(yOneYear - Math.round(5 * k), preLowerY(preX) + preFont + Math.round(2 * k));
+  const showPreInPlot = preY >= preLowerY(preX) + preFont * 0.65 && preY <= yOneYear - Math.round(4 * k);
 
   // Production line label anchored LEFT of the vertical crimson wire in the open top sky
   const prodLabel = "Production line";
@@ -1320,21 +1393,22 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
 
   const fixedObstacles: Rect[] = [
     computeTextBox(bandX, bandY, "start", bandW, bandFont),
+    ...(showPreInPlot ? [computeTextBox(preX, preY, "start", preW, preFont)] : []),
     computeTextBox(prodLabelX, prodLabelY, "end", estimateLabelWidth(prodLabel, prodFont, true), prodFont),
     { left: prodLineX - 4, right: prodLineX + 4, top: padT, bottom: baseY },
     {
-      left: break1X - 11,
-      right: break1X + 11,
-      top: break1Y - coneHalfY(break1X) - 8,
-      bottom: break1Y + coneHalfY(break1X) + 8,
+      left: break1X - 7,
+      right: break1X + 7,
+      top: break1Y - coneHalfY(break1X) - 6,
+      bottom: preLowerY(break1X) + 6,
     },
     ...(break2X !== null && break2Y !== null
       ? [
           {
-            left: break2X - 11,
-            right: break2X + 11,
-            top: break2Y - coneHalfY(break2X) - 8,
-            bottom: break2Y + coneHalfY(break2X) + 8,
+            left: break2X - 7,
+            right: break2X + 7,
+            top: break2Y - coneHalfY(break2X) - 6,
+            bottom: preLowerY(break2X) + 6,
           },
         ]
       : []),
@@ -1383,7 +1457,7 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
         fontSize: labelFont,
         priority: u.id === "p256" || u.id === "p521" || u.id === "bn254" || u.id === "bls12-381" || u.id === "bls24-509" ? 4 : 3,
         preferSide:
-          u.id === "p160" || u.id === "bn-128"
+          u.id === "p160" || u.id === "p256" || u.id === "bn-128"
             ? ("above" as const)
             : ("below" as const),
       })),
@@ -1455,11 +1529,11 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
       const colW = (innerW - colGap) / 2;
       const headFs = Math.round(13 * k);
       const bodyFs = Math.round(11 * k);
-      const leftLines = wrapTextLines("Faster rigs shift breaks vertically inside the cone.", colW, bodyFs, false);
-      const rightLines = wrapTextLines("New math or quantum bends into the red zone.", colW, bodyFs, false);
+      const leftLines = wrapTextLines("Hardware stays in the cone; precomputation reaches ochre.", colW, bodyFs, false);
+      const rightLines = wrapTextLines("New math or quantum breaks below ochre into red.", colW, bodyFs, false);
       belowSvg += `<g>
         <line x1="${padX}" y1="${readingKeyY}" x2="${W - padX}" y2="${readingKeyY}" stroke="${theme.rule}" stroke-opacity="0.10" stroke-width="0.85" />
-        <text x="${padX}" y="${(readingKeyY + 18 * k).toFixed(1)}" fill="${theme.oxblood}" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="600" font-size="${headFs}">Hardware scaling</text>
+        <text x="${padX}" y="${(readingKeyY + 18 * k).toFixed(1)}" fill="${theme.oxblood}" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="600" font-size="${headFs}">Hardware &amp; precomp</text>
         ${leftLines
           .map(
             (l, i) =>
@@ -1502,6 +1576,12 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
         svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.oxblood}" fill-opacity="0.16" /><line x1="${gx.toFixed(1)}" y1="${(cy - sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy - sh / 2).toFixed(1)}" stroke="${theme.oxblood}" stroke-opacity="0.45" stroke-width="1" /><line x1="${gx.toFixed(1)}" y1="${(cy + sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy + sh / 2).toFixed(1)}" stroke="${theme.oxblood}" stroke-opacity="0.45" stroke-width="1" />`,
       };
     }
+    if (kind === "precomp") {
+      return {
+        w: sw + 5,
+        svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.precomp}" fill-opacity="0.16" /><line x1="${gx.toFixed(1)}" y1="${(cy + sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy + sh / 2).toFixed(1)}" stroke="${theme.precomp}" stroke-opacity="0.68" stroke-dasharray="2 2" stroke-width="1.15" />`,
+      };
+    }
     return {
       w: sw + 5,
       svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="url(#${idPrefix}danger-hatch)" /><rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.danger}" fill-opacity="0.14" /><line x1="${gx.toFixed(1)}" y1="${(cy - sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy - sh / 2).toFixed(1)}" stroke="${theme.danger}" stroke-opacity="0.7" stroke-dasharray="2.5 1.8" stroke-width="1.2" />`,
@@ -1512,12 +1592,14 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
     ? [
         { kind: "solid", label: "Confirmed" },
         { kind: "hollow", label: "Projected" },
+        { kind: "precomp", label: "Precomp" },
         { kind: "danger", label: "Danger zone" },
       ]
     : [
         { kind: "solid", label: "Confirmed" },
         { kind: "hollow", label: "Projected" },
-        { kind: "cone", label: isPairing ? "Two-front cone" : "Rho cone" },
+        { kind: "cone", label: isPairing ? "Two-front" : "Rho cone" },
+        { kind: "precomp", label: "Precomp" },
         { kind: "danger", label: "Danger zone" },
       ];
 
@@ -1528,26 +1610,27 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
       const g = renderSmallGlyph(item.kind, lx, legY, legendFont);
       footerSvg += g.svg;
       footerSvg += `<text x="${(lx + g.w).toFixed(1)}" y="${legY.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
-      lx += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(12 * k);
+      lx += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(9 * k);
     }
     footerSvg += `<text x="${(W - padX).toFixed(1)}" y="${legY.toFixed(1)}" text-anchor="end" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.06).toFixed(1)}">ecdlp.live</text>`;
   } else if (isPhone) {
     const row1Y = footerRuleY + Math.round(16 * k);
     const row2Y = row1Y + Math.round(17 * k);
     const colY = row2Y + Math.round(17 * k);
-    const col2X = padX + innerW * 0.52;
-    [legItems[0], legItems[1]].forEach((item, i) => {
-      const bx = i === 0 ? padX : col2X;
-      const g = renderSmallGlyph(item.kind, bx, row1Y, legendFont);
+    let lx1 = padX;
+    for (const item of legItems.slice(0, 3)) {
+      const g = renderSmallGlyph(item.kind, lx1, row1Y, legendFont);
       footerSvg += g.svg;
-      footerSvg += `<text x="${(bx + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
-    });
-    [legItems[2], legItems[3]].forEach((item, i) => {
-      const bx = i === 0 ? padX : col2X;
-      const g = renderSmallGlyph(item.kind, bx, row2Y, legendFont);
+      footerSvg += `<text x="${(lx1 + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+      lx1 += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(14 * k);
+    }
+    let lx2 = padX;
+    for (const item of legItems.slice(3)) {
+      const g = renderSmallGlyph(item.kind, lx2, row2Y, legendFont);
       footerSvg += g.svg;
-      footerSvg += `<text x="${(bx + g.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
-    });
+      footerSvg += `<text x="${(lx2 + g.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+      lx2 += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(18 * k);
+    }
     footerSvg += `<text x="${(W / 2).toFixed(1)}" y="${colY.toFixed(1)}" text-anchor="middle" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.05).toFixed(1)}">ecdlp.live · Built by cryptography.consulting</text>`;
   } else {
     // 1:1 phone square & 4:5 phone portrait: 2 tidy rows, colophon right on row 2
@@ -1558,12 +1641,16 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
       const g = renderSmallGlyph(item.kind, lx1, row1Y, legendFont);
       footerSvg += g.svg;
       footerSvg += `<text x="${(lx1 + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
-      lx1 += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(13 * k);
+      lx1 += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(14 * k);
     }
-    const g4 = renderSmallGlyph(legItems[3].kind, padX, row2Y, legendFont);
-    footerSvg += g4.svg;
-    footerSvg += `<text x="${(padX + g4.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(legItems[3].label)}</text>`;
-    footerSvg += `<text x="${(W - padX).toFixed(1)}" y="${row2Y.toFixed(1)}" text-anchor="end" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.04).toFixed(1)}">ecdlp.live · cryptography.consulting</text>`;
+    let lx2 = padX;
+    for (const item of legItems.slice(3)) {
+      const g = renderSmallGlyph(item.kind, lx2, row2Y, legendFont);
+      footerSvg += g.svg;
+      footerSvg += `<text x="${(lx2 + g.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${legendFont}">${escapeXml(item.label)}</text>`;
+      lx2 += g.w + estimateLabelWidth(item.label, legendFont) + Math.round(13 * k);
+    }
+    footerSvg += `<text x="${(W - padX).toFixed(1)}" y="${row2Y.toFixed(1)}" text-anchor="end" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(legendFont * 1.04).toFixed(1)}">ecdlp.live</text>`;
   }
 
   const axisTitle = isPairing
@@ -1595,6 +1682,22 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
     <clipPath id="${idPrefix}clip-plot">
       <rect x="${padL}" y="${(padT - 8).toFixed(1)}" width="${plotW}" height="${(plotH + 8).toFixed(1)}" />
     </clipPath>
+    ${
+      !isPairing
+        ? `<linearGradient id="${idPrefix}precomp-fill" gradientUnits="userSpaceOnUse" x1="${padL}" y1="0" x2="${xEnd}" y2="0">
+      <stop offset="0%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompFillOp * 1.15).toFixed(3)}" />
+      <stop offset="${(p160FadeFrac * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompFillOp * 1.15).toFixed(3)}" />
+      <stop offset="${(Math.min(1, p160FadeFrac + 0.18) * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompFillOp * 0.72).toFixed(3)}" />
+      <stop offset="100%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompFillOp * 0.62).toFixed(3)}" />
+    </linearGradient>
+    <linearGradient id="${idPrefix}precomp-rail" gradientUnits="userSpaceOnUse" x1="${padL}" y1="0" x2="${xEnd}" y2="0">
+      <stop offset="0%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompEdgeOp * 1.12).toFixed(2)}" />
+      <stop offset="${(p160FadeFrac * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompEdgeOp * 1.12).toFixed(2)}" />
+      <stop offset="${(Math.min(1, p160FadeFrac + 0.16) * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="${theme.precomp}" stop-opacity="0.16" />
+    </linearGradient>`
+        : ""
+    }
     <radialGradient id="${idPrefix}ecdlp-spill" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#F59E32" stop-opacity="0.86" />
       <stop offset="44%" stop-color="#C86618" stop-opacity="0.34" />
@@ -1668,15 +1771,18 @@ function buildSmallScreenPlateSvg(opts: BuildDangerZonePlateOptions): string {
     .join("\n  ")}
 
   <g clip-path="url(#${idPrefix}clip-plot)">
+    <path d="${precompPath}" fill="${isPairing ? theme.precomp : `url(#${idPrefix}precomp-fill)`}" fill-opacity="${isPairing ? (theme.precompFillOp * 1.15).toFixed(3) : "1"}" />
+    <path d="${precompLowerPath}" fill="none" stroke="${isPairing ? theme.precomp : `url(#${idPrefix}precomp-rail)`}" stroke-opacity="${isPairing ? (theme.precompEdgeOp * 1.12).toFixed(2) : "1"}" stroke-dasharray="2 3" stroke-width="0.95" />
     <path d="${conePath}" fill="${theme.oxblood}" fill-opacity="${(theme.coneFillOp * 1.18).toFixed(3)}" />
     <path d="${coneUpperPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${(theme.coneEdgeOp * 1.15).toFixed(2)}" stroke-width="1.05" />
     <path d="${coneLowerPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${(theme.coneEdgeOp * 1.15).toFixed(2)}" stroke-width="1.05" />
     <path d="${refPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${(theme.coneRefOp * 1.12).toFixed(2)}" stroke-dasharray="4 3" stroke-width="1.4" />
-    ${corridorSquiggle(break1X, break1Y, slope, coneHalfY(break1X), theme, sqScale)}
-    ${break2X !== null && break2Y !== null ? corridorSquiggle(break2X, break2Y, slope, coneHalfY(break2X), theme, sqScale) : ""}
+    ${corridorVerticalSquiggle(break1X, break1Y - coneHalfY(break1X), break1Y + coneHalfY(break1X), preLowerY(break1X), theme, sqScale)}
+    ${break2X !== null && break2Y !== null ? corridorVerticalSquiggle(break2X, break2Y - coneHalfY(break2X), break2Y + coneHalfY(break2X), preLowerY(break2X), theme, sqScale) : ""}
   </g>
 
   <text x="${bandX.toFixed(1)}" y="${bandY.toFixed(1)}" text-anchor="start" fill="${theme.oxblood}" font-size="${bandFont}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">${escapeXml(bandTitle)}</text>
+  ${showPreInPlot ? `<text x="${preX.toFixed(1)}" y="${preY.toFixed(1)}" text-anchor="start" fill="${theme.precompText}" font-size="${preFont}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">${escapeXml(preTitle)}</text>` : ""}
 
   <line x1="${prodLineX.toFixed(1)}" y1="${(padT - 3).toFixed(1)}" x2="${prodLineX.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="url(#${idPrefix}prod-wire)" stroke-width="1.5" stroke-dasharray="3.5 2.5" />
   <text x="${prodLabelX.toFixed(1)}" y="${prodLabelY.toFixed(1)}" text-anchor="end" fill="${theme.prodLine}" font-size="${prodFont}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">${escapeXml(prodLabel)}</text>
@@ -1798,43 +1904,43 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   const subtitleByArch = isPairing
     ? {
         "stage-wide":
-          "Verified online pairing breaks on ecdlp.live vs. Kim-Barbulescu / Barbulescu-Duquesne / Guillevic exTNFS and rho models across the production horizon. Faster hardware or precomputation shifts breaks downward; a verified break inside the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS attack, quantum break, or far-beyond-reference scaling.",
+          "Verified online pairing breaks on ecdlp.live vs. cold-start Kim-Barbulescu / Barbulescu-Duquesne / Guillevic exTNFS and rho scaling. Light ochre marks an asymptotic ~2/3-bit precomputation frontier covering per-family shortcuts; a verified break in the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS or quantum attack.",
         "stage-tall":
-          "Verified online pairing breaks on ecdlp.live vs. two-front exTNFS and rho scaling. Faster hardware shifts downward; a break inside the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS attack, quantum break, or extreme precomputation.",
+          "Verified online pairing breaks vs. cold-start two-front exTNFS and rho scaling. Light ochre bounds ~2/3-bit per-family precomputation; a break in the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS or quantum attack.",
         "social-wide":
-          "Verified online pairing breaks on ecdlp.live vs. target-field exTNFS and rho scaling. A break inside the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS attack, quantum break, or major precomputation.",
+          "Verified online pairing breaks on ecdlp.live vs. cold-start exTNFS and rho scaling. Light ochre bounds ~2/3-bit precomputation; the hatched zone at ≥ 2⁷⁰ work signals sharper exTNFS or quantum.",
         "social-og":
-          "Verified online pairing breaks vs. two-front exTNFS and rho scaling across the production horizon. A break inside the hatched zone at ≥ 2⁷⁰ work falls far below reference scaling.",
+          "Verified online pairing breaks vs. cold-start exTNFS scaling and ~2/3-bit precomputation. A break in the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS or quantum attack.",
         panoramic:
-          "Verified online pairing breaks on ecdlp.live vs. two-front exTNFS and rho models across the production horizon. A break inside the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS attack, quantum break, or major precomputation.",
+          "Verified online pairing breaks on ecdlp.live vs. cold-start two-front exTNFS and rho models. Light ochre bounds ~2/3-bit per-family precomputation; a break in the hatched zone at ≥ 2⁷⁰ work signals sharper exTNFS or quantum.",
         "compact-chat":
-          "Online pairing breaks vs. two-front exTNFS and rho scaling; a break inside the hatched zone at ≥ 2⁷⁰ work falls far below reference scaling.",
+          "Online pairing breaks vs. cold-start exTNFS and ~2/3-bit precomputation; the hatched zone at ≥ 2⁷⁰ work signals sharper exTNFS or quantum.",
         square:
-          "Verified online pairing breaks on ecdlp.live vs. target-field exTNFS and rho scaling. A break inside the hatched zone at ≥ 2⁷⁰ work falls far below reference scaling.",
+          "Verified online pairing breaks on ecdlp.live vs. cold-start exTNFS scaling and an asymptotic ~2/3-bit precomputation frontier. The hatched zone at ≥ 2⁷⁰ work signals sharper exTNFS or quantum.",
         portrait:
-          "Verified online pairing breaks on ecdlp.live vs. two-front exTNFS and rho scaling. A break inside the hatched zone at ≥ 2⁷⁰ work signals a sharper exTNFS attack, quantum break, or major precomputation.",
+          "Verified online pairing breaks on ecdlp.live vs. cold-start two-front exTNFS and rho scaling. Light ochre bounds ~2/3-bit per-family precomputation; the hatched zone at ≥ 2⁷⁰ work signals sharper exTNFS or quantum.",
         vertical:
-          "Verified online pairing breaks on ecdlp.live vs. target-field exTNFS and rho scaling. A break inside the hatched zone at ≥ 2⁷⁰ work falls far below reference scaling.",
+          "Verified online pairing breaks vs. cold-start exTNFS scaling and ~2/3-bit precomputation. The hatched zone at ≥ 2⁷⁰ work signals sharper exTNFS or quantum.",
       }
     : {
         "stage-wide":
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho scaling across squiggle-compressed production horizons. Faster hardware or reusable precomputation shifts breaks downward; a verified break inside the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic algorithm, quantum break, or far-beyond-reference scaling.",
+          "Verified online prime curve breaks on ecdlp.live vs. cold-start Pollard's rho scaling across squiggle-compressed production horizons. Light ochre marks the balanced ~2/3-bit precomputation bound (practical offline work walls off before P-160, P ≈ 2¹⁰⁷); a break in the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic or quantum attack.",
         "stage-tall":
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho scaling. Faster hardware or precomputation shifts downward; a break inside the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic or quantum break.",
+          "Verified online prime curve breaks vs. cold-start Pollard's rho scaling. Light ochre marks the balanced ~2/3-bit precomputation bound (practical work ends before P-160); a break in the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic or quantum attack.",
         "social-wide":
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho scaling. A break inside the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic algorithm, quantum break, or major precomputation.",
+          "Verified online prime curve breaks on ecdlp.live vs. cold-start Pollard's rho scaling. Light ochre marks the balanced ~2/3-bit precomputation bound (< P-160 practical); the hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
         "social-og":
-          "Verified online prime-curve breaks vs. Pollard's rho across squiggle-compressed production horizons. A break inside the hatched zone at ≥ 2⁷⁰ ops falls far below reference scaling.",
+          "Verified online prime curve breaks vs. cold-start Pollard's rho and balanced ~2/3-bit precomputation (< P-160 practical). The hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
         panoramic:
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho scaling across squiggle-compressed production horizons. A break inside the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic algorithm, quantum break, or major precomputation.",
+          "Verified online prime curve breaks on ecdlp.live vs. cold-start Pollard's rho scaling. Light ochre marks balanced ~2/3-bit precomputation (practical < P-160); a break in the hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
         "compact-chat":
-          "Online prime-curve breaks vs. Pollard's rho; a break inside the hatched zone at ≥ 2⁷⁰ ops falls far below reference scaling.",
+          "Online prime curve breaks vs. cold-start rho and ~2/3-bit precomputation (< P-160 practical); the hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
         square:
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho across squiggle-compressed production horizons. A break inside the hatched zone at ≥ 2⁷⁰ ops falls far below reference scaling.",
+          "Verified online prime curve breaks on ecdlp.live vs. cold-start Pollard's rho and balanced ~2/3-bit precomputation (practical offline work ends before P-160). The hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
         portrait:
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho scaling across the full production horizon. A break inside the hatched zone at ≥ 2⁷⁰ ops signals a sub-generic attack, quantum break, or major precomputation.",
+          "Verified online prime curve breaks on ecdlp.live vs. cold-start Pollard's rho across the production horizon. Light ochre marks balanced ~2/3-bit precomputation (practical < P-160); the hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
         vertical:
-          "Verified online prime-curve breaks on ecdlp.live vs. Pollard's rho scaling across the full production horizon. A break inside the hatched zone at ≥ 2⁷⁰ ops falls far below reference scaling.",
+          "Verified online prime curve breaks vs. cold-start Pollard's rho and ~2/3-bit precomputation (practical < P-160). The hatched zone at ≥ 2⁷⁰ ops signals sub-generic or quantum.",
       };
 
   const cfgByArch = {
@@ -1856,10 +1962,10 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       unbrokenFontSize: 13,
       dotR: 6.4,
       hollowR: 5.5,
-      calloutTitleSize: 20,
-      calloutBodySize: 15,
-      calloutNoteSize: 13,
-      calloutW: 515,
+      calloutTitleSize: 19,
+      calloutBodySize: 14,
+      calloutNoteSize: 12.5,
+      calloutW: 410,
       bandTitleSize: 18,
       bandSubSize: 14,
       prodTitleSize: 17,
@@ -1887,10 +1993,10 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       unbrokenFontSize: 12,
       dotR: 5.8,
       hollowR: 5.0,
-      calloutTitleSize: 18,
-      calloutBodySize: 14,
-      calloutNoteSize: 12,
-      calloutW: 455,
+      calloutTitleSize: 17,
+      calloutBodySize: 13,
+      calloutNoteSize: 11.5,
+      calloutW: 365,
       bandTitleSize: 16,
       bandSubSize: 13,
       prodTitleSize: 16,
@@ -1918,10 +2024,10 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       unbrokenFontSize: 11,
       dotR: 4.8,
       hollowR: 4.2,
-      calloutTitleSize: 15,
+      calloutTitleSize: 14.5,
       calloutBodySize: 11,
       calloutNoteSize: 10,
-      calloutW: 368,
+      calloutW: 342,
       bandTitleSize: 14,
       bandSubSize: 11,
       prodTitleSize: 13,
@@ -1950,9 +2056,9 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       dotR: 4.7,
       hollowR: 4.1,
       calloutTitleSize: 14,
-      calloutBodySize: 11,
-      calloutNoteSize: 10,
-      calloutW: 360,
+      calloutBodySize: 10.5,
+      calloutNoteSize: 9.5,
+      calloutW: 336,
       bandTitleSize: 13,
       bandSubSize: 10,
       prodTitleSize: 13,
@@ -1980,10 +2086,10 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       unbrokenFontSize: 12,
       dotR: 5.3,
       hollowR: 4.6,
-      calloutTitleSize: 16,
+      calloutTitleSize: 15.5,
       calloutBodySize: 12,
-      calloutNoteSize: 11,
-      calloutW: 435,
+      calloutNoteSize: 10.5,
+      calloutW: 365,
       bandTitleSize: 15,
       bandSubSize: 12,
       prodTitleSize: 14,
@@ -2014,7 +2120,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       calloutTitleSize: 13,
       calloutBodySize: 10,
       calloutNoteSize: 9,
-      calloutW: 325,
+      calloutW: 268,
       bandTitleSize: 13,
       bandSubSize: 10,
       prodTitleSize: 12,
@@ -2173,11 +2279,11 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   const isStackedHeader = arch === "vertical";
   const titleMaxW = isStackedHeader ? innerW : innerW - wordmarkW - Math.round(28 * k);
   const titleText = isPairing
-    ? "Pairing-Curve Asymptotic Danger Zone"
+    ? "Pairing Curve Asymptotic Danger Zone"
     : "ECDLP Asymptotic Danger Zone";
   const brandTrackLabel = isPairing
-    ? `Pairing-curve canary · ${dateLabel}`
-    : `Prime-curve canary · ${dateLabel}`;
+    ? `Pairing curve canary · ${dateLabel}`
+    : `Prime curve canary · ${dateLabel}`;
 
   // Gently balance the longer pairing title: single line on wide mastheads, clean 2-line split on 9:16 vertical
   const effectiveTitleSize =
@@ -2186,7 +2292,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       : cfg.titleSize;
   const titleLines =
     isStackedHeader && isPairing
-      ? ["Pairing-Curve", "Asymptotic Danger Zone"]
+      ? ["Pairing Curve", "Asymptotic Danger Zone"]
       : wrapTextLines(titleText, titleMaxW, effectiveTitleSize, true);
   const subMaxW = isStackedHeader ? innerW : Math.min(titleMaxW, innerW * 0.85);
   const subLines = wrapTextLines(cfg.subtitle, subMaxW, cfg.subSize, false);
@@ -2249,19 +2355,17 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   let verticalReadingKeyH = 0;
   let verticalReadingKeyY = 0;
 
-  const calloutTitle = "Danger zone: far below generic scaling";
+  const calloutTitle = "Danger zone: sub-generic regime";
   const calloutBody = isPairing
-    ? arch === "compact-chat"
-      ? "A verified break here (≤ 1 yr at ≥ 2⁷⁰ work) falls far below the two-front cone; it signals a sharper exTNFS attack, quantum break, or extreme precomputation."
-      : arch === "social-og" || arch === "social-wide"
-        ? "A verified break here (seconds to months at ≥ 2⁷⁰ work) falls far below the two-front cone; it signals a sharper exTNFS attack, quantum break, or major curve-wide precomputation."
-        : "A verified break published here (seconds to months at ≥ 2⁷⁰ effective work) falls far below the 10¹² ops/s reference cone; it indicates a sharper target-field exTNFS attack, quantum break, or far-beyond-reference precomputation."
-    : arch === "compact-chat"
-      ? "A verified solve here (≤ 1 yr at ≥ 2⁷⁰ ops) falls far below the rho cone; it signals a sub-generic attack, quantum break, or extreme precomputation."
-      : "A verified solve published here (seconds to months at ≥ 2⁷⁰ ops) falls far below the 10¹² ops/s Pollard's rho cone; it indicates a sub-generic algorithm, quantum break, or far-beyond-reference hardware/precomputation.";
+    ? arch === "compact-chat" || arch === "social-og" || arch === "social-wide"
+      ? "Breaks here (≤ 1 yr, ≥ 2⁷⁰ work) beat cold-start and ~2/3-bit precomp, signaling new exTNFS or quantum."
+      : "A verified break here (≤ 1 yr at ≥ 2⁷⁰ effective work) falls below both cold-start scaling and the ~2/3-bit precomputation frontier; it signals a sharper exTNFS or quantum attack."
+    : arch === "compact-chat" || arch === "social-og" || arch === "social-wide"
+      ? "Breaks here (≤ 1 yr, ≥ 2⁷⁰ ops) beat rho and ~2/3-bit precomp, signaling a sub-generic or quantum break."
+      : "A verified break here (≤ 1 yr at ≥ 2⁷⁰ ops) falls below both Pollard's rho and the balanced ~2/3-bit precomputation frontier; it signals a sub-generic or quantum attack.";
   const calloutNote = isPairing
-    ? "Publishing window ≤ 1 yr · far below two-front hardware scaling cone"
-    : "Publishing window ≤ 1 yr · far below constant-factor hardware cone";
+    ? "Publishing window ≤ 1 yr · below precomputation frontier"
+    : "Publishing window ≤ 1 yr · practical Prime precomp ends < P-160";
 
   let belowCalloutBodyLines: string[] = [];
   if (belowCallout) {
@@ -2411,7 +2515,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   const break2Y = break2X !== null ? yRef(break2X) : null;
   const prodLineX = xOf(isPairing ? 93 : 119);
 
-  // Smooth linear narrowing cone proportional to plotH
+  // Smooth linear narrowing cold-start cone + flush widening precomputation frontier apron
   const coneSpan = Math.max(1, xEnd - padL);
   const CONE_HALF_START = Math.max(18, plotH * 0.068);
   const CONE_HALF_END = Math.max(5.2, plotH * 0.017);
@@ -2419,25 +2523,37 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
     return CONE_HALF_START * (1 - t) + CONE_HALF_END * t;
   };
+  const PRE_APRON_START = Math.max(12, plotH * 0.038);
+  const PRE_APRON_END = Math.max(46, plotH * 0.178);
+  const preDepthY = (x: number) => {
+    const t = Math.max(0, Math.min(1, (x - padL) / coneSpan));
+    return PRE_APRON_START * (1 - t) + PRE_APRON_END * t;
+  };
+  const preLowerY = (x: number) => yRef(x) + coneHalfY(x) + preDepthY(x);
+  const p160FadeFrac = Math.max(0.15, Math.min(0.7, (xOf(80) - padL) / coneSpan));
 
   const u0 = yRef(padL) - coneHalfY(padL);
   const u1 = yRef(xEnd) - coneHalfY(xEnd);
   const l0 = yRef(padL) + coneHalfY(padL);
   const l1 = yRef(xEnd) + coneHalfY(xEnd);
+  const pl0 = l0 + PRE_APRON_START;
+  const pl1 = l1 + PRE_APRON_END;
   const c0 = yRef(padL);
   const c1 = yRef(xEnd);
 
   const conePath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${padL.toFixed(1)},${l0.toFixed(1)} Z`;
   const coneUpperPath = `M ${padL.toFixed(1)},${u0.toFixed(1)} L ${xEnd.toFixed(1)},${u1.toFixed(1)}`;
   const coneLowerPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)}`;
+  const precompPath = `M ${padL.toFixed(1)},${l0.toFixed(1)} L ${xEnd.toFixed(1)},${l1.toFixed(1)} L ${xEnd.toFixed(1)},${pl1.toFixed(1)} L ${padL.toFixed(1)},${pl0.toFixed(1)} Z`;
+  const precompLowerPath = `M ${padL.toFixed(1)},${pl0.toFixed(1)} L ${xEnd.toFixed(1)},${pl1.toFixed(1)}`;
   const refPath = `M ${padL.toFixed(1)},${c0.toFixed(1)} L ${xEnd.toFixed(1)},${c1.toFixed(1)}`;
 
-  // === 6. ASYMPTOTIC DANGER ZONE ===
+  // === 6. ASYMPTOTIC DANGER ZONE (shifted cleanly below precomp frontier with bare-paper moat) ===
   const yOneYear = yOfLog(Math.log10(SEC_PER_YEAR), "A");
-  const lowerRailSlope = (l0 - l1) / coneSpan;
-  const dangerMarginY = Math.max(26, plotH * 0.095);
-  const xDangerBase = padL + (l0 + dangerMarginY - baseY) / lowerRailSlope;
-  const xDangerElbow = padL + (l0 + dangerMarginY - yOneYear) / lowerRailSlope;
+  const preLowerSlope = (pl0 - pl1) / coneSpan;
+  const dangerMarginY = Math.max(12, plotH * 0.042);
+  const xDangerBase = padL + (pl0 + dangerMarginY - baseY) / preLowerSlope;
+  const xDangerElbow = padL + (pl0 + dangerMarginY - yOneYear) / preLowerSlope;
 
   const dangerPolyPath = [
     `M ${xDangerBase.toFixed(1)},${baseY.toFixed(1)}`,
@@ -2538,8 +2654,8 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     const noteText =
       arch === "compact-chat"
         ? isPairing
-          ? "Publishing window ≤ 1 yr · far below two-front cone"
-          : "Publishing window ≤ 1 yr · far below hardware cone"
+          ? "Window ≤ 1 yr · below precomp frontier"
+          : "Window ≤ 1 yr · Prime precomp < P-160"
         : calloutNote;
     const neededNoteW =
       estimateLabelWidth(noteText, cfg.calloutNoteSize, true) + calloutInsetX + 10 * s;
@@ -2563,22 +2679,22 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
           ).toFixed(1)
         : cfg.calloutNoteSize;
     const bodyLines = wrapTextLines(calloutBody, textMaxW, cfg.calloutBodySize, false);
-    const titleH = effTitleSize * 1.18;
-    const bodyH = bodyLines.length * (cfg.calloutBodySize * 1.44);
-    const noteH = effNoteSize * 1.5;
-    const calloutH = Math.round(titleH + bodyH + noteH + 10 * s);
+    const titleH = effTitleSize * 1.15;
+    const bodyH = bodyLines.length * (cfg.calloutBodySize * 1.38);
+    const noteH = effNoteSize * 1.45;
+    const calloutH = Math.round(titleH + bodyH + noteH + 8 * s);
 
     let calloutX = Math.max(
       prodLineX + Math.round(14 * s),
       xEnd - calloutW - Math.round(10 * s)
     );
-    const minNeededTop = (cx: number) => yRef(cx) + coneHalfY(cx) + Math.max(12, 16 * s);
+    const minNeededTop = (cx: number) => preLowerY(cx) + Math.max(8, 10 * s);
     let topAllowed = minNeededTop(calloutX);
-    const botAllowed = yOneYear - Math.max(12, 18 * s);
+    const botAllowed = yOneYear - Math.max(10, 14 * s);
 
     if (botAllowed - topAllowed < calloutH) {
-      // Shift slightly rightward where the diagonal cone rises higher, freeing vertical height above 1 yr
-      const neededX = calloutX + Math.ceil((calloutH - (botAllowed - topAllowed)) / Math.max(0.15, lowerRailSlope));
+      // Shift slightly rightward where the precomputation rail rises higher, freeing vertical height above 1 yr
+      const neededX = calloutX + Math.ceil((calloutH - (botAllowed - topAllowed)) / Math.max(0.15, preLowerSlope));
       calloutX = Math.min(xEnd - calloutW - 4, Math.max(calloutX, neededX));
       topAllowed = minNeededTop(calloutX);
     }
@@ -2614,7 +2730,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   // === 10. FIXED ANNOTATIONS & COLLISION-FREE CURVE LABEL PLACEMENT ===
   const bandBits = isPairing ? 76 : startBits <= 36 ? 75 : 74;
   const bandAnchorX = xOf(bandBits);
-  const bandTitle = isPairing ? "Generic two-front scaling" : "Generic Pollard's rho scaling";
+  const bandTitle = isPairing ? "Cold-start two-front scaling" : "Cold-start Pollard's rho scaling";
   const bandSub = isPairing
     ? arch === "vertical" || arch === "compact-chat" || arch === "portrait"
       ? "Target-field NFS & rho · narrowing cone"
@@ -2622,6 +2738,51 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     : arch === "vertical" || arch === "compact-chat" || arch === "portrait"
       ? "Fixed O(√n) slope · narrowing cone"
       : "Fixed O(√n) slope · narrowing constant-factor cone";
+
+  // Precomputation frontier annotation placed cleanly below preLowerY in the open wedge above 1 yr
+  const preLabelSize = +(cfg.bandTitleSize * 0.88).toFixed(1);
+  const preSubSize = +(cfg.bandSubSize * 0.92).toFixed(1);
+  const preSingleText = "Precomputation frontier";
+  const preSingleW = estimateLabelWidth(preSingleText, preLabelSize, true);
+  const preStackedW = Math.max(
+    estimateLabelWidth("Precomputation", preLabelSize, true),
+    estimateLabelWidth("frontier", preLabelSize, true)
+  );
+  const preAnchorBaseX = Math.max(
+    prodLineX + Math.round(10 * s),
+    xDangerElbow + Math.round(12 * s)
+  );
+  const preRightLimit = inPlotCallout
+    ? inPlotCallout.x - Math.round(14 * s)
+    : xEnd - Math.round(10 * s);
+  const preFitsSingle = preAnchorBaseX + preSingleW <= preRightLimit;
+  const preFitsStacked = preAnchorBaseX + preStackedW <= preRightLimit;
+  let preLblX = preAnchorBaseX;
+  let preLblLines: string[] = preFitsSingle ? [preSingleText] : ["Precomputation", "frontier"];
+  if (!preFitsSingle && !preFitsStacked && !isPairing) {
+    // On tight Prime landscape frames, tuck cleanly left of break1X above 1 yr (around P-192)
+    preLblX = Math.max(
+      xDangerElbow + Math.round(10 * s),
+      Math.min(break1X - preStackedW - Math.round(10 * s), xOf(90))
+    );
+    preLblLines = ["Precomputation", "frontier"];
+  }
+  const preLblLineH = preLabelSize * 1.12;
+  const preLblW = preLblLines.length === 1 ? preSingleW : preStackedW;
+  const preLblY = Math.min(
+    yOneYear - Math.round(8 * s) - (preLblLines.length - 1) * preLblLineH,
+    preLowerY(preLblX) + preLabelSize + Math.round(4 * s)
+  );
+  const preSubText = isPairing ? "~2/3-bit asymptotic" : "Balanced ~2/3-bit · < P-160";
+  const showPreSub =
+    !isCompactPlot &&
+    preLblLines.length === 1 &&
+    preLblY + Math.round(14 * s) < yOneYear - Math.round(8 * s) &&
+    preLblX + estimateLabelWidth(preSubText, preSubSize) <= preRightLimit;
+  const showPreLabel =
+    preLblX + preLblW <= preRightLimit + 4 &&
+    preLblY >= preLowerY(preLblX) + preLabelSize * 0.55 &&
+    preLblY + (preLblLines.length - 1) * preLblLineH <= yOneYear - Math.round(5 * s);
 
   const bandMaxW = Math.max(
     estimateLabelWidth(bandTitle, cfg.bandTitleSize, true),
@@ -2703,19 +2864,43 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       top: padT,
       bottom: baseY,
     },
+    ...(showPreLabel
+      ? [
+          ...preLblLines.map((line, i) =>
+            computeTextBox(
+              preLblX,
+              preLblY + i * preLblLineH,
+              "start",
+              estimateLabelWidth(line, preLabelSize, true),
+              preLabelSize
+            )
+          ),
+          ...(showPreSub
+            ? [
+                computeTextBox(
+                  preLblX,
+                  preLblY + Math.round(13.5 * s),
+                  "start",
+                  estimateLabelWidth(preSubText, preSubSize),
+                  preSubSize
+                ),
+              ]
+            : []),
+        ]
+      : []),
     {
-      left: break1X - 16 * s,
-      right: break1X + 16 * s,
-      top: break1Y - coneHalfY(break1X) - 10 * s,
-      bottom: break1Y + coneHalfY(break1X) + 10 * s,
+      left: break1X - 9 * s,
+      right: break1X + 9 * s,
+      top: break1Y - coneHalfY(break1X) - 8 * s,
+      bottom: preLowerY(break1X) + 8 * s,
     },
     ...(break2X !== null && break2Y !== null
       ? [
           {
-            left: break2X - 16 * s,
-            right: break2X + 16 * s,
-            top: break2Y - coneHalfY(break2X) - 10 * s,
-            bottom: break2Y + coneHalfY(break2X) + 10 * s,
+            left: break2X - 9 * s,
+            right: break2X + 9 * s,
+            top: break2Y - coneHalfY(break2X) - 8 * s,
+            bottom: preLowerY(break2X) + 8 * s,
           },
         ]
       : []),
@@ -2887,23 +3072,23 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
       const bodyFs = +(13.2 * k).toFixed(1);
       const leftLines = wrapTextLines(
         isPairing
-          ? "Faster rigs shift breaks vertically inside the two-front scaling cone."
-          : "Faster rigs shift breaks vertically inside the fixed O(√n) cone.",
+          ? "Hardware stays in the cone; curve-wide precomputation reaches the ~2/3-bit ochre frontier."
+          : "Hardware stays in the cone; balanced preprocessing reaches the ~2/3-bit ochre frontier (< P-160).",
         colW,
         bodyFs,
         false
       );
       const rightLines = wrapTextLines(
         isPairing
-          ? "A sharper exTNFS or quantum attack bends into the hatched danger zone."
-          : "A sub-generic or quantum attack bends into the hatched danger zone.",
+          ? "A sharper exTNFS or quantum attack breaks below precomputation into red."
+          : "A sub-generic or quantum attack breaks below precomputation into red.",
         colW,
         bodyFs,
         false
       );
       belowCalloutSvg += `<g>
         <line x1="${cfg.padX}" y1="${rkY}" x2="${W - cfg.padX}" y2="${rkY}" stroke="${theme.rule}" stroke-opacity="0.10" stroke-width="0.85" />
-        <text x="${cfg.padX}" y="${(rkY + 24 * k).toFixed(1)}" fill="${theme.oxblood}" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="600" font-size="${headFs}">Constant-factor hardware</text>
+        <text x="${cfg.padX}" y="${(rkY + 24 * k).toFixed(1)}" fill="${theme.oxblood}" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="600" font-size="${headFs}">Hardware &amp; precomputation</text>
         ${leftLines
           .map(
             (l, i) =>
@@ -2926,10 +3111,11 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     { kind: "solid", label: "Confirmed" },
     { kind: "light", label: "Slower top 5" },
     { kind: "hollow", label: "Projected" },
-    { kind: "cone", label: isPairing ? "Two-front scaling cone" : "Pollard's rho cone" },
-    { kind: "danger", label: "Asymptotic danger zone" },
+    { kind: "cone", label: isPairing ? "Two-front cone" : "Rho cone" },
+    { kind: "precomp", label: "Precomputation" },
+    { kind: "danger", label: "Danger zone" },
     ...(mnt4BestSec !== null
-      ? [{ kind: "filled-diamond", label: "MNT4-126 (k=4 pairing)" }]
+      ? [{ kind: "filled-diamond", label: "MNT4-126 (k=4)" }]
       : []),
   ];
 
@@ -2962,6 +3148,12 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
         svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.oxblood}" fill-opacity="0.14" /><line x1="${gx.toFixed(1)}" y1="${(cy - sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy - sh / 2).toFixed(1)}" stroke="${theme.oxblood}" stroke-opacity="0.42" stroke-width="1" /><line x1="${gx.toFixed(1)}" y1="${(cy + sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy + sh / 2).toFixed(1)}" stroke="${theme.oxblood}" stroke-opacity="0.42" stroke-width="1" />`,
       };
     }
+    if (kind === "precomp") {
+      return {
+        w: sw + 7,
+        svg: `<rect x="${gx.toFixed(1)}" y="${(cy - sh / 2).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${theme.precomp}" fill-opacity="0.14" /><line x1="${gx.toFixed(1)}" y1="${(cy + sh / 2).toFixed(1)}" x2="${(gx + sw).toFixed(1)}" y2="${(cy + sh / 2).toFixed(1)}" stroke="${theme.precomp}" stroke-opacity="0.62" stroke-dasharray="2 2" stroke-width="1.2" />`,
+      };
+    }
     if (kind === "danger") {
       return {
         w: sw + 7,
@@ -2990,7 +3182,7 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
   if (cfg.legendRows === 1) {
     const legY = footerRuleY + Math.round(footerHeight * 0.64);
     let lx = cfg.padX;
-    const itemGap = Math.max(9, Math.round(cfg.legendSize * (legendItems.length > 6 ? 0.95 : 1.45)));
+    const itemGap = Math.max(8, Math.round(cfg.legendSize * (legendItems.length >= 7 ? 0.85 : 1.15)));
     for (const item of legendItems) {
       const g = renderLegendGlyph(item.kind, lx, legY, cfg.legendSize);
       footerSvg += g.svg;
@@ -3002,28 +3194,26 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     const row1Y = footerRuleY + Math.round(24 * k);
     const row2Y = row1Y + Math.round(24 * k);
     const colophonY = row2Y + Math.round(28 * k);
-    const cols = [cfg.padX, cfg.padX + innerW * 0.3, cfg.padX + innerW * 0.6];
-    legendItems.slice(0, 3).forEach((item, idx) => {
-      const g = renderLegendGlyph(item.kind, cols[idx], row1Y, cfg.legendSize);
+    const itemGap = Math.max(10, Math.round(cfg.legendSize * 0.95));
+    let lx1 = cfg.padX;
+    for (const item of legendItems.slice(0, 4)) {
+      const g = renderLegendGlyph(item.kind, lx1, row1Y, cfg.legendSize);
       footerSvg += g.svg;
-      footerSvg += `<text x="${(cols[idx] + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${cfg.legendSize}">${escapeXml(item.label)}</text>`;
-    });
-    const cols2 = [cfg.padX, cfg.padX + innerW * 0.36, cfg.padX + innerW * 0.68];
-    const compactLabels2 = [
-      isPairing ? "Two-front cone" : "Pollard's rho cone",
-      "Danger zone",
-      "MNT4-126 (k=4)",
-    ];
-    legendItems.slice(3, 6).forEach((item, idx) => {
-      const g = renderLegendGlyph(item.kind, cols2[idx], row2Y, cfg.legendSize);
+      footerSvg += `<text x="${(lx1 + g.w).toFixed(1)}" y="${row1Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${cfg.legendSize}">${escapeXml(item.label)}</text>`;
+      lx1 += g.w + estimateLabelWidth(item.label, cfg.legendSize) + itemGap;
+    }
+    let lx2 = cfg.padX;
+    for (const item of legendItems.slice(4)) {
+      const g = renderLegendGlyph(item.kind, lx2, row2Y, cfg.legendSize);
       footerSvg += g.svg;
-      footerSvg += `<text x="${(cols2[idx] + g.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${cfg.legendSize}">${escapeXml(compactLabels2[idx] ?? item.label)}</text>`;
-    });
+      footerSvg += `<text x="${(lx2 + g.w).toFixed(1)}" y="${row2Y.toFixed(1)}" fill="${theme.inkMuted}" font-family="Archivo, sans-serif" font-size="${cfg.legendSize}">${escapeXml(item.label)}</text>`;
+      lx2 += g.w + estimateLabelWidth(item.label, cfg.legendSize) + itemGap;
+    }
     footerSvg += `<text x="${(W / 2).toFixed(1)}" y="${colophonY.toFixed(1)}" text-anchor="middle" fill="${theme.inkFaint}" font-family="Newsreader, Georgia, serif" font-style="italic" font-size="${(cfg.legendSize * 1.08).toFixed(1)}">${escapeXml(colophon)}</text>`;
   } else {
     const row1Y = footerRuleY + Math.round(22 * k);
     const row2Y = row1Y + Math.round(23 * k);
-    const itemGap = Math.max(14, Math.round(cfg.legendSize * 1.5));
+    const itemGap = Math.max(12, Math.round(cfg.legendSize * 1.25));
     let lx1 = cfg.padX;
     for (const item of legendItems.slice(0, 4)) {
       const g = renderLegendGlyph(item.kind, lx1, row1Y, cfg.legendSize);
@@ -3075,6 +3265,22 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     <clipPath id="${idPrefix}clip-plot">
       <rect x="${padL}" y="${(padT - 10).toFixed(1)}" width="${plotW}" height="${(plotH + 10).toFixed(1)}" />
     </clipPath>
+    ${
+      !isPairing
+        ? `<linearGradient id="${idPrefix}precomp-fill" gradientUnits="userSpaceOnUse" x1="${padL}" y1="0" x2="${xEnd}" y2="0">
+      <stop offset="0%" stop-color="${theme.precomp}" stop-opacity="${theme.precompFillOp.toFixed(3)}" />
+      <stop offset="${(p160FadeFrac * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="${theme.precompFillOp.toFixed(3)}" />
+      <stop offset="${(Math.min(1, p160FadeFrac + 0.18) * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompFillOp * 0.64).toFixed(3)}" />
+      <stop offset="100%" stop-color="${theme.precomp}" stop-opacity="${(theme.precompFillOp * 0.56).toFixed(3)}" />
+    </linearGradient>
+    <linearGradient id="${idPrefix}precomp-rail" gradientUnits="userSpaceOnUse" x1="${padL}" y1="0" x2="${xEnd}" y2="0">
+      <stop offset="0%" stop-color="${theme.precomp}" stop-opacity="${theme.precompEdgeOp.toFixed(2)}" />
+      <stop offset="${(p160FadeFrac * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="${theme.precompEdgeOp.toFixed(2)}" />
+      <stop offset="${(Math.min(1, p160FadeFrac + 0.16) * 100).toFixed(1)}%" stop-color="${theme.precomp}" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="${theme.precomp}" stop-opacity="0.14" />
+    </linearGradient>`
+        : ""
+    }
     <radialGradient id="${idPrefix}ecdlp-spill" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#F59E32" stop-opacity="0.86" />
       <stop offset="44%" stop-color="#C86618" stop-opacity="0.34" />
@@ -3155,16 +3361,32 @@ export function buildDangerZonePlateSvg(opts: BuildDangerZonePlateOptions): stri
     .join("\n  ")}
 
   <g clip-path="url(#${idPrefix}clip-plot)">
+    <path d="${precompPath}" fill="${isPairing ? theme.precomp : `url(#${idPrefix}precomp-fill)`}" fill-opacity="${isPairing ? theme.precompFillOp.toFixed(3) : "1"}" />
+    <path d="${precompLowerPath}" fill="none" stroke="${isPairing ? theme.precomp : `url(#${idPrefix}precomp-rail)`}" stroke-opacity="${isPairing ? theme.precompEdgeOp.toFixed(2) : "1"}" stroke-dasharray="${(2.2 * s).toFixed(1)} ${(3.2 * s).toFixed(1)}" stroke-width="${(1.0 * s).toFixed(2)}" />
     <path d="${conePath}" fill="${theme.oxblood}" fill-opacity="${theme.coneFillOp}" />
     <path d="${coneUpperPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneEdgeOp}" stroke-width="${(1.05 * s).toFixed(2)}" />
     <path d="${coneLowerPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneEdgeOp}" stroke-width="${(1.05 * s).toFixed(2)}" />
     <path d="${refPath}" fill="none" stroke="${theme.oxblood}" stroke-opacity="${theme.coneRefOp}" stroke-dasharray="${(4.5 * s).toFixed(1)} ${(3.5 * s).toFixed(1)}" stroke-width="${(1.35 * s).toFixed(2)}" />
-    ${corridorSquiggle(break1X, break1Y, slope, coneHalfY(break1X), theme, s)}
-    ${break2X !== null && break2Y !== null ? corridorSquiggle(break2X, break2Y, slope, coneHalfY(break2X), theme, s) : ""}
+    ${corridorVerticalSquiggle(break1X, break1Y - coneHalfY(break1X), break1Y + coneHalfY(break1X), preLowerY(break1X), theme, s)}
+    ${break2X !== null && break2Y !== null ? corridorVerticalSquiggle(break2X, break2Y - coneHalfY(break2X), break2Y + coneHalfY(break2X), preLowerY(break2X), theme, s) : ""}
   </g>
 
   <text x="${bandLblX.toFixed(1)}" y="${bandLblY.toFixed(1)}" text-anchor="${bandLblAnchor}" fill="${theme.oxblood}" font-size="${cfg.bandTitleSize}" font-style="italic" font-family="Newsreader, Georgia, serif">${escapeXml(bandTitle)}</text>
   <text x="${bandLblX.toFixed(1)}" y="${(bandLblY + Math.round(14.5 * s)).toFixed(1)}" text-anchor="${bandLblAnchor}" fill="${theme.oxblood}" fill-opacity="0.76" font-size="${cfg.bandSubSize}" font-family="Archivo, sans-serif">${escapeXml(bandSub)}</text>
+  ${
+    showPreLabel
+      ? `${preLblLines
+          .map(
+            (line, i) =>
+              `<text x="${preLblX.toFixed(1)}" y="${(preLblY + i * preLblLineH).toFixed(1)}" text-anchor="start" fill="${theme.precompText}" font-size="${preLabelSize}" font-style="italic" font-family="Newsreader, Georgia, serif">${escapeXml(line)}</text>`
+          )
+          .join("\n  ")}${
+          showPreSub
+            ? `\n  <text x="${preLblX.toFixed(1)}" y="${(preLblY + Math.round(13.5 * s)).toFixed(1)}" text-anchor="start" fill="${theme.precompText}" fill-opacity="0.80" font-size="${preSubSize}" font-family="Archivo, sans-serif">${escapeXml(preSubText)}</text>`
+            : ""
+        }`
+      : ""
+  }
 
   <line x1="${prodLineX.toFixed(1)}" y1="${(padT - 4).toFixed(1)}" x2="${prodLineX.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="url(#${idPrefix}prod-wire)" stroke-width="${(1.6 * s).toFixed(2)}" stroke-dasharray="${(4 * s).toFixed(1)} ${(3 * s).toFixed(1)}" />
   <text x="${prodLabelX.toFixed(1)}" y="${prodLabelY.toFixed(1)}" text-anchor="${prodLabelAnchor}" fill="${theme.prodLine}" font-size="${cfg.prodTitleSize}" font-style="italic" font-weight="500" font-family="Newsreader, Georgia, serif">Production use line</text>

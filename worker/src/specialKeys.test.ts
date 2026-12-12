@@ -717,7 +717,8 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
     expect(html).toContain("Ed25519");
     expect(html).toContain("P-384");
     expect(html).toContain(">1s<");
-    expect(html).toContain("Generic scaling");
+    expect(html).toContain("Cold-start generic scaling");
+    expect(html).toContain("Precomputation frontier");
     expect(html).toContain("Production use line");
     expect(html).toContain("Export plate");
     expect(html).not.toContain("universe age");
@@ -750,6 +751,7 @@ describe("Migration 0016 & Famous Public Keys end-to-end API, canary flip, banne
           expect(svg).not.toContain("undefined");
           expect(svg).not.toContain("—"); // Zero em-dashes across plates
           expect(svg).toMatch(/Production (use )?line/);
+          expect(svg).toMatch(/Precomp/i);
           expect(svg).toMatch(/danger zone|Danger/i);
           if (track === "prime") {
             expect(svg).toContain("ECDLP");

@@ -633,7 +633,11 @@ export function DrandHistoryPage({
             {activeCurves.length} curves.{" "}
             <a href="#scaling" className="editorial-link text-oxblood whitespace-nowrap">
               Jump to scaling chart ↓
-            </a>
+            </a>{" "}
+            ·{" "}
+            <Link to="/log" className="editorial-link text-ink-secondary hover:text-oxblood whitespace-nowrap">
+              Transparency log (beta) →
+            </Link>
           </p>
         </div>
 

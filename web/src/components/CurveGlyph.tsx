@@ -106,6 +106,7 @@ const CURVE_TO_FAMILY: Record<CurveId, CurveFamilyId> = {
   p521: "weierstrass_a3",
   "ss-36": "supersingular_k2",
   "ss-52": "supersingular_k2",
+  "ss-68": "supersingular_k2",
   "ss-128": "supersingular_k2",
   "ss-192": "supersingular_k2",
   "bn-96": "bn_bls12",
