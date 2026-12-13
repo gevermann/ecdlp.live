@@ -50,6 +50,7 @@ pub fn rfc9380_dst(curve_id: CurveId) -> &'static [u8] {
         CurveId::Ss68 => b"ECDLP.LIVE-V1-with-SS68_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss128 => b"ECDLP.LIVE-V1-with-SS128_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss192 => b"ECDLP.LIVE-V1-with-SS192_XMD:SHA-256_SVDW_RO_",
+        CurveId::Ss224 => b"ECDLP.LIVE-V1-with-SS224_XMD:SHA-256_SVDW_RO_",
         CurveId::Bn96 => b"ECDLP.LIVE-V1-with-BN96G1_XMD:SHA-256_SVDW_RO_",
         CurveId::Ss256 => b"ECDLP.LIVE-V1-with-SS256_XMD:SHA-256_SVDW_RO_",
         CurveId::Mnt4126 => b"ECDLP.LIVE-V1-with-MNT4126G1_XMD:SHA-256_SSWU_RO_",

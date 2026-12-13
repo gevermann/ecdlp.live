@@ -10,7 +10,7 @@
 
 `ecdlp.live` establishes verifiable empirical upper bounds on how long it takes to break elliptic curve cryptography across security levels. It does not establish lower bounds or asymptotic complexity, and the absence of a submitted solution does not mean no solution exists.
 
-At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives 41 fresh elliptic curve public keys `Q` via RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two curated main ladders (18 prime-field curves + 16 pairing-friendly curves) plus 7 auxiliary challenges (`SS-68`, `SS-256`, `SS-320`, `SS-384`, `SS-512`, `FourQ`, `BrainpoolP256r1`, expandable below The Vault on the home page). No private key is ever generated, known, or stored by anyone.
+At `00:00:00 UTC` every day, public randomness from the League of Entropy `drand quicknet` beacon deterministically derives 42 fresh elliptic curve public keys `Q` via RFC 9380 `hash_to_curve` (`derivationVersion: "rfc9380-v1"`) across two curated main ladders (18 prime-field curves + 16 pairing-friendly curves) plus 8 auxiliary challenges (`SS-68`, `SS-224`, `SS-256`, `SS-320`, `SS-384`, `SS-512`, `FourQ`, `BrainpoolP256r1`, expandable below The Vault on the home page). No private key is ever generated, known, or stored by anyone.
 
 Competitors prove they solved `Q = [d]G` by signing a handle-bound message without revealing `d`. Curves below `2^60` effective work publish immediately (`201 Created`). Any valid signature at or above `2^60` effective work, below the **Production Use Line** (`FourQ`, `Ed25519 / X25519`, `secp256k1`, `P-256`, `BrainpoolP256r1`, `P-384`, `Ed448 / X448`, `P-521`, `BN254`, `BLS12-381`, `BLS24-509`), or targeting **The Vault** (`/vault`) is verified on arrival, timestamp-locked (`202 Accepted`, `status: "pending_validation"`), and held privately for independent offline verification before publishing or triggering the site-wide canary breach banner.
 
@@ -55,6 +55,7 @@ Competitors prove they solved `Q = [d]G` by signing a handle-bound message witho
 | `ss-68` | Auxiliary · Pairing stepping (k=2) | 60 | `2^30 ops` | `SS68_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 25B | 1 |
 | `ss-128` | Pairing stepping (k=2) | 126 | `~2^34 NFS` | `SS128_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 32B | 4 |
 | `ss-192` | Pairing stepping (k=2) | 190 | `~2^42 NFS` | `SS192_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 40B | -3 |
+| `ss-224` | Auxiliary · Pairing stepping (k=2) | 222 | `~2^46 NFS` | `SS224_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 44B | 3 |
 | `bn-96` | Pairing stepping (k=12) | 96 | `~2^47 ops` | `BN96G1_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 28B | 1 |
 | `ss-256` | Auxiliary · Pairing stepping (k=2) | 254 | `~2^49 NFS` | `SS256_XMD:SHA-256_SVDW_RO_` | RFC 9380 §6.6.1 | SVDW | 48B | -1 |
 | `mnt4-126` | Pairing stepping (k=4) | 126 | `~2^52 NFS` | `MNT4126G1_XMD:SHA-256_SSWU_RO_` | RFC 9380 §6.6.2 | SSWU | 32B | -7 |

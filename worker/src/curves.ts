@@ -24,6 +24,7 @@ export type CurveId =
   | "ss-68"
   | "ss-128"
   | "ss-192"
+  | "ss-224"
   | "bn-96"
   | "ss-256"
   | "mnt4-126"
@@ -553,6 +554,29 @@ export const ALL_CURVES: readonly CurveMetadata[] = [
     usageNote: "Supersingular k=2 · 384-bit target field",
   },
   {
+    id: "ss-224",
+    displayName: "SS-224",
+    alias: "Supersingular k=2 (SHA-256 NUMS p)",
+    track: "pairing",
+    tier: "stepping",
+    belowProductionLine: false,
+    auxiliary: true,
+    startDate: "2026-12-13",
+    bits: 222,
+    effectiveSecurityBits: 46,
+    coordBytes: 28,
+    sigBytes: 56,
+    sigScheme: "ECDSA-SHA256",
+    expectedRhoOps: "~2⁴⁶ NFS",
+    embeddingDegree: 2,
+    fieldBits: 224,
+    targetFieldBits: 448,
+    limitingFront: "GT",
+    browserSolvable: false,
+    webcryptoNative: false,
+    usageNote: "Supersingular k=2 · 448-bit target field",
+  },
+  {
     id: "bn-96",
     displayName: "BN-96",
     alias: "Barreto-Naehrig k=12 (u = 0x57e4b3)",
@@ -1061,6 +1085,7 @@ export type BigIntWeierstrassCurveId =
   | "ss-68"
   | "ss-128"
   | "ss-192"
+  | "ss-224"
   | "bn-96"
   | "ss-256"
   | "mnt4-126"
@@ -1338,6 +1363,23 @@ export const SMALL_AND_112_PARAMS: Record<
     h: 4n,
     gx: 0xan,
     gy: 0x1166767a3f18f3918c41770a3011b094e97ad0fbd9bb6baen,
+    h2cMap: "svdw",
+  },
+  // Supersingular k=2 pairing curve with SHA-256 NUMS 224-bit prime p (448-bit GF(p^2)):
+  // top 224 bits of SHA-256("ecdlp.live:ss-224:prime:v1") with MSB=1 and p = 3 (mod 4), stepped +51416
+  // until both p and n = (p + 1) / 4 are prime.
+  "ss-224": {
+    id: "ss-224",
+    bits: 222,
+    coordBytes: 28,
+    scalarBytes: 28,
+    p: 0xb58d5eb90ae6ae40242a7206f06e0fc53ed251897ca7a10c8a91a81bn,
+    a: 1n,
+    b: 0n,
+    n: 0x2d6357ae42b9ab90090a9c81bc1b83f14fb494625f29e84322a46a07n,
+    h: 4n,
+    gx: 0x5n,
+    gy: 0x5161daf40de37b5bb1827faa1c7fffd6a9bab585ad352e172d33e5f3n,
     h2cMap: "svdw",
   },
   "ss-256": {
@@ -1881,6 +1923,15 @@ export const RFC9380_SPECS: Record<CurveId, Rfc9380SuiteSpec> = {
     map: "SVDW",
     L: 40,
     zSigned: -3,
+    rfcSection: "RFC 9380 §6.6.1",
+  },
+  "ss-224": {
+    suiteId: "SS224_XMD:SHA-256_SVDW_RO_",
+    dst: "ECDLP.LIVE-V1-with-SS224_XMD:SHA-256_SVDW_RO_",
+    hash: "SHA-256",
+    map: "SVDW",
+    L: 44,
+    zSigned: 3,
     rfcSection: "RFC 9380 §6.6.1",
   },
   "ss-256": {

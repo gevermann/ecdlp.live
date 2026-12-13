@@ -142,6 +142,11 @@ export const CURVE_DOSSIER: Record<CurveId, CurveDossier> = {
     origin: "Constructed benchmark; not used in production. Intermediate supersingular stepping stone at 384-bit target-field scale.",
     weaknesses: "MOV transfer collapses 95-bit G_1 rho down to 2^42 cold NFS work in 384-bit GF(p^2)*; after one-time fixed-p precomputation, online descent drops to 2^28.",
   },
+  "ss-224": {
+    category: "Pairing-friendly · Supersingular (y^2 = x^3 + x, k = 2, h = 4)",
+    origin: "Constructed auxiliary benchmark; not used in production. Bridges SS-192 and SS-256 at 448-bit GF(p^2) target-field scale.",
+    weaknesses: "MOV transfer collapses 111-bit G_1 rho down to 2^46 cold NFS work in 448-bit GF(p^2)*; after one-time fixed-p precomputation, online descent drops to 2^30.",
+  },
   "bn-96": {
     category: "Pairing-friendly · Barreto-Naehrig (k = 12, h = 1)",
     origin: "Constructed benchmark; not used in production. Scaled-down BN stepping stone sharing BN254's algebraic structure at 96-bit field size.",

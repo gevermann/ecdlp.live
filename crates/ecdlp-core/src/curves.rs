@@ -52,6 +52,8 @@ pub enum CurveId {
     Ss128,
     #[serde(rename = "ss-192")]
     Ss192,
+    #[serde(rename = "ss-224")]
+    Ss224,
     #[serde(rename = "bn-96")]
     Bn96,
     #[serde(rename = "ss-256")]
@@ -114,6 +116,7 @@ impl CurveId {
             CurveId::Ss68 => "ss-68",
             CurveId::Ss128 => "ss-128",
             CurveId::Ss192 => "ss-192",
+            CurveId::Ss224 => "ss-224",
             CurveId::Bn96 => "bn-96",
             CurveId::Ss256 => "ss-256",
             CurveId::Mnt4126 => "mnt4-126",
@@ -160,6 +163,7 @@ impl CurveId {
             "ss-68" => Some(CurveId::Ss68),
             "ss-128" => Some(CurveId::Ss128),
             "ss-192" => Some(CurveId::Ss192),
+            "ss-224" => Some(CurveId::Ss224),
             "bn-96" => Some(CurveId::Bn96),
             "ss-256" => Some(CurveId::Ss256),
             "mnt4-126" => Some(CurveId::Mnt4126),
@@ -555,6 +559,20 @@ pub const ALL_CURVES: &[CurveSpec] = &[
         browser_solvable: false,
         webcrypto_native: false,
         usage_note: "MOV bottleneck: 95-bit curve rho collapses to ~2^42 NFS precomp in 384-bit GF(p^2)",
+    },
+    CurveSpec {
+        id: CurveId::Ss224,
+        display_name: "SS-224",
+        alias: "Supersingular k=2 (224b p, 448b GF(p^2))",
+        tier: "stepping",
+        bits: 222,
+        coord_bytes: 28,
+        sig_bytes: 56,
+        sig_scheme: "ECDSA-SHA256",
+        expected_rho_ops: "~2^46 NFS",
+        browser_solvable: false,
+        webcrypto_native: false,
+        usage_note: "MOV bottleneck: 111-bit curve rho collapses to ~2^46 NFS precomp in 448-bit GF(p^2)",
     },
     CurveSpec {
         id: CurveId::Ss256,

@@ -297,6 +297,23 @@ impl BigWeierstrassCurve {
                 gx: from_hex("0a"),
                 gy: from_hex("1166767a3f18f3918c41770a3011b094e97ad0fbd9bb6bae"),
             }),
+            // Supersingular k=2 pairing curve with SHA-256 NUMS 224-bit prime p (448b GF(p^2)):
+            // top 224 bits of SHA-256("ecdlp.live:ss-224:prime:v1") with MSB=1 and p ≡ 3 (mod 4), stepped +51416
+            CurveId::Ss224 => Some(Self {
+                id,
+                coord_bytes: 28,
+                scalar_bytes: 28,
+                h2c_map: H2cMapKind::Svdw,
+                z_signed: 3,
+                h2c_l_bytes: 44,
+                p: from_hex("b58d5eb90ae6ae40242a7206f06e0fc53ed251897ca7a10c8a91a81b"),
+                a: BigUint::one(),
+                b: BigUint::zero(),
+                n: from_hex("2d6357ae42b9ab90090a9c81bc1b83f14fb494625f29e84322a46a07"),
+                h: BigUint::from(4u32),
+                gx: from_hex("05"),
+                gy: from_hex("5161daf40de37b5bb1827faa1c7fffd6a9bab585ad352e172d33e5f3"),
+            }),
             // Supersingular k=2 pairing curve with SHA-256 NUMS 256-bit prime p:
             // (SHA-256("ecdlp.live:v1:ss-256:p:5503")[:32] & ~7) | 2^255 | 3 (p ≡ 3 mod 8, first valid counter 5503)
             CurveId::Ss256 => Some(Self {
@@ -825,6 +842,7 @@ mod tests {
             (CurveId::Ss68, 0x0123456789abcde1u64),
             (CurveId::Ss128, 0x123456789abcdef1u64),
             (CurveId::Ss192, 0x13579bdf2468ace1u64),
+            (CurveId::Ss224, 0x1a2b3c4d5e6f7081u64),
             (CurveId::Bn96, 0x2468ace013579bdfu64),
             (CurveId::Ss256, 0x2468ace113579bdfu64),
             (CurveId::Mnt4126, 0x3141592653589793u64),
@@ -852,6 +870,7 @@ mod tests {
                 CurveId::Ss68
                     | CurveId::Ss128
                     | CurveId::Ss192
+                    | CurveId::Ss224
                     | CurveId::Ss256
                     | CurveId::Ss320
                     | CurveId::Ss384

@@ -88,8 +88,13 @@ function resolveNextRungLink(curveId: CurveId, todayDate: string): NextRungLink 
       : { to: "/curve/mnt4-126", label: "Next: MNT4-126" };
     return {
       ...nextMain,
-      secondary: { to: "/curve/ss-256", label: "or SS-256 (auxiliary)" },
+      secondary: isCurveActiveOnDate("ss-224", todayDate, includeScheduled)
+        ? { to: "/curve/ss-224", label: "or SS-224 (auxiliary)" }
+        : { to: "/curve/ss-256", label: "or SS-256 (auxiliary)" },
     };
+  }
+  if (curveId === "ss-224") {
+    return { to: "/curve/ss-256", label: "Next: SS-256" };
   }
   if (curveId === "ss-256") {
     return isCurveActiveOnDate("ss-320", todayDate, includeScheduled)

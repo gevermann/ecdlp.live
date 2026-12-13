@@ -106,13 +106,14 @@ describe("drand quicknet daily anchor & BLS12-381 verification", () => {
   });
 });
 
-describe("Rust WASM <-> TypeScript Worker parity & 41-curve coverage", () => {
-  it("derives valid NUMS public keys on all 41 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
-    expect(ALL_CURVES.length).toBe(41);
+describe("Rust WASM <-> TypeScript Worker parity & 42-curve coverage", () => {
+  it("derives valid NUMS public keys on all 42 curves and matches slim Rust WASM byte-for-byte on 36/52/64-bit prime & supersingular curves", () => {
+    expect(ALL_CURVES.length).toBe(42);
     expect(PRIME_LADDER_CURVES.length).toBe(18);
     expect(PAIRING_LADDER_CURVES.length).toBe(16);
     expect(AUXILIARY_CURVES.map((c) => c.id)).toEqual([
       "ss-68",
+      "ss-224",
       "ss-256",
       "ss-320",
       "ss-384",
@@ -135,6 +136,7 @@ describe("Rust WASM <-> TypeScript Worker parity & 41-curve coverage", () => {
     expect(ALL_CURVES.some((c) => c.id === "ss-52")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ss-68")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ss-128")).toBe(true);
+    expect(ALL_CURVES.some((c) => c.id === "ss-224")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "bn-96")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "ss-320")).toBe(true);
     expect(ALL_CURVES.some((c) => c.id === "cp3-240")).toBe(true);
@@ -533,6 +535,14 @@ describe("Rust WASM <-> TypeScript Worker parity & 41-curve coverage", () => {
         uncompressedHex: "0409140acf68445d873b0c7e3b98ed09f2a931",
         xHex: "09140acf68445d873b",
         yHex: "0c7e3b98ed09f2a931",
+        x25519UHex: null,
+      },
+      {
+        curveId: "ss-224" as const,
+        compressedHex: "0308e3d8137179fe2dff360d771d67978f60acabbc38a820c208fcc921",
+        uncompressedHex: "0408e3d8137179fe2dff360d771d67978f60acabbc38a820c208fcc9219d5edaee905c7240e957fed457c0ea656014dcd44a8c5e6cd98ef95d",
+        xHex: "08e3d8137179fe2dff360d771d67978f60acabbc38a820c208fcc921",
+        yHex: "9d5edaee905c7240e957fed457c0ea656014dcd44a8c5e6cd98ef95d",
         x25519UHex: null,
       },
     ];
@@ -1266,10 +1276,20 @@ const RUST_TWELVE_CURVE_TEST_VECTORS = [
     sigHex: "086bba9071c2e6090001ee1e9ce5748d",
     malSigHex: "086bba9071c2e6090eedea68a0aac0ca",
   },
+  {
+    curveId: "ss-224" as const,
+    round: 34570612,
+    handle: "sig_test",
+    pubComp: "03a9afcc12f30e2cfeef59c041ed43eed92320c82104f5b40211306f2f",
+    pubUncomp: "04a9afcc12f30e2cfeef59c041ed43eed92320c82104f5b40211306f2f3438a4f06721b37d4bc12d1ebda1d238ec6f9f211c647dd243acfccd",
+    wrongPubComp: "035feddcdaf4547c0886a29a00ba8ff1be9517e40947ffcafee44c2694",
+    sigHex: "095c5373a07249dc1a983d6780c16faad23dad12947991d0366bd88f144849a355b6b9c5376276d7336564868564edfef4da3516e877656f",
+    malSigHex: "095c5373a07249dc1a983d6780c16faad23dad12947991d0366bd88f191b0e0aed02f1cad1a825aa88b61f6aca4fa6636a4fb32c3a2d0498",
+  },
 ];
 
-describe("All 41 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
-  it("validates every curve (41/41) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
+describe("All 42 curves: real Rust-signed test vectors verified against explicit public key Q", () => {
+  it("validates every curve (42/42) against compressed & uncompressed Q_test and rejects wrong Q, wrong handle, and malleated signatures", async () => {
     expect(RUST_TWELVE_CURVE_TEST_VECTORS.length).toBe(ALL_CURVES.length);
 
     for (const v of RUST_TWELVE_CURVE_TEST_VECTORS) {

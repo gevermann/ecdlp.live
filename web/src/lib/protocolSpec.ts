@@ -340,7 +340,7 @@ x = x_num * tv4^(-1) mod p
 return (x, y)                                  # caller adds Q0 + Q1 then multiplies by [h]`;
 
 export const SPEC_H2C_SVDW_ALGO = `# Path B: Shallue-van de Woestijne (RFC 9380 §6.6.1)
-# Used by: secp144k1 (a=0, b=7), SS-36/52/128/192/256/320/384 (SHA-256, h=4),
+# Used by: secp144k1 (a=0, b=7), SS-36/52/128/192/224/256/320/384 (SHA-256, h=4),
 #          SS-68 (SHA-256, h=216), SS-512 (SHA-512, h=4), BN-96/128/254 (h=1),
 #          BLS12-184/256 (h>1), BLS24-509 (SHA-512, h>1).
 # Precomputed per-curve constants from Z = zSigned mod p and g(x) = x^3 + A*x + B:

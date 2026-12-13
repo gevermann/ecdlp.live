@@ -108,6 +108,7 @@ fn main() {
         (CurveId::Ss68, "0123456789abcde1"),
         (CurveId::Ss128, "123456789abcdef0123456789abcdef1"),
         (CurveId::Ss192, "13579bdf2468ace013579bdf2468ace013579bdf2468ace1"),
+        (CurveId::Ss224, "1a2b3c4d5e6f70811a2b3c4d5e6f70811a2b3c4d5e6f70811a2b3c41"),
         (CurveId::Bn96, "2468ace013579bdf2468ace1"),
         (CurveId::Ss256, "2468ace013579bdf2468ace013579bdf2468ace013579bdf2468ace013579bd1"),
         (CurveId::Mnt4126, "112233445566778899aabbccddeeff01"),

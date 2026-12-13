@@ -51,7 +51,7 @@ const SCHEDULED_2026_12_10_IDS: readonly CurveId[] = [
   "bls24-509",
 ];
 
-const SCHEDULED_2026_12_13_IDS: readonly CurveId[] = ["ss-68"];
+const SCHEDULED_2026_12_13_IDS: readonly CurveId[] = ["ss-68", "ss-224"];
 
 function seedBeacon(rawDb: ReturnType<typeof createSqliteTestD1>["rawDb"], utcDate: string) {
   const anchor = dailyAnchorForDate(utcDate);
@@ -97,13 +97,15 @@ describe("Curve startDate scheduling & automatic midnight UTC rollover", () => {
     expect(scheduledDec13).toEqual(SCHEDULED_2026_12_13_IDS);
     expect(getActiveCurves("2026-12-12")).toHaveLength(40);
     expect(getActiveAuxiliaryCurves("2026-12-12")).toHaveLength(6);
-    expect(getActiveCurves("2026-12-13")).toHaveLength(41);
+    expect(getActiveCurves("2026-12-13")).toHaveLength(42);
     expect(getActivePrimeLadderCurves("2026-12-13")).toHaveLength(18);
     expect(getActivePairingLadderCurves("2026-12-13")).toHaveLength(16);
-    expect(getActiveAuxiliaryCurves("2026-12-13")).toHaveLength(7);
-    expect(isCurveActiveOnDate("ss-68", "2026-12-12")).toBe(false);
-    expect(isCurveActiveOnDate("ss-68", "2026-12-13")).toBe(true);
-    expect(getCurveMinDate("ss-68")).toBe("2026-12-13");
+    expect(getActiveAuxiliaryCurves("2026-12-13")).toHaveLength(8);
+    for (const id of SCHEDULED_2026_12_13_IDS) {
+      expect(isCurveActiveOnDate(id, "2026-12-12")).toBe(false);
+      expect(isCurveActiveOnDate(id, "2026-12-13")).toBe(true);
+      expect(getCurveMinDate(id)).toBe("2026-12-13");
+    }
 
     for (const id of SCHEDULED_2026_12_09_IDS) {
       expect(isCurveActiveOnDate(id, "2026-12-08")).toBe(false);
@@ -471,24 +473,24 @@ describe("Curve startDate scheduling & automatic midnight UTC rollover", () => {
       PUBLIC_ORIGIN: "https://staging.ecdlp.live",
     };
 
-    // 1. /api/health reports all 41 curves on staging
+    // 1. /api/health reports all 42 curves on staging
     const healthRes = await app.fetch(new Request("https://staging.ecdlp.live/api/health"), stagingEnv);
     expect(healthRes.status).toBe(200);
     const health = (await healthRes.json()) as { curveCount: number; environment: string };
     expect(health.environment).toBe("staging");
-    expect(health.curveCount).toBe(41);
+    expect(health.curveCount).toBe(42);
 
-    // 2. /api/overview returns all 41 curves including every scheduled curve
+    // 2. /api/overview returns all 42 curves including every scheduled curve
     const ovRes = await app.fetch(new Request("https://staging.ecdlp.live/api/overview"), stagingEnv);
     expect(ovRes.status).toBe(200);
     const ov = (await ovRes.json()) as { curves: Array<{ id: CurveId }> };
-    expect(ov.curves).toHaveLength(41);
+    expect(ov.curves).toHaveLength(42);
     for (const id of [...SCHEDULED_2026_12_09_IDS, ...SCHEDULED_2026_12_10_IDS, ...SCHEDULED_2026_12_13_IDS]) {
       expect(ov.curves.some((c) => c.id === id), `staging overview must include ${id}`).toBe(true);
     }
 
     // 3. Per-curve detail resolves scheduled curves on 2026-12-08 in staging
-    for (const id of ["bn-96", "fourq", "curve125", "ss-68", "mnt6-124", "bls12-184", "ss-512", "mnt4-298", "bls12-256", "bls24-509"] as const) {
+    for (const id of ["bn-96", "fourq", "curve125", "ss-68", "ss-224", "mnt6-124", "bls12-184", "ss-512", "mnt4-298", "bls12-256", "bls24-509"] as const) {
       const res = await app.fetch(new Request(`https://staging.ecdlp.live/api/curve/${id}`), stagingEnv);
       expect(res.status, `staging /api/curve/${id}`).toBe(200);
       const body = (await res.json()) as {
@@ -522,11 +524,11 @@ describe("Curve startDate scheduling & automatic midnight UTC rollover", () => {
       expect(stagingLlmsText, `staging /llms-full.txt must include ${id}`).toContain(id);
     }
 
-    // 4. Hall of Fame & History include all 41 curves on staging
+    // 4. Hall of Fame & History include all 42 curves on staging
     const hofRes = await app.fetch(new Request("https://staging.ecdlp.live/api/hall-of-fame"), stagingEnv);
     expect(hofRes.status).toBe(200);
     const hof = (await hofRes.json()) as { curveRecords: Array<{ curveId: CurveId }> };
-    expect(hof.curveRecords).toHaveLength(41);
+    expect(hof.curveRecords).toHaveLength(42);
 
     const histRes = await app.fetch(
       new Request("https://staging.ecdlp.live/api/history?end=2026-12-08&days=1"),
@@ -534,7 +536,7 @@ describe("Curve startDate scheduling & automatic midnight UTC rollover", () => {
     );
     expect(histRes.status).toBe(200);
     const hist = (await histRes.json()) as { days: Array<{ challenges: Array<{ curveId: CurveId }> }> };
-    expect(hist.days[0].challenges).toHaveLength(41);
+    expect(hist.days[0].challenges).toHaveLength(42);
 
     // 5. SSR metadata resolves scheduled curves when isStaging is true
     const stagingMeta = await resolveRouteMetaTags(
