@@ -12,6 +12,8 @@ import {
   dailyAnchorForDate,
   getActiveCurves,
   H2C_DERIVATION_VERSION,
+  isBlockedBinding,
+  isBlockedClientMeta,
   isBlockedHandle,
   isValidHexInput,
   sanitizeClientMeta,
@@ -3353,32 +3355,133 @@ describe("Database preservation & non-destructive migration invariants", () => {
     );
   });
 
-  it("blocks severe slur handles on public submission endpoints while allowing normal handles", async () => {
-    expect(isBlockedHandle("anon_b3b99477")).toBe(false);
-    expect(isBlockedHandle("grittygrease")).toBe(false);
-    expect(isBlockedHandle("example_solver")).toBe(false);
-    expect(isBlockedHandle("MAXSIM")).toBe(false);
-    expect(isBlockedHandle("n1gg3r")).toBe(true);
-    expect(isBlockedHandle("NIGG_1")).toBe(true);
+  it("blocks severe slur handles, bindings, and client_meta on public submission endpoints while allowing legitimate inputs", async () => {
+    // Legitimate handles, solver names, and cryptographic commitments must never false-positive
+    for (const okHandle of [
+      "anon_b3b99477",
+      "anon_fa68b280",
+      "grittygrease",
+      "example_solver",
+      "MAXSIM",
+      "booklike",
+      "ashkenazi",
+      "montenegro",
+      "poltroon",
+      "scunthorpe",
+      "raccoon",
+      "pakistan",
+      "spice",
+      "kkjnjhjhjjhhjhk",
+      "anon_5ba1f2kk",
+    ]) {
+      expect(isBlockedHandle(okHandle), `handle should be allowed: ${okHandle}`).toBe(false);
+    }
+    expect(
+      isBlockedClientMeta(
+        "CSC Roihu GH200 (SexTNFS Tower T1: 32x GH200 Krylov, Zen5 Lingen, GH200 mksol+descent)"
+      )
+    ).toBe(false);
+    expect(
+      isBlockedBinding(
+        "5cae6fb206936d25068fc0a147197efda828726c2af562266e0e037639b8faf55f5cb7bd8cac35fa87030b88f612ab88dfa1bcd8de3f25e3567abd61545585c9"
+      )
+    ).toBe(false);
+    expect(isBlockedBinding("d5AHB5TIz2ioRj0CMlLZSJn-L69qFltB8f7LqUlwjEU")).toBe(false);
+
+    // Severe slurs and evasion variants must be rejected
+    for (const bad of [
+      "n1gg3r",
+      "NIGG_1",
+      "nlgg3r",
+      "ni99a",
+      "n_i_g_g_e_r",
+      "niiiigggga",
+      "fuckniggers",
+      "fuckgaytroons",
+      "hungbuiltfag",
+      "f4g",
+      "f_a_g_s",
+      "fagg0t",
+      "tr00ns",
+      "tr4nny",
+      "k1k3",
+      "klke",
+      "ch1nk",
+      "g00k",
+      "w3tb4ck",
+      "p4j33t",
+      "r3t4rd",
+      "h1tl3r",
+      "n4z1",
+      "sieg_heil",
+      "user_1488",
+      "kkk",
+      "spic",
+      "paki",
+      "coon",
+      "dyke",
+      "cunt",
+    ]) {
+      expect(isBlockedHandle(bad), `handle should be blocked: ${bad}`).toBe(true);
+      expect(isBlockedBinding(bad), `binding should be blocked: ${bad}`).toBe(true);
+      expect(isBlockedClientMeta(bad), `client_meta should be blocked: ${bad}`).toBe(true);
+    }
 
     const { d1 } = createSqliteTestD1({ applyAllMigrations: true });
     const app = createApp();
-    const res = await app.fetch(
+    const round = dailyAnchorForDate("2026-12-09").round;
+
+    const handleRes = await app.fetch(
       new Request("https://ecdlp.live/api/submissions", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           curve_id: "ecdlp-36",
-          round: dailyAnchorForDate("2026-12-09").round,
-          handle: "n1gg3r",
+          round,
+          handle: "hungbuiltfag",
           signature_hex: "00".repeat(10),
         }),
       }),
       { DB: d1 }
     );
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toBe("Handle is not permitted");
+    expect(handleRes.status).toBe(400);
+    expect(((await handleRes.json()) as { error: string }).error).toBe("Handle is not permitted");
+
+    const bindingRes = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round,
+          handle: "example_solver",
+          binding: "slur_fuckniggers_tag",
+          signature_hex: "00".repeat(10),
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(bindingRes.status).toBe(400);
+    expect(((await bindingRes.json()) as { error: string }).error).toBe("Binding is not permitted");
+
+    const metaRes = await app.fetch(
+      new Request("https://ecdlp.live/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          curve_id: "ecdlp-36",
+          round,
+          handle: "example_solver",
+          client_meta: "custom solver n1gg3r",
+          signature_hex: "00".repeat(10),
+        }),
+      }),
+      { DB: d1 }
+    );
+    expect(metaRes.status).toBe(400);
+    expect(((await metaRes.json()) as { error: string }).error).toBe(
+      "client_meta is not permitted"
+    );
   });
 
   it("keeps formal protocol Markdown spec aligned with BLS24-509 and SS-512 SHA-512, length-prefixed binding, and Dual_EC keyNature", () => {

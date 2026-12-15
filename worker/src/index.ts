@@ -14,6 +14,8 @@ import {
   getWeierstrassBigIntParams,
   H2C_DERIVATION_VERSION,
   isBelowProductionLine,
+  isBlockedBinding,
+  isBlockedClientMeta,
   isBlockedHandle,
   isCurveActiveOnDate,
   isCurveId,
@@ -1843,6 +1845,14 @@ export function createApp(options: AppOptions = {}) {
         return c.json({ error: parsedBinding.error }, 400);
       }
       const binding = parsedBinding.value;
+      if (binding && isBlockedBinding(binding)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "blocked_binding"));
+        return c.json({ error: "Binding is not permitted" }, 400);
+      }
+      if (clientMeta && isBlockedClientMeta(clientMeta)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "blocked_client_meta"));
+        return c.json({ error: "client_meta is not permitted" }, 400);
+      }
       if (!isValidHexInput(sigRaw, 512)) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, curveRaw, "invalid_signature_format"));
         return c.json({ error: "signature_hex must contain valid even-length hex bytes" }, 400);
@@ -2655,6 +2665,17 @@ export function createApp(options: AppOptions = {}) {
         return c.json({ error: parsedBinding.error }, 400);
       }
       const binding = parsedBinding.value;
+      if (binding && isBlockedBinding(binding)) {
+        safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_blocked_binding"));
+        return c.json({ error: "Binding is not permitted" }, 400);
+      }
+      if (clientMeta && isBlockedClientMeta(clientMeta)) {
+        safeWaitUntil(
+          c,
+          recordFailedAttempt(c.env.DB, spec.curveId, "special_blocked_client_meta")
+        );
+        return c.json({ error: "client_meta is not permitted" }, 400);
+      }
       if (sigRaw.length > 512 || pubKeyRaw.length > 512) {
         safeWaitUntil(c, recordFailedAttempt(c.env.DB, spec.curveId, "special_bad_payload"));
         return c.json({ error: "Hex input exceeds maximum length" }, 400);

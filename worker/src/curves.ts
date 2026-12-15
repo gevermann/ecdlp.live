@@ -2095,34 +2095,179 @@ export function getCurveMeta(id: CurveId): CurveMetadata {
 export const HANDLE_REGEX = /^[A-Za-z0-9_]{1,15}$/;
 
 /**
- * Conservative server-side moderation denylist for unambiguous severe slurs
- * (normalized lowercase + common digit substitutions, underscores stripped).
- * Checked on public submission writes so hate speech is rejected before storage.
+ * Conservative server-side moderation filter for unambiguous severe slurs and
+ * hate speech, resilient to case changes, separator insertion, repeated
+ * characters, and common leetspeak/homoglyph substitutions.
+ * Checked on public submission writes (handle, optional binding, client_meta)
+ * so abusive strings are rejected before storage or transparency logging.
  */
-const BLOCKED_HANDLE_SUBSTRINGS: readonly string[] = [
-  "nigg",
-  "faggot",
-  "fagg",
-  "kike",
-  "chink",
-  "wetback",
-  "raghead",
-  "beaner",
-  "tranny",
-  "retard",
+const AUTO_ANON_HANDLE_REGEX = /^anon_[0-9a-f]{8}$/;
+const PURE_HEX_DIGEST_REGEX = /^[0-9a-f]{32,256}$/i;
+
+const CORE_SLUR_PATTERNS: readonly RegExp[] = [
+  // Anti-Black
+  /n+(?:i+|l)(?:g|[69]){2,}/,
+  /n+(?:i+|l)g+a+(?:s|z|h|$)/,
+  /n+g{2,}[ea]*r+/,
+  /(?<!monte)n+e+g+r+o+/,
+  /j+i+g+a+b+o{2,}/,
+  /p+o+r+c+h+m+o+n+k+e+y/,
+  /p+i+c+k+a+n+i+n+n+y/,
+  /g+o+l+l+i+w+o+g/,
+  /k+a+f{2,}[ie]+r+/,
+  /s+a+n+d+n+(?:i+|l)g+/,
+  // Anti-LGBTQ+
+  /f+a+(?:g|[69]){2,}/,
+  /f+a+g+(?:o+t|i+t|e+t)/,
+  /(?<!pol)(?<!pa)t+r+o{2,}n+s?/,
+  /t+r+a+n{2,}(?:y|i+e+s?)/,
+  // Anti-Semitic / Nazi / white supremacist
+  /h+i+t+l+e+r+/,
+  /s+i+e+g+h+e+i+l+/,
+  /h+e+i+l+h+i+t+l+e+r/,
+  /w+h+i+t+e+p+o+w+e+r/,
+  /g+a+s+t+h+e+j+e+w/,
+  // Anti-Asian / Hispanic / Arab / South Asian / Indigenous
+  /c+h+(?:i+|l)n+k+/,
+  /w+e+t+b+a+c+k+/,
+  /b+e+a+n+e+r+s?(?:$|[^a-z])/,
+  /r+a+g+h+e+a+d+/,
+  /t+o+w+e+l+h+e+a+d+/,
+  /c+a+m+e+l+j+o+c+k+e+y/,
+  /z+i+p+p+e+r+h+e+a+d+/,
+  /c+h+i+n+a+m+[ae]+n/,
+  /p+a+j+e{2,}t+/,
+  /r+e+d+s+k+i+n+/,
+  // Ableist
+  /r+e+t+a+r+d+/,
 ];
 
-export function isBlockedHandle(handle: string): boolean {
-  const folded = handle
+const SHORT_SLUR_PATTERNS: readonly RegExp[] = [
+  /f+a+g+(?:s|z|$)/,
+  /k+(?:[iy]+|l)k+e+s?/,
+  /(?<!ashke)(?<!phe)n+a+z+i+/,
+  /g+o{2,}k+s?(?:$|[^a-z])/,
+  /(?<!van)d+y+k+e+s?(?:$|[^a-z])/,
+  /(?<!s)c+u+n+t+/,
+  /d+a+r+k+i+e+s?(?:$|[^a-z])/,
+];
+
+const TOKEN_SLUR_PATTERNS: readonly RegExp[] = [
+  /^f+a+g+s?$/,
+  /^c+o{2,}n+s?$/,
+  /^s+p+i+c+k?s?$/,
+  /^p+a+k+i+s?$/,
+  /^w+o+p+s?$/,
+  /^h+e+e+b+s?$/,
+  /^y+i+d+s?$/,
+];
+
+// Checked on high-entropy base64url bindings (>=32 chars with random mixed case)
+// so cryptographic digests do not trigger accidental 4-char leetspeak collisions.
+const STRICT_LONG_SLUR_PATTERNS: readonly RegExp[] = [
+  /n+i+g{2,}(?:e+r|a+)/,
+  /(?<!monte)n+e+g+r+o+/,
+  /j+i+g+a+b+o{2,}/,
+  /p+o+r+c+h+m+o+n+k+e+y/,
+  /p+i+c+k+a+n+i+n+n+y/,
+  /g+o+l+l+i+w+o+g/,
+  /k+a+f{2,}[ie]+r+/,
+  /s+a+n+d+n+i+g+/,
+  /f+a+g{2,}[oie]t/,
+  /(?<!pol)(?<!pa)t+r+o{2,}n+s?/,
+  /t+r+a+n{2,}(?:y|i+e+s?)/,
+  /h+i+t+l+e+r+/,
+  /s+i+e+g+h+e+i+l+/,
+  /h+e+i+l+h+i+t+l+e+r/,
+  /w+h+i+t+e+p+o+w+e+r/,
+  /g+a+s+t+h+e+j+e+w/,
+  /c+h+i+n+k+/,
+  /w+e+t+b+a+c+k+/,
+  /r+a+g+h+e+a+d+/,
+  /t+o+w+e+l+h+e+a+d+/,
+  /c+a+m+e+l+j+o+c+k+e+y/,
+  /z+i+p+p+e+r+h+e+a+d+/,
+  /c+h+i+n+a+m+[ae]+n/,
+  /p+a+j+e{2,}t+/,
+  /r+e+d+s+k+i+n+/,
+  /r+e+t+a+r+d+/,
+];
+
+function foldModerationChars(input: string): string {
+  return input
     .toLowerCase()
-    .replace(/_/g, "")
     .replace(/0/g, "o")
-    .replace(/1/g, "i")
+    .replace(/[1!]/g, "i")
     .replace(/3/g, "e")
-    .replace(/4/g, "a")
-    .replace(/5/g, "s")
-    .replace(/7/g, "t");
-  return BLOCKED_HANDLE_SUBSTRINGS.some((stem) => folded.includes(stem));
+    .replace(/[4@]/g, "a")
+    .replace(/[5$]/g, "s")
+    .replace(/7/g, "t")
+    .replace(/8/g, "b");
+}
+
+function looksLikeRandomBase64Commitment(raw: string): boolean {
+  if (raw.length < 32) return false;
+  let hasUpper = false;
+  let hasLower = false;
+  let hasDigit = false;
+  let prevCase: number | null = null;
+  let letterCount = 0;
+  let caseFlips = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code >= 65 && code <= 90) {
+      hasUpper = true;
+      letterCount++;
+      if (prevCase !== null && prevCase !== 1) caseFlips++;
+      prevCase = 1;
+    } else if (code >= 97 && code <= 122) {
+      hasLower = true;
+      letterCount++;
+      if (prevCase !== null && prevCase !== 0) caseFlips++;
+      prevCase = 0;
+    } else if (code >= 48 && code <= 57) {
+      hasDigit = true;
+    }
+  }
+  if (!hasUpper || !hasLower || !hasDigit || letterCount < 20) return false;
+  return caseFlips / (letterCount - 1) >= 0.3;
+}
+
+function hasBlockedSlur(raw: string, kind: "handle" | "binding" | "client_meta"): boolean {
+  if (!raw) return false;
+  if (kind === "handle" && AUTO_ANON_HANDLE_REGEX.test(raw)) return false;
+  if (kind === "binding" && PURE_HEX_DIGEST_REGEX.test(raw)) return false;
+
+  if (kind === "binding" && looksLikeRandomBase64Commitment(raw)) {
+    const alphaCompact = raw.toLowerCase().replace(/[_-]+/g, "");
+    return STRICT_LONG_SLUR_PATTERNS.some((rx) => rx.test(alphaCompact));
+  }
+
+  const rawTokens = raw.split(/[_\-.\s/,;:()]+/).filter(Boolean);
+  for (const tok of rawTokens) {
+    const lowerTok = tok.toLowerCase();
+    if (lowerTok === "1488" || lowerTok === "kkk") return true;
+    const foldedTok = foldModerationChars(tok);
+    if (TOKEN_SLUR_PATTERNS.some((rx) => rx.test(foldedTok))) return true;
+  }
+
+  const compact = foldModerationChars(raw).replace(/[_\-.\s/,;:()]+/g, "");
+  return (
+    CORE_SLUR_PATTERNS.some((rx) => rx.test(compact)) ||
+    SHORT_SLUR_PATTERNS.some((rx) => rx.test(compact))
+  );
+}
+
+export function isBlockedHandle(handle: string): boolean {
+  return hasBlockedSlur(handle, "handle");
+}
+
+export function isBlockedBinding(binding: string): boolean {
+  return hasBlockedSlur(binding, "binding");
+}
+
+export function isBlockedClientMeta(clientMeta: string): boolean {
+  return hasBlockedSlur(clientMeta, "client_meta");
 }
 
 export function validateHandle(handle: string): boolean {
