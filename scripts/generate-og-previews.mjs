@@ -604,7 +604,7 @@ async function capturePreviews(baseUrl) {
     const targets = [
       { route: "/?theme=light", track: "prime", outPath: PRIME_PNG },
       { route: "/pairings?theme=light", track: "pairing", outPath: PAIRING_PNG },
-      { route: "/subexponential?theme=light", track: "subexponential", outPath: SUBEXP_PNG },
+      { route: "/subexponential?theme=light&og=1", track: "subexponential", outPath: SUBEXP_PNG },
     ];
 
     for (const target of targets) {

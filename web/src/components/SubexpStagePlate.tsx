@@ -19,6 +19,7 @@ interface SubexpStagePlateProps {
   caption: string;
   ariaLabel: string;
   initialProgress?: number;
+  resetNonce?: number;
   onProgressChange?: (p: number) => void;
   secretD?: number;
   onSecretDChange?: (d: number) => void;
@@ -50,7 +51,8 @@ export function SubexpStagePlate({
   numeral,
   caption,
   ariaLabel,
-  initialProgress = 0.85,
+  initialProgress = 0,
+  resetNonce = 0,
   onProgressChange,
   secretD = TOY_SECRET_D,
   onSecretDChange,
@@ -58,7 +60,6 @@ export function SubexpStagePlate({
   onPinnedHChange,
 }: SubexpStagePlateProps) {
   const [progress, setProgress] = useState<number>(initialProgress);
-  const [atRestingThumb, setAtRestingThumb] = useState<boolean>(true);
   const [playing, setPlaying] = useState<boolean>(false);
   const [themeRev, setThemeRev] = useState<number>(0);
   const [canvasW, setCanvasW] = useState<number>(520);
@@ -83,7 +84,25 @@ export function SubexpStagePlate({
     lastY: number;
   }>({ active: false, mode: "orbit", lastX: 0, lastY: 0 });
   const startTimeRef = useRef<number>(0);
-  const startProgRef = useRef<number>(0);
+  const startProgRef = useRef<number>(initialProgress);
+  const progressRef = useRef<number>(initialProgress);
+  const prevResetNonceRef = useRef<number>(resetNonce);
+
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+
+  useEffect(() => {
+    if (resetNonce === prevResetNonceRef.current) return;
+    prevResetNonceRef.current = resetNonce;
+    setPlaying(false);
+    setUnlockGramTest(false);
+    setOrbit({ yaw: 0, pitch: 0 });
+    setAstrolabeOffset(0);
+    startProgRef.current = 0;
+    progressRef.current = 0;
+    setProgress(0);
+  }, [resetNonce]);
 
   useEffect(() => subscribeThemeChange(() => setThemeRev((n) => n + 1)), []);
 
@@ -109,13 +128,13 @@ export function SubexpStagePlate({
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       setProgress(1);
-      setAtRestingThumb(false);
       setPlaying(false);
       return;
     }
 
     startTimeRef.current = performance.now();
-    startProgRef.current = Math.max(0, progress >= 0.99 ? 0 : progress);
+    const cur = progressRef.current;
+    startProgRef.current = Math.max(0, cur >= 0.95 ? 0 : cur);
     const dur = DURATION_MS[kind];
     let rafId = 0;
 
@@ -123,10 +142,12 @@ export function SubexpStagePlate({
       const elapsed = Math.max(0, now - startTimeRef.current);
       const p = Math.max(0, startProgRef.current + elapsed / dur);
       if (p >= 1) {
+        progressRef.current = 1;
         setProgress(1);
         setPlaying(false);
         return;
       }
+      progressRef.current = p;
       setProgress(p);
       rafId = window.requestAnimationFrame(tick);
     };
@@ -194,31 +215,36 @@ export function SubexpStagePlate({
     }
     setPinnedH(null);
     setUnlockGramTest(false);
-    // First click from the resting thumbnail (or after completion) plays cleanly from 0 -> 1
-    if (atRestingThumb || progress >= 0.98) {
+    // Rewind cleanly to 0 if at or near completion so Play always runs the full stage
+    if (progressRef.current >= 0.95) {
+      progressRef.current = 0;
+      startProgRef.current = 0;
       setProgress(0);
-      setAtRestingThumb(false);
+    } else {
+      startProgRef.current = progressRef.current;
     }
     setPlaying(true);
   };
 
   const handleStep = () => {
     setPlaying(false);
-    setAtRestingThumb(false);
     setPinnedH(null);
     setUnlockGramTest(false);
     const stops = STEP_STOPS[kind];
-    const next = stops.find((s) => s > progress + 0.03);
-    setProgress(next ?? stops[0]);
+    const next = stops.find((s) => s > progressRef.current + 0.03);
+    const target = next ?? stops[0];
+    progressRef.current = target;
+    setProgress(target);
   };
 
   const handleReset = () => {
     setPlaying(false);
-    setAtRestingThumb(false);
     setPinnedH(null);
     setUnlockGramTest(false);
     setOrbit({ yaw: 0, pitch: 0 });
     setAstrolabeOffset(0);
+    progressRef.current = 0;
+    startProgRef.current = 0;
     setProgress(0);
   };
 
@@ -231,7 +257,6 @@ export function SubexpStagePlate({
       for (const pin of hitRef.current.spectrumPins) {
         if (x >= pin.x && x <= pin.x + pin.w && y >= pin.y && y <= pin.y + pin.hPx) {
           setPlaying(false);
-          setAtRestingThumb(false);
           setPinnedH(pin.h);
           dragRef.current = { active: true, mode: "orbit", lastX: e.clientX, lastY: e.clientY };
           return;
@@ -366,10 +391,11 @@ export function SubexpStagePlate({
           value={Math.round(progress * 100)}
           onChange={(e) => {
             setPlaying(false);
-            setAtRestingThumb(false);
             setPinnedH(null);
             setUnlockGramTest(false);
-            setProgress(Number(e.target.value) / 100);
+            const next = Number(e.target.value) / 100;
+            progressRef.current = next;
+            setProgress(next);
           }}
           className="archival-range flex-1 min-w-[140px]"
         />
@@ -408,7 +434,6 @@ export function SubexpStagePlate({
                   type="button"
                   onClick={() => {
                     setPlaying(false);
-                    setAtRestingThumb(false);
                     setPinnedH(hv);
                   }}
                   aria-label={`Select harmonic h = ${hv}`}

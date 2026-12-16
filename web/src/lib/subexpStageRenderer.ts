@@ -1904,7 +1904,7 @@ function renderStageCollapse(
 
   // Fade choking tree gently to ghost ink once Gram astrolabe locks
   const treeAlpha = 1 - lockT * 0.65;
-  const lvl1 = clamp01(treeT / 0.35);
+  const lvl1 = Math.max(0.28, clamp01(treeT / 0.35));
   const lvl2 = clamp01((treeT - 0.25) / 0.38);
   const lvl3 = clamp01((treeT - 0.52) / 0.45);
 
@@ -2195,7 +2195,7 @@ function renderStageCollapse(
   for (let i = 0; i < rungCount; i++) {
     const frac = i / (rungCount - 1);
     const ry = shaftTop + frac * shaftH;
-    const reached = diveT >= frac - 0.05;
+    const reached = i === 0 || diveT >= frac - 0.05;
 
     ctx.beginPath();
     ctx.arc(shaftX, ry, i === 3 ? 4.4 : 3.2, 0, Math.PI * 2);

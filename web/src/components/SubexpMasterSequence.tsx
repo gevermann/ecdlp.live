@@ -24,6 +24,7 @@ interface MasterSequenceProps {
   onSecretDChange?: (d: number) => void;
   pinnedH?: number | null;
   onPinnedHChange?: (h: number | null) => void;
+  onMasterRunOrReset?: () => void;
 }
 
 const STAGES: readonly {
@@ -88,11 +89,9 @@ export function SubexpMasterSequence({
   onSecretDChange,
   pinnedH: controlledPinnedH,
   onPinnedHChange,
+  onMasterRunOrReset,
 }: MasterSequenceProps) {
-  // Mount at Stage I mid-balance resting frame so the canvas looks alive immediately,
-  // while first-click Play cleanly rewinds to 0.00 to play the entire 4-stage walkthrough!
-  const [globalProgress, setGlobalProgress] = useState<number>(0.15);
-  const [atRestingThumb, setAtRestingThumb] = useState<boolean>(true);
+  const [globalProgress, setGlobalProgress] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [themeRev, setThemeRev] = useState<number>(0);
   const [canvasW, setCanvasW] = useState<number>(860);
@@ -119,6 +118,11 @@ export function SubexpMasterSequence({
   }>({ active: false, mode: "orbit", lastX: 0, lastY: 0, moved: false });
   const startTimeRef = useRef<number>(0);
   const startProgRef = useRef<number>(0);
+  const globalProgRef = useRef<number>(0);
+
+  useEffect(() => {
+    globalProgRef.current = globalProgress;
+  }, [globalProgress]);
 
   useEffect(() => subscribeThemeChange(() => setThemeRev((n) => n + 1)), []);
 
@@ -146,30 +150,35 @@ export function SubexpMasterSequence({
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
+      globalProgRef.current = 1;
       setGlobalProgress(1);
-      setAtRestingThumb(false);
       setPlaying(false);
+      onMasterRunOrReset?.();
       return;
     }
 
     startTimeRef.current = performance.now();
-    startProgRef.current = Math.max(0, globalProgress >= 0.995 ? 0 : globalProgress);
+    const cur = globalProgRef.current;
+    startProgRef.current = Math.max(0, cur >= 0.99 ? 0 : cur);
     let rafId = 0;
 
     const tick = (now: number) => {
       const elapsed = Math.max(0, now - startTimeRef.current);
       const p = Math.max(0, startProgRef.current + elapsed / TOTAL_DURATION_MS);
       if (p >= 1) {
+        globalProgRef.current = 1;
         setGlobalProgress(1);
         setPlaying(false);
+        onMasterRunOrReset?.();
         return;
       }
+      globalProgRef.current = p;
       setGlobalProgress(p);
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [playing]);
+  }, [playing, onMasterRunOrReset]);
 
   const compact = canvasW < 460;
   const cssH = compact ? 440 : 384;
@@ -230,35 +239,45 @@ export function SubexpMasterSequence({
       return;
     }
     setPinnedH(null);
-    if (atRestingThumb || globalProgress >= 0.99) {
+    setUnlockGramTest(false);
+    if (globalProgRef.current >= 0.98) {
+      globalProgRef.current = 0;
+      startProgRef.current = 0;
       setGlobalProgress(0);
-      setAtRestingThumb(false);
+    } else {
+      startProgRef.current = globalProgRef.current;
     }
+    onMasterRunOrReset?.();
     setPlaying(true);
   };
 
   const handleStep = () => {
     setPlaying(false);
-    setAtRestingThumb(false);
     setPinnedH(null);
-    const next = MASTER_STEP_STOPS.find((s) => s > globalProgress + 0.012);
-    setGlobalProgress(next ?? MASTER_STEP_STOPS[0]);
+    const next = MASTER_STEP_STOPS.find((s) => s > globalProgRef.current + 0.012);
+    const target = next ?? MASTER_STEP_STOPS[0];
+    globalProgRef.current = target;
+    setGlobalProgress(target);
   };
 
   const handleReset = () => {
     setPlaying(false);
-    setAtRestingThumb(false);
     setPinnedH(null);
+    setUnlockGramTest(false);
     setOrbit({ yaw: 0, pitch: 0 });
     setAstrolabeOffset(0);
+    globalProgRef.current = 0;
+    startProgRef.current = 0;
     setGlobalProgress(0);
+    onMasterRunOrReset?.();
   };
 
   const jumpToStage = (idx: number) => {
     setPlaying(false);
-    setAtRestingThumb(false);
     setPinnedH(null);
-    setGlobalProgress(idx * 0.25 + 0.03);
+    const target = idx * 0.25;
+    globalProgRef.current = target;
+    setGlobalProgress(target);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -271,7 +290,6 @@ export function SubexpMasterSequence({
       for (const pin of hitRef.current.spectrumPins) {
         if (x >= pin.x && x <= pin.x + pin.w && y >= pin.y && y <= pin.y + pin.hPx) {
           setPlaying(false);
-          setAtRestingThumb(false);
           setPinnedH(pin.h);
           dragRef.current = { active: true, mode: "orbit", lastX: e.clientX, lastY: e.clientY, moved: false };
           return;
@@ -466,7 +484,6 @@ export function SubexpMasterSequence({
                   type="button"
                   onClick={() => {
                     setPlaying(false);
-                    setAtRestingThumb(false);
                     setPinnedH(hv);
                   }}
                   aria-label={`Select harmonic h = ${hv}`}
@@ -534,10 +551,11 @@ export function SubexpMasterSequence({
           value={Math.round(globalProgress * 100)}
           onChange={(e) => {
             setPlaying(false);
-            setAtRestingThumb(false);
             setPinnedH(null);
             setUnlockGramTest(false);
-            setGlobalProgress(Number(e.target.value) / 100);
+            const next = Number(e.target.value) / 100;
+            globalProgRef.current = next;
+            setGlobalProgress(next);
           }}
           className="archival-range flex-1"
         />
