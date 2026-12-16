@@ -4,7 +4,7 @@
  * four individually playable, directly manipulable deep-dive specimen plates.
  *
  * Strictly honors ecdlp.live's archival monograph palette (Day rag-paper / Night charcoal-folio),
- * locked 11px/12px IBM Plex Mono + Newsreader engraving typography, and 0-overlap responsive layout.
+ * locked 11px/12px Archivo + Newsreader + IBM Plex Mono engraving typography, and 0-overlap responsive layout.
  */
 import type { CanvasThemePalette } from "@/lib/solarTheme";
 import {
@@ -139,6 +139,10 @@ function project3D(
   };
 }
 
+function sans(sz: number, weight = "400"): string {
+  return `${weight} ${sz}px "Archivo", sans-serif`;
+}
+
 function mono(sz: number, weight = "400"): string {
   return `${weight} ${sz}px "IBM Plex Mono", monospace`;
 }
@@ -268,7 +272,7 @@ function renderStageHalve(
       };
 
   // Top Header
-  ctx.font = mono(11, "600");
+  ctx.font = sans(12, "600");
   ctx.fillStyle = revealT > 0.4 ? pal.moss : pal.inkPrimary;
   ctx.textAlign = "left";
   const headerMsg =
@@ -347,8 +351,8 @@ function renderStageHalve(
     const pb = projCorners[b];
     const avgDepth = 0.5 * (pa.depth + pb.depth);
     ctx.strokeStyle = pal.axisHairline;
-    ctx.lineWidth = avgDepth < 0 ? 1.1 : 0.75;
-    ctx.globalAlpha = avgDepth < 0 ? 0.65 : 0.28;
+    ctx.lineWidth = avgDepth < 0 ? 1.2 : 0.8;
+    ctx.globalAlpha = avgDepth < 0 ? 0.85 : 0.42;
     ctx.setLineDash(avgDepth > 0.25 ? [3, 3] : []);
     ctx.beginPath();
     ctx.moveTo(pa.x, pa.y);
@@ -426,9 +430,41 @@ function renderStageHalve(
     ctx.restore();
   }
 
+  // Synchronized 3D sweep ribbon connecting all lattice cells in the currently weighed half [a, b)
+  if (progress >= 0.3 && progress < 0.9) {
+    const testedNodes = projCells.filter(
+      ({ cell }) => cell.d >= curStep.testedHalf[0] && cell.d < curStep.testedHalf[1]
+    );
+    const sweepCol = verdictReady && curStep.count === 1 ? pal.moss : pal.oxblood;
+    if (testedNodes.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = sweepCol;
+      ctx.lineWidth = 1.65;
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath();
+      testedNodes.forEach(({ proj }, idx) => {
+        if (idx === 0) ctx.moveTo(proj.x, proj.y);
+        else ctx.lineTo(proj.x, proj.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Draw translucent halo rings around every cell currently being summed by the interval oracle
+    ctx.save();
+    ctx.strokeStyle = sweepCol;
+    ctx.lineWidth = 1.15;
+    ctx.globalAlpha = 0.55;
+    testedNodes.forEach(({ proj }) => {
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, 7.2 * proj.scale, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
   // Depth-sorted rendering of the 19 lattice nodes (far to near)
   const sortedNodes = [...projCells].sort((a, b) => b.proj.depth - a.proj.depth);
-  sortedNodes.forEach(({ cell, vec, proj }) => {
+  sortedNodes.forEach(({ cell, proj }) => {
     const inLive = cell.d >= liveRange[0] && cell.d < liveRange[1];
     const inTested =
       progress >= 0.3 &&
@@ -457,10 +493,10 @@ function renderStageHalve(
       isSecret && revealT > 0.3
         ? 5.2
         : inTested
-          ? 4.0 * proj.scale
+          ? 4.3 * proj.scale
           : inLive
-            ? 3.2 * proj.scale
-            : 2.0 * proj.scale;
+            ? 3.3 * proj.scale
+            : 2.1 * proj.scale;
     const fill =
       isSecret && revealT > 0.3
         ? pal.moss
@@ -473,18 +509,44 @@ function renderStageHalve(
             : pal.subtlePoint;
 
     ctx.save();
-    ctx.globalAlpha = inLive || inTested ? 0.92 : 0.24;
-    ctx.beginPath();
-    ctx.arc(proj.x, proj.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (inTested || (isSecret && revealT > 0.3)) {
-      ctx.strokeStyle = pal.paperBg;
-      ctx.lineWidth = 1.2;
+    if (!inLive && !inTested) {
+      // Eliminated cells render as faint hollow rings so pruned halves are visually distinct
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.subtlePoint;
+      ctx.lineWidth = 1.0;
       ctx.stroke();
+    } else {
+      ctx.globalAlpha = 0.95;
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (inTested || (isSecret && revealT > 0.3)) {
+        ctx.strokeStyle = pal.paperBg;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
     }
     ctx.restore();
   });
+
+  // Compact synchronized subset callout linking the highlighted 3D cube points to the weighed interval
+  if (progress >= 0.3 && progress < 0.9) {
+    const testedCount = curStep.testedHalf[1] - curStep.testedHalf[0];
+    const sweepCol = verdictReady && curStep.count === 1 ? pal.moss : pal.oxblood;
+    ctx.save();
+    ctx.font = sans(11, "500");
+    ctx.fillStyle = sweepCol;
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `Highlighted: [${curStep.testedHalf[0]}, ${curStep.testedHalf[1]}) (${testedCount} ${testedCount === 1 ? "pt" : "pts"})`,
+      cubeCx,
+      leftBox.y + 13
+    );
+    ctx.restore();
+  }
 
   // Clean 3D axis labels (kept tight to corners so zero overlap with bottom caption)
   const axX = project3D({ x: 1.16, y: -1, z: -1 }, yaw, pitch, cubeCx, cubeCy, cubeScale);
@@ -515,7 +577,7 @@ function renderStageHalve(
   const fulcrumY = balTopY + balH * 0.56;
   const beamHalf = Math.min(82, rightBox.w * 0.34);
 
-  ctx.font = mono(11);
+  ctx.font = sans(11, "500");
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
   ctx.fillText(
@@ -717,7 +779,7 @@ function renderStageHalve(
   });
 
   // Footer caption
-  ctx.font = mono(11);
+  ctx.font = sans(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "left";
   ctx.fillText(
@@ -750,7 +812,7 @@ function renderStagePinch(
   const bodyH = bodyBottom - bodyTop;
 
   // Header
-  ctx.font = mono(11, "600");
+  ctx.font = sans(12, "600");
   ctx.fillStyle = returnT > 0.5 ? pal.moss : pinched ? pal.oxblood : pal.inkPrimary;
   ctx.textAlign = "left";
   const hdr =
@@ -948,7 +1010,7 @@ function renderStagePinch(
     ctx.lineWidth = 1.4;
     ctx.stroke();
     if (pinched) {
-      ctx.font = mono(11, "600");
+      ctx.font = sans(11, "600");
       ctx.fillStyle = pal.oxblood;
       ctx.textAlign = "left";
       ctx.fillText("node", node3D.x + 8, node3D.y + 4);
@@ -1082,7 +1144,7 @@ function renderStagePinch(
     ctx.stroke();
     ctx.restore();
   } else {
-    // Node crosshairs (±sqrt(3)) + single brass sighting ray pivoted at node (1, 0)!
+    // Node crosshairs (±sqrt(3)) + genuine nodal slope rays from crossing node (1, 0) through T and 2T!
     const nx = mapX(1);
     const ny = mapY(0);
     const s3 = Math.sqrt(3);
@@ -1098,16 +1160,35 @@ function renderStagePinch(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Smooth continuous node-pivot ray along the nodal upper branch (zero abrupt branch snap)
-    const rayX = xT + easeInOut(clockT) * (0.94 - xT);
-    const rayY = Math.sqrt(Math.max(0, rhs(rayX, 0)));
-    ctx.strokeStyle = pal.ochre;
-    ctx.lineWidth = 1.65;
+    // Slope ray from node (1, 0) through T (moss) -> shows why slope t parameterizes the loop
+    const ray1Frac = clamp01(clockT / 0.35 + 0.35);
+    const tx = mapX(xT);
+    const ty = mapY(yT);
+    ctx.strokeStyle = pal.moss;
+    ctx.lineWidth = 1.45;
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
     ctx.moveTo(nx, ny);
-    ctx.lineTo(mapX(rayX), mapY(rayY));
+    ctx.lineTo(nx + (tx - nx) * ray1Frac, ny + (ty - ny) * ray1Frac);
     ctx.stroke();
 
+    // Slope ray from node (1, 0) through 2T (oxblood) -> doubling turns into multiplicative parameter u^2
+    if (Math.abs(y2T) < yMax - 0.15) {
+      const ray2Frac = clamp01((clockT - 0.18) / 0.35);
+      if (ray2Frac > 0.05) {
+        const tx2 = mapX(x2T);
+        const ty2 = mapY(y2T);
+        ctx.strokeStyle = pal.oxblood;
+        ctx.lineWidth = 1.45;
+        ctx.globalAlpha = 0.85 * ray2Frac;
+        ctx.beginPath();
+        ctx.moveTo(nx, ny);
+        ctx.lineTo(nx + (tx2 - nx) * ray2Frac, ny + (ty2 - ny) * ray2Frac);
+        ctx.stroke();
+      }
+    }
+
+    ctx.globalAlpha = 1;
     ctx.beginPath();
     ctx.arc(nx, ny, 4.2, 0, Math.PI * 2);
     ctx.fillStyle = pal.oxblood;
@@ -1150,7 +1231,7 @@ function renderStagePinch(
   // ---------------------------------------------------------------------------
   const dCx = dialRect.x + dialRect.w * 0.5;
   const dCy = dialRect.y + dialRect.h * 0.46;
-  const dRad = Math.min(dialRect.w * 0.34, dialRect.h * 0.34, 62);
+  const dRad = Math.min(dialRect.w * (compact ? 0.27 : 0.32), dialRect.h * 0.34, 60);
 
   ctx.save();
   ctx.globalAlpha = 0.35 + 0.65 * pinchT;
@@ -1189,11 +1270,11 @@ function renderStagePinch(
   ctx.fillStyle = pal.inkFaint;
   ctx.fillText("×8", dCx, dCy + 4);
 
-  // Three identical 135° (-6/16) concentric rim arcs with directional arrowheads!
+  // Three identical 135° (-6/16) concentric rim arcs explicitly labeled T->8, 2T->13, 3T->2!
   const arcSteps = [
-    { startIdx: 0, targetU: NODAL_TEACHING_EXAMPLES[0].u, rOff: 0, col: pal.moss, lbl: "8" },
-    { startIdx: 10, targetU: NODAL_TEACHING_EXAMPLES[1].u, rOff: -6, col: pal.oxblood, lbl: "13" },
-    { startIdx: 4, targetU: NODAL_TEACHING_EXAMPLES[2].u, rOff: -12, col: pal.ochre, lbl: "2" },
+    { startIdx: 0, targetU: NODAL_TEACHING_EXAMPLES[0].u, rOff: 0, col: pal.moss, lbl: compact ? "T:8" : "T→8" },
+    { startIdx: 10, targetU: NODAL_TEACHING_EXAMPLES[1].u, rOff: -6, col: pal.oxblood, lbl: compact ? "2T:13" : "2T→13" },
+    { startIdx: 4, targetU: NODAL_TEACHING_EXAMPLES[2].u, rOff: -12, col: pal.ochre, lbl: compact ? "3T:2" : "3T→2" },
   ];
   const stepAngle = -(6 / 16) * Math.PI * 2;
 
@@ -1220,11 +1301,14 @@ function renderStagePinch(
     if (frac > 0.8) {
       const targetIdx = idxOf(step.targetU);
       const ta = angOf(targetIdx);
-      const lx = dCx + Math.cos(ta) * (dRad + 12);
-      const ly = dCy + Math.sin(ta) * (dRad + 12) + 4;
+      const cosA = Math.cos(ta);
+      const sinA = Math.sin(ta);
+      const padR = compact ? 7 : 10;
+      const lx = dCx + cosA * (dRad + padR);
+      const ly = dCy + sinA * (dRad + 11) + 4;
       ctx.font = mono(11, "600");
       ctx.fillStyle = step.col;
-      ctx.textAlign = "center";
+      ctx.textAlign = cosA > 0.25 ? "left" : cosA < -0.25 ? "right" : "center";
       ctx.fillText(step.lbl, lx, ly);
     }
   });
@@ -1300,7 +1384,7 @@ function renderStagePinch(
     railY - 8
   );
 
-  ctx.font = mono(11);
+  ctx.font = sans(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
   ctx.fillText(
@@ -1335,7 +1419,7 @@ function renderStageArrows(
   // Header
   const imSign = phasor.totalIm >= 0 ? "+" : "-";
   const complexStr = `${phasor.totalRe.toFixed(2)} ${imSign} ${Math.abs(phasor.totalIm).toFixed(2)}i`;
-  ctx.font = mono(11, "600");
+  ctx.font = sans(12, "600");
   ctx.fillStyle = locked7 ? pal.moss : pal.inkPrimary;
   ctx.textAlign = "left";
   ctx.fillText(
@@ -1497,9 +1581,18 @@ function renderStageArrows(
     ctx.lineTo(tip.x, tip.y);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(tip.x, tip.y, t.z === 0 ? 3.8 : 2.6, 0, Math.PI * 2);
+    ctx.arc(tip.x, tip.y, t.z === 0 ? 4.0 : 2.6, 0, Math.PI * 2);
     ctx.fillStyle = col;
     ctx.fill();
+    if (t.z === 0) {
+      // Ring the center z = 0 peak needle so the viewer can match it directly into the tip-to-tail chain
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, 7.0, 0, Math.PI * 2);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.65;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1513,7 +1606,7 @@ function renderStageArrows(
   );
 
   // ---------------------------------------------------------------------------
-  // PANE B: TIP-TO-TAIL COMPLEX SUM (ENLARGED, LABELED Re/Im, NO CONFUSING GHOST LOOP)
+  // PANE B: TIP-TO-TAIL COMPLEX SUM WITH LABELED CONTRAST (NOISE COIL vs PEAK)
   // ---------------------------------------------------------------------------
   const sCx = springRect.x + springRect.w * 0.28;
   const sCy = springRect.y + springRect.h * 0.5;
@@ -1537,6 +1630,60 @@ function renderStageArrows(
   ctx.textAlign = "left";
   ctx.fillText("Im", sCx + 5, springRect.y + 20);
 
+  // Explicit labeled contrast:
+  // - At aligned h = 7, draw the exact computed h = 6 cancelling spiral as a faint labeled reference
+  // - At off-peak h != 7, mark the h = 7 aligned peak reach along +Re so cancellation is immediately obvious
+  if (locked7) {
+    const noisePh = computeContinuousNodalPhasor(3, 0, 6, 2.4);
+    ctx.save();
+    ctx.strokeStyle = pal.ochre;
+    ctx.lineWidth = 1.25;
+    ctx.globalAlpha = 0.52;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(sCx, sCy);
+    for (const nt of noisePh.terms) {
+      ctx.lineTo(sCx + nt.cumRe * sc, sCy - nt.cumIm * sc);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const nEndX = sCx + noisePh.totalRe * sc;
+    const nEndY = sCy - noisePh.totalIm * sc;
+    ctx.beginPath();
+    ctx.arc(nEndX, nEndY, 3.0, 0, Math.PI * 2);
+    ctx.fillStyle = pal.ochre;
+    ctx.fill();
+    ctx.font = sans(11);
+    ctx.fillStyle = pal.ochre;
+    ctx.globalAlpha = 0.92;
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `h = 6 coil (${noisePh.totalMag.toFixed(2)})`,
+      sCx + 6,
+      Math.max(springRect.y + 34, sCy - 38)
+    );
+    ctx.restore();
+  } else {
+    const peakReachX = sCx + 2.4 * sc;
+    const peakLabelAbove = phasor.totalIm < 0;
+    ctx.save();
+    ctx.strokeStyle = pal.moss;
+    ctx.lineWidth = 1.1;
+    ctx.globalAlpha = 0.45;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(peakReachX, sCy - 10);
+    ctx.lineTo(peakReachX, sCy + 10);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = sans(11);
+    ctx.fillStyle = pal.moss;
+    ctx.globalAlpha = 0.85;
+    ctx.textAlign = "right";
+    ctx.fillText("h = 7 peak", peakReachX, peakLabelAbove ? sCy - 18 : sCy + 22);
+    ctx.restore();
+  }
+
   // Articulated tip-to-tail complex vector chain with arrowheads on principal terms
   let prevRe = 0;
   let prevIm = 0;
@@ -1552,6 +1699,17 @@ function renderStageArrows(
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
+    if (t.z === 0) {
+      // Match the center z = 0 needle ring on the 3D helix to its exact segment midpoint
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc((x1 + x2) * 0.5, (y1 + y2) * 0.5, 4.6, 0, Math.PI * 2);
+      ctx.strokeStyle = segCol;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.7;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (Math.abs(t.z) <= 1 && Math.hypot(x2 - x1, y2 - y1) > 12) {
       drawArrowhead(ctx, x1, y1, x2, y2, 5.5, segCol);
     } else {
@@ -1634,7 +1792,7 @@ function renderStageArrows(
     });
   });
 
-  ctx.font = mono(11);
+  ctx.font = sans(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "left";
   ctx.fillText(
@@ -1677,7 +1835,7 @@ function renderStageCollapse(
   // Header (honest computed parent sum, never hardcoded [13]G = Q)
   const pImSign = LIVE_8CHILD_GRAM.parentIm >= 0 ? "+" : "-";
   const parentStr = `${LIVE_8CHILD_GRAM.parentRe.toFixed(2)} ${pImSign} ${Math.abs(LIVE_8CHILD_GRAM.parentIm).toFixed(2)}i`;
-  ctx.font = mono(11, "600");
+  ctx.font = sans(12, "600");
   ctx.fillStyle = lockT > 0.5 ? pal.moss : pal.inkPrimary;
   ctx.textAlign = "left";
   const hdr = opts.unlockGramTest
@@ -1799,6 +1957,46 @@ function renderStageCollapse(
     ctx.stroke();
   }
 
+  // Single surviving pivot spine (child 3 = 011_2 at each level) cutting cleanly through the 512-leaf forest!
+  if (diveT > 0.05 || lockT > 0.05) {
+    const pIdx1 = 3; // 011_2
+    const pX1 = treeRect.x + 6 + ((pIdx1 + 0.5) / 8) * tSpan;
+    const subW = tSpan / 8;
+    const pX2 = treeRect.x + 6 + pIdx1 * subW + ((3 + 0.5) / 8) * subW;
+    const kIdx = pIdx1 * 8 + 3;
+    const tinyW = tSpan / 64;
+    const pX3 = treeRect.x + 6 + kIdx * tinyW + ((3 + 0.5) / 8) * tinyW;
+    const seg1 = clamp01(diveT / 0.34);
+    const seg2 = clamp01((diveT - 0.33) / 0.34);
+    const seg3 = clamp01((diveT - 0.66) / 0.34);
+
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = pal.moss;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.moveTo(tRootX, tRootY);
+    if (seg1 > 0) ctx.lineTo(tRootX + (pX1 - tRootX) * seg1, tRootY + (y1 - tRootY) * seg1);
+    if (seg2 > 0) ctx.lineTo(pX1 + (pX2 - pX1) * seg2, y1 + (y2 - y1) * seg2);
+    if (seg3 > 0) ctx.lineTo(pX2 + (pX3 - pX2) * seg3, y2 + (y3 - y2) * seg3);
+    ctx.stroke();
+
+    const spinePts: Array<[number, number, boolean]> = [
+      [pX1, y1, seg1 >= 0.95],
+      [pX2, y2, seg2 >= 0.95],
+      [pX3, y3, seg3 >= 0.95],
+    ];
+    for (const [sx, sy, ok] of spinePts) {
+      if (!ok) continue;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.0, 0, Math.PI * 2);
+      ctx.fillStyle = pal.moss;
+      ctx.fill();
+      ctx.strokeStyle = pal.paperBg;
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+    }
+  }
+
   ctx.globalAlpha = 1;
   ctx.beginPath();
   ctx.arc(tRootX, tRootY, 3.4, 0, Math.PI * 2);
@@ -1806,9 +2004,13 @@ function renderStageCollapse(
   ctx.fill();
 
   ctx.font = serifItalic(11);
-  ctx.fillStyle = pal.oxblood;
+  ctx.fillStyle = diveT > 0.2 ? pal.moss : pal.oxblood;
   ctx.textAlign = "center";
-  ctx.fillText("Naive: 1 -> 8 -> 64 -> 512", tRootX, treeRect.y + treeRect.h - 2);
+  ctx.fillText(
+    diveT > 0.2 ? "512 naive leaves vs. 1 pivot path" : "Naive: 1 -> 8 -> 64 -> 512",
+    tRootX,
+    treeRect.y + treeRect.h - 2
+  );
   ctx.restore();
 
   // ---------------------------------------------------------------------------
@@ -1873,37 +2075,46 @@ function renderStageCollapse(
     const endX = startX + rx * vecScale;
     const endY = startY - ry * vecScale;
 
-    const col =
-      lockT > 0.55
-        ? ch.isDominant
-          ? pal.moss
-          : pal.moss
-        : ch.isDominant
-          ? pal.oxblood
-          : gramWeldT > 0.25
-            ? pal.ochre
-            : pal.subtlePoint;
+    // Visually distinguish the 1 measured pivot (bold moss) from the 7 Gram-recovered siblings (ochre)!
+    const col = ch.isDominant
+      ? lockT > 0.55
+        ? pal.moss
+        : pal.oxblood
+      : closeT > 0.4
+        ? pal.moss
+        : gramWeldT > 0.25 || lockT > 0.55
+          ? pal.ochre
+          : pal.subtlePoint;
 
     ctx.strokeStyle = col;
-    ctx.lineWidth = ch.isDominant ? 2.4 : 1.5;
-    ctx.globalAlpha = ch.isDominant ? 1 : 0.45 + 0.5 * Math.max(gramWeldT, lockT);
+    ctx.lineWidth = ch.isDominant ? 2.6 : 1.5;
+    ctx.globalAlpha = ch.isDominant ? 1 : 0.48 + 0.46 * Math.max(gramWeldT, lockT);
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(endX, endY, ch.isDominant ? 3.8 : 2.5, 0, Math.PI * 2);
+    ctx.arc(endX, endY, ch.isDominant ? 4.0 : 2.5, 0, Math.PI * 2);
     ctx.fillStyle = col;
     ctx.fill();
+    if (ch.isDominant) {
+      ctx.beginPath();
+      ctx.arc(endX, endY, 7.2, 0, Math.PI * 2);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.65;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     // Crisp label on dominant pivot 011 placed cleanly outside the azimuth ring stroke
     if (ch.isDominant && closeT < 0.5) {
-      ctx.font = mono(11, "600");
+      ctx.font = sans(11, "600");
       ctx.fillStyle = lockT > 0.55 ? pal.moss : pal.oxblood;
       if (lockT > 0.65) {
         ctx.textAlign = "left";
-        ctx.fillText(`${ch.bits} (+92°)`, dialCx + 8, dialCy - dialR - 6);
+        ctx.fillText(`${ch.bits} pivot (+92°)`, dialCx + 8, dialCy - dialR - 6);
       } else {
         ctx.textAlign = endX >= dialCx ? "left" : "right";
         ctx.fillText(`${ch.bits} pivot`, endX + (endX >= dialCx ? 8 : -8), endY + 4);
@@ -1913,6 +2124,14 @@ function renderStageCollapse(
     accY += ry;
   });
   ctx.globalAlpha = 1;
+
+  // Compact role callout when Gram siblings are locked by the single pivot
+  if (lockT > 0.5 && closeT < 0.5 && !compact) {
+    ctx.font = sans(11);
+    ctx.fillStyle = pal.ochre;
+    ctx.textAlign = "left";
+    ctx.fillText("7 via Gram", dialCx + dialR + 10, dialCy + 4);
+  }
 
   // Parent resultant vector S = 0.608 ∠ +165.0° once tip-to-tail closes
   if (closeT > 0.15) {
@@ -1958,13 +2177,19 @@ function renderStageCollapse(
   ctx.lineTo(shaftX, activeDepthY);
   ctx.stroke();
 
-  // Upward moss return pulse when base measurement locks the astrolabe!
-  if (lockT > 0.02 && lockT < 0.98) {
-    const pulseY = shaftTop + shaftH - lockT * shaftH;
+  // Upward moss return connector feeding base measurement back up to lock the Gram wheel!
+  if (lockT > 0.05) {
+    const retTopY = dialCy + dialR + 4;
+    const retY = shaftTop + shaftH - Math.min(1, lockT * 1.15) * (shaftTop + shaftH - retTopY);
+    ctx.strokeStyle = pal.moss;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(shaftX, pulseY, 5.2, 0, Math.PI * 2);
-    ctx.fillStyle = pal.moss;
-    ctx.fill();
+    ctx.moveTo(shaftX, shaftTop + shaftH);
+    ctx.lineTo(shaftX, retY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawArrowhead(ctx, shaftX, retY + 8, shaftX, retY, 6.5, pal.moss);
   }
 
   for (let i = 0; i < rungCount; i++) {
@@ -2008,7 +2233,7 @@ function renderStageCollapse(
   }
   ctx.restore();
 
-  ctx.font = mono(11);
+  ctx.font = sans(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "left";
   const resTxt = LIVE_8CHILD_GRAM.parentErr.toExponential(1);

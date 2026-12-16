@@ -370,8 +370,9 @@ export function SubexpMasterSequence({
             <h2 className="font-editorial italic text-base font-medium text-ink">
               Four-part conceptual walkthrough
             </h2>
-            <span className="font-mono text-xs text-ink-secondary">
-              Toy examples on E/𝔽_17 (order N = 19, secret d = {secretD})
+            <span className="font-sans text-xs text-ink-secondary">
+              Toy examples on E/𝔽_17 (order N = 19, secret d ={" "}
+              <span className="font-mono tabular text-ink">{secretD}</span>)
             </span>
           </div>
         </div>
@@ -417,7 +418,7 @@ export function SubexpMasterSequence({
                 aria-selected={active}
                 onClick={() => jumpToStage(idx)}
                 className={cn(
-                  "relative pb-2 text-xs font-mono whitespace-nowrap shrink-0 transition-colors cursor-pointer",
+                  "relative pb-2 text-xs font-sans whitespace-nowrap shrink-0 transition-colors cursor-pointer",
                   active
                     ? "text-ink font-medium border-b-2 border-oxblood -mb-px"
                     : "text-ink-secondary hover:text-ink"
@@ -431,29 +432,31 @@ export function SubexpMasterSequence({
 
         {/* Keyboard-operable inline parameter control for the active part */}
         {activeStage.kind === "halve" && onSecretDChange && (
-          <div className="flex items-center gap-2 pb-1.5 font-mono text-[11px] text-ink-secondary">
+          <div className="flex items-center gap-2 pb-1.5 font-sans text-xs text-ink-secondary">
             <span>Secret d:</span>
             <button
               type="button"
               onClick={() => onSecretDChange((secretD + TOY_N - 1) % TOY_N)}
               aria-label="Decrease secret key d"
-              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 font-mono text-[11px] text-ink cursor-pointer"
             >
               −
             </button>
-            <span className="text-ink font-semibold tabular w-5 text-center">{secretD}</span>
+            <span className="font-mono text-xs text-ink font-semibold tabular w-5 text-center">
+              {secretD}
+            </span>
             <button
               type="button"
               onClick={() => onSecretDChange((secretD + 1) % TOY_N)}
               aria-label="Increase secret key d"
-              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 font-mono text-[11px] text-ink cursor-pointer"
             >
               +
             </button>
           </div>
         )}
         {activeStage.kind === "arrows" && (
-          <div className="flex items-center gap-1.5 pb-1.5 font-mono text-[11px] text-ink-secondary">
+          <div className="flex items-center gap-1.5 pb-1.5 font-sans text-xs text-ink-secondary">
             <span>h:</span>
             {[1, 2, 3, 4, 5, 6, 7].map((hv) => {
               const activeH = Math.round(pinnedH ?? stageArrowsFrequencyAt(localProgress)) === hv;
@@ -468,7 +471,7 @@ export function SubexpMasterSequence({
                   }}
                   aria-label={`Select harmonic h = ${hv}`}
                   className={cn(
-                    "px-1.5 py-0.5 border cursor-pointer tabular",
+                    "px-1.5 py-0.5 border font-mono text-[11px] cursor-pointer tabular",
                     activeH
                       ? "border-oxblood text-oxblood font-semibold"
                       : "border-ink/12 text-ink-secondary hover:text-ink"
@@ -481,7 +484,7 @@ export function SubexpMasterSequence({
           </div>
         )}
         {activeStage.kind === "collapse" && (
-          <div className="flex items-center gap-2 pb-1.5 font-mono text-[11px]">
+          <div className="flex items-center gap-2 pb-1.5 font-sans text-xs">
             <button
               type="button"
               onClick={() => {
@@ -518,9 +521,9 @@ export function SubexpMasterSequence({
       <div className="flex items-center gap-3.5 pt-0.5">
         <label
           htmlFor="subexp-master-timeline"
-          className="font-mono text-xs text-ink-subtle tabular shrink-0"
+          className="font-sans text-xs text-ink-subtle shrink-0"
         >
-          <span className="text-oxblood font-medium">{activeStage.numeral}/IV</span>{" "}
+          <span className="font-mono text-oxblood font-medium">{activeStage.numeral}/IV</span>{" "}
           <span className="hidden sm:inline">· {activeStage.stopLabel}</span>
         </label>
         <input

@@ -18,6 +18,8 @@ type HorizonView = "far" | "deployed";
 
 const SQRT_12 = Math.sqrt(12);
 const SQRT_6 = Math.sqrt(6);
+const DEFAULT_LOWER_COEFF_K = 20;
+const LOWER_COEFF_PRESETS = [0, 10, 20, 40, 60] as const;
 
 function rhoLog2(b: number): number {
   return 0.5 * b;
@@ -31,10 +33,58 @@ function zhangSpecialLeadLog2(b: number): number {
   return SQRT_6 * Math.sqrt(b * Math.log2(b));
 }
 
+function zhangWithOverheadLog2(b: number, leadC: number, k: number): number {
+  return leadC * Math.sqrt(b * Math.log2(b)) + k * Math.sqrt(b);
+}
+
+function solveCrossoverBits(leadC: number, k: number): number {
+  let lo = 16;
+  let hi = 1e9;
+  for (let i = 0; i < 72; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (zhangWithOverheadLog2(mid, leadC, k) > rhoLog2(mid)) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return (lo + hi) * 0.5;
+}
+
+function depYConfig(k: number): { yMax: number; ticks: readonly number[]; mobTicks: readonly number[] } {
+  if (k === 0) return { yMax: 360, ticks: [0, 90, 180, 270, 360], mobTicks: [0, 180, 360] };
+  if (k <= 20) return { yMax: 800, ticks: [0, 200, 400, 600, 800], mobTicks: [0, 400, 800] };
+  if (k <= 40) return { yMax: 1400, ticks: [0, 350, 700, 1050, 1400], mobTicks: [0, 700, 1400] };
+  return { yMax: 2000, ticks: [0, 500, 1000, 1500, 2000], mobTicks: [0, 1000, 2000] };
+}
+
+function resolveLegendPositions<T extends { id: string; rawY: number }>(
+  items: readonly T[],
+  minY: number,
+  maxY: number,
+  minGap = 15
+): Array<T & { y: number }> {
+  const sorted = [...items].sort((a, b) => a.rawY - b.rawY).map((it) => ({ ...it, y: Math.max(minY, Math.min(maxY, it.rawY)) }));
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].y - sorted[i - 1].y < minGap) {
+      sorted[i].y = sorted[i - 1].y + minGap;
+    }
+  }
+  if (sorted.length > 0 && sorted[sorted.length - 1].y > maxY) {
+    sorted[sorted.length - 1].y = maxY;
+    for (let i = sorted.length - 2; i >= 0; i--) {
+      if (sorted[i + 1].y - sorted[i].y < minGap) {
+        sorted[i].y = sorted[i + 1].y - minGap;
+      }
+    }
+  }
+  return sorted;
+}
+
 // Mobile compact SVG viewport (360px wide -> 11-unit text renders at ~10.7px on 390px screens!)
 const MOB_W = 360;
 const MOB_H = 264;
-const MOB_L = 36;
+const MOB_L = 42;
 const MOB_R = 14;
 const MOB_T = 24;
 const MOB_B = 34;
@@ -44,9 +94,9 @@ const MOB_PH = MOB_H - MOB_T - MOB_B;
 function xMobDep(b: number): number {
   return MOB_L + ((b - DEP_B_MIN) / (DEP_B_MAX - DEP_B_MIN)) * MOB_PW;
 }
-function yMobDep(val: number): number {
-  const c = Math.max(DEP_Y_MIN, Math.min(DEP_Y_MAX, val));
-  return MOB_T + MOB_PH - ((c - DEP_Y_MIN) / (DEP_Y_MAX - DEP_Y_MIN)) * MOB_PH;
+function yMobDep(val: number, yMax: number): number {
+  const c = Math.max(DEP_Y_MIN, Math.min(yMax, val));
+  return MOB_T + MOB_PH - ((c - DEP_Y_MIN) / (yMax - DEP_Y_MIN)) * MOB_PH;
 }
 function xMobFar(b: number): number {
   const lb = Math.max(FAR_LOG_B_MIN, Math.min(FAR_LOG_B_MAX, Math.log2(b)));
@@ -56,15 +106,31 @@ function yMobFar(val: number): number {
   const ly = Math.max(FAR_LOG_Y_MIN, Math.min(FAR_LOG_Y_MAX, Math.log2(Math.max(16, val))));
   return MOB_T + MOB_PH - ((ly - FAR_LOG_Y_MIN) / (FAR_LOG_Y_MAX - FAR_LOG_Y_MIN)) * MOB_PH;
 }
-function buildMobDepLine(fn: (b: number) => number, steps = 64): string {
+function buildMobDepLine(fn: (b: number) => number, yMax: number, steps = 64): string {
   const pts: string[] = [];
   for (let i = 0; i <= steps; i++) {
     const b = DEP_B_MIN + ((DEP_B_MAX - DEP_B_MIN) * i) / steps;
     const v = fn(b);
-    if (v > DEP_Y_MAX + 20) continue;
-    pts.push(`${xMobDep(b).toFixed(1)},${yMobDep(v).toFixed(1)}`);
+    if (v > yMax + 40) continue;
+    pts.push(`${xMobDep(b).toFixed(1)},${yMobDep(v, yMax).toFixed(1)}`);
   }
   return pts.join(" ");
+}
+function buildMobDepBand(
+  lowFn: (b: number) => number,
+  highFn: (b: number) => number,
+  yMax: number,
+  steps = 64
+): string {
+  const top: string[] = [];
+  const bot: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const b = DEP_B_MIN + ((DEP_B_MAX - DEP_B_MIN) * i) / steps;
+    const x = xMobDep(b).toFixed(1);
+    top.push(`${x},${yMobDep(highFn(b), yMax).toFixed(1)}`);
+    bot.push(`${x},${yMobDep(lowFn(b), yMax).toFixed(1)}`);
+  }
+  return [...top, ...bot.reverse()].join(" ");
 }
 function buildMobFarLine(fn: (b: number) => number, steps = 72): string {
   const pts: string[] = [];
@@ -74,12 +140,23 @@ function buildMobFarLine(fn: (b: number) => number, steps = 72): string {
   }
   return pts.join(" ");
 }
+function buildMobFarBand(lowFn: (b: number) => number, highFn: (b: number) => number, steps = 72): string {
+  const top: string[] = [];
+  const bot: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const b = Math.pow(2, FAR_LOG_B_MIN + ((FAR_LOG_B_MAX - FAR_LOG_B_MIN) * i) / steps);
+    const x = xMobFar(b).toFixed(1);
+    top.push(`${x},${yMobFar(highFn(b)).toFixed(1)}`);
+    bot.push(`${x},${yMobFar(lowFn(b)).toFixed(1)}`);
+  }
+  return [...top, ...bot.reverse()].join(" ");
+}
 
-// Verified crossings of the bare leading asymptotic terms against b/2:
-// sqrt(12) * sqrt(b log2 b) = b/2 at b ≈ 417.94
-// sqrt(6)  * sqrt(b log2 b) = b/2 at b ≈ 187.58
-const GENERAL_LEAD_CROSS_B = 417.94;
-const SPECIAL_LEAD_CROSS_B = 187.58;
+// Exact bare leading-term crossings against b/2:
+// sqrt(12) * sqrt(b log2 b) = b/2  <=>  b = 48 log2 b  =>  b ≈ 417.94
+// sqrt(6)  * sqrt(b log2 b) = b/2  <=>  b = 24 log2 b  =>  b ≈ 179.76
+const GENERAL_LEAD_CROSS_B = solveCrossoverBits(SQRT_12, 0);
+const SPECIAL_LEAD_CROSS_B = solveCrossoverBits(SQRT_6, 0);
 
 interface DeployedCurveSpec {
   id: string;
@@ -87,7 +164,7 @@ interface DeployedCurveSpec {
   bits: number;
   family: "cm6" | "general";
   rhoNote?: string;
-  context: string;
+  summary: string;
 }
 
 const DEPLOYED_CURVES: readonly DeployedCurveSpec[] = [
@@ -96,16 +173,14 @@ const DEPLOYED_CURVES: readonly DeployedCurveSpec[] = [
     name: "P-192",
     bits: 192,
     family: "general",
-    context:
-      "Retired NIST prime curve (random CM discriminant, general √12 family): generic Pollard’s rho (96.0) sits far below the bare √12 leading term (132.2).",
+    summary: "Retired NIST prime curve with random CM discriminant (general √12 family).",
   },
   {
     id: "ed25519",
     name: "Ed25519",
     bits: 253,
     family: "general",
-    context:
-      "253-bit prime subgroup inside a 255-bit field (random CM discriminant, general √12 family): Pollard’s rho (126.5) sits well below the bare √12 leading term (155.7) even before lower-order overhead.",
+    summary: "253-bit prime subgroup inside a 255-bit field with random CM discriminant (general √12 family).",
   },
   {
     id: "secp256k1",
@@ -113,40 +188,36 @@ const DEPLOYED_CURVES: readonly DeployedCurveSpec[] = [
     bits: 256,
     family: "cm6",
     rhoNote: "126.7 GLV",
-    context:
-      "Koblitz curve (p >= 5, j = 0, fundamental discriminant D_K = 3, endomorphism-ring conductor 1): satisfies the hypotheses of Zhang’s published c <= √6 small-CM theorem (110.9 bare leading exponent vs. 128.0 generic / ~126.7 GLV rho). These leading terms omit finite-size overhead needed for a runtime comparison.",
+    summary:
+      "Koblitz curve (p >= 5, j = 0, fundamental discriminant D_K = 3, conductor 1): satisfies Zhang’s published c <= √6 small-CM theorem.",
   },
   {
     id: "p256",
     name: "P-256",
     bits: 256,
     family: "general",
-    context:
-      "NIST prime curve (random CM discriminant, general √12 family): even the bare √12 leading term (156.8) sits above Pollard’s rho (128.0) before adding lower-order overhead.",
+    summary: "NIST prime curve with random CM discriminant (general √12 family).",
   },
   {
     id: "p384",
     name: "P-384",
     bits: 384,
     family: "general",
-    context:
-      "NIST prime curve (general √12 family): the bare √12 leading term (198.9) sits just above Pollard’s rho (192.0), and omitted lower-order terms widen the gap further.",
+    summary: "NIST prime curve with random CM discriminant (general √12 family).",
   },
   {
     id: "ed448",
     name: "Ed448",
     bits: 446,
     family: "general",
-    context:
-      "446-bit prime subgroup inside a 448-bit Goldilocks field (general √12 family): the bare √12 leading term (217.0) dips just below b/2 (223.0), while omitted lower-order overhead still keeps Pollard’s rho faster.",
+    summary: "446-bit prime subgroup inside a 448-bit Goldilocks field (general √12 family).",
   },
   {
     id: "p521",
     name: "P-521",
     bits: 521,
     family: "general",
-    context:
-      "Largest standard prime curve (general √12 family): the bare √12 leading term (237.5) sits below b/2 (260.5), yet omitted lower-order overhead still favors Pollard’s rho.",
+    summary: "Largest standard prime curve (general √12 family).",
   },
 ];
 
@@ -161,19 +232,19 @@ const FAR_STOPS: readonly BitStop[] = [
   {
     bits: 128,
     label: "128 bits",
-    context: "Warm-up and legacy range: Pollard’s rho is faster even before counting lower-order overhead.",
+    context: "Warm-up and legacy range: Pollard’s rho stays below both curves even at k = 0.",
   },
-  { bits: 192, label: "192 bits (P-192)", curveId: "p192", context: DEPLOYED_CURVES[0].context },
-  { bits: 253, label: "253 bits (Ed25519)", curveId: "ed25519", context: DEPLOYED_CURVES[1].context },
-  { bits: 256, label: "256 bits (secp256k1)", curveId: "secp256k1", context: DEPLOYED_CURVES[2].context },
-  { bits: 384, label: "384 bits (P-384)", curveId: "p384", context: DEPLOYED_CURVES[4].context },
-  { bits: 446, label: "446 bits (Ed448)", curveId: "ed448", context: DEPLOYED_CURVES[5].context },
-  { bits: 521, label: "521 bits (P-521)", curveId: "p521", context: DEPLOYED_CURVES[6].context },
-  { bits: 1024, label: "1,024 bits", context: "Hypothetical 1,024-bit prime curve: both sublinear leading terms separate below b/2." },
-  { bits: 4096, label: "4,096 bits", context: "Far above deployed curve sizes: the √(b log_2 b) line flattens to half the log-log slope of b/2." },
-  { bits: 65536, label: "65,536 bits", context: "Asymptotic regime: both published leading terms sit an order of magnitude below Pollard’s rho in the exponent." },
-  { bits: 1048576, label: "1,048,576 bits", context: "Million-bit asymptotic scale showing why L_q[1/2] beats exponential search in the limit." },
-  { bits: 4194304, label: "4,194,304 bits", context: "Far horizon: Pollard’s rho climbs past 2M in the exponent while the leading L_q[1/2] terms stay near 24k–33k." },
+  { bits: 192, label: "192 bits (P-192)", curveId: "p192", context: DEPLOYED_CURVES[0].summary },
+  { bits: 253, label: "253 bits (Ed25519)", curveId: "ed25519", context: DEPLOYED_CURVES[1].summary },
+  { bits: 256, label: "256 bits (secp256k1)", curveId: "secp256k1", context: DEPLOYED_CURVES[2].summary },
+  { bits: 384, label: "384 bits (P-384)", curveId: "p384", context: DEPLOYED_CURVES[4].summary },
+  { bits: 446, label: "446 bits (Ed448)", curveId: "ed448", context: DEPLOYED_CURVES[5].summary },
+  { bits: 521, label: "521 bits (P-521)", curveId: "p521", context: DEPLOYED_CURVES[6].summary },
+  { bits: 1024, label: "1,024 bits", context: "Hypothetical 1,024-bit prime curve: bare floors sit below b/2, while modest +k√b overhead still favors Pollard’s rho." },
+  { bits: 4096, label: "4,096 bits", context: "Near the illustrative +20√b general crossover: the sublinear √(b log2 b) slope starts bending beneath b/2." },
+  { bits: 65536, label: "65,536 bits", context: "Asymptotic regime: even with +60√b lower-order overhead, both L_q[1/2] curves sit far below Pollard’s rho." },
+  { bits: 1048576, label: "1,048,576 bits", context: "Million-bit asymptotic scale where lower-order +k√b terms shrink relative to √(b log2 b)." },
+  { bits: 4194304, label: "4,194,304 bits", context: "Far horizon: Pollard’s rho climbs past 2M in the exponent while every sweep shown here stays far below it." },
 ];
 
 const DEPLOYED_STOPS: readonly BitStop[] = FAR_STOPS.slice(0, 7);
@@ -217,9 +288,7 @@ const FAR_Y_TICKS = [
 const DEP_B_MIN = 64;
 const DEP_B_MAX = 640;
 const DEP_Y_MIN = 0;
-const DEP_Y_MAX = 360;
 const DEP_X_TICKS = [128, 192, 256, 384, 521, 640] as const;
-const DEP_Y_TICKS = [0, 90, 180, 270, 360] as const;
 
 function xFar(b: number): number {
   const lb = Math.max(FAR_LOG_B_MIN, Math.min(FAR_LOG_B_MAX, Math.log2(b)));
@@ -240,24 +309,53 @@ function buildFarLine(fn: (b: number) => number, steps = 112): string {
   return pts.join(" ");
 }
 
+function buildFarBand(lowFn: (b: number) => number, highFn: (b: number) => number, steps = 112): string {
+  const top: string[] = [];
+  const bot: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const b = Math.pow(2, FAR_LOG_B_MIN + ((FAR_LOG_B_MAX - FAR_LOG_B_MIN) * i) / steps);
+    const x = xFar(b).toFixed(1);
+    top.push(`${x},${yFar(highFn(b)).toFixed(1)}`);
+    bot.push(`${x},${yFar(lowFn(b)).toFixed(1)}`);
+  }
+  return [...top, ...bot.reverse()].join(" ");
+}
+
 function xDep(b: number): number {
   return PAD_L + ((b - DEP_B_MIN) / (DEP_B_MAX - DEP_B_MIN)) * PLOT_W;
 }
 
-function yDep(val: number): number {
-  const c = Math.max(DEP_Y_MIN, Math.min(DEP_Y_MAX, val));
-  return PAD_T + PLOT_H - ((c - DEP_Y_MIN) / (DEP_Y_MAX - DEP_Y_MIN)) * PLOT_H;
+function yDep(val: number, yMax: number): number {
+  const c = Math.max(DEP_Y_MIN, Math.min(yMax, val));
+  return PAD_T + PLOT_H - ((c - DEP_Y_MIN) / (yMax - DEP_Y_MIN)) * PLOT_H;
 }
 
-function buildDepLine(fn: (b: number) => number, steps = 96): string {
+function buildDepLine(fn: (b: number) => number, yMax: number, steps = 96): string {
   const pts: string[] = [];
   for (let i = 0; i <= steps; i++) {
     const b = DEP_B_MIN + ((DEP_B_MAX - DEP_B_MIN) * i) / steps;
     const v = fn(b);
-    if (v > DEP_Y_MAX + 20) continue;
-    pts.push(`${xDep(b).toFixed(1)},${yDep(v).toFixed(1)}`);
+    if (v > yMax + 40) continue;
+    pts.push(`${xDep(b).toFixed(1)},${yDep(v, yMax).toFixed(1)}`);
   }
   return pts.join(" ");
+}
+
+function buildDepBand(
+  lowFn: (b: number) => number,
+  highFn: (b: number) => number,
+  yMax: number,
+  steps = 96
+): string {
+  const top: string[] = [];
+  const bot: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const b = DEP_B_MIN + ((DEP_B_MAX - DEP_B_MIN) * i) / steps;
+    const x = xDep(b).toFixed(1);
+    top.push(`${x},${yDep(highFn(b), yMax).toFixed(1)}`);
+    bot.push(`${x},${yDep(lowFn(b), yMax).toFixed(1)}`);
+  }
+  return [...top, ...bot.reverse()].join(" ");
 }
 
 function fmtExp(val: number): string {
@@ -265,6 +363,12 @@ function fmtExp(val: number): string {
   if (val >= 10_000) return `${(val / 1_000).toFixed(1)}k`;
   if (val >= 1_000) return Math.round(val).toLocaleString("en-US");
   return val.toFixed(1);
+}
+
+function fmtBitsShort(val: number): string {
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
+  if (val >= 1_000) return `${(val / 1_000).toFixed(1)}k`;
+  return `${Math.round(val)}b`;
 }
 
 export function SubexponentialPage() {
@@ -278,6 +382,7 @@ export function SubexponentialPage() {
   const [horizonView, setHorizonView] = useState<HorizonView>("deployed");
   const [stopIdx, setStopIdx] = useState<number>(3); // 256 bits (secp256k1) default
   const [selectedCurveId, setSelectedCurveId] = useState<string | null>("secp256k1");
+  const [lowerCoeffK, setLowerCoeffK] = useState<number>(DEFAULT_LOWER_COEFF_K);
 
   const activeStops = horizonView === "far" ? FAR_STOPS : DEPLOYED_STOPS;
   const clampedIdx = Math.min(stopIdx, activeStops.length - 1);
@@ -287,6 +392,7 @@ export function SubexponentialPage() {
     [selectedCurveId]
   );
   const b = selectedCurve ? selectedCurve.bits : activeStop.bits;
+  const isCmActive = selectedCurve?.family === "cm6";
 
   const selectDeployedCurve = (curve: DeployedCurveSpec, focusDeployed = false) => {
     setSelectedCurveId(curve.id);
@@ -295,38 +401,133 @@ export function SubexponentialPage() {
     if (focusDeployed) setHorizonView("deployed");
   };
 
-  const farLines = useMemo(
-    () => ({
+  const { yMax: depYMax, ticks: depYTicks, mobTicks: mobDepYTicks } = useMemo(
+    () => depYConfig(lowerCoeffK),
+    [lowerCoeffK]
+  );
+
+  const genCrossB = useMemo(() => solveCrossoverBits(SQRT_12, lowerCoeffK), [lowerCoeffK]);
+  const specCrossB = useMemo(() => solveCrossoverBits(SQRT_6, lowerCoeffK), [lowerCoeffK]);
+
+  const farLines = useMemo(() => {
+    const genK = (x: number) => zhangWithOverheadLog2(x, SQRT_12, lowerCoeffK);
+    const specK = (x: number) => zhangWithOverheadLog2(x, SQRT_6, lowerCoeffK);
+    return {
       rho: buildFarLine(rhoLog2),
-      gen: buildFarLine(zhangGeneralLeadLog2),
-      spec: buildFarLine(zhangSpecialLeadLog2),
-    }),
-    []
-  );
-  const depLines = useMemo(
-    () => ({
-      rho: buildDepLine(rhoLog2),
-      gen: buildDepLine(zhangGeneralLeadLog2),
-      spec: buildDepLine(zhangSpecialLeadLog2),
-    }),
-    []
-  );
-  const mobDepLines = useMemo(
-    () => ({
-      rho: buildMobDepLine(rhoLog2),
-      gen: buildMobDepLine(zhangGeneralLeadLog2),
-      spec: buildMobDepLine(zhangSpecialLeadLog2),
-    }),
-    []
-  );
-  const mobFarLines = useMemo(
-    () => ({
+      bareGen: buildFarLine(zhangGeneralLeadLog2),
+      bareSpec: buildFarLine(zhangSpecialLeadLog2),
+      gen: buildFarLine(genK),
+      spec: buildFarLine(specK),
+      genBand: buildFarBand(zhangGeneralLeadLog2, genK),
+      specBand: buildFarBand(zhangSpecialLeadLog2, specK),
+    };
+  }, [lowerCoeffK]);
+
+  const depLines = useMemo(() => {
+    const genK = (x: number) => zhangWithOverheadLog2(x, SQRT_12, lowerCoeffK);
+    const specK = (x: number) => zhangWithOverheadLog2(x, SQRT_6, lowerCoeffK);
+    return {
+      rho: buildDepLine(rhoLog2, depYMax),
+      bareGen: buildDepLine(zhangGeneralLeadLog2, depYMax),
+      bareSpec: buildDepLine(zhangSpecialLeadLog2, depYMax),
+      gen: buildDepLine(genK, depYMax),
+      spec: buildDepLine(specK, depYMax),
+      genBand: buildDepBand(zhangGeneralLeadLog2, genK, depYMax),
+      specBand: buildDepBand(zhangSpecialLeadLog2, specK, depYMax),
+    };
+  }, [lowerCoeffK, depYMax]);
+
+  const mobDepLines = useMemo(() => {
+    const genK = (x: number) => zhangWithOverheadLog2(x, SQRT_12, lowerCoeffK);
+    const specK = (x: number) => zhangWithOverheadLog2(x, SQRT_6, lowerCoeffK);
+    return {
+      rho: buildMobDepLine(rhoLog2, depYMax),
+      bareGen: buildMobDepLine(zhangGeneralLeadLog2, depYMax),
+      bareSpec: buildMobDepLine(zhangSpecialLeadLog2, depYMax),
+      gen: buildMobDepLine(genK, depYMax),
+      spec: buildMobDepLine(specK, depYMax),
+      genBand: buildMobDepBand(zhangGeneralLeadLog2, genK, depYMax),
+      specBand: buildMobDepBand(zhangSpecialLeadLog2, specK, depYMax),
+    };
+  }, [lowerCoeffK, depYMax]);
+
+  const mobFarLines = useMemo(() => {
+    const genK = (x: number) => zhangWithOverheadLog2(x, SQRT_12, lowerCoeffK);
+    const specK = (x: number) => zhangWithOverheadLog2(x, SQRT_6, lowerCoeffK);
+    return {
       rho: buildMobFarLine(rhoLog2),
-      gen: buildMobFarLine(zhangGeneralLeadLog2),
-      spec: buildMobFarLine(zhangSpecialLeadLog2),
-    }),
-    []
-  );
+      bareGen: buildMobFarLine(zhangGeneralLeadLog2),
+      bareSpec: buildMobFarLine(zhangSpecialLeadLog2),
+      gen: buildMobFarLine(genK),
+      spec: buildMobFarLine(specK),
+      genBand: buildMobFarBand(zhangGeneralLeadLog2, genK),
+      specBand: buildMobFarBand(zhangSpecialLeadLog2, specK),
+    };
+  }, [lowerCoeffK]);
+
+  const depLegendItems = useMemo(() => {
+    const items: Array<{ id: string; rawY: number; label: string; fill: string }> = [
+      {
+        id: "rho",
+        rawY: yDep(rhoLog2(DEP_B_MAX), depYMax) + 4,
+        label: "Pollard’s ρ (b/2)",
+        fill: "var(--ink-primary)",
+      },
+      {
+        id: "gen",
+        rawY: yDep(zhangWithOverheadLog2(DEP_B_MAX, SQRT_12, lowerCoeffK), depYMax) + 4,
+        label: lowerCoeffK > 0 ? `General √12 + ${lowerCoeffK}√b` : "General √12 (P-256…)",
+        fill: "var(--accent-oxblood)",
+      },
+      {
+        id: "spec",
+        rawY: yDep(zhangWithOverheadLog2(DEP_B_MAX, SQRT_6, lowerCoeffK), depYMax) + 4,
+        label: lowerCoeffK > 0 ? `Small-CM √6 + ${lowerCoeffK}√b` : "Small-CM √6 (secp256k1)",
+        fill: "var(--accent-ochre)",
+      },
+    ];
+    if (lowerCoeffK > 0) {
+      items.push({
+        id: "bare",
+        rawY: yDep(zhangSpecialLeadLog2(DEP_B_MAX), depYMax) + 4,
+        label: "Bare floors (k = 0)",
+        fill: "var(--ink-muted)",
+      });
+    }
+    return resolveLegendPositions(items, PAD_T + 10, PAD_T + PLOT_H - 4, 15);
+  }, [lowerCoeffK, depYMax]);
+
+  const farLegendItems = useMemo(() => {
+    const items: Array<{ id: string; rawY: number; label: string; fill: string }> = [
+      {
+        id: "rho",
+        rawY: yFar(rhoLog2(4194304)) + 4,
+        label: "Pollard’s ρ (b/2)",
+        fill: "var(--ink-primary)",
+      },
+      {
+        id: "gen",
+        rawY: yFar(zhangWithOverheadLog2(4194304, SQRT_12, lowerCoeffK)) + 4,
+        label: lowerCoeffK > 0 ? `General √12 + ${lowerCoeffK}√b` : "General √12 (P-256…)",
+        fill: "var(--accent-oxblood)",
+      },
+      {
+        id: "spec",
+        rawY: yFar(zhangWithOverheadLog2(4194304, SQRT_6, lowerCoeffK)) + 4,
+        label: lowerCoeffK > 0 ? `Small-CM √6 + ${lowerCoeffK}√b` : "Small-CM √6 (secp256k1)",
+        fill: "var(--accent-ochre)",
+      },
+    ];
+    if (lowerCoeffK > 0) {
+      items.push({
+        id: "bare",
+        rawY: yFar(zhangSpecialLeadLog2(4194304)) + 16,
+        label: "Bare floors (k = 0)",
+        fill: "var(--ink-muted)",
+      });
+    }
+    return resolveLegendPositions(items, PAD_T + 10, PAD_T + PLOT_H - 4, 16);
+  }, [lowerCoeffK]);
 
   // Live telemetry readouts synchronized to each plate's Play progress (and pinnedH!)
   const p1Trace = useMemo(() => buildBinarySearchTraceForSecret(secretD), [secretD]);
@@ -344,8 +545,10 @@ export function SubexponentialPage() {
   const p4Recovered = p4 > 0.72;
 
   const rhoVal = rhoLog2(b);
-  const genVal = zhangGeneralLeadLog2(b);
-  const specVal = zhangSpecialLeadLog2(b);
+  const bareGenVal = zhangGeneralLeadLog2(b);
+  const bareSpecVal = zhangSpecialLeadLog2(b);
+  const genVal = zhangWithOverheadLog2(b, SQRT_12, lowerCoeffK);
+  const specVal = zhangWithOverheadLog2(b, SQRT_6, lowerCoeffK);
 
   return (
     <main className="mx-auto w-full max-w-[920px] flex-1 px-5 sm:px-8 pt-7 pb-14 space-y-12">
@@ -666,7 +869,7 @@ export function SubexponentialPage() {
               Pivot child ε* = {LIVE_8CHILD_GRAM.dominantBits} (1.096 ∠ +92.2°) · identity residual{" "}
               {LIVE_8CHILD_GRAM.parentErr.toExponential(1)}
             </div>
-            <div className="text-ink-subtle">
+            <div className={p4Recovered ? "text-ink-subtle" : "font-sans text-xs text-ink-subtle"}>
               {p4Recovered
                 ? `Parent sum S = ${LIVE_8CHILD_GRAM.parentRe.toFixed(2)} + ${LIVE_8CHILD_GRAM.parentIm.toFixed(2)}i (|S| = ${LIVE_8CHILD_GRAM.parentMag.toFixed(2)})`
                 : "Balancing digit count against base yields leading constant √12 ≈ 3.464"}
@@ -685,13 +888,31 @@ export function SubexponentialPage() {
               Does this threaten deployed 256-bit curves?
             </h2>
             <p className="text-sm leading-relaxed text-ink-body">
-              These leading-term plots do not establish a practical attack on deployed curves: they
-              omit the lower-order polynomial clearing, modular-prime, and lattice overhead needed
-              for a finite-size runtime comparison. Zhang’s theorem scales with field size{" "}
-              <code className="font-mono text-xs text-ink">q</code> (plotted here against subgroup
-              bit length <code className="font-mono text-xs text-ink">b</code>, which differs
-              slightly for cofactor curves Ed25519 and Ed448), while Pollard’s rho counts group
-              operations rather than bit time.
+              No. Zhang’s theorem bounds bit time by{" "}
+              <code className="font-mono text-xs text-ink">
+                2
+                <Sup>
+                  (c + o(1))√(b log
+                  <Sub className="text-[0.82em] top-[0.18em]">2</Sub> b)
+                </Sup>
+              </code>
+              , where the omitted{" "}
+              <code className="font-mono text-xs text-ink">o(1)</code> hides{" "}
+              <code className="font-mono text-xs text-ink">
+                2<Sup>O(√b)</Sup>
+              </code>{" "}
+              factors from ordinate branches, lattice dimension, and degree-
+              <code className="font-mono text-xs text-ink">K</code> interpolation alongside
+              polynomial bit arithmetic. Because{" "}
+              <code className="font-mono text-xs text-ink">√b / √(b log<Sub>2</Sub> b)</code>{" "}
+              shrinks slowly, even a modest{" "}
+              <code className="font-mono text-xs text-ink">+k√b</code> term lifts finite-size costs
+              well above Pollard’s rho on every deployed curve while still bending beneath it at
+              larger bit lengths. The paper leaves{" "}
+              <code className="font-mono text-xs text-ink">k</code> unpinned, so the control below
+              sweeps illustrative{" "}
+              <code className="font-mono text-xs text-ink">+k√b</code> terms against the bare{" "}
+              <code className="font-mono text-xs text-ink">k = 0</code> floors.
             </p>
           </div>
 
@@ -737,7 +958,7 @@ export function SubexponentialPage() {
           aria-label="Inspect deployed curves on the scaling chart"
           className="flex flex-nowrap items-center gap-x-4 overflow-x-auto max-w-full border-b border-ink/12 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <span className="pb-2 font-mono text-[11px] text-ink-muted whitespace-nowrap shrink-0">
+          <span className="pb-2 font-sans text-xs text-ink-muted whitespace-nowrap shrink-0">
             Click curve:
           </span>
           {DEPLOYED_CURVES.map((c) => {
@@ -751,7 +972,7 @@ export function SubexponentialPage() {
                 aria-selected={active}
                 onClick={() => selectDeployedCurve(c, horizonView === "far")}
                 className={cn(
-                  "pb-2 -mb-px border-b-2 font-mono text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                  "pb-2 -mb-px border-b-2 font-sans text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0",
                   active
                     ? isCm
                       ? "border-ochre text-ochre font-semibold"
@@ -761,14 +982,14 @@ export function SubexponentialPage() {
               >
                 {c.name}
                 {isCm && (
-                  <span className="ml-1 text-[11px] text-ochre font-normal">(√6)</span>
+                  <span className="ml-1 font-mono text-[11px] text-ochre font-normal">(√6)</span>
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* Engraved open-paper SVG plotting ONLY strictly public formulas (Desktop 860px + dedicated readable Mobile 360px!) */}
+        {/* Engraved open-paper SVG showing bare floors plus illustrative +k√b lower-order sweep (Desktop 860px + Mobile 360px) */}
         <div className="border-y border-ink/18 bg-paper-lift py-2">
           {/* Desktop SVG (>=640px) */}
           <svg
@@ -776,8 +997,8 @@ export function SubexponentialPage() {
             role="img"
             aria-label={
               horizonView === "far"
-                ? "Far-horizon log-log plot comparing Pollard's rho against the published leading asymptotic terms L_q[1/2, sqrt(12)] and L_q[1/2, sqrt(6)] for small-CM curves like secp256k1 from 64 bits to 4 million bits"
-                : "Linear-scale plot comparing Pollard's rho against the published leading asymptotic terms L_q[1/2, sqrt(12)] and L_q[1/2, sqrt(6)] for small-CM curves like secp256k1 across deployed curves from 64 to 640 bits"
+                ? `Far-horizon log-log plot comparing Pollard's rho against Zhang's L_q[1/2] general and small-CM curves with illustrative +${lowerCoeffK} sqrt(b) lower-order overhead from 64 bits to 4 million bits`
+                : `Linear-scale plot comparing Pollard's rho against Zhang's L_q[1/2] general and small-CM curves with illustrative +${lowerCoeffK} sqrt(b) lower-order overhead across deployed curves from 64 to 640 bits`
             }
             className="hidden sm:block w-full h-auto"
           >
@@ -835,12 +1056,19 @@ export function SubexponentialPage() {
                     </text>
                   </g>
                 ))}
+                {lowerCoeffK > 0 && (
+                  <polygon
+                    points={isCmActive ? farLines.specBand : farLines.genBand}
+                    fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                    opacity={isCmActive ? 0.095 : 0.075}
+                  />
+                )}
                 <line
                   x1={xFar(b)}
                   y1={PAD_T}
                   x2={xFar(b)}
                   y2={PAD_T + PLOT_H}
-                  stroke={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                  stroke={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
                   strokeWidth="1.1"
                   strokeDasharray="3 3"
                   opacity="0.65"
@@ -850,7 +1078,8 @@ export function SubexponentialPage() {
                   y={PAD_T + 14}
                   textAnchor="middle"
                   fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Newsreader, Georgia, serif"
+                  fontStyle="italic"
                   fill="var(--accent-oxblood)"
                   paintOrder="stroke"
                   stroke="var(--bg-paper-lift)"
@@ -858,72 +1087,97 @@ export function SubexponentialPage() {
                 >
                   deployed (64–521b)
                 </text>
+                {/* Bare leading floors (k = 0) */}
                 <polyline
-                  points={farLines.gen}
+                  points={farLines.bareGen}
                   fill="none"
                   stroke="var(--accent-oxblood)"
-                  strokeWidth="1.9"
-                  strokeDasharray="6 4"
+                  strokeWidth={lowerCoeffK > 0 ? "1.2" : "2.0"}
+                  strokeDasharray="5 4"
+                  opacity={lowerCoeffK > 0 ? "0.48" : "1"}
                 />
                 <polyline
-                  points={farLines.spec}
+                  points={farLines.bareSpec}
                   fill="none"
                   stroke="var(--accent-ochre)"
-                  strokeWidth="1.9"
+                  strokeWidth={lowerCoeffK > 0 ? "1.2" : "2.0"}
                   strokeDasharray="3 3"
+                  opacity={lowerCoeffK > 0 ? "0.52" : "1"}
                 />
+                {/* Shifted curves with +k√b lower-order coefficient */}
+                {lowerCoeffK > 0 && (
+                  <>
+                    <polyline
+                      points={farLines.gen}
+                      fill="none"
+                      stroke="var(--accent-oxblood)"
+                      strokeWidth="2.1"
+                    />
+                    <polyline
+                      points={farLines.spec}
+                      fill="none"
+                      stroke="var(--accent-ochre)"
+                      strokeWidth="2.1"
+                    />
+                  </>
+                )}
                 <polyline
                   points={farLines.rho}
                   fill="none"
                   stroke="var(--ink-primary)"
                   strokeWidth="2.3"
                 />
-                {/* Bare √6 crossover (~188b) */}
+                {/* Live √6 crossover */}
                 <circle
-                  cx={xFar(SPECIAL_LEAD_CROSS_B)}
-                  cy={yFar(rhoLog2(SPECIAL_LEAD_CROSS_B))}
-                  r="3.8"
+                  cx={xFar(specCrossB)}
+                  cy={yFar(rhoLog2(specCrossB))}
+                  r="4"
                   fill="var(--bg-paper-lift)"
                   stroke="var(--accent-ochre)"
                   strokeWidth="2"
                 />
                 <text
-                  x={xFar(SPECIAL_LEAD_CROSS_B) + 8}
-                  y={yFar(rhoLog2(SPECIAL_LEAD_CROSS_B)) + 18}
+                  x={xFar(specCrossB) + 9}
+                  y={yFar(rhoLog2(specCrossB)) + 16}
+                  textAnchor="start"
                   fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Archivo, sans-serif"
                   fontWeight="600"
                   fill="var(--accent-ochre)"
                   paintOrder="stroke"
                   stroke="var(--bg-paper-lift)"
                   strokeWidth="4"
                 >
-                  bare √6 (~188b)
+                  {lowerCoeffK > 0
+                    ? `√6 + ${lowerCoeffK}√b (~${fmtBitsShort(specCrossB)})`
+                    : `bare √6 (~${fmtBitsShort(specCrossB)})`}
                 </text>
-                {/* Bare √12 crossover (~418b) */}
+                {/* Live √12 crossover */}
                 <circle
-                  cx={xFar(GENERAL_LEAD_CROSS_B)}
-                  cy={yFar(rhoLog2(GENERAL_LEAD_CROSS_B))}
+                  cx={xFar(genCrossB)}
+                  cy={yFar(rhoLog2(genCrossB))}
                   r="4"
                   fill="var(--bg-paper-lift)"
                   stroke="var(--accent-oxblood)"
                   strokeWidth="2"
                 />
                 <text
-                  x={xFar(GENERAL_LEAD_CROSS_B) - 6}
-                  y={yFar(rhoLog2(GENERAL_LEAD_CROSS_B)) - 16}
-                  textAnchor="end"
+                  x={lowerCoeffK === 0 ? xFar(genCrossB) + 9 : xFar(genCrossB) - 9}
+                  y={yFar(rhoLog2(genCrossB)) - 11}
+                  textAnchor={lowerCoeffK === 0 ? "start" : "end"}
                   fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Archivo, sans-serif"
                   fontWeight="600"
                   fill="var(--accent-oxblood)"
                   paintOrder="stroke"
                   stroke="var(--bg-paper-lift)"
                   strokeWidth="4"
                 >
-                  bare √12 (~418b)
+                  {lowerCoeffK > 0
+                    ? `√12 + ${lowerCoeffK}√b (~${fmtBitsShort(genCrossB)})`
+                    : `bare √12 (~${fmtBitsShort(genCrossB)})`}
                 </text>
-                {/* Live dots on the active bit length b */}
+                {/* Live dots on active bit length b */}
                 <circle
                   cx={xFar(b)}
                   cy={yFar(rhoVal)}
@@ -932,41 +1186,38 @@ export function SubexponentialPage() {
                   stroke="var(--bg-paper-lift)"
                   strokeWidth="1.5"
                 />
+                {lowerCoeffK > 0 && (
+                  <circle
+                    cx={xFar(b)}
+                    cy={yFar(isCmActive ? bareSpecVal : bareGenVal)}
+                    r="3.2"
+                    fill="var(--bg-paper-lift)"
+                    stroke={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                    strokeWidth="1.3"
+                    opacity="0.7"
+                  />
+                )}
                 <circle
                   cx={xFar(b)}
-                  cy={yFar(selectedCurve?.family === "cm6" ? specVal : genVal)}
+                  cy={yFar(isCmActive ? specVal : genVal)}
                   r="4.5"
-                  fill={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                  fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
                   stroke="var(--bg-paper-lift)"
                   strokeWidth="1.5"
                 />
-                <text
-                  x={PAD_L + PLOT_W + 10}
-                  y={yFar(rhoLog2(4194304)) + 4}
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill="var(--ink-primary)"
-                >
-                  Pollard’s ρ (b/2)
-                </text>
-                <text
-                  x={PAD_L + PLOT_W + 10}
-                  y={yFar(zhangGeneralLeadLog2(4194304)) - 3}
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill="var(--accent-oxblood)"
-                >
-                  General √12 (P-256…)
-                </text>
-                <text
-                  x={PAD_L + PLOT_W + 10}
-                  y={yFar(zhangSpecialLeadLog2(4194304)) + 13}
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill="var(--accent-ochre)"
-                >
-                  Small-CM √6 (secp256k1)
-                </text>
+                {farLegendItems.map((it) => (
+                  <text
+                    key={it.id}
+                    x={PAD_L + PLOT_W + 10}
+                    y={it.y}
+                    fontSize="11"
+                    fontFamily="Archivo, sans-serif"
+                    fontWeight={it.id === "rho" ? "600" : "500"}
+                    fill={it.fill}
+                  >
+                    {it.label}
+                  </text>
+                ))}
               </>
             ) : (
               <>
@@ -978,19 +1229,19 @@ export function SubexponentialPage() {
                   fill="var(--accent-oxblood)"
                   opacity="0.04"
                 />
-                {DEP_Y_TICKS.map((w) => (
+                {depYTicks.map((w) => (
                   <g key={w}>
                     <line
                       x1={PAD_L}
-                      y1={yDep(w)}
+                      y1={yDep(w, depYMax)}
                       x2={PAD_L + PLOT_W}
-                      y2={yDep(w)}
+                      y2={yDep(w, depYMax)}
                       stroke="var(--rule-hairline)"
                       strokeWidth="1"
                     />
                     <text
                       x={PAD_L - 8}
-                      y={yDep(w) + 4}
+                      y={yDep(w, depYMax) + 4}
                       textAnchor="end"
                       fontSize="11"
                       fontFamily="IBM Plex Mono, monospace"
@@ -1022,13 +1273,48 @@ export function SubexponentialPage() {
                     </text>
                   </g>
                 ))}
+                {/* Active family's shaded +k√b lower-order overhead band */}
+                {lowerCoeffK > 0 && (
+                  <>
+                    <polygon
+                      points={isCmActive ? depLines.specBand : depLines.genBand}
+                      fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                      opacity={isCmActive ? 0.095 : 0.075}
+                    />
+                    {lowerCoeffK >= 10 && (() => {
+                      const bandOnLeft = b >= 360;
+                      const bandB = bandOnLeft ? 130 : 610;
+                      const leadC = isCmActive ? SQRT_6 : SQRT_12;
+                      const bareAtBand = leadC * Math.sqrt(bandB * Math.log2(bandB));
+                      const shiftedAtBand = zhangWithOverheadLog2(bandB, leadC, lowerCoeffK);
+                      const midVal = 0.45 * bareAtBand + 0.55 * shiftedAtBand;
+                      return (
+                        <text
+                          x={bandOnLeft ? xDep(76) : xDep(630)}
+                          y={yDep(midVal, depYMax) + 4}
+                          textAnchor={bandOnLeft ? "start" : "end"}
+                          fontSize="11"
+                          fontFamily="Newsreader, Georgia, serif"
+                          fontStyle="italic"
+                          fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                          opacity="0.92"
+                          paintOrder="stroke"
+                          stroke="var(--bg-paper-lift)"
+                          strokeWidth="3.5"
+                        >
+                          {`+${lowerCoeffK}√b overhead`}
+                        </text>
+                      );
+                    })()}
+                  </>
+                )}
                 {b <= DEP_B_MAX && (
                   <line
                     x1={xDep(b)}
                     y1={PAD_T}
                     x2={xDep(b)}
                     y2={PAD_T + PLOT_H}
-                    stroke={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                    stroke={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
                     strokeWidth="1.2"
                     strokeDasharray="3 3"
                     opacity="0.7"
@@ -1039,7 +1325,8 @@ export function SubexponentialPage() {
                   y={PAD_T + 14}
                   textAnchor="middle"
                   fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Newsreader, Georgia, serif"
+                  fontStyle="italic"
                   fill="var(--accent-oxblood)"
                   paintOrder="stroke"
                   stroke="var(--bg-paper-lift)"
@@ -1047,81 +1334,131 @@ export function SubexponentialPage() {
                 >
                   deployed curves (64–521b)
                 </text>
+                {/* Bare leading floors (k = 0) */}
                 <polyline
-                  points={depLines.gen}
+                  points={depLines.bareGen}
                   fill="none"
                   stroke="var(--accent-oxblood)"
-                  strokeWidth="2.0"
-                  strokeDasharray="6 4"
+                  strokeWidth={lowerCoeffK > 0 ? "1.2" : "2.0"}
+                  strokeDasharray="5 4"
+                  opacity={lowerCoeffK > 0 ? "0.48" : "1"}
                 />
                 <polyline
-                  points={depLines.spec}
+                  points={depLines.bareSpec}
                   fill="none"
                   stroke="var(--accent-ochre)"
-                  strokeWidth="2.0"
+                  strokeWidth={lowerCoeffK > 0 ? "1.2" : "2.0"}
                   strokeDasharray="3 3"
+                  opacity={lowerCoeffK > 0 ? "0.52" : "1"}
                 />
+                {/* Shifted curves with +k√b lower-order coefficient */}
+                {lowerCoeffK > 0 && (
+                  <>
+                    <polyline
+                      points={depLines.gen}
+                      fill="none"
+                      stroke="var(--accent-oxblood)"
+                      strokeWidth="2.1"
+                    />
+                    <polyline
+                      points={depLines.spec}
+                      fill="none"
+                      stroke="var(--accent-ochre)"
+                      strokeWidth="2.1"
+                    />
+                  </>
+                )}
                 <polyline
                   points={depLines.rho}
                   fill="none"
                   stroke="var(--ink-primary)"
                   strokeWidth="2.4"
                 />
-                {/* Bare √6 crossover (~188b) */}
-                <circle
-                  cx={xDep(SPECIAL_LEAD_CROSS_B)}
-                  cy={yDep(rhoLog2(SPECIAL_LEAD_CROSS_B))}
-                  r="4"
-                  fill="var(--bg-paper-lift)"
-                  stroke="var(--accent-ochre)"
-                  strokeWidth="2"
-                />
-                <text
-                  x={xDep(SPECIAL_LEAD_CROSS_B) - 4}
-                  y={yDep(rhoLog2(SPECIAL_LEAD_CROSS_B)) + 22}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fontWeight="600"
-                  fill="var(--accent-ochre)"
-                  paintOrder="stroke"
-                  stroke="var(--bg-paper-lift)"
-                  strokeWidth="4"
-                >
-                  bare √6 (~188b)
-                </text>
-                {/* Bare √12 crossover (~418b) */}
-                <circle
-                  cx={xDep(GENERAL_LEAD_CROSS_B)}
-                  cy={yDep(rhoLog2(GENERAL_LEAD_CROSS_B))}
-                  r="4"
-                  fill="var(--bg-paper-lift)"
-                  stroke="var(--accent-oxblood)"
-                  strokeWidth="2"
-                />
-                <text
-                  x={xDep(GENERAL_LEAD_CROSS_B) - 8}
-                  y={yDep(rhoLog2(GENERAL_LEAD_CROSS_B)) - 12}
-                  textAnchor="end"
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fontWeight="600"
-                  fill="var(--accent-oxblood)"
-                  paintOrder="stroke"
-                  stroke="var(--bg-paper-lift)"
-                  strokeWidth="4"
-                >
-                  bare √12 (~418b)
-                </text>
+                {/* Bare crossings when k = 0 (or in-range live crossing when k = 5) */}
+                {lowerCoeffK === 0 ? (
+                  <>
+                    <circle
+                      cx={xDep(SPECIAL_LEAD_CROSS_B)}
+                      cy={yDep(rhoLog2(SPECIAL_LEAD_CROSS_B), depYMax)}
+                      r="4"
+                      fill="var(--bg-paper-lift)"
+                      stroke="var(--accent-ochre)"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={xDep(SPECIAL_LEAD_CROSS_B)}
+                      y={yDep(rhoLog2(SPECIAL_LEAD_CROSS_B), depYMax) + 21}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontFamily="Archivo, sans-serif"
+                      fontWeight="600"
+                      fill="var(--accent-ochre)"
+                      paintOrder="stroke"
+                      stroke="var(--bg-paper-lift)"
+                      strokeWidth="4"
+                    >
+                      {`bare √6 (~${fmtBitsShort(SPECIAL_LEAD_CROSS_B)})`}
+                    </text>
+                    <circle
+                      cx={xDep(GENERAL_LEAD_CROSS_B)}
+                      cy={yDep(rhoLog2(GENERAL_LEAD_CROSS_B), depYMax)}
+                      r="4"
+                      fill="var(--bg-paper-lift)"
+                      stroke="var(--accent-oxblood)"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={xDep(GENERAL_LEAD_CROSS_B) - 8}
+                      y={yDep(rhoLog2(GENERAL_LEAD_CROSS_B), depYMax) - 12}
+                      textAnchor="end"
+                      fontSize="11"
+                      fontFamily="Archivo, sans-serif"
+                      fontWeight="600"
+                      fill="var(--accent-oxblood)"
+                      paintOrder="stroke"
+                      stroke="var(--bg-paper-lift)"
+                      strokeWidth="4"
+                    >
+                      {`bare √12 (~${fmtBitsShort(GENERAL_LEAD_CROSS_B)})`}
+                    </text>
+                  </>
+                ) : (
+                  specCrossB <= DEP_B_MAX && (
+                    <>
+                      <circle
+                        cx={xDep(specCrossB)}
+                        cy={yDep(rhoLog2(specCrossB), depYMax)}
+                        r="4"
+                        fill="var(--bg-paper-lift)"
+                        stroke="var(--accent-ochre)"
+                        strokeWidth="2"
+                      />
+                      <text
+                        x={xDep(specCrossB) - 8}
+                        y={yDep(rhoLog2(specCrossB), depYMax) + 18}
+                        textAnchor="end"
+                        fontSize="11"
+                        fontFamily="Archivo, sans-serif"
+                        fontWeight="600"
+                        fill="var(--accent-ochre)"
+                        paintOrder="stroke"
+                        stroke="var(--bg-paper-lift)"
+                        strokeWidth="4"
+                      >
+                        {`√6 + ${lowerCoeffK}√b (~${fmtBitsShort(specCrossB)})`}
+                      </text>
+                    </>
+                  )
+                )}
 
                 {/* Interactive clickable markers for every deployed curve right on the chart */}
                 {DEPLOYED_CURVES.map((c) => {
                   const isActive = selectedCurve?.id === c.id;
+                  const leadC = c.family === "cm6" ? SQRT_6 : SQRT_12;
                   const cx = xDep(c.bits);
-                  const cyTarget = yDep(
-                    c.family === "cm6" ? zhangSpecialLeadLog2(c.bits) : zhangGeneralLeadLog2(c.bits)
-                  );
-                  const cyRho = yDep(rhoLog2(c.bits));
+                  const cyTarget = yDep(zhangWithOverheadLog2(c.bits, leadC, lowerCoeffK), depYMax);
+                  const cyBare = yDep(leadC * Math.sqrt(c.bits * Math.log2(c.bits)), depYMax);
+                  const cyRho = yDep(rhoLog2(c.bits), depYMax);
                   const strokeCol =
                     c.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)";
 
@@ -1140,9 +1477,7 @@ export function SubexponentialPage() {
                       }}
                       className="cursor-pointer"
                     >
-                      {/* Generous invisible click target */}
                       <circle cx={cx} cy={cyTarget} r="12" fill="transparent" />
-                      {/* Connector between rho and applicable Zhang curve when selected */}
                       {isActive && (
                         <>
                           <line
@@ -1161,6 +1496,17 @@ export function SubexponentialPage() {
                             stroke="var(--bg-paper-lift)"
                             strokeWidth="1.5"
                           />
+                          {lowerCoeffK > 0 && (
+                            <circle
+                              cx={cx}
+                              cy={cyBare}
+                              r="3.2"
+                              fill="var(--bg-paper-lift)"
+                              stroke={strokeCol}
+                              strokeWidth="1.3"
+                              opacity="0.72"
+                            />
+                          )}
                           <circle
                             cx={cx}
                             cy={cyTarget}
@@ -1189,58 +1535,48 @@ export function SubexponentialPage() {
                   const isCm = selectedCurve.family === "cm6";
                   const cx = xDep(b);
                   const targetVal = isCm ? specVal : genVal;
-                  const cyTarget = yDep(targetVal);
+                  const cyTarget = yDep(targetVal, depYMax);
                   const col = isCm ? "var(--accent-ochre)" : "var(--accent-oxblood)";
-                  const placeLeft = !isCm && b <= 300 && b >= 240;
-                  const placeBelowRight = isCm || b >= 440;
-                  const anchorRight = !placeBelowRight && (placeLeft || cx > PAD_L + PLOT_W * 0.62);
+                  const anchorRight = cx > PAD_L + PLOT_W * 0.54;
+                  const placeBelow =
+                    isCm ||
+                    cyTarget < PAD_T + 30 ||
+                    (lowerCoeffK === 0 && b >= 380 && b <= 460);
                   const lx = anchorRight ? cx - 12 : cx + 12;
-                  const ly = placeBelowRight ? cyTarget + 18 : cyTarget - 14;
+                  const ly = placeBelow ? cyTarget + 21 : cyTarget - 13;
                   return (
                     <text
                       x={lx}
                       y={ly}
                       textAnchor={anchorRight ? "end" : "start"}
                       fontSize="11"
-                      fontFamily="IBM Plex Mono, monospace"
+                      fontFamily="Archivo, sans-serif"
                       fontWeight="600"
                       fill={col}
                       paintOrder="stroke"
                       stroke="var(--bg-paper-lift)"
                       strokeWidth="4.5"
                     >
-                      {`${selectedCurve.name}: ${isCm ? "√6" : "√12"} ${fmtExp(targetVal)} vs ρ ${fmtExp(rhoVal)}`}
+                      {lowerCoeffK > 0
+                        ? `${selectedCurve.name}: ${fmtExp(targetVal)} (+${lowerCoeffK}√b) vs ρ ${fmtExp(rhoVal)}`
+                        : `${selectedCurve.name}: bare ${isCm ? "√6" : "√12"} ${fmtExp(targetVal)} vs ρ ${fmtExp(rhoVal)}`}
                     </text>
                   );
                 })()}
 
-                <text
-                  x={PAD_L + PLOT_W + 10}
-                  y={yDep(rhoLog2(DEP_B_MAX)) + 4}
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill="var(--ink-primary)"
-                >
-                  Pollard’s ρ (b/2)
-                </text>
-                <text
-                  x={PAD_L + PLOT_W + 10}
-                  y={yDep(zhangGeneralLeadLog2(DEP_B_MAX)) + 4}
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill="var(--accent-oxblood)"
-                >
-                  General √12 (P-256…)
-                </text>
-                <text
-                  x={PAD_L + PLOT_W + 10}
-                  y={yDep(zhangSpecialLeadLog2(DEP_B_MAX)) + 4}
-                  fontSize="11"
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill="var(--accent-ochre)"
-                >
-                  Small-CM √6 (secp256k1)
-                </text>
+                {depLegendItems.map((it) => (
+                  <text
+                    key={it.id}
+                    x={PAD_L + PLOT_W + 10}
+                    y={it.y}
+                    fontSize="11"
+                    fontFamily="Archivo, sans-serif"
+                    fontWeight={it.id === "rho" ? "600" : "500"}
+                    fill={it.fill}
+                  >
+                    {it.label}
+                  </text>
+                ))}
               </>
             )}
             <text
@@ -1248,10 +1584,12 @@ export function SubexponentialPage() {
               y={PAD_T - 8}
               textAnchor="end"
               fontSize="11"
-              fontFamily="IBM Plex Mono, monospace"
+              fontFamily="Archivo, sans-serif"
               fill="var(--ink-muted)"
             >
-              Leading terms only (omits + o(1) finite-size overhead)
+              {lowerCoeffK > 0
+                ? `Illustrative +${lowerCoeffK}√b sweep · crosses b/2 near ${fmtBitsShort(specCrossB)} (√6) / ${fmtBitsShort(genCrossB)} (√12)`
+                : "Bare leading terms (k = 0; omits + o(1) lower-order overhead)"}
             </text>
             <text
               x={PAD_L + PLOT_W / 2}
@@ -1272,7 +1610,7 @@ export function SubexponentialPage() {
               fill="var(--ink-secondary)"
               transform={`rotate(-90 16 ${PAD_T + PLOT_H / 2})`}
             >
-              Formal leading exponent (log2)
+              {lowerCoeffK > 0 ? "Modeled exponent (log2)" : "Bare leading exponent (log2)"}
             </text>
           </svg>
 
@@ -1281,7 +1619,7 @@ export function SubexponentialPage() {
             <svg
               viewBox={`0 0 ${MOB_W} ${MOB_H}`}
               role="img"
-              aria-label="Mobile scaling chart comparing formal leading exponents for Pollard's rho, general sqrt(12), and small-CM sqrt(6)"
+              aria-label={`Mobile scaling chart comparing Pollard's rho against Zhang general sqrt(12) and small-CM sqrt(6) with illustrative +${lowerCoeffK} sqrt(b) overhead`}
               className="w-full h-auto block"
             >
               <text
@@ -1289,58 +1627,145 @@ export function SubexponentialPage() {
                 y={14}
                 textAnchor="end"
                 fontSize="11"
-                fontFamily="IBM Plex Mono, monospace"
+                fontFamily="Archivo, sans-serif"
                 fill="var(--ink-muted)"
               >
-                Leading terms only (omits + o(1))
+                {lowerCoeffK > 0
+                  ? `+${lowerCoeffK}√b · crosses ~${fmtBitsShort(specCrossB)} / ~${fmtBitsShort(genCrossB)}`
+                  : "Bare leads (k = 0; omits + o(1))"}
               </text>
               {horizonView === "deployed" ? (
                 <>
-                  {[0, 180, 360].map((w) => (
+                  {mobDepYTicks.map((w) => (
                     <g key={w}>
-                      <line x1={MOB_L} y1={yMobDep(w)} x2={MOB_L + MOB_PW} y2={yMobDep(w)} stroke="var(--rule-hairline)" strokeWidth="1" />
-                      <text x={MOB_L - 6} y={yMobDep(w) + 4} textAnchor="end" fontSize="11" fontFamily="IBM Plex Mono, monospace" fill="var(--ink-muted)">{w}</text>
+                      <line
+                        x1={MOB_L}
+                        y1={yMobDep(w, depYMax)}
+                        x2={MOB_L + MOB_PW}
+                        y2={yMobDep(w, depYMax)}
+                        stroke="var(--rule-hairline)"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={MOB_L - 6}
+                        y={yMobDep(w, depYMax) + 4}
+                        textAnchor="end"
+                        fontSize="11"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="var(--ink-muted)"
+                      >
+                        {w}
+                      </text>
                     </g>
                   ))}
                   {[128, 256, 384, 521].map((tk) => (
                     <g key={tk}>
-                      <line x1={xMobDep(tk)} y1={MOB_T} x2={xMobDep(tk)} y2={MOB_T + MOB_PH} stroke="var(--rule-hairline)" strokeWidth="1" />
-                      <text x={xMobDep(tk)} y={MOB_T + MOB_PH + 16} textAnchor="middle" fontSize="11" fontFamily="IBM Plex Mono, monospace" fill="var(--ink-muted)">{tk}b</text>
+                      <line
+                        x1={xMobDep(tk)}
+                        y1={MOB_T}
+                        x2={xMobDep(tk)}
+                        y2={MOB_T + MOB_PH}
+                        stroke="var(--rule-hairline)"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={xMobDep(tk)}
+                        y={MOB_T + MOB_PH + 16}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="var(--ink-muted)"
+                      >
+                        {tk}b
+                      </text>
                     </g>
                   ))}
+                  {lowerCoeffK > 0 && (
+                    <polygon
+                      points={isCmActive ? mobDepLines.specBand : mobDepLines.genBand}
+                      fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                      opacity={isCmActive ? 0.1 : 0.08}
+                    />
+                  )}
                   {b <= DEP_B_MAX && (
                     <line
                       x1={xMobDep(b)}
                       y1={MOB_T}
                       x2={xMobDep(b)}
                       y2={MOB_T + MOB_PH}
-                      stroke={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                      stroke={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
                       strokeWidth="1.2"
                       strokeDasharray="3 3"
                     />
                   )}
-                  <polyline points={mobDepLines.gen} fill="none" stroke="var(--accent-oxblood)" strokeWidth="2" strokeDasharray="6 4" />
-                  <polyline points={mobDepLines.spec} fill="none" stroke="var(--accent-ochre)" strokeWidth="2" strokeDasharray="3 3" />
+                  <polyline
+                    points={mobDepLines.bareGen}
+                    fill="none"
+                    stroke="var(--accent-oxblood)"
+                    strokeWidth={lowerCoeffK > 0 ? "1.2" : "2"}
+                    strokeDasharray="5 4"
+                    opacity={lowerCoeffK > 0 ? "0.48" : "1"}
+                  />
+                  <polyline
+                    points={mobDepLines.bareSpec}
+                    fill="none"
+                    stroke="var(--accent-ochre)"
+                    strokeWidth={lowerCoeffK > 0 ? "1.2" : "2"}
+                    strokeDasharray="3 3"
+                    opacity={lowerCoeffK > 0 ? "0.52" : "1"}
+                  />
+                  {lowerCoeffK > 0 && (
+                    <>
+                      <polyline points={mobDepLines.gen} fill="none" stroke="var(--accent-oxblood)" strokeWidth="2.1" />
+                      <polyline points={mobDepLines.spec} fill="none" stroke="var(--accent-ochre)" strokeWidth="2.1" />
+                    </>
+                  )}
                   <polyline points={mobDepLines.rho} fill="none" stroke="var(--ink-primary)" strokeWidth="2.3" />
                   {b <= DEP_B_MAX && (
                     <>
-                      <circle cx={xMobDep(b)} cy={yMobDep(rhoVal)} r="4" fill="var(--ink-primary)" stroke="var(--bg-paper-lift)" strokeWidth="1.4" />
+                      <circle cx={xMobDep(b)} cy={yMobDep(rhoVal, depYMax)} r="4" fill="var(--ink-primary)" stroke="var(--bg-paper-lift)" strokeWidth="1.4" />
                       <circle
                         cx={xMobDep(b)}
-                        cy={yMobDep(selectedCurve?.family === "cm6" ? specVal : genVal)}
+                        cy={yMobDep(isCmActive ? specVal : genVal, depYMax)}
                         r="5"
-                        fill={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                        fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
                         stroke="var(--bg-paper-lift)"
                         strokeWidth="1.5"
                       />
                     </>
                   )}
-                  <text x={xMobDep(SPECIAL_LEAD_CROSS_B)} y={yMobDep(rhoLog2(SPECIAL_LEAD_CROSS_B)) + 19} textAnchor="middle" fontSize="11" fontFamily="IBM Plex Mono, monospace" fontWeight="600" fill="var(--accent-ochre)" paintOrder="stroke" stroke="var(--bg-paper-lift)" strokeWidth="3.5">
-                    √6 (~188b)
-                  </text>
-                  <text x={xMobDep(GENERAL_LEAD_CROSS_B) - 6} y={yMobDep(rhoLog2(GENERAL_LEAD_CROSS_B)) - 10} textAnchor="end" fontSize="11" fontFamily="IBM Plex Mono, monospace" fontWeight="600" fill="var(--accent-oxblood)" paintOrder="stroke" stroke="var(--bg-paper-lift)" strokeWidth="3.5">
-                    √12 (~418b)
-                  </text>
+                  {lowerCoeffK === 0 && (
+                    <>
+                      <text
+                        x={xMobDep(SPECIAL_LEAD_CROSS_B)}
+                        y={yMobDep(rhoLog2(SPECIAL_LEAD_CROSS_B), depYMax) + 19}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontFamily="Archivo, sans-serif"
+                        fontWeight="600"
+                        fill="var(--accent-ochre)"
+                        paintOrder="stroke"
+                        stroke="var(--bg-paper-lift)"
+                        strokeWidth="3.5"
+                      >
+                        {`√6 (~${fmtBitsShort(SPECIAL_LEAD_CROSS_B)})`}
+                      </text>
+                      <text
+                        x={xMobDep(GENERAL_LEAD_CROSS_B) - 6}
+                        y={yMobDep(rhoLog2(GENERAL_LEAD_CROSS_B), depYMax) - 10}
+                        textAnchor="end"
+                        fontSize="11"
+                        fontFamily="Archivo, sans-serif"
+                        fontWeight="600"
+                        fill="var(--accent-oxblood)"
+                        paintOrder="stroke"
+                        stroke="var(--bg-paper-lift)"
+                        strokeWidth="3.5"
+                      >
+                        {`√12 (~${fmtBitsShort(GENERAL_LEAD_CROSS_B)})`}
+                      </text>
+                    </>
+                  )}
                 </>
               ) : (
                 <>
@@ -1366,12 +1791,41 @@ export function SubexponentialPage() {
                       <text x={xMobFar(tk.b)} y={MOB_T + MOB_PH + 16} textAnchor="middle" fontSize="11" fontFamily="IBM Plex Mono, monospace" fill="var(--ink-muted)">{tk.l}</text>
                     </g>
                   ))}
-                  <line x1={xMobFar(b)} y1={MOB_T} x2={xMobFar(b)} y2={MOB_T + MOB_PH} stroke={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"} strokeWidth="1.2" strokeDasharray="3 3" />
-                  <polyline points={mobFarLines.gen} fill="none" stroke="var(--accent-oxblood)" strokeWidth="2" strokeDasharray="6 4" />
-                  <polyline points={mobFarLines.spec} fill="none" stroke="var(--accent-ochre)" strokeWidth="2" strokeDasharray="3 3" />
+                  {lowerCoeffK > 0 && (
+                    <polygon
+                      points={isCmActive ? mobFarLines.specBand : mobFarLines.genBand}
+                      fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"}
+                      opacity={isCmActive ? 0.1 : 0.08}
+                    />
+                  )}
+                  <line x1={xMobFar(b)} y1={MOB_T} x2={xMobFar(b)} y2={MOB_T + MOB_PH} stroke={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"} strokeWidth="1.2" strokeDasharray="3 3" />
+                  <polyline
+                    points={mobFarLines.bareGen}
+                    fill="none"
+                    stroke="var(--accent-oxblood)"
+                    strokeWidth={lowerCoeffK > 0 ? "1.2" : "2"}
+                    strokeDasharray="5 4"
+                    opacity={lowerCoeffK > 0 ? "0.48" : "1"}
+                  />
+                  <polyline
+                    points={mobFarLines.bareSpec}
+                    fill="none"
+                    stroke="var(--accent-ochre)"
+                    strokeWidth={lowerCoeffK > 0 ? "1.2" : "2"}
+                    strokeDasharray="3 3"
+                    opacity={lowerCoeffK > 0 ? "0.52" : "1"}
+                  />
+                  {lowerCoeffK > 0 && (
+                    <>
+                      <polyline points={mobFarLines.gen} fill="none" stroke="var(--accent-oxblood)" strokeWidth="2.1" />
+                      <polyline points={mobFarLines.spec} fill="none" stroke="var(--accent-ochre)" strokeWidth="2.1" />
+                    </>
+                  )}
                   <polyline points={mobFarLines.rho} fill="none" stroke="var(--ink-primary)" strokeWidth="2.3" />
+                  <circle cx={xMobFar(specCrossB)} cy={yMobFar(rhoLog2(specCrossB))} r="3.5" fill="var(--bg-paper-lift)" stroke="var(--accent-ochre)" strokeWidth="1.8" />
+                  <circle cx={xMobFar(genCrossB)} cy={yMobFar(rhoLog2(genCrossB))} r="3.5" fill="var(--bg-paper-lift)" stroke="var(--accent-oxblood)" strokeWidth="1.8" />
                   <circle cx={xMobFar(b)} cy={yMobFar(rhoVal)} r="4" fill="var(--ink-primary)" stroke="var(--bg-paper-lift)" strokeWidth="1.4" />
-                  <circle cx={xMobFar(b)} cy={yMobFar(selectedCurve?.family === "cm6" ? specVal : genVal)} r="4.8" fill={selectedCurve?.family === "cm6" ? "var(--accent-ochre)" : "var(--accent-oxblood)"} stroke="var(--bg-paper-lift)" strokeWidth="1.4" />
+                  <circle cx={xMobFar(b)} cy={yMobFar(isCmActive ? specVal : genVal)} r="4.8" fill={isCmActive ? "var(--accent-ochre)" : "var(--accent-oxblood)"} stroke="var(--bg-paper-lift)" strokeWidth="1.4" />
                 </>
               )}
               <text x={MOB_L + MOB_PW / 2} y={MOB_H - 3} textAnchor="middle" fontSize="11" fontFamily="Archivo, sans-serif" fill="var(--ink-secondary)">
@@ -1379,40 +1833,91 @@ export function SubexponentialPage() {
               </text>
             </svg>
             {/* Stacked readable HTML legend below mobile SVG */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 pb-1 font-mono text-[11px]">
-              <span className="text-ink">━ Pollard’s ρ (b/2)</span>
-              <span className="text-oxblood">╌ General √12</span>
-              <span className="text-ochre">┄ Small-CM √6 (secp256k1)</span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 pb-1 font-sans text-[11px]">
+              <span className="text-ink font-medium">━ Pollard’s ρ (b/2)</span>
+              <span className="text-oxblood">
+                {lowerCoeffK > 0 ? `━ √12 + ${lowerCoeffK}√b` : "╌ Bare √12"}
+              </span>
+              <span className="text-ochre">
+                {lowerCoeffK > 0 ? `━ √6 + ${lowerCoeffK}√b (secp256k1)` : "┄ Bare √6 (secp256k1)"}
+              </span>
+              {lowerCoeffK > 0 && <span className="text-ink-muted">╌ Bare floors (k = 0)</span>}
             </div>
           </div>
         </div>
 
-        {/* Native archival-range key-size scrub slider synced with clicked curves */}
-        <div className="flex items-center gap-3.5">
-          <label
-            htmlFor="subexp-bits-slider"
-            className="font-mono text-xs text-ink-subtle tabular shrink-0"
-          >
-            Key size:{" "}
-            <span className="text-oxblood font-medium">
-              {selectedCurve ? `${selectedCurve.name} (${selectedCurve.bits} bits)` : activeStop.label}
-            </span>
-          </label>
-          <input
-            id="subexp-bits-slider"
-            type="range"
-            min={0}
-            max={activeStops.length - 1}
-            step={1}
-            value={clampedIdx}
-            onChange={(e) => {
-              const nextIdx = Number(e.target.value);
-              setStopIdx(nextIdx);
-              const st = activeStops[nextIdx];
-              setSelectedCurveId(st?.curveId ?? null);
-            }}
-            className="archival-range flex-1"
-          />
+        {/* Synchronized archival-range controls: key size + illustrative lower-order +k√b sweep */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="subexp-bits-slider"
+              className="block font-sans text-xs text-ink-subtle"
+            >
+              Key size:{" "}
+              <span className="text-oxblood font-medium">
+                {selectedCurve ? `${selectedCurve.name} (${selectedCurve.bits} bits)` : activeStop.label}
+              </span>
+            </label>
+            <input
+              id="subexp-bits-slider"
+              type="range"
+              min={0}
+              max={activeStops.length - 1}
+              step={1}
+              value={clampedIdx}
+              onChange={(e) => {
+                const nextIdx = Number(e.target.value);
+                setStopIdx(nextIdx);
+                const st = activeStops[nextIdx];
+                setSelectedCurveId(st?.curveId ?? null);
+              }}
+              className="archival-range w-full"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <label htmlFor="subexp-coeff-slider" className="font-sans text-ink-subtle">
+                Lower-order{" "}
+                {lowerCoeffK === 0 ? (
+                  <>
+                    <span className="font-mono text-ink font-medium tabular">k = 0</span>{" "}
+                    <span className="text-ink-muted">(bare floor)</span>
+                  </>
+                ) : (
+                  <span className="font-mono text-ink font-medium tabular">+{lowerCoeffK}√b</span>
+                )}
+              </label>
+              <div className="flex items-center gap-2 font-mono text-[11px] tabular">
+                {LOWER_COEFF_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setLowerCoeffK(preset)}
+                    aria-pressed={lowerCoeffK === preset}
+                    className={cn(
+                      "border-b pb-0.5 transition-colors cursor-pointer",
+                      lowerCoeffK === preset
+                        ? "border-oxblood text-ink font-semibold"
+                        : "border-transparent text-ink-muted hover:text-ink"
+                    )}
+                  >
+                    {preset === 0 ? "0" : `+${preset}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              id="subexp-coeff-slider"
+              type="range"
+              min={0}
+              max={60}
+              step={5}
+              value={lowerCoeffK}
+              onChange={(e) => setLowerCoeffK(Number(e.target.value))}
+              className="archival-range w-full"
+            />
+          </div>
         </div>
 
         {/* Clean booktabs table with fixed column widths so values never reflow */}
@@ -1420,12 +1925,12 @@ export function SubexponentialPage() {
           <table className="w-full sm:table-fixed text-left border-collapse text-xs border-t border-t-ink/24 border-b border-b-ink/12">
             <thead>
               <tr className="border-b border-ink/12 text-[11px] text-ink-muted">
-                <th className="py-2 pr-3 font-medium sm:w-[22%]">Curve / model</th>
-                <th className="py-2 px-3 font-medium sm:w-[22%]">Published formula</th>
+                <th className="py-2 pr-3 font-medium sm:w-[21%]">Curve / model</th>
+                <th className="py-2 px-3 font-medium sm:w-[26%]">Exponent model</th>
                 <th className="py-2 px-3 font-medium text-right sm:w-[19%] whitespace-nowrap">
                   At b = {b.toLocaleString("en-US")}
                 </th>
-                <th className="py-2 pl-3 font-medium sm:w-[37%]">Scope</th>
+                <th className="py-2 pl-3 font-medium sm:w-[34%]">Crossing and scope</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink/12 font-mono text-[11px] tabular">
@@ -1437,35 +1942,49 @@ export function SubexponentialPage() {
                   {selectedCurve?.rhoNote ? ` (${selectedCurve.rhoNote})` : ""}
                 </td>
                 <td className="py-2 pl-3 font-sans text-ink-body">
-                  Generic group ops; fastest practical attack on 64–521-bit prime curves
+                  Generic group ops (omits per-op bit cost); fastest practical attack on 64–521b curves
                 </td>
               </tr>
               <tr className={selectedCurve?.family === "general" ? "bg-paper-lift" : undefined}>
                 <td className="py-2 pr-3 font-sans font-semibold text-oxblood">
-                  Zhang general lead
+                  Zhang general
                 </td>
                 <td className="py-2 px-3 text-oxblood">
-                  √12 · √(b log<Sub>2</Sub> b)
+                  √12 · √(b log<Sub>2</Sub> b){lowerCoeffK > 0 ? ` + ${lowerCoeffK}√b` : ""}
                 </td>
-                <td className="py-2 px-3 text-right text-oxblood">{fmtExp(genVal)}</td>
+                <td className="py-2 px-3 text-right text-oxblood whitespace-nowrap">
+                  {fmtExp(genVal)}
+                  {lowerCoeffK > 0 && (
+                    <span className="block text-ink-muted font-normal">
+                      bare {fmtExp(bareGenVal)}
+                    </span>
+                  )}
+                </td>
                 <td className="py-2 pl-3 font-sans text-ink-body">
-                  {selectedCurve?.family === "general"
-                    ? `Applies to ${selectedCurve.name}; published leading term only (drops + o(1) overhead)`
-                    : "General prime curves (P-256, Ed25519, P-384, Ed448, P-521); drops + o(1) overhead"}
+                  {lowerCoeffK > 0
+                    ? `Crosses b/2 near ${fmtBitsShort(genCrossB)} (bare floor ~${fmtBitsShort(GENERAL_LEAD_CROSS_B)}); illustrative +${lowerCoeffK}√b sweep`
+                    : `Bare leading term only; crosses b/2 near ${fmtBitsShort(GENERAL_LEAD_CROSS_B)} (omits + o(1) overhead)`}
                 </td>
               </tr>
               <tr className={selectedCurve?.family === "cm6" ? "bg-paper-lift" : undefined}>
                 <td className="py-2 pr-3 font-sans font-semibold text-ochre">
-                  Zhang small-CM / GLV lead
+                  Zhang small-CM / GLV
                 </td>
                 <td className="py-2 px-3 text-ochre">
-                  √6 · √(b log<Sub>2</Sub> b)
+                  √6 · √(b log<Sub>2</Sub> b){lowerCoeffK > 0 ? ` + ${lowerCoeffK}√b` : ""}
                 </td>
-                <td className="py-2 px-3 text-right text-ochre">{fmtExp(specVal)}</td>
+                <td className="py-2 px-3 text-right text-ochre whitespace-nowrap">
+                  {fmtExp(specVal)}
+                  {lowerCoeffK > 0 && (
+                    <span className="block text-ink-muted font-normal">
+                      bare {fmtExp(bareSpecVal)}
+                    </span>
+                  )}
+                </td>
                 <td className="py-2 pl-3 font-sans text-ink-body">
-                  {selectedCurve?.family === "cm6"
-                    ? `Applies to ${selectedCurve.name} (j = 0, D_K = 3, order-3 GLV); bare lead omits + o(1) overhead`
-                    : "Small-discriminant CM curves with smooth conductor (such as secp256k1, D_K = 3); omits + o(1) overhead"}
+                  {lowerCoeffK > 0
+                    ? `Applies to secp256k1 (j = 0, D_K = 3); crosses b/2 near ${fmtBitsShort(specCrossB)} (bare ~${fmtBitsShort(SPECIAL_LEAD_CROSS_B)})`
+                    : `Applies to secp256k1 (j = 0, D_K = 3); bare lead crosses b/2 near ${fmtBitsShort(SPECIAL_LEAD_CROSS_B)} (omits + o(1))`}
                 </td>
               </tr>
             </tbody>
@@ -1473,30 +1992,78 @@ export function SubexponentialPage() {
         </div>
 
         <p className="text-xs leading-relaxed text-ink-body">
-          {selectedCurve ? selectedCurve.context : activeStop.context}
-          {selectedCurve && (
+          {selectedCurve ? (
             <>
-              {" "}
+              {selectedCurve.summary}{" "}
+              {lowerCoeffK > 0 ? (
+                <>
+                  With the illustrative{" "}
+                  <code className="font-mono text-[11px] text-ink">+{lowerCoeffK}√b</code> term, its
+                  modeled exponent is{" "}
+                  <span className="font-medium text-ink tabular">
+                    {fmtExp(isCmActive ? specVal : genVal)}
+                  </span>
+                  , up from the{" "}
+                  <span className="font-medium text-ink tabular">
+                    {fmtExp(isCmActive ? bareSpecVal : bareGenVal)}
+                  </span>{" "}
+                  bare floor, versus{" "}
+                  <span className="font-medium text-ink tabular">{fmtExp(rhoVal)}</span> for
+                  generic Pollard’s rho. That pushes the crossover past{" "}
+                  <span className="font-medium text-ink tabular">
+                    {fmtBitsShort(isCmActive ? specCrossB : genCrossB)}
+                  </span>{" "}
+                  bits before adding polynomial bit-time factors.
+                </>
+              ) : (
+                <>
+                  Setting <code className="font-mono text-[11px] text-ink">k = 0</code> plots only
+                  the bare asymptotic floor (
+                  <span className="font-medium text-ink tabular">
+                    {fmtExp(isCmActive ? bareSpecVal : bareGenVal)}
+                  </span>{" "}
+                  versus <span className="font-medium text-ink tabular">{fmtExp(rhoVal)}</span> for
+                  Pollard’s rho) and omits the{" "}
+                  <code className="font-mono text-[11px] text-ink">
+                    2<Sup>O(√b)</Sup>
+                  </code>{" "}
+                  and polynomial factors needed for a finite-size runtime comparison.
+                </>
+              )}{" "}
               <Link
                 to={`/curve/${selectedCurve.id}`}
-                className="font-mono text-[11px] text-oxblood hover:underline whitespace-nowrap"
+                className="font-sans text-xs font-medium text-oxblood hover:underline whitespace-nowrap"
               >
                 Inspect live {selectedCurve.name} challenge →
               </Link>
             </>
+          ) : (
+            activeStop.context
           )}
         </p>
 
-        {/* Quiet archival footer note linking to pairing curves & Shor without arbitrary constants */}
-        <div className="border-t border-ink/12 pt-3.5 text-xs text-ink-muted">
+        {/* Quiet archival footer note covering unit caveat, Shor, and pairings */}
+        <div className="border-t border-ink/12 pt-3.5 space-y-2 text-xs text-ink-muted">
+          <p className="max-w-[68ch] leading-relaxed">
+            <span className="font-editorial italic text-ink">Units and scope:</span> Zhang’s bound
+            counts bit operations in terms of field size{" "}
+            <code className="font-mono text-[11px] text-ink">q</code>, plotted here against subgroup
+            bit length <code className="font-mono text-[11px] text-ink">b</code>, which differs
+            slightly for cofactor curves Ed25519 and Ed448. Pollard’s rho instead counts elliptic
+            curve group operations, and real bit-time runtimes also include polynomial{" "}
+            <code className="font-mono text-[11px] text-ink">
+              b<Sup>O(1)</Sup>
+            </code>{" "}
+            factors omitted from both curves above.
+          </p>
           <p className="max-w-[68ch] leading-relaxed">
             <span className="font-editorial italic text-ink">Other attack models:</span> on a future
-            fault-tolerant quantum computer, Shor’s algorithm scales polynomially in key length (
+            fault-tolerant quantum computer, Shor’s algorithm scales polynomially in key length at{" "}
             <code className="font-mono text-[11px] text-ink">
               O(b<Sup>3</Sup>)
             </code>{" "}
-            logical gates, before error correction). For pairing-friendly curves whose bilinear map
-            lands in a small extension field (small embedding degree), see{" "}
+            logical gates before error correction. For pairing-friendly curves whose bilinear map
+            lands in a small extension field with small embedding degree, see{" "}
             <Link to="/algorithms#pairings" className="editorial-link text-oxblood">
               pairing attacks on /algorithms
             </Link>

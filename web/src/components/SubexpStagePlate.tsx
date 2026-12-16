@@ -303,7 +303,7 @@ export function SubexpStagePlate({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
           <span className="font-editorial italic text-ink-muted">Plate {numeral}</span>
-          <span className="font-mono text-xs text-ink-secondary">{caption}</span>
+          <span className="font-sans text-xs text-ink-secondary">{caption}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <Button variant={playing ? "danger" : "primary"} size="sm" onClick={handlePlay}>
@@ -351,9 +351,12 @@ export function SubexpStagePlate({
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 pt-0.5">
         <label
           htmlFor={`subexp-plate-${kind}`}
-          className="font-mono text-xs text-ink-subtle tabular shrink-0"
+          className="font-sans text-xs text-ink-subtle shrink-0"
         >
-          Frame <span className="text-oxblood font-medium">{Math.round(progress * 100)}%</span>
+          Frame{" "}
+          <span className="font-mono text-oxblood font-medium tabular">
+            {Math.round(progress * 100)}%
+          </span>
         </label>
         <input
           id={`subexp-plate-${kind}`}
@@ -371,29 +374,31 @@ export function SubexpStagePlate({
           className="archival-range flex-1 min-w-[140px]"
         />
         {kind === "halve" && onSecretDChange && (
-          <div className="flex items-center gap-1.5 font-mono text-[11px] text-ink-secondary shrink-0">
+          <div className="flex items-center gap-1.5 font-sans text-xs text-ink-secondary shrink-0">
             <span>d:</span>
             <button
               type="button"
               onClick={() => onSecretDChange((secretD + TOY_N - 1) % TOY_N)}
               aria-label="Decrease secret d"
-              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 font-mono text-[11px] text-ink cursor-pointer"
             >
               −
             </button>
-            <span className="text-ink font-semibold tabular w-4 text-center">{secretD}</span>
+            <span className="font-mono text-xs text-ink font-semibold tabular w-4 text-center">
+              {secretD}
+            </span>
             <button
               type="button"
               onClick={() => onSecretDChange((secretD + 1) % TOY_N)}
               aria-label="Increase secret d"
-              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 font-mono text-[11px] text-ink cursor-pointer"
             >
               +
             </button>
           </div>
         )}
         {kind === "arrows" && (
-          <div className="flex items-center gap-1 font-mono text-[11px] shrink-0">
+          <div className="flex items-center gap-1 font-sans text-xs shrink-0">
             <span className="text-ink-secondary mr-0.5">h:</span>
             {[1, 2, 3, 4, 5, 6, 7].map((hv) => {
               const activeH = Math.round(pinnedH ?? stageArrowsFrequencyAt(progress)) === hv;
@@ -408,7 +413,7 @@ export function SubexpStagePlate({
                   }}
                   aria-label={`Select harmonic h = ${hv}`}
                   className={cn(
-                    "px-1.5 py-0.5 border cursor-pointer tabular",
+                    "px-1.5 py-0.5 border font-mono text-[11px] cursor-pointer tabular",
                     activeH
                       ? "border-oxblood text-oxblood font-semibold"
                       : "border-ink/12 text-ink-secondary hover:text-ink"
@@ -427,7 +432,7 @@ export function SubexpStagePlate({
               setPlaying(false);
               setUnlockGramTest((u) => !u);
             }}
-            className="font-mono text-[11px] text-oxblood hover:underline cursor-pointer shrink-0"
+            className="font-sans text-xs text-oxblood hover:underline cursor-pointer shrink-0"
           >
             {unlockGramTest ? "Lock with 011 →" : "Unlock ring"}
           </button>
