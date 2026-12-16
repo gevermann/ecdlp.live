@@ -21,6 +21,14 @@ Live site: **[https://ecdlp.live](https://ecdlp.live)** · X tracker: **[@ecdlpl
 
 Each curve ranks submissions by elapsed wall-clock time from the `00:00:00 UTC` drand round timestamp to submission arrival (`solveMs = receivedAtMs - beaconTimeSec * 1000`). `receivedAtMs` is stamped immediately once the complete `POST /api/submissions` JSON body (including `signature_hex`) has been read, prior to D1 reads, parallel hedged drand beacon fetching, key derivation, and signature verification. Stamping at body completion prevents open-early streaming backdating, arrivals predating the beacon round time are rejected with HTTP `422` (`pre_beacon_arrival`) rather than clamped to `0`, and `verifiedAtMs` remains the truthful post-verification timestamp. Optional `compute_ms` is self-reported and never overrides ranking.
 
+## Solver Profile Links
+
+A `/solver/:handle` page can show a maintainer-reviewed X contact for the handle, listed in [`worker/src/solverLinks.json`](worker/src/solverLinks.json). Automated `@ecdlplive` X posts use the same map, tagging only reviewed X accounts and leaving unmapped handles as plain text. Handles carry no account or key, so anyone can submit proofs under a listed handle. The contact identifies who answers for the handle; it does not attribute every proof filed under it.
+
+To add an entry, open a pull request with one line keyed by your exact, case-sensitive handle, for example `"gunnar": { "x": "dadstrengthday" }`. Keep one entry per line, sorted case-insensitively in ASCII order. The pull request should link a public post from the X account that names the handle and the pull request. Nothing in the protocol ties a GitHub account or a new proof to past submissions, so the maintainer relies on that post and, where possible, on knowing the solver. A maintainer merges the entry once that evidence checks out.
+
+If you rename or delete your X account, open a pull request that updates or removes your entry. Otherwise someone else could register the old username and inherit the link.
+
 ## Architecture
 
 - **`crates/ecdlp-core`**: Pure-Rust 41-curve crypto engine, full RFC 9380 hash-to-curve keygen (`h2c.rs`, `ed448.rs`, `fourq.rs`), canonical non-malleable verifier + RFC 6979/8032/SchnorrQ signers, Crandall-batched negation-map Pollard's rho (`rho.rs`), and supersingular $k=2$ Tate pairing + conjugation-map $G_T$ MOV solver (`mov.rs`).

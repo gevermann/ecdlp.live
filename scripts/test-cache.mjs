@@ -4,7 +4,7 @@
  *
  * Splits verification into:
  *   - `typecheck`      (tsc -p tsconfig.build.json --noEmit)
- *   - `fast`           (12 quick UI, protocol, API, DB, social & chart suites)
+ *   - `fast`           (quick UI, protocol, API, DB, social & chart suites)
  *   - `crypto-core`    (40-curve BigInt RFC 9380/ECDSA/EdDSA/SchnorrQ + Python audit)
  *   - `e2e-quarantine` (Worker + SQLite D1 quarantine, pending receipt & canary banner E2E)
  *
@@ -53,6 +53,7 @@ export const FAST_TEST_FILES = [
   "worker/src/specialKeys.test.ts",
   "worker/src/startDate.test.ts",
   "worker/src/proofOgImage.test.ts",
+  "worker/src/solverLinks.test.ts",
   "web/src/lib/chartLabelLayout.test.ts",
   "web/src/lib/movTrace.test.ts",
   "web/src/lib/offlineBundleVerify.test.ts",
@@ -80,7 +81,7 @@ const TIER_SPEC = {
     computeHash: computeWebTreeHash,
   },
   fast: {
-    label: "fast (12 UI, protocol, API, DB & social suites)",
+    label: "fast (UI, protocol, API, DB & social suites)",
     kind: "vitest",
     files: FAST_TEST_FILES,
     computeHash: computeFastTestTreeHash,

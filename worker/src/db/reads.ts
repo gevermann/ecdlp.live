@@ -1326,40 +1326,46 @@ export interface SolverMetaSummary {
   firstSeenUtcDate: string;
 }
 
-async function resolveSolverStatsRow(db: DbClient, rawHandle: string) {
+interface SolverStatsLookupRow {
+  handle: string;
+  daily_wins: number;
+  total_solves: number;
+  curves_broken_count: number;
+  fastest_solve_ms: number;
+  first_seen_utc_date: string;
+}
+
+/**
+ * Resolves a route handle to one `solver_stats` row with at least one solve. An exact match
+ * always wins. A case-folded match is accepted only when it identifies a single row, so
+ * `/solver/GUNNAR` returns no profile when both `gunnar` and `Gunnar` exist. Zero-solve rows
+ * are skipped so they can never block or shadow an active solver.
+ */
+async function resolveSolverStatsRow(
+  db: DbClient,
+  rawHandle: string
+): Promise<SolverStatsLookupRow | null> {
   const exact = await db
     .prepare(
       `SELECT handle, daily_wins, total_solves, curves_broken_count, fastest_solve_ms, first_seen_utc_date
        FROM solver_stats
-       WHERE handle = ?`
+       WHERE handle = ? AND total_solves > 0`
     )
     .bind(rawHandle)
-    .first<{
-      handle: string;
-      daily_wins: number;
-      total_solves: number;
-      curves_broken_count: number;
-      fastest_solve_ms: number;
-      first_seen_utc_date: string;
-    }>();
+    .first<SolverStatsLookupRow>();
   if (exact) return exact;
 
-  return db
+  const folded = await db
     .prepare(
       `SELECT handle, daily_wins, total_solves, curves_broken_count, fastest_solve_ms, first_seen_utc_date
        FROM solver_stats
-       WHERE LOWER(handle) = LOWER(?)
-       LIMIT 1`
+       WHERE LOWER(handle) = LOWER(?) AND total_solves > 0
+       LIMIT 2`
     )
     .bind(rawHandle)
-    .first<{
-      handle: string;
-      daily_wins: number;
-      total_solves: number;
-      curves_broken_count: number;
-      fastest_solve_ms: number;
-      first_seen_utc_date: string;
-    }>();
+    .all<SolverStatsLookupRow>();
+  const rows = folded.results ?? [];
+  return rows.length === 1 ? rows[0] : null;
 }
 
 export async function getSolverMetaSummary(

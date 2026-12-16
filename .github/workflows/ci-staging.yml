@@ -33,7 +33,7 @@ jobs:
       - run: npm run build:web:fast
 
   fast:
-    name: Fast tier (12 UI, protocol, API, DB & social suites)
+    name: Fast tier (UI, protocol, API, DB & social suites)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

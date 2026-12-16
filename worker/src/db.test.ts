@@ -35,6 +35,7 @@ import { recordVerifiedSubmission } from "./db/submissions";
 import { CURVE_BITMASK, decodeCurveBitmask } from "./db/types";
 import { deleteSubmissionAtomically } from "./db/admin";
 import { pruneAgedForensics } from "./db/telemetry";
+import { getSolverMetaSummary } from "./db/reads";
 
 const LIVE_BEACON = {
   round: 34541812,
@@ -3494,5 +3495,68 @@ describe("Database preservation & non-destructive migration invariants", () => {
 
     const dualEc = SPECIAL_KEYS.find((k) => k.slug === "dual-ec-p256");
     expect(dualEc?.keyNature).toBe("alleged_trapdoor");
+  });
+});
+
+describe("Solver handle resolution", () => {
+  function seedSolver(rawDb: ReturnType<typeof createSqliteTestD1>["rawDb"], handle: string, totalSolves: number) {
+    rawDb
+      .prepare(
+        `INSERT INTO solver_stats (
+           handle, daily_wins, total_solves, curves_broken_mask,
+           curves_broken_count, fastest_solve_ms, first_seen_utc_date
+         ) VALUES (?, 0, ?, 0, 0, 1000, '2026-12-06')`
+      )
+      .run(handle, totalSolves);
+  }
+
+  it("prefers exact matches and accepts a case-folded match only when it is unique", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedSolver(rawDb, "gunnar", 3);
+    seedSolver(rawDb, "Gunnar", 5);
+    seedSolver(rawDb, "solo_Solver", 2);
+
+    expect((await getSolverMetaSummary(d1, "gunnar"))?.handle).toBe("gunnar");
+    expect((await getSolverMetaSummary(d1, "Gunnar"))?.handle).toBe("Gunnar");
+    expect(await getSolverMetaSummary(d1, "GUNNAR")).toBeNull();
+    expect((await getSolverMetaSummary(d1, "SOLO_solver"))?.handle).toBe("solo_Solver");
+    expect(await getSolverMetaSummary(d1, "nobody")).toBeNull();
+  });
+
+  it("ignores zero-solve rows so they never block or shadow an active solver", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedSolver(rawDb, "active_one", 4);
+    seedSolver(rawDb, "ACTIVE_ONE", 0);
+    seedSolver(rawDb, "ghost", 0);
+    seedSolver(rawDb, "Ghost", 2);
+
+    // A zero-solve case variant does not make the folded match ambiguous.
+    expect((await getSolverMetaSummary(d1, "Active_One"))?.handle).toBe("active_one");
+    // An exact zero-solve row does not shadow the active case variant.
+    expect((await getSolverMetaSummary(d1, "ghost"))?.handle).toBe("Ghost");
+  });
+
+  it("returns 404 from the solver API, OG image, and generic meta for an ambiguous case-folded handle", async () => {
+    const { d1, rawDb } = createSqliteTestD1({ applyAllMigrations: true });
+    seedSolver(rawDb, "gunnar", 3);
+    seedSolver(rawDb, "Gunnar", 5);
+    const app = createApp();
+
+    const exact = await app.fetch(new Request("https://ecdlp.live/api/solver/gunnar"), { DB: d1 });
+    expect(exact.status).toBe(200);
+    expect(((await exact.json()) as { handle: string }).handle).toBe("gunnar");
+
+    const ambiguous = await app.fetch(new Request("https://ecdlp.live/api/solver/GUNNAR"), { DB: d1 });
+    expect(ambiguous.status).toBe(404);
+
+    const ambiguousOg = await app.fetch(new Request("https://ecdlp.live/api/solver/GUNNAR/og.png"), { DB: d1 });
+    expect(ambiguousOg.status).toBe(404);
+
+    const meta = await resolveRouteMetaTags(new URL("https://ecdlp.live/solver/GUNNAR"), d1);
+    expect(meta?.imageUrl).toBe(`https://ecdlp.live${OG_PRIME_IMAGE_PATH}`);
+    expect(meta?.canonicalUrl).toBe("https://ecdlp.live/solver/GUNNAR");
+
+    const exactMeta = await resolveRouteMetaTags(new URL("https://ecdlp.live/solver/Gunnar"), d1);
+    expect(exactMeta?.description).toContain("5 verified");
   });
 });

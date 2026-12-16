@@ -1,6 +1,7 @@
 import { ALL_CURVES, formatWorkAscii, getCurveMeta, type CurveId } from "./curves";
 import { formatExactDurationMs } from "./durationFormat";
 import { formatNotifyDurationMs } from "./notify";
+import { SOLVER_LINKS, lookupSolverLinks, type SolverLinkRegistry } from "./solverLinks";
 
 export interface HistoricalBenchmarkContext {
   /** Concise historical comparison sentence for first-ever or major record breaks */
@@ -217,10 +218,19 @@ export interface UpcomingTemplateVars {
 
 export type TweetCandidateBuilder<T> = (v: T) => string[];
 
-/** Formats a solver's handle as an X @mention without double-prefixing. */
-export function formatXHandleMention(handle: string): string {
+/**
+ * Formats a solver's handle for X posts. Only handles with a reviewed entry in
+ * `solverLinks.json` receive an `@mention` (using their mapped X username); unmapped
+ * handles stay plain text so unrelated X accounts are never tagged.
+ */
+export function formatXHandleMention(
+  handle: string,
+  registry: SolverLinkRegistry = SOLVER_LINKS
+): string {
   const clean = handle.trim().replace(/^@+/, "");
-  return clean.length > 0 ? `@${clean}` : "";
+  if (clean.length === 0) return "";
+  const links = lookupSolverLinks(registry, clean);
+  return links?.x ? `@${links.x}` : clean;
 }
 
 /** Formats a clean speedup multiplier (e.g. "12x", "2.4x") when previous > current. */
@@ -1005,6 +1015,7 @@ export function buildSubmissionTemplateVars(opts: {
   challengeLabel: string;
   round: number;
   proofUrl: string;
+  solverLinks?: SolverLinkRegistry;
 }): SubmissionTemplateVars {
   const meta = getCurveMeta(opts.curveId);
   const isPrevious = opts.utcDate !== opts.currentUtcDate;
@@ -1019,7 +1030,7 @@ export function buildSubmissionTemplateVars(opts: {
     curveName: meta.displayName,
     bits: meta.bits,
     work: formatWorkAsciiForCurve(opts.curveId),
-    handle: formatXHandleMention(opts.handle),
+    handle: formatXHandleMention(opts.handle, opts.solverLinks),
     solveStr: formatNotifyDurationMs(opts.solveMs),
     solveMs: opts.solveMs,
     computeNote:
