@@ -12,50 +12,63 @@ import {
 } from "@/lib/subexpStageRenderer";
 import {
   buildBinarySearchTraceForSecret,
+  computeContinuousNodalPhasor,
   formatToyPoint,
   LIVE_8CHILD_GRAM,
+  TOY_N,
   TOY_SECRET_D,
 } from "@/lib/subexpTrace";
 
 interface MasterSequenceProps {
   secretD?: number;
   onSecretDChange?: (d: number) => void;
+  pinnedH?: number | null;
+  onPinnedHChange?: (h: number | null) => void;
 }
 
 const STAGES: readonly {
   kind: SubexpStageKind;
   numeral: string;
   label: string;
+  stopLabel: string;
   summary: string;
 }[] = [
   {
     kind: "halve",
     numeral: "I",
     label: "I. Halve",
-    summary: "Weigh half-intervals of the 3D base-4 digit cube via the elliptic-net spike Ω.",
+    stopLabel: "Test interval",
+    summary:
+      "Binary search over the 19 admissible base-4 digit cells using precomputed toy Ω answers; Stages II–IV illustrate how Zhang evaluates such sums without scanning every key.",
   },
   {
     kind: "pinch",
     numeral: "II",
     label: "II. Pinch",
-    summary: "Pinch the 3D elliptic torus into a crossed node so adding turns into mod-17 gear turns, then lift back in k[[S]].",
+    stopLabel: "Pinch to node",
+    summary:
+      "Separate topological, real, and mod-17 views showing how pinching turns point addition into nonsingular multiplication, with a toy f(S) = 2 + 3S + S^2 lift back to S = 1.",
   },
   {
     kind: "arrows",
     numeral: "III",
     label: "III. Arrows",
-    summary: "Unwind the 3D Gaussian phase corkscrew into a tip-to-tail watchspring; at h = 7 all 9 needles lock flat.",
+    stopLabel: "Align phases",
+    summary:
+      "Illustrative 1D Gaussian slice (x1 = 3, x2 = 0) modulo helper prime ℓ = 29: quadratic phases cancel at h = 1 and align on this slice at h = 7.",
   },
   {
     kind: "collapse",
     numeral: "IV",
     label: "IV. Collapse",
-    summary: "Weld 8 parity pieces into one rigid Gram astrolabe, halve one 3D bell shaft (011), and turn all 7 siblings into place.",
+    stopLabel: "Recover column",
+    summary:
+      "Gram-column identity on 8 precomputed parity pieces (s = 3, h = 1): one measured pivot (011) fixes the shared rotation and scale for all 7 siblings.",
   },
 ];
 
-// Full-sequence duration (~24 seconds across all 4 stages: 6s per stage)
-const TOTAL_DURATION_MS = 24000;
+// Calm walkthrough pacing (~30 seconds across all 4 conceptual parts: 7.5s per part)
+const TOTAL_DURATION_MS = 30000;
 
 // Semantic narrative beats across the 0..1 global timeline (4 beats per stage)
 const MASTER_STEP_STOPS = [
@@ -73,17 +86,26 @@ const MASTER_STEP_STOPS = [
 export function SubexpMasterSequence({
   secretD = TOY_SECRET_D,
   onSecretDChange,
+  pinnedH: controlledPinnedH,
+  onPinnedHChange,
 }: MasterSequenceProps) {
   // Mount at Stage I mid-balance resting frame so the canvas looks alive immediately,
-  // while first-click Play cleanly rewinds to 0.00 to play the entire 4-stage film!
+  // while first-click Play cleanly rewinds to 0.00 to play the entire 4-stage walkthrough!
   const [globalProgress, setGlobalProgress] = useState<number>(0.15);
   const [atRestingThumb, setAtRestingThumb] = useState<boolean>(true);
   const [playing, setPlaying] = useState<boolean>(false);
   const [themeRev, setThemeRev] = useState<number>(0);
   const [canvasW, setCanvasW] = useState<number>(860);
   const [orbit, setOrbit] = useState<{ yaw: number; pitch: number }>({ yaw: 0, pitch: 0 });
-  const [pinnedH, setPinnedH] = useState<number | null>(null);
+  const [localPinnedH, setLocalPinnedH] = useState<number | null>(null);
   const [astrolabeOffset, setAstrolabeOffset] = useState<number>(0);
+  const [unlockGramTest, setUnlockGramTest] = useState<boolean>(false);
+
+  const pinnedH = controlledPinnedH !== undefined ? controlledPinnedH : localPinnedH;
+  const setPinnedH = (h: number | null) => {
+    setLocalPinnedH(h);
+    onPinnedHChange?.(h);
+  };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -184,6 +206,7 @@ export function SubexpMasterSequence({
       secretD,
       pinnedH: activeStage.kind === "arrows" ? pinnedH : null,
       astrolabeOffset,
+      unlockGramTest: activeStage.kind === "collapse" ? unlockGramTest : false,
       panoramic: true,
     });
     ctx.restore();
@@ -198,6 +221,7 @@ export function SubexpMasterSequence({
     secretD,
     pinnedH,
     astrolabeOffset,
+    unlockGramTest,
   ]);
 
   const handlePlay = () => {
@@ -249,6 +273,7 @@ export function SubexpMasterSequence({
           setPlaying(false);
           setAtRestingThumb(false);
           setPinnedH(pin.h);
+          dragRef.current = { active: true, mode: "orbit", lastX: e.clientX, lastY: e.clientY, moved: false };
           return;
         }
       }
@@ -270,6 +295,7 @@ export function SubexpMasterSequence({
       const d = hitRef.current.astrolabeDial;
       if (Math.hypot(x - d.cx, y - d.cy) <= d.r + 22) {
         mode = "astrolabe";
+        setUnlockGramTest(true);
       }
     }
 
@@ -279,6 +305,20 @@ export function SubexpMasterSequence({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active) return;
+    if (activeStage.kind === "arrows" && hitRef.current.spectrumPins?.length) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const first = hitRef.current.spectrumPins[0];
+      if (x >= first.x && x <= first.x + first.w) {
+        for (const pin of hitRef.current.spectrumPins) {
+          if (y >= pin.y && y <= pin.y + pin.hPx) {
+            setPinnedH(pin.h);
+            return;
+          }
+        }
+      }
+    }
     const dx = e.clientX - dragRef.current.lastX;
     const dy = e.clientY - dragRef.current.lastY;
     dragRef.current.lastX = e.clientX;
@@ -303,19 +343,22 @@ export function SubexpMasterSequence({
   const trace = buildBinarySearchTraceForSecret(secretD);
   const liveTelemetry = (() => {
     if (activeStage.kind === "halve") {
-      return `Stage I/IV · secret d = ${secretD} · base-4 digits (${trace.digits.join(", ")}) · [${secretD}]G = ${formatToyPoint(trace.targetPoint)}`;
+      return `Part I/IV · secret d = ${secretD} · base-4 digits (${trace.digits.join(", ")}) · [${secretD}]G = ${formatToyPoint(trace.targetPoint)} (${trace.steps.length} rounds)`;
     }
     if (activeStage.kind === "pinch") {
       const st = stagePinchStateAt(localProgress);
       return st.returnT > 0.1
-        ? `Stage II/IV · k[[S]] lift S = ${st.returnT.toFixed(2)} -> evaluating cleared polynomial at S = 1`
-        : `Stage II/IV · torus pinch S = ${st.sCurve.toFixed(2)} · 8×8 ≡ 13, 8×13 ≡ 2 (mod 17)`;
+        ? `Part II/IV · toy polynomial lift f(S) = 2 + 3S + S^2 -> f(1) = 6 (mod 17)`
+        : `Part II/IV · torus model S = ${st.sCurve.toFixed(2)} · exact mod-17 turns: 8×8 ≡ 13, 8×13 ≡ 2`;
     }
     if (activeStage.kind === "arrows") {
       const hNow = pinnedH ?? stageArrowsFrequencyAt(localProgress);
-      return `Stage III/IV · harmonic h = ${Math.abs(hNow - Math.round(hNow)) < 0.05 ? Math.round(hNow) : hNow.toFixed(2)} · helper prime ℓ = 29 (28 angle steps)`;
+      const ph = computeContinuousNodalPhasor(3, 0, hNow, 2.4);
+      const sign = ph.totalIm >= 0 ? "+" : "-";
+      return `Part III/IV · h = ${Math.abs(hNow - Math.round(hNow)) < 0.05 ? Math.round(hNow) : hNow.toFixed(2)} · S = ${ph.totalRe.toFixed(2)} ${sign} ${Math.abs(ph.totalIm).toFixed(2)}i (|S| = ${ph.totalMag.toFixed(2)}, ℓ = 29)`;
     }
-    return `Stage IV/IV · pivot child ${LIVE_8CHILD_GRAM.dominantBits} (1.096 ∠ +92.2°) · Gram check err ${LIVE_8CHILD_GRAM.parentErr.toExponential(1)}`;
+    const pSign = LIVE_8CHILD_GRAM.parentIm >= 0 ? "+" : "-";
+    return `Part IV/IV · pivot ${LIVE_8CHILD_GRAM.dominantBits} (1.096 ∠ +92.2°) · parent S = ${LIVE_8CHILD_GRAM.parentRe.toFixed(2)} ${pSign} ${Math.abs(LIVE_8CHILD_GRAM.parentIm).toFixed(2)}i · identity residual ${LIVE_8CHILD_GRAM.parentErr.toExponential(1)}`;
   })();
 
   return (
@@ -325,10 +368,10 @@ export function SubexpMasterSequence({
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2.5">
             <h2 className="font-editorial italic text-base font-medium text-ink">
-              Full four-stage sequence
+              Four-part conceptual walkthrough
             </h2>
             <span className="font-mono text-xs text-ink-secondary">
-              E/𝔽_17 (order N = 19, secret d = {secretD})
+              Toy examples on E/𝔽_17 (order N = 19, secret d = {secretD})
             </span>
           </div>
         </div>
@@ -343,7 +386,7 @@ export function SubexpMasterSequence({
             ) : (
               <>
                 <Play className="h-3 w-3 fill-current" />
-                <span>Play all 4 stages</span>
+                <span>Play all 4 parts</span>
               </>
             )}
           </Button>
@@ -351,38 +394,106 @@ export function SubexpMasterSequence({
             <StepForward className="h-3.5 w-3.5" />
             <span>Step</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={handleReset} aria-label="Reset full sequence">
+          <Button variant="outline" size="sm" onClick={handleReset} aria-label="Reset walkthrough">
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
 
-      {/* Single-row hairline underline stage switcher (strict ecdlp.live tablist invariant) */}
-      <div
-        role="tablist"
-        aria-label="Algorithm stages"
-        className="flex flex-nowrap items-center gap-5 overflow-x-auto border-b border-ink/12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {STAGES.map((st, idx) => {
-          const active = idx === stageIdx;
-          return (
+      {/* Single-row hairline underline stage switcher + keyboard-accessible parameter controls */}
+      <div className="flex flex-wrap items-center justify-between gap-y-2 gap-x-4 border-b border-ink/12">
+        <div
+          role="tablist"
+          aria-label="Walkthrough parts"
+          className="flex flex-nowrap items-center gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {STAGES.map((st, idx) => {
+            const active = idx === stageIdx;
+            return (
+              <button
+                key={st.kind}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => jumpToStage(idx)}
+                className={cn(
+                  "relative pb-2 text-xs font-mono whitespace-nowrap shrink-0 transition-colors cursor-pointer",
+                  active
+                    ? "text-ink font-medium border-b-2 border-oxblood -mb-px"
+                    : "text-ink-secondary hover:text-ink"
+                )}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Keyboard-operable inline parameter control for the active part */}
+        {activeStage.kind === "halve" && onSecretDChange && (
+          <div className="flex items-center gap-2 pb-1.5 font-mono text-[11px] text-ink-secondary">
+            <span>Secret d:</span>
             <button
-              key={st.kind}
               type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => jumpToStage(idx)}
-              className={cn(
-                "relative pb-2 text-xs font-mono whitespace-nowrap shrink-0 transition-colors cursor-pointer",
-                active
-                  ? "text-ink font-medium border-b-2 border-oxblood -mb-px"
-                  : "text-ink-secondary hover:text-ink"
-              )}
+              onClick={() => onSecretDChange((secretD + TOY_N - 1) % TOY_N)}
+              aria-label="Decrease secret key d"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
             >
-              {st.label}
+              −
             </button>
-          );
-        })}
+            <span className="text-ink font-semibold tabular w-5 text-center">{secretD}</span>
+            <button
+              type="button"
+              onClick={() => onSecretDChange((secretD + 1) % TOY_N)}
+              aria-label="Increase secret key d"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+            >
+              +
+            </button>
+          </div>
+        )}
+        {activeStage.kind === "arrows" && (
+          <div className="flex items-center gap-1.5 pb-1.5 font-mono text-[11px] text-ink-secondary">
+            <span>h:</span>
+            {[1, 2, 3, 4, 5, 6, 7].map((hv) => {
+              const activeH = Math.round(pinnedH ?? stageArrowsFrequencyAt(localProgress)) === hv;
+              return (
+                <button
+                  key={hv}
+                  type="button"
+                  onClick={() => {
+                    setPlaying(false);
+                    setAtRestingThumb(false);
+                    setPinnedH(hv);
+                  }}
+                  aria-label={`Select harmonic h = ${hv}`}
+                  className={cn(
+                    "px-1.5 py-0.5 border cursor-pointer tabular",
+                    activeH
+                      ? "border-oxblood text-oxblood font-semibold"
+                      : "border-ink/12 text-ink-secondary hover:text-ink"
+                  )}
+                >
+                  {hv}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {activeStage.kind === "collapse" && (
+          <div className="flex items-center gap-2 pb-1.5 font-mono text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setPlaying(false);
+                setUnlockGramTest((u) => !u);
+              }}
+              className="text-oxblood hover:underline cursor-pointer"
+            >
+              {unlockGramTest ? "Lock with pivot 011 →" : "Unlock Gram ring to drag"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Panoramic 3D/2D engraved theatre canvas */}
@@ -391,7 +502,7 @@ export function SubexpMasterSequence({
           ref={canvasRef}
           style={{ height: `${cssH}px` }}
           className="block w-full cursor-grab active:cursor-grabbing touch-pan-y"
-          aria-label="Interactive four-stage sequence animating Zhang's Dec 2026 subexponential elliptic curve algorithm on a 19-point curve"
+          aria-label="Interactive four-part conceptual walkthrough illustrating key pieces of Zhang's Dec 2026 elliptic curve discrete log method on toy examples"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -403,13 +514,14 @@ export function SubexpMasterSequence({
         />
       </div>
 
-      {/* Unified timeline scrubber with 4-stage visual progress */}
+      {/* Unified timeline scrubber with named mathematical stop label */}
       <div className="flex items-center gap-3.5 pt-0.5">
         <label
           htmlFor="subexp-master-timeline"
           className="font-mono text-xs text-ink-subtle tabular shrink-0"
         >
-          Stage <span className="text-oxblood font-medium">{activeStage.numeral}/IV</span>
+          <span className="text-oxblood font-medium">{activeStage.numeral}/IV</span>{" "}
+          <span className="hidden sm:inline">· {activeStage.stopLabel}</span>
         </label>
         <input
           id="subexp-master-timeline"
@@ -421,6 +533,7 @@ export function SubexpMasterSequence({
             setPlaying(false);
             setAtRestingThumb(false);
             setPinnedH(null);
+            setUnlockGramTest(false);
             setGlobalProgress(Number(e.target.value) / 100);
           }}
           className="archival-range flex-1"

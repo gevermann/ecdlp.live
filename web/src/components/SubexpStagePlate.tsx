@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, RotateCcw, Square, StepForward } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/format";
 import { getCanvasThemePalette, subscribeThemeChange } from "@/lib/solarTheme";
 import {
   renderSubexpStage,
+  stageArrowsFrequencyAt,
   type StageRenderResult,
   type SubexpStageKind,
 } from "@/lib/subexpStageRenderer";
-import { TOY_SECRET_D } from "@/lib/subexpTrace";
+import { TOY_N, TOY_SECRET_D } from "@/lib/subexpTrace";
 
 export type SubexpPlateKind = SubexpStageKind;
 
@@ -20,6 +22,8 @@ interface SubexpStagePlateProps {
   onProgressChange?: (p: number) => void;
   secretD?: number;
   onSecretDChange?: (d: number) => void;
+  pinnedH?: number | null;
+  onPinnedHChange?: (h: number | null) => void;
 }
 
 const DURATION_MS: Record<SubexpPlateKind, number> = {
@@ -50,6 +54,8 @@ export function SubexpStagePlate({
   onProgressChange,
   secretD = TOY_SECRET_D,
   onSecretDChange,
+  pinnedH: controlledPinnedH,
+  onPinnedHChange,
 }: SubexpStagePlateProps) {
   const [progress, setProgress] = useState<number>(initialProgress);
   const [atRestingThumb, setAtRestingThumb] = useState<boolean>(true);
@@ -57,8 +63,15 @@ export function SubexpStagePlate({
   const [themeRev, setThemeRev] = useState<number>(0);
   const [canvasW, setCanvasW] = useState<number>(520);
   const [orbit, setOrbit] = useState<{ yaw: number; pitch: number }>({ yaw: 0, pitch: 0 });
-  const [pinnedH, setPinnedH] = useState<number | null>(null);
+  const [localPinnedH, setLocalPinnedH] = useState<number | null>(null);
   const [astrolabeOffset, setAstrolabeOffset] = useState<number>(0);
+  const [unlockGramTest, setUnlockGramTest] = useState<boolean>(false);
+
+  const pinnedH = controlledPinnedH !== undefined ? controlledPinnedH : localPinnedH;
+  const setPinnedH = (h: number | null) => {
+    setLocalPinnedH(h);
+    onPinnedHChange?.(h);
+  };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -156,6 +169,7 @@ export function SubexpStagePlate({
       secretD,
       pinnedH: kind === "arrows" ? pinnedH : null,
       astrolabeOffset,
+      unlockGramTest: kind === "collapse" ? unlockGramTest : false,
       panoramic: false,
     });
     ctx.restore();
@@ -170,6 +184,7 @@ export function SubexpStagePlate({
     secretD,
     pinnedH,
     astrolabeOffset,
+    unlockGramTest,
   ]);
 
   const handlePlay = () => {
@@ -178,6 +193,7 @@ export function SubexpStagePlate({
       return;
     }
     setPinnedH(null);
+    setUnlockGramTest(false);
     // First click from the resting thumbnail (or after completion) plays cleanly from 0 -> 1
     if (atRestingThumb || progress >= 0.98) {
       setProgress(0);
@@ -190,6 +206,7 @@ export function SubexpStagePlate({
     setPlaying(false);
     setAtRestingThumb(false);
     setPinnedH(null);
+    setUnlockGramTest(false);
     const stops = STEP_STOPS[kind];
     const next = stops.find((s) => s > progress + 0.03);
     setProgress(next ?? stops[0]);
@@ -199,6 +216,7 @@ export function SubexpStagePlate({
     setPlaying(false);
     setAtRestingThumb(false);
     setPinnedH(null);
+    setUnlockGramTest(false);
     setOrbit({ yaw: 0, pitch: 0 });
     setAstrolabeOffset(0);
     setProgress(0);
@@ -215,6 +233,7 @@ export function SubexpStagePlate({
           setPlaying(false);
           setAtRestingThumb(false);
           setPinnedH(pin.h);
+          dragRef.current = { active: true, mode: "orbit", lastX: e.clientX, lastY: e.clientY };
           return;
         }
       }
@@ -234,6 +253,7 @@ export function SubexpStagePlate({
       const d = hitRef.current.astrolabeDial;
       if (Math.hypot(x - d.cx, y - d.cy) <= d.r + 22) {
         mode = "astrolabe";
+        setUnlockGramTest(true);
       }
     }
 
@@ -243,6 +263,21 @@ export function SubexpStagePlate({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active) return;
+    // Allow smooth vertical drag along the Stage III spectrum rail
+    if (kind === "arrows" && hitRef.current.spectrumPins?.length) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const first = hitRef.current.spectrumPins[0];
+      if (x >= first.x && x <= first.x + first.w) {
+        for (const pin of hitRef.current.spectrumPins) {
+          if (y >= pin.y && y <= pin.y + pin.hPx) {
+            setPinnedH(pin.h);
+            return;
+          }
+        }
+      }
+    }
     const dx = e.clientX - dragRef.current.lastX;
     const dy = e.clientY - dragRef.current.lastY;
     dragRef.current.lastX = e.clientX;
@@ -312,8 +347,8 @@ export function SubexpStagePlate({
         />
       </div>
 
-      {/* Archival scrub slider (exact EcdlpTutorial pattern) */}
-      <div className="flex items-center gap-3.5 pt-0.5">
+      {/* Archival scrub slider + keyboard-operable stage parameter control */}
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 pt-0.5">
         <label
           htmlFor={`subexp-plate-${kind}`}
           className="font-mono text-xs text-ink-subtle tabular shrink-0"
@@ -330,10 +365,73 @@ export function SubexpStagePlate({
             setPlaying(false);
             setAtRestingThumb(false);
             setPinnedH(null);
+            setUnlockGramTest(false);
             setProgress(Number(e.target.value) / 100);
           }}
-          className="archival-range flex-1"
+          className="archival-range flex-1 min-w-[140px]"
         />
+        {kind === "halve" && onSecretDChange && (
+          <div className="flex items-center gap-1.5 font-mono text-[11px] text-ink-secondary shrink-0">
+            <span>d:</span>
+            <button
+              type="button"
+              onClick={() => onSecretDChange((secretD + TOY_N - 1) % TOY_N)}
+              aria-label="Decrease secret d"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+            >
+              −
+            </button>
+            <span className="text-ink font-semibold tabular w-4 text-center">{secretD}</span>
+            <button
+              type="button"
+              onClick={() => onSecretDChange((secretD + 1) % TOY_N)}
+              aria-label="Increase secret d"
+              className="px-1.5 py-0.5 border border-ink/18 hover:border-ink/35 text-ink cursor-pointer"
+            >
+              +
+            </button>
+          </div>
+        )}
+        {kind === "arrows" && (
+          <div className="flex items-center gap-1 font-mono text-[11px] shrink-0">
+            <span className="text-ink-secondary mr-0.5">h:</span>
+            {[1, 2, 3, 4, 5, 6, 7].map((hv) => {
+              const activeH = Math.round(pinnedH ?? stageArrowsFrequencyAt(progress)) === hv;
+              return (
+                <button
+                  key={hv}
+                  type="button"
+                  onClick={() => {
+                    setPlaying(false);
+                    setAtRestingThumb(false);
+                    setPinnedH(hv);
+                  }}
+                  aria-label={`Select harmonic h = ${hv}`}
+                  className={cn(
+                    "px-1.5 py-0.5 border cursor-pointer tabular",
+                    activeH
+                      ? "border-oxblood text-oxblood font-semibold"
+                      : "border-ink/12 text-ink-secondary hover:text-ink"
+                  )}
+                >
+                  {hv}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {kind === "collapse" && (
+          <button
+            type="button"
+            onClick={() => {
+              setPlaying(false);
+              setUnlockGramTest((u) => !u);
+            }}
+            className="font-mono text-[11px] text-oxblood hover:underline cursor-pointer shrink-0"
+          >
+            {unlockGramTest ? "Lock with 011 →" : "Unlock ring"}
+          </button>
+        )}
       </div>
     </div>
   );

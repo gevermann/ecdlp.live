@@ -11,6 +11,7 @@ import {
   buildBinarySearchTraceForSecret,
   computeContinuousNodalPhasor,
   formatToyPoint,
+  INTERP_TEACHING,
   LIVE_8CHILD_GRAM,
   NODAL_TEACHING_EXAMPLES,
   PHASOR_SPECTRUM_7,
@@ -34,8 +35,9 @@ export interface StageRenderOptions {
   secretD?: number;
   /** Stage III optional pinned integer harmonic h in [1, 7] (overrides sweep when set). */
   pinnedH?: number | null;
-  /** Stage IV manual rigid-astrolabe rotation offset before Beat 3 locks (radians). */
+  /** Stage IV manual rigid-rotation offset (radians) + explicit unlocked test mode. */
   astrolabeOffset?: number;
+  unlockGramTest?: boolean;
   /** True for the full-spine top theatre so panes get generous panoramic proportions. */
   panoramic?: boolean;
 }
@@ -435,37 +437,19 @@ function renderStageHalve(
       cell.d < curStep.testedHalf[1];
     const isSecret = cell.d === secretD;
 
-    // Draw the veiled or revealed moss Ω-spike on the secret vertex once net scan reaches it
-    if (isSecret && progress >= 0.2) {
-      const spikeGrow = progress < 0.3 ? clamp01((progress - 0.2) / 0.1) : 1;
-      const tip = project3D(
-        { x: vec.x, y: vec.y + 0.85 * spikeGrow, z: vec.z },
-        yaw,
-        pitch,
-        cubeCx,
-        cubeCy,
-        cubeScale
-      );
+    // Only reveal the true key vertex and its Ω = 4 value on the final reveal beat (never spoil early,
+    // and offset the Ω callout horizontally so it is never confused with the x2 digit axis)
+    if (isSecret && revealT > 0.3) {
       ctx.save();
       ctx.strokeStyle = pal.moss;
-      ctx.lineWidth = revealT > 0.3 ? 2.5 : 1.7;
-      ctx.globalAlpha = revealT > 0.3 ? 1 : 0.35 + 0.18 * Math.sin(progress * 24);
-      if (revealT <= 0.3) ctx.setLineDash([3, 2]);
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(proj.x, proj.y);
-      ctx.lineTo(tip.x, tip.y);
+      ctx.arc(proj.x, proj.y, 9.5, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(tip.x, tip.y, revealT > 0.3 ? 4.4 : 3.2, 0, Math.PI * 2);
+      ctx.font = mono(11, "600");
       ctx.fillStyle = pal.moss;
-      ctx.fill();
-      if (revealT > 0.35) {
-        ctx.font = mono(11, "600");
-        ctx.fillStyle = pal.moss;
-        ctx.textAlign = "center";
-        ctx.fillText(`Ω=${trace.omegaAtHit}`, tip.x, tip.y - 8);
-      }
+      ctx.textAlign = "left";
+      ctx.fillText(`d=${secretD}, Ω=${trace.omegaAtHit}`, proj.x + 12, proj.y + 4);
       ctx.restore();
     }
 
@@ -516,16 +500,29 @@ function renderStageHalve(
   ctx.font = serifItalic(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
-  ctx.fillText("3D base-4 digit cube (s = 3)", cubeCx, leftBox.y + leftBox.h - 2);
+  ctx.fillText(
+    compact ? "d = x0+4x1+16x2 (19 of 64)" : "d = x0 + 4x1 + 16x2 (19 of 64 admissible)",
+    cubeCx,
+    leftBox.y + leftBox.h - 2
+  );
 
   // ---------------------------------------------------------------------------
-  // RIGHT / BOTTOM PANE: COPPERPLATE BRASS BEAM BALANCE + TUFTE 5-CUT FUNNEL
+  // RIGHT / BOTTOM PANE: INTERVAL ORACLE BALANCE (PRECOMPUTED TOY ANSWERS) + FUNNEL
   // ---------------------------------------------------------------------------
   const balCx = rightBox.x + rightBox.w * 0.5;
   const balTopY = rightBox.y + 12;
-  const balH = Math.min(92, rightBox.h * 0.42);
-  const fulcrumY = balTopY + balH * 0.54;
+  const balH = Math.min(86, rightBox.h * 0.38);
+  const fulcrumY = balTopY + balH * 0.56;
   const beamHalf = Math.min(82, rightBox.w * 0.34);
+
+  ctx.font = mono(11);
+  ctx.fillStyle = pal.inkFaint;
+  ctx.textAlign = "center";
+  ctx.fillText(
+    compact ? "Interval oracle (toy answers)" : "Interval oracle (precomputed toy answers)",
+    balCx,
+    balTopY + 1
+  );
 
   // Tilt angle: stays dead level (0) on misses; tips smoothly down-left on count === 1 hit
   const isHitNow = progress >= 0.3 && curStep.count === 1;
@@ -622,40 +619,37 @@ function renderStageHalve(
   drawPan(rx, ry, "0 ref", false);
   ctx.restore();
 
-  // Tufte 5-Cut Narrowing Funnel (zero text inside bars, right-margin numeric Σ)
-  const funnelTop = balTopY + balH + 14;
-  const funnelW = rightBox.w - 30;
+  // Tufte Narrowing Funnel (zero text inside bars, right-margin numeric Σ mod 17)
+  const funnelTop = balTopY + balH + 24;
+  const funnelW = rightBox.w - 46;
   const slotW = funnelW / TOY_N;
-  const rowH = Math.max(12, Math.min(18, (rightBox.y + rightBox.h - funnelTop - 32) / steps.length - 4));
+  const rowH = Math.max(12, Math.min(18, (rightBox.y + rightBox.h - funnelTop - 28) / steps.length - 4));
   const rowGap = 4;
 
-  // Candidate ruler ticks 0..18 (clickable to change secretD!)
+  // Candidate ruler ticks 0..18 with explicit numeric labels and generous 28px hitbox
   const secretSlots: Array<{ d: number; x: number; y: number; w: number; h: number }> = [];
   for (let d = 0; d < TOY_N; d++) {
     const sx = rightBox.x + d * slotW;
     const isHit = d === secretD && revealT > 0.35;
     const inNow = d >= liveRange[0] && d < liveRange[1];
     ctx.fillStyle = isHit ? pal.moss : inNow ? pal.inkPrimary : pal.inkFaint;
-    ctx.globalAlpha = isHit ? 1 : inNow ? 0.78 : 0.25;
+    ctx.globalAlpha = isHit ? 1 : inNow ? 0.85 : 0.32;
     ctx.fillRect(sx + 1, funnelTop - 8, Math.max(2, slotW - 2), isHit ? 6 : 3);
     ctx.globalAlpha = 1;
-    secretSlots.push({ d, x: sx, y: funnelTop - 12, w: slotW, h: 16 });
+    if (d === 0 || d === 4 || d === 8 || d === 12 || d === 16 || d === 18) {
+      ctx.font = mono(11);
+      ctx.fillStyle = isHit ? pal.moss : pal.inkFaint;
+      ctx.textAlign = "center";
+      ctx.fillText(String(d), sx + slotW * 0.5, funnelTop - 11);
+    }
+    secretSlots.push({ d, x: sx, y: funnelTop - 22, w: slotW, h: 28 });
   }
 
-  // Veiled moss pin sitting above secretD until lifted
-  const pinX = rightBox.x + (secretD + 0.5) * slotW;
-  if (progress >= 0.2) {
-    ctx.save();
-    ctx.strokeStyle = pal.moss;
-    ctx.lineWidth = revealT > 0.35 ? 2.2 : 1.2;
-    ctx.globalAlpha = revealT > 0.35 ? 1 : 0.38;
-    if (revealT <= 0.35) ctx.setLineDash([2, 2]);
-    ctx.beginPath();
-    ctx.moveTo(pinX, funnelTop - 10);
-    ctx.lineTo(pinX, funnelTop - 20);
-    ctx.stroke();
-    ctx.restore();
-  }
+  // Right-margin column unit header ("mod 17")
+  ctx.font = mono(11);
+  ctx.fillStyle = pal.inkFaint;
+  ctx.textAlign = "right";
+  ctx.fillText("mod 17", rightBox.x + rightBox.w, funnelTop - 9);
 
   steps.forEach((st, idx) => {
     const y = funnelTop + idx * (rowH + rowGap);
@@ -750,7 +744,7 @@ function renderStagePinch(
   const padX = compact ? 12 : 16;
 
   const { pinchT, sCurve, pinched, clockT, returnT } = stagePinchStateAt(progress);
-  const railH = 38;
+  const railH = 44;
   const bodyTop = 32;
   const bodyBottom = cssH - railH - 8;
   const bodyH = bodyBottom - bodyTop;
@@ -983,7 +977,7 @@ function renderStagePinch(
   ctx.font = serifItalic(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
-  ctx.fillText("3D complex torus E_S(C)", tCx, torusRect.y + torusRect.h - 3);
+  ctx.fillText("Topological model (torus pinch)", tCx, torusRect.y + torusRect.h - 3);
 
   // ---------------------------------------------------------------------------
   // PANE B: EXACT 2D WEIERSTRASS PINCH y^2 = x^3 - 3x + (2 + 2.2 S) & ALIDADE
@@ -1104,9 +1098,9 @@ function renderStagePinch(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Rotating node-pivot alidade ray sweeping cleanly through T -> 2T
-    const rayX = xT + easeInOut(clockT) * (x2T - xT);
-    const rayY = Math.sqrt(Math.max(0, rhs(rayX, 0))) * (clockT > 0.55 ? -1 : 1);
+    // Smooth continuous node-pivot ray along the nodal upper branch (zero abrupt branch snap)
+    const rayX = xT + easeInOut(clockT) * (0.94 - xT);
+    const rayY = Math.sqrt(Math.max(0, rhs(rayX, 0)));
     ctx.strokeStyle = pal.ochre;
     ctx.lineWidth = 1.65;
     ctx.beginPath();
@@ -1121,8 +1115,8 @@ function renderStagePinch(
     ctx.restore();
   }
 
-  // Plot T and 2T dots cleanly
-  const plotCurveDot = (x: number, y: number, col: string, lbl: string) => {
+  // Plot T and 2T dots cleanly (nudge 2T down-right clear of the node on mobile)
+  const plotCurveDot = (x: number, y: number, col: string, lbl: string, dy = -7, dx = 0) => {
     const px = mapX(x);
     const py = mapY(y);
     ctx.beginPath();
@@ -1134,38 +1128,32 @@ function renderStagePinch(
     ctx.stroke();
     ctx.font = mono(11, "600");
     ctx.fillStyle = col;
-    ctx.textAlign = "center";
-    ctx.fillText(lbl, px, py - 7);
+    ctx.textAlign = dx > 0 ? "left" : "center";
+    ctx.fillText(lbl, px + dx, py + dy);
   };
-  plotCurveDot(xT, yT, pal.moss, "T");
+  plotCurveDot(xT, yT, pal.moss, "T", -7, 0);
   if (Math.abs(y2T) < yMax - 0.15) {
-    plotCurveDot(x2T, y2T, pal.oxblood, "2T");
+    plotCurveDot(x2T, y2T, pal.oxblood, "2T", compact ? 13 : 11, compact ? 6 : 8);
   }
 
   ctx.font = serifItalic(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
   ctx.fillText(
-    pinched
-      ? compact
-        ? "Node ray (S = 0)"
-        : "Node sighting ray (S = 0)"
-      : compact
-        ? "Chord & tangent"
-        : "Real slice chord-and-tangent",
+    compact ? "Real nodal illustration" : "Real nodal illustration (slope = t)",
     curveRect.x + curveRect.w * 0.5,
     curveRect.y + curveRect.h - 3
   );
 
   // ---------------------------------------------------------------------------
-  // PANE C: MOD-17 MULTIPLICATIVE BRASS DIAL WITH EQUAL 135° RIM ARCS
+  // PANE C: EXACT ARITHMETIC MOD 17 (NONSINGULAR POINTS, EQUAL 135° ×8 TURNS)
   // ---------------------------------------------------------------------------
   const dCx = dialRect.x + dialRect.w * 0.5;
   const dCy = dialRect.y + dialRect.h * 0.46;
-  const dRad = Math.min(dialRect.w * 0.34, dialRect.h * 0.34, 64);
+  const dRad = Math.min(dialRect.w * 0.34, dialRect.h * 0.34, 62);
 
   ctx.save();
-  ctx.globalAlpha = 0.25 + 0.75 * pinchT;
+  ctx.globalAlpha = 0.35 + 0.65 * pinchT;
 
   ctx.strokeStyle = pal.axisHairline;
   ctx.lineWidth = 1.1;
@@ -1173,7 +1161,7 @@ function renderStagePinch(
   ctx.arc(dCx, dCy, dRad, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Powers of primitive root 3 mod 17 around the 16-tooth brass rim
+  // Powers of primitive root 3 mod 17 around the 16-element nonsingular rim
   const pow3: number[] = [];
   let cur = 1;
   for (let k = 0; k < 16; k++) {
@@ -1188,19 +1176,26 @@ function renderStagePinch(
     const tx = dCx + Math.cos(a) * dRad;
     const ty = dCy + Math.sin(a) * dRad;
     ctx.beginPath();
-    ctx.arc(tx, ty, k === 0 ? 3.0 : 1.9, 0, Math.PI * 2);
-    ctx.fillStyle = k === 0 ? pal.inkPrimary : pal.subtlePoint;
+    ctx.arc(tx, ty, k === 0 ? 3.2 : 2.0, 0, Math.PI * 2);
+    ctx.fillStyle = k === 0 ? pal.inkPrimary : pal.inkFaint;
     ctx.fill();
   }
+  // Explicit identity "1" label at 12 o'clock + "×8" step hint in center
+  ctx.font = mono(11, "600");
+  ctx.fillStyle = pal.inkPrimary;
+  ctx.textAlign = "center";
+  ctx.fillText("1", dCx, dCy - dRad - 6);
+  ctx.font = mono(11);
+  ctx.fillStyle = pal.inkFaint;
+  ctx.fillText("×8", dCx, dCy + 4);
 
-  // Three identical 135° (-6/16 = +10/16 clockwise, drawn counter-clockwise 6/16 = 135°) concentric rim arcs!
-  // 1 (idx 0) -> 8 (idx 10, -6 steps) -> 13 (idx 4, -6 steps) -> 2 (idx 14, -6 steps)
+  // Three identical 135° (-6/16) concentric rim arcs with directional arrowheads!
   const arcSteps = [
     { startIdx: 0, targetU: NODAL_TEACHING_EXAMPLES[0].u, rOff: 0, col: pal.moss, lbl: "8" },
     { startIdx: 10, targetU: NODAL_TEACHING_EXAMPLES[1].u, rOff: -6, col: pal.oxblood, lbl: "13" },
     { startIdx: 4, targetU: NODAL_TEACHING_EXAMPLES[2].u, rOff: -12, col: pal.ochre, lbl: "2" },
   ];
-  const stepAngle = -(6 / 16) * Math.PI * 2; // exact -135 deg equal gear turn!
+  const stepAngle = -(6 / 16) * Math.PI * 2;
 
   arcSteps.forEach((step, idx) => {
     const frac = clamp01((clockT - idx * 0.28) / 0.36);
@@ -1217,10 +1212,10 @@ function renderStagePinch(
 
     const ex = dCx + Math.cos(a1) * rr;
     const ey = dCy + Math.sin(a1) * rr;
-    ctx.beginPath();
-    ctx.arc(ex, ey, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = step.col;
-    ctx.fill();
+    // Tangent direction for counter-clockwise arc arrowhead
+    const tangX = ex + Math.sin(a1) * 7;
+    const tangY = ey - Math.cos(a1) * 7;
+    drawArrowhead(ctx, tangX, tangY, ex, ey, 6.5, step.col);
 
     if (frac > 0.8) {
       const targetIdx = idxOf(step.targetU);
@@ -1237,16 +1232,21 @@ function renderStagePinch(
   ctx.font = serifItalic(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
-  ctx.fillText(compact ? "135° turns (mod 17)" : "Equal 135° turns (mod 17)", dCx, dialRect.y + dialRect.h - 3);
+  ctx.fillText(
+    compact ? "Exact mod 17 (nonsingular)" : "Exact arithmetic mod 17 (nonsingular)",
+    dCx,
+    dialRect.y + dialRect.h - 3
+  );
   ctx.restore();
 
   // ---------------------------------------------------------------------------
-  // BOTTOM FULL-WIDTH RAIL: HONEST k[[S]] POLYNOMIAL RETURN (S = 0 -> S = 1)
+  // BOTTOM FULL-WIDTH RAIL: REAL POLYNOMIAL LIFT (INTERP_TEACHING f(S)=2+3S+S^2)
   // ---------------------------------------------------------------------------
-  const railY = bodyBottom + 19;
-  const rLeft = padX + 54;
-  const rRight = cssW - padX - 54;
+  const railY = bodyBottom + 24;
+  const rLeft = padX + 44;
+  const rRight = cssW - padX - 44;
   const rSpan = Math.max(80, rRight - rLeft);
+  const sX = (sVal: number) => rLeft + (sVal / 3) * rSpan;
 
   ctx.save();
   ctx.strokeStyle = pal.axisHairline;
@@ -1256,65 +1256,57 @@ function renderStagePinch(
   ctx.lineTo(rRight, railY);
   ctx.stroke();
 
-  // Polynomial f(S) curve lifting smoothly from S = 0 to S = 1
-  if (returnT > 0.01) {
+  // Plot real polynomial f(S) = 2 + 3S + S^2 (mod 17) sample nodes (S = 0, 2, 3) & evaluated target S = 1 -> 6
+  const sampleNodes = INTERP_TEACHING.samples;
+  for (const sn of sampleNodes) {
+    const sx = sX(sn.s);
+    const isNode = sn.s === 0;
+    ctx.beginPath();
+    ctx.arc(sx, railY, isNode ? 4.4 : 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = isNode ? pal.paperBg : pal.ochre;
+    ctx.fill();
+    ctx.strokeStyle = isNode ? pal.oxblood : pal.ochre;
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+    ctx.font = mono(11, isNode ? "600" : "400");
+    ctx.fillStyle = isNode ? pal.oxblood : pal.inkFaint;
+    ctx.textAlign = "center";
+    ctx.fillText(`S=${sn.s}:${sn.val}`, sx, railY - 8);
+  }
+
+  // Highlight evaluated target S = 1 -> f(1) = 6 (mod 17) once returnT advances
+  const tX = sX(INTERP_TEACHING.targetS);
+  if (returnT > 0.05) {
     ctx.strokeStyle = pal.moss;
     ctx.lineWidth = 2.0;
     ctx.beginPath();
-    const stepsN = 40;
-    const maxI = Math.ceil(stepsN * returnT);
-    for (let i = 0; i <= maxI; i++) {
-      const u = i / stepsN;
-      const px = rLeft + u * rSpan;
-      const py = railY - Math.sin(u * Math.PI) * 10 - u * 4;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
+    ctx.moveTo(rLeft, railY);
+    ctx.lineTo(rLeft + (tX - rLeft) * returnT, railY);
     ctx.stroke();
-    const headX = rLeft + returnT * rSpan;
-    const headY = railY - Math.sin(returnT * Math.PI) * 10 - returnT * 4;
-    ctx.beginPath();
-    ctx.arc(headX, headY, 3.8, 0, Math.PI * 2);
-    ctx.fillStyle = pal.moss;
-    ctx.fill();
   }
-
-  // Hollow oxblood S = 0 "no-divide" ring & moss S = 1 target dot
   ctx.beginPath();
-  ctx.arc(rLeft, railY, 4.5, 0, Math.PI * 2);
-  ctx.fillStyle = pal.paperBg;
-  ctx.fill();
-  ctx.strokeStyle = pal.oxblood;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(rRight, railY - 4, 4.5, 0, Math.PI * 2);
-  ctx.fillStyle = returnT > 0.85 ? pal.moss : pal.paperBg;
+  ctx.arc(tX, railY, 4.6, 0, Math.PI * 2);
+  ctx.fillStyle = returnT > 0.7 ? pal.moss : pal.paperBg;
   ctx.fill();
   ctx.strokeStyle = pal.moss;
   ctx.lineWidth = 1.8;
   ctx.stroke();
-
   ctx.font = mono(11, "600");
-  ctx.fillStyle = pal.oxblood;
-  ctx.textAlign = "right";
-  ctx.fillText("S=0", rLeft - 9, railY + 4);
   ctx.fillStyle = pal.moss;
-  ctx.textAlign = "left";
-  ctx.fillText("S=1", rRight + 9, railY + 1);
+  ctx.textAlign = "center";
+  ctx.fillText(
+    returnT > 0.5 ? `S=1:${INTERP_TEACHING.targetVal}` : "S=1",
+    tX,
+    railY - 8
+  );
 
   ctx.font = mono(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
   ctx.fillText(
-    returnT > 0.5
-      ? compact
-        ? "clear denom -> eval f(1)"
-        : "clear denominator -> evaluate f(1)"
-      : compact
-        ? "k[[S]] lift (no divide at S=0)"
-        : "k[[S]] return bridge (no divide at S=0)",
+    compact
+      ? "f(S)=2+3S+S^2 -> f(1)=6 (mod 17)"
+      : "Toy lift: f(S) = 2 + 3S + S^2 -> f(1) = 6 (mod 17)",
     rLeft + rSpan * 0.5,
     railY + 15
   );
@@ -1341,17 +1333,19 @@ function renderStageArrows(
   const phasor = computeContinuousNodalPhasor(3, 0, hFloat, 2.4);
 
   // Header
+  const imSign = phasor.totalIm >= 0 ? "+" : "-";
+  const complexStr = `${phasor.totalRe.toFixed(2)} ${imSign} ${Math.abs(phasor.totalIm).toFixed(2)}i`;
   ctx.font = mono(11, "600");
   ctx.fillStyle = locked7 ? pal.moss : pal.inkPrimary;
   ctx.textAlign = "left";
   ctx.fillText(
     locked7
       ? compact
-        ? `h = 7 · 9 needles flat · |S|=${phasor.totalMag.toFixed(2)}`
-        : `h = 7 · all 9 needles lock flat -> |S| = ${phasor.totalMag.toFixed(2)}`
+        ? `h = 7 aligned · S = ${complexStr}`
+        : `Aligned slice (h = 7): S = ${complexStr} (|S| = ${phasor.totalMag.toFixed(2)})`
       : compact
         ? `h = ${onDetent ? nearestH : hFloat.toFixed(2)} · |S| = ${phasor.totalMag.toFixed(2)}`
-        : `h = ${onDetent ? nearestH : hFloat.toFixed(2)} · 3D corkscrew winds -> |S| = ${phasor.totalMag.toFixed(2)}`,
+        : `Harmonic h = ${onDetent ? nearestH : hFloat.toFixed(2)} · S = ${complexStr} (|S| = ${phasor.totalMag.toFixed(2)})`,
     padX,
     20
   );
@@ -1399,11 +1393,11 @@ function renderStageArrows(
   ctx.stroke();
 
   // ---------------------------------------------------------------------------
-  // PANE A: TRUE 3D GAUSSIAN PHASE HELIX / CORKSCREW (z = -4..+4)
+  // PANE A: 3D GAUSSIAN-WEIGHTED PHASES (z = -4..+4, ENLARGED + HIGHER CONTRAST)
   // ---------------------------------------------------------------------------
   const hCx = helixRect.x + helixRect.w * 0.5;
   const hCy = helixRect.y + helixRect.h * 0.48;
-  const hScale = Math.min(helixRect.w * 0.32, helixRect.h * 0.44);
+  const hScale = Math.min(helixRect.w * 0.37, helixRect.h * 0.5);
   const hYaw = -0.44 + Math.sin(progress * Math.PI) * 0.16 + (opts.orbitYaw ?? 0);
   const hPitch = 0.32 + (opts.orbitPitch ?? 0);
 
@@ -1411,20 +1405,20 @@ function renderStageArrows(
   const zMinP = project3D({ x: -1.45, y: 0, z: 0 }, hYaw, hPitch, hCx, hCy, hScale);
   const zMaxP = project3D({ x: 1.45, y: 0, z: 0 }, hYaw, hPitch, hCx, hCy, hScale);
   ctx.strokeStyle = pal.axisHairline;
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(zMinP.x, zMinP.y);
   ctx.lineTo(zMaxP.x, zMaxP.y);
   ctx.stroke();
 
-  // Translucent copperplate Gaussian bell envelope rings around z-axis
+  // Gaussian bell envelope rings around z-axis (>= 3:1 essential mark contrast)
   ctx.save();
   for (let zi = -3; zi <= 3; zi++) {
     const xCoord = (zi / 4) * 1.32;
-    const rad = Math.exp((-Math.PI * zi * zi) / (2.4 * 2.4)) * 0.92;
+    const rad = Math.exp((-Math.PI * zi * zi) / (2.4 * 2.4)) * 0.94;
     ctx.strokeStyle = pal.ochre;
-    ctx.globalAlpha = zi === 0 ? 0.34 : 0.18;
-    ctx.lineWidth = zi === 0 ? 1.1 : 0.75;
+    ctx.globalAlpha = zi === 0 ? 0.68 : 0.36;
+    ctx.lineWidth = zi === 0 ? 1.35 : 0.9;
     ctx.beginPath();
     for (let k = 0; k <= 28; k++) {
       const a = (k / 28) * Math.PI * 2;
@@ -1446,8 +1440,8 @@ function renderStageArrows(
   // Outer Gaussian silhouette lines (top & bottom bell profile in 3D)
   ctx.save();
   ctx.strokeStyle = pal.ochre;
-  ctx.globalAlpha = 0.42;
-  ctx.lineWidth = 1.0;
+  ctx.globalAlpha = 0.65;
+  ctx.lineWidth = 1.1;
   for (const sgn of [-1, 1]) {
     ctx.beginPath();
     for (let i = 0; i <= 40; i++) {
@@ -1513,48 +1507,37 @@ function renderStageArrows(
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "center";
   ctx.fillText(
-    locked7 ? "Flat planar bell fin (all 9 in phase)" : "3D Gaussian phase corkscrew",
+    locked7 ? "Aligned Gaussian phases (1D slice)" : "Gaussian-weighted phases (1D slice)",
     hCx,
     helixRect.y + helixRect.h - 3
   );
 
   // ---------------------------------------------------------------------------
-  // PANE B: ARTICULATED 2D TIP-TO-TAIL WATCHSPRING CHAIN
+  // PANE B: TIP-TO-TAIL COMPLEX SUM (ENLARGED, LABELED Re/Im, NO CONFUSING GHOST LOOP)
   // ---------------------------------------------------------------------------
-  const sCx = springRect.x + springRect.w * 0.36;
+  const sCx = springRect.x + springRect.w * 0.28;
   const sCy = springRect.y + springRect.h * 0.5;
-  const maxSpan = 2.65;
-  const sc = Math.min((springRect.w * 0.58) / maxSpan, (springRect.h * 0.44) / 1.45);
+  const maxSpan = 2.55;
+  const sc = Math.min((springRect.w * 0.66) / maxSpan, (springRect.h * 0.46) / 1.35);
 
-  // Subtle crosshairs + unit reference circle
-  ctx.strokeStyle = pal.gridHairline;
-  ctx.lineWidth = 0.85;
+  // Labeled Re / Im axes
+  ctx.strokeStyle = pal.axisHairline;
+  ctx.lineWidth = 0.95;
   ctx.beginPath();
-  ctx.moveTo(springRect.x + 6, sCy);
-  ctx.lineTo(springRect.x + springRect.w - 6, sCy);
-  ctx.moveTo(sCx, springRect.y + 10);
+  ctx.moveTo(springRect.x + 8, sCy);
+  ctx.lineTo(springRect.x + springRect.w - 8, sCy);
+  ctx.moveTo(sCx, springRect.y + 12);
   ctx.lineTo(sCx, springRect.y + springRect.h - 22);
   ctx.stroke();
 
-  // Fading ink locus tracing the resultant tip across nearby frequencies
-  ctx.save();
-  ctx.strokeStyle = pal.ochre;
-  ctx.globalAlpha = 0.25;
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  const locusSteps = 32;
-  for (let i = 0; i <= locusSteps; i++) {
-    const hf = 1 + ((hFloat - 1) * i) / locusSteps;
-    const p = computeContinuousNodalPhasor(3, 0, hf, 2.4);
-    const lx = sCx + p.totalRe * sc;
-    const ly = sCy - p.totalIm * sc;
-    if (i === 0) ctx.moveTo(lx, ly);
-    else ctx.lineTo(lx, ly);
-  }
-  ctx.stroke();
-  ctx.restore();
+  ctx.font = mono(11);
+  ctx.fillStyle = pal.inkFaint;
+  ctx.textAlign = "right";
+  ctx.fillText("Re", springRect.x + springRect.w - 8, sCy - 5);
+  ctx.textAlign = "left";
+  ctx.fillText("Im", sCx + 5, springRect.y + 20);
 
-  // Articulated tip-to-tail brass chain (drawn center-out or z=-4..4 seamlessly)
+  // Articulated tip-to-tail complex vector chain with arrowheads on principal terms
   let prevRe = 0;
   let prevIm = 0;
   for (const t of phasor.terms) {
@@ -1562,16 +1545,21 @@ function renderStageArrows(
     const y1 = sCy - prevIm * sc;
     const x2 = sCx + t.cumRe * sc;
     const y2 = sCy - t.cumIm * sc;
-    ctx.strokeStyle = locked7 ? pal.moss : pal.ochre;
-    ctx.lineWidth = t.z === 0 ? 2.4 : 1.75;
+    const segCol = locked7 ? pal.moss : t.z === 0 ? pal.oxblood : pal.ochre;
+    ctx.strokeStyle = segCol;
+    ctx.lineWidth = t.z === 0 ? 2.5 : 1.85;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x2, y2, 2.1, 0, Math.PI * 2);
-    ctx.fillStyle = locked7 ? pal.moss : pal.inkPrimary;
-    ctx.fill();
+    if (Math.abs(t.z) <= 1 && Math.hypot(x2 - x1, y2 - y1) > 12) {
+      drawArrowhead(ctx, x1, y1, x2, y2, 5.5, segCol);
+    } else {
+      ctx.beginPath();
+      ctx.arc(x2, y2, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = segCol;
+      ctx.fill();
+    }
     prevRe = t.cumRe;
     prevIm = t.cumIm;
   }
@@ -1581,24 +1569,24 @@ function renderStageArrows(
   const resY = sCy - phasor.totalIm * sc;
   const resCol = locked7 ? pal.moss : pal.oxblood;
   ctx.strokeStyle = resCol;
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.moveTo(sCx, sCy);
   ctx.lineTo(resX, resY);
   ctx.stroke();
-  drawArrowhead(ctx, sCx, sCy, resX, resY, 8, resCol);
+  drawArrowhead(ctx, sCx, sCy, resX, resY, 8.5, resCol);
 
   ctx.font = serifItalic(11);
   ctx.fillStyle = resCol;
   ctx.textAlign = "center";
   ctx.fillText(
-    locked7 ? "Aligned beam |S| = 2.40" : `Watchspring sum |S| = ${phasor.totalMag.toFixed(2)}`,
+    locked7 ? "Tip-to-tail sum · |S| = 2.40" : `Tip-to-tail sum · |S| = ${phasor.totalMag.toFixed(2)}`,
     springRect.x + springRect.w * 0.5,
     springRect.y + springRect.h - 3
   );
 
   // ---------------------------------------------------------------------------
-  // PANE C: SLIM 7-PIN TUFTE SPECTRUM RAIL (h = 1..7, CLICKABLE!)
+  // PANE C: SLIM 7-PIN SPECTRUM RAIL (h = 1..7, CLICK OR DRAG, >= 3:1 CONTRAST!)
   // ---------------------------------------------------------------------------
   const spectrumPins: SpectrumPinHitbox[] = [];
   const pinTop = specRect.y + 18;
@@ -1623,17 +1611,19 @@ function renderStageArrows(
     ctx.textAlign = "right";
     ctx.fillText(`${item.h}`, barLeft - 5, py + 4);
 
-    ctx.strokeStyle = active ? (isPeak ? pal.moss : pal.oxblood) : pal.axisHairline;
-    ctx.lineWidth = active ? 2.2 : 1.1;
+    ctx.strokeStyle = active ? (isPeak ? pal.moss : pal.oxblood) : pal.inkFaint;
+    ctx.lineWidth = active ? 2.4 : 1.3;
+    ctx.globalAlpha = active ? 1 : 0.72;
     ctx.beginPath();
     ctx.moveTo(barLeft, py);
     ctx.lineTo(barLeft + len, py);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(barLeft + len, py, active ? 3.5 : 2.3, 0, Math.PI * 2);
-    ctx.fillStyle = active ? (isPeak ? pal.moss : pal.oxblood) : pal.subtlePoint;
+    ctx.arc(barLeft + len, py, active ? 3.8 : 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = active ? (isPeak ? pal.moss : pal.oxblood) : pal.inkFaint;
     ctx.fill();
+    ctx.globalAlpha = 1;
 
     spectrumPins.push({
       h: item.h,
@@ -1648,7 +1638,7 @@ function renderStageArrows(
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "left";
   ctx.fillText(
-    compact ? "Tap h=1..7 · drag 3D helix" : "Click h=1..7 pins · drag 3D corkscrew to orbit",
+    compact ? "Tap h=1..7 · drag 3D slice" : "Click or drag h=1..7 · drag 3D slice to orbit",
     padX,
     cssH - 6
   );
@@ -1681,29 +1671,34 @@ function renderStageCollapse(
   const treeT = clamp01(progress / 0.44);
   const gramWeldT = easeInOut(clamp01((progress - 0.22) / 0.22));
   const diveT = easeInOut(clamp01((progress - 0.46) / 0.24));
-  const lockT = easeInOut(clamp01((progress - 0.7) / 0.18));
-  const closeT = easeInOut(clamp01((progress - 0.88) / 0.12));
+  const lockT = opts.unlockGramTest ? 0 : easeInOut(clamp01((progress - 0.7) / 0.18));
+  const closeT = opts.unlockGramTest ? 0 : easeInOut(clamp01((progress - 0.88) / 0.12));
 
-  // Header
+  // Header (honest computed parent sum, never hardcoded [13]G = Q)
+  const pImSign = LIVE_8CHILD_GRAM.parentIm >= 0 ? "+" : "-";
+  const parentStr = `${LIVE_8CHILD_GRAM.parentRe.toFixed(2)} ${pImSign} ${Math.abs(LIVE_8CHILD_GRAM.parentIm).toFixed(2)}i`;
   ctx.font = mono(11, "600");
   ctx.fillStyle = lockT > 0.5 ? pal.moss : pal.inkPrimary;
   ctx.textAlign = "left";
-  const hdr =
-    closeT > 0.4
+  const hdr = opts.unlockGramTest
+    ? compact
+      ? "Unlocked Gram column · drag to turn"
+      : "Unlocked Gram column · drag ring to rotate all 8 pieces rigidly"
+    : closeT > 0.4
       ? compact
-        ? "S = 0.61 -> Ω = 4 -> [13]G = Q ✓"
-        : "8 moss needles close S = 0.61 -> Ω = 4 -> [13]G = Q ✓"
+        ? `Parent S = ${parentStr} (|S|=${LIVE_8CHILD_GRAM.parentMag.toFixed(2)})`
+        : `8 recovered pieces sum to S = ${parentStr} (|S| = ${LIVE_8CHILD_GRAM.parentMag.toFixed(2)})`
       : lockT > 0.25
         ? compact
-          ? `Pivot ${dom.bits} locks +92° -> 7 siblings`
-          : `Pivot ${dom.bits} turns rigid star +92.2° -> 7 siblings locked`
+          ? `Pivot ${dom.bits}: +92° & ÷1.10 -> 7 recovered`
+          : `Pivot ${dom.bits} sets +92.2° & ÷${domMag.toFixed(2)} -> 7 siblings recovered`
         : diveT > 0.1
           ? compact
-            ? `1 plumb-line halves bell (${dom.bits})`
-            : `1 plumb-line halves 3D bell (σ -> base) for ${dom.bits}`
+            ? `Single-branch halving (σ -> base) for ${dom.bits}`
+            : `Single-branch Gaussian halving (σ -> base) for pivot ${dom.bits}`
           : compact
-            ? "8^k root-choke vs. rigid Gram star"
-            : "Naive 8^k root-choke vs. rigid 8-arm Gram star";
+            ? "8^k branching vs. Gram-column identity"
+            : "Naive 8^k branching vs. Gram-column recovery (s = 3)";
   ctx.fillText(hdr, padX, 20);
 
   // Layout
@@ -1804,7 +1799,7 @@ function renderStageCollapse(
     ctx.stroke();
   }
 
-  ctx.globalAlpha = treeAlpha;
+  ctx.globalAlpha = 1;
   ctx.beginPath();
   ctx.arc(tRootX, tRootY, 3.4, 0, Math.PI * 2);
   ctx.fillStyle = pal.inkPrimary;
@@ -1908,7 +1903,7 @@ function renderStageCollapse(
       ctx.fillStyle = lockT > 0.55 ? pal.moss : pal.oxblood;
       if (lockT > 0.65) {
         ctx.textAlign = "left";
-        ctx.fillText(`${ch.bits} (+92°)`, dialCx + 10, endY - 5);
+        ctx.fillText(`${ch.bits} (+92°)`, dialCx + 8, dialCy - dialR - 6);
       } else {
         ctx.textAlign = endX >= dialCx ? "left" : "right";
         ctx.fillText(`${ch.bits} pivot`, endX + (endX >= dialCx ? 8 : -8), endY + 4);
@@ -1946,12 +1941,12 @@ function renderStageCollapse(
   ctx.restore();
 
   // ---------------------------------------------------------------------------
-  // RIGHT BOTTOM PANE: 1 PLUMB-LINE + 3D HALVING GAUSSIAN BELL TOWER
+  // RIGHT BOTTOM PANE: SINGLE-BRANCH GAUSSIAN HALVING (EXACT 1, 1/2, 1/4, 1/8)
   // ---------------------------------------------------------------------------
   const shaftX = dialCx;
   const rungCount = 4; // σ, σ/2, σ/4, base
   const rungLabels = ["σ", "σ/2", "σ/4", "base"] as const;
-  const bellWidths = [1.0, 0.56, 0.3, 0.12] as const;
+  const bellWidths = [1.0, 0.5, 0.25, 0.125] as const;
 
   ctx.save();
   // Vertical plumb-line descending from dial hub -> base
@@ -2016,14 +2011,15 @@ function renderStageCollapse(
   ctx.font = mono(11);
   ctx.fillStyle = pal.inkFaint;
   ctx.textAlign = "left";
+  const resTxt = LIVE_8CHILD_GRAM.parentErr.toExponential(1);
   ctx.fillText(
     lockT > 0.5
       ? compact
-        ? "err = 0.0e+0 · 7 siblings recovered"
-        : "err = 0.0e+0 · 7 siblings recovered without recursing"
+        ? `Identity check err ${resTxt} (precomputed)`
+        : `Gram identity check err ${resTxt} (precomputed 8 children)`
       : compact
-        ? "Drag dial to feel rigid Gram lock"
-        : "Drag astrolabe ring to feel rigid lock before pivot 011",
+        ? "Drag dial to turn rigid Gram column"
+        : "Drag dial to rotate all 8 relative vectors before pivot 011 locks them",
     padX,
     cssH - 6
   );

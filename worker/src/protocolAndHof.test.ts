@@ -547,14 +547,17 @@ describe("Algorithms unbroken frontier & open-problem matrix", () => {
     expect(subexpHtml).not.toContain("6,361");
     expect(subexpHtml).not.toContain("Small-k pairing NFS");
     expect(subexpHtml).toContain("How the Dec 2026 subexponential elliptic curve attack works");
-    expect(subexpHtml).toContain("Full four-stage sequence");
-    expect(subexpHtml).toContain("Play all 4 stages");
+    expect(subexpHtml).toContain("Four-part conceptual walkthrough");
+    expect(subexpHtml).toContain("Play all 4 parts");
     expect(subexpHtml).toContain("Play 20 Questions instead of walking randomly");
     expect(subexpHtml).toContain("Pinch the smooth curve until adding turns into multiplying");
     expect(subexpHtml).toContain("Turn products into spinning arrows that cancel noise");
     expect(subexpHtml).toContain("Shrink the bell curve down one line instead of a branching tree");
     expect(subexpHtml).toContain("Does this threaten deployed 256-bit curves?");
     expect(subexpHtml).toContain("bare √12 (~418b)");
+    expect(subexpHtml).toContain("bare √6 (~188b)");
+    expect(subexpHtml).toContain("Small-CM √6 (secp256k1)");
+    expect(subexpHtml).toContain("Leading terms only");
   });
 });
 

@@ -1,25 +1,25 @@
 {
   "majorMinor": "5.0",
   "version": "5.0.0",
-  "generatedAtUtc": "2026-12-16T11:43:17.149Z",
+  "generatedAtUtc": "2026-12-16T12:13:31.359Z",
   "images": {
     "og-image.png": {
       "width": 1200,
       "height": 630,
-      "bytes": 847947,
-      "sha256": "7f05c41375a9275ad6d19cb234e057d97e60350a9cbf540ab8233fdb4a7563cf"
+      "bytes": 847959,
+      "sha256": "5c04f1cf8a8105abefb7ff75452fa5f9644a7c8154a7055c3478656ce3c74b61"
     },
     "og-pairings.png": {
       "width": 1200,
       "height": 630,
-      "bytes": 804585,
-      "sha256": "f9b8a9a1c9e98e02060de3f42c64595e7d43b3eaea1bf234faeef29b187d24b3"
+      "bytes": 804586,
+      "sha256": "b8977279486f7a4f42f01ad5ba968349cc7a75b4bf1103f319cfeefa02036153"
     },
     "og-subexponential.png": {
       "width": 1200,
       "height": 630,
-      "bytes": 609379,
-      "sha256": "6915cc220255a97ccdf16fb1d0a6e2366ca93c19ab6c0af26644ad63c14e8541"
+      "bytes": 616544,
+      "sha256": "0e59d677e2335412036d56f68ebae96308498833be54158b727a64722a69cbfb"
     }
   }
 }
