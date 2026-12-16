@@ -275,6 +275,48 @@ export const TOY_BINARY_SEARCH_TRACE: readonly BinarySearchStep[] = [
   { stepIndex: 4, current: [12, 14], testedHalf: [12, 13], count: 0, omegaSumMod17: 0, retained: [13, 14] },
 ];
 
+/** Exact 5-round binary search trace and base-4 digits for any chosen secret d in [0, 18]. */
+export function buildBinarySearchTraceForSecret(secretD: number): {
+  secretD: number;
+  targetPoint: ToyPoint;
+  digits: readonly [number, number, number];
+  omegaAtHit: number;
+  steps: BinarySearchStep[];
+} {
+  const d = Math.max(0, Math.min(TOY_N - 1, Math.round(secretD)));
+  const omegaAtHit = TOY_NET.Omega(0); // 4 mod 17
+  const steps: BinarySearchStep[] = [];
+  let lo = 0;
+  let hi = TOY_N;
+  let idx = 0;
+  while (hi - lo > 1) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    const inLeft = d >= lo && d < mid;
+    const retained: readonly [number, number] = inLeft ? [lo, mid] : [mid, hi];
+    steps.push({
+      stepIndex: idx,
+      current: [lo, hi],
+      testedHalf: [lo, mid],
+      count: inLeft ? 1 : 0,
+      omegaSumMod17: inLeft ? omegaAtHit : 0,
+      retained,
+    });
+    lo = retained[0];
+    hi = retained[1];
+    idx += 1;
+  }
+  const x0 = d % 4;
+  const x1 = Math.floor(d / 4) % 4;
+  const x2 = Math.floor(d / 16) % 4;
+  return {
+    secretD: d,
+    targetPoint: toyMul(TOY_G, d),
+    digits: [x0, x1, x2],
+    omegaAtHit,
+    steps,
+  };
+}
+
 export function formatToyPoint(pt: ToyPoint): string {
   return pt ? `(${pt[0]}, ${pt[1]})` : "𝒪";
 }
@@ -397,6 +439,56 @@ export function computeNodalPhasorSlice(
     totalMag: Math.hypot(cumRe, cumIm),
   };
 }
+
+/**
+ * Continuous frequency sweep for smooth 60fps winding between exact integer harmonics h = 1..7.
+ * Matches computeNodalPhasorSlice bit-for-bit whenever hFloat is an integer.
+ */
+export function computeContinuousNodalPhasor(
+  x1: number,
+  x2: number,
+  hFloat: number,
+  sigma = 2.4
+): PhasorSumSummary {
+  const C = EXACT_NODAL_PHASE.CmodL;
+  const cQuad = C[0][0];
+  const cLin = mod(2 * (C[0][1] * x1 + C[0][2] * x2), AUX_L);
+
+  const terms: PhasorTerm[] = [];
+  let cumRe = 0;
+  let cumIm = 0;
+  for (let z = -4; z <= 4; z++) {
+    const weight = Math.exp((-Math.PI * z * z) / (sigma * sigma));
+    const rawExp = hFloat * (cQuad * z * z + cLin * z);
+    const exponentModL = ((rawExp % AUX_L) + AUX_L) % AUX_L;
+    const phaseTurns = rawExp / AUX_L;
+    const angle = 2 * Math.PI * phaseTurns;
+    const re = weight * Math.cos(angle);
+    const im = weight * Math.sin(angle);
+    cumRe += re;
+    cumIm += im;
+    terms.push({ z, weight, exponentModL, phaseTurns, re, im, cumRe, cumIm });
+  }
+  return {
+    ell: AUX_ELL,
+    L: AUX_L,
+    h: hFloat,
+    sigma,
+    cQuad,
+    cLin,
+    terms,
+    totalRe: cumRe,
+    totalIm: cumIm,
+    totalMag: Math.hypot(cumRe, cumIm),
+  };
+}
+
+export const PHASOR_SPECTRUM_7: readonly { h: number; mag: number }[] = [1, 2, 3, 4, 5, 6, 7].map(
+  (h) => ({
+    h,
+    mag: computeNodalPhasorSlice(3, 0, h, 2.4).totalMag,
+  })
+);
 
 /**
  * Step 4 live 3D (s = 3, 2^3 = 8 children) single-child Gram recovery trace.

@@ -485,11 +485,11 @@ export async function resolveRouteMetaTags(
   if (pathname === "/subexponential" || pathname === "/subexp") {
     return applyEnvironmentMeta(
       {
-        title: "How the Dec 2026 Subexponential Elliptic Curve Attack Runs | ecdlp.live",
+        title: "How the Dec 2026 Subexponential Elliptic Curve Attack Works | ecdlp.live",
         description:
           "Four interactive visual plates explaining Kaiyi Zhang's December 2026 L_q[1/2, sqrt(12)] elliptic curve discrete log preprint on a 19-point curve, plus far-horizon scaling in context.",
         canonicalUrl: `${origin}/subexponential`,
-        heading: "How the Dec 2026 Subexponential Elliptic Curve Attack Runs",
+        heading: "How the Dec 2026 Subexponential Elliptic Curve Attack Works",
         imageUrl: `${origin}${OG_SUBEXPONENTIAL_IMAGE_PATH}`,
         imageAlt: "Interactive visual plates illustrating nodal curve pinching and single-child Gram halving on ecdlp.live.",
       },

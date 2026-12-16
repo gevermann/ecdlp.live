@@ -154,7 +154,7 @@ export function App() {
     } else if (pathname === "/algorithms" || pathname === "/algo") {
       document.title = `${prefix}ECDLP Algorithms & Visual Deep Dive | ecdlp.live`;
     } else if (pathname === "/subexponential" || pathname === "/subexp") {
-      document.title = `${prefix}How the Dec 2026 Subexponential Elliptic Curve Attack Runs | ecdlp.live`;
+      document.title = `${prefix}How the Dec 2026 Subexponential Elliptic Curve Attack Works | ecdlp.live`;
     } else if (pathname === "/pairings" || pathname === "/pairing-friendly" || pathname === "/bls12-381") {
       document.title = `${prefix}Pairing-Friendly Curves | ecdlp.live`;
     } else if (pathname === "/history" || pathname === "/drand" || pathname === "/drand-history") {

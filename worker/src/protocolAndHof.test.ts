@@ -518,7 +518,9 @@ describe("Algorithms unbroken frontier & open-problem matrix", () => {
     for (const relPath of [
       "web/src/components/UnbrokenFrontierSection.tsx",
       "web/src/components/SubexponentialPage.tsx",
-      "web/src/components/SubexpInteractivePlate.tsx",
+      "web/src/components/SubexpStagePlate.tsx",
+      "web/src/components/SubexpMasterSequence.tsx",
+      "web/src/lib/subexpStageRenderer.ts",
       "web/src/lib/subexpTrace.ts",
     ]) {
       const src = fs.readFileSync(path.resolve(process.cwd(), relPath), "utf8");
@@ -531,7 +533,7 @@ describe("Algorithms unbroken frontier & open-problem matrix", () => {
     expect(html).toContain('href="/subexponential"');
     expect(html).toContain("Tate-degeneration counting (Zhang, Dec 2026)");
 
-    // Dedicated /subexponential 4-plate Play walkthrough + strictly public scaling context
+    // Dedicated /subexponential full-sequence runner + 4-plate Play walkthrough + strictly public scaling context
     const subexpHtml = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,
@@ -544,7 +546,9 @@ describe("Algorithms unbroken frontier & open-problem matrix", () => {
     expect(subexpHtml).not.toContain("936");
     expect(subexpHtml).not.toContain("6,361");
     expect(subexpHtml).not.toContain("Small-k pairing NFS");
-    expect(subexpHtml).toContain("How the Dec 2026 subexponential elliptic curve attack runs");
+    expect(subexpHtml).toContain("How the Dec 2026 subexponential elliptic curve attack works");
+    expect(subexpHtml).toContain("Full four-stage sequence");
+    expect(subexpHtml).toContain("Play all 4 stages");
     expect(subexpHtml).toContain("Play 20 Questions instead of walking randomly");
     expect(subexpHtml).toContain("Pinch the smooth curve until adding turns into multiplying");
     expect(subexpHtml).toContain("Turn products into spinning arrows that cancel noise");

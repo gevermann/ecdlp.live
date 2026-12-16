@@ -450,6 +450,7 @@ function buildSubexpOgCaptureCss() {
     main > section:first-of-type > nav,
     main > section:first-of-type p:nth-of-type(2),
     main > section:first-of-type p:nth-of-type(3),
+    #sequence,
     #plate-halve,
     #plate-arrows,
     #scaling,

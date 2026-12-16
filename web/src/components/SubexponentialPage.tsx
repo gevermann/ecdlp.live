@@ -2,9 +2,16 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ExternalLink } from "@/components/icons";
 import { Pow2, Sub, Sup } from "@/components/MathText";
-import { SubexpInteractivePlate } from "@/components/SubexpInteractivePlate";
+import { SubexpMasterSequence } from "@/components/SubexpMasterSequence";
+import { SubexpStagePlate } from "@/components/SubexpStagePlate";
 import { cn } from "@/lib/format";
-import { LIVE_8CHILD_GRAM, TOY_BINARY_SEARCH_TRACE } from "@/lib/subexpTrace";
+import { stageArrowsFrequencyAt, stagePinchStateAt } from "@/lib/subexpStageRenderer";
+import {
+  buildBinarySearchTraceForSecret,
+  formatToyPoint,
+  LIVE_8CHILD_GRAM,
+  TOY_SECRET_D,
+} from "@/lib/subexpTrace";
 
 type HorizonView = "far" | "deployed";
 
@@ -149,10 +156,11 @@ function fmtExp(val: number): string {
 }
 
 export function SubexponentialPage() {
-  const [p1, setP1] = useState<number>(0.78);
-  const [p2, setP2] = useState<number>(0.85);
-  const [p3, setP3] = useState<number>(0.8);
-  const [p4, setP4] = useState<number>(0.88);
+  const [secretD, setSecretD] = useState<number>(TOY_SECRET_D);
+  const [p1, setP1] = useState<number>(0.86);
+  const [p2, setP2] = useState<number>(0.72);
+  const [p3, setP3] = useState<number>(0.9);
+  const [p4, setP4] = useState<number>(0.86);
 
   const [horizonView, setHorizonView] = useState<HorizonView>("far");
   const [stopIdx, setStopIdx] = useState<number>(2); // 256 bits default
@@ -180,15 +188,17 @@ export function SubexponentialPage() {
   );
 
   // Live telemetry readouts synchronized to each plate's Play progress
+  const p1Trace = useMemo(() => buildBinarySearchTraceForSecret(secretD), [secretD]);
+  const p1SearchP = Math.max(0, Math.min(1, (p1 - 0.3) / 0.6));
   const p1RoundIdx = Math.min(
-    TOY_BINARY_SEARCH_TRACE.length - 1,
-    Math.floor(p1 * TOY_BINARY_SEARCH_TRACE.length)
+    p1Trace.steps.length - 1,
+    Math.floor(p1SearchP * p1Trace.steps.length)
   );
-  const p1Row = TOY_BINARY_SEARCH_TRACE[p1RoundIdx];
-  const p1Done = p1 >= 0.96;
+  const p1Row = p1Trace.steps[p1RoundIdx];
+  const p1Done = p1 >= 0.92;
 
-  const p2S = Math.max(0, 1 - Math.min(1, p2 / 0.65));
-  const p3Freq = ([1, 2, 5, 7] as const)[Math.min(3, Math.floor(p3 * 4))];
+  const p2State = stagePinchStateAt(p2);
+  const p3Freq = stageArrowsFrequencyAt(p3);
   const p4Recovered = p4 > 0.72;
 
   const rhoVal = rhoLog2(b);
@@ -212,7 +222,7 @@ export function SubexponentialPage() {
 
         <div className="order-2 sm:order-3 sm:col-span-2 space-y-2.5 pt-0.5 sm:pt-1 max-w-[68ch]">
           <h1 className="font-editorial text-[28px] sm:text-[34px] font-medium tracking-[-0.02em] text-ink leading-[1.08]">
-            How the Dec 2026 subexponential elliptic curve attack runs
+            How the Dec 2026 subexponential elliptic curve attack works
           </h1>
           <p className="text-sm leading-relaxed text-ink-body">
             Breaking an elliptic curve key means finding the hidden multiplier{" "}
@@ -256,8 +266,8 @@ export function SubexponentialPage() {
             Each algebraic step can be checked live on a small 19-point curve below (and Zhang
             verifies individual pieces on small fields), though running the full algebraic pipeline
             carries far too much overhead to beat checking 19 points directly. Press{" "}
-            <span className="font-medium text-ink">Play</span> on each plate below to step through
-            all four moves in order.
+            <span className="font-medium text-ink">Play all 4 stages</span> below to watch the full
+            sequence end to end, or inspect and drag each plate on its own.
           </p>
         </div>
 
@@ -265,6 +275,9 @@ export function SubexponentialPage() {
           aria-label="Page sections"
           className="order-3 sm:order-2 sm:justify-self-end flex flex-nowrap sm:flex-wrap items-center gap-x-4 gap-y-1 overflow-x-auto max-w-full pt-0.5 sm:pt-0 text-xs text-ink-secondary [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
+          <a href="#sequence" className="text-ink font-medium hover:text-oxblood whitespace-nowrap shrink-0">
+            Sequence
+          </a>
           <a href="#plate-halve" className="hover:text-oxblood whitespace-nowrap shrink-0">
             I. Halve
           </a>
@@ -284,6 +297,11 @@ export function SubexponentialPage() {
       </section>
 
       {/* ========================================================================
+          TOP PANORAMIC RUNNER: ALL 4 STAGES IN CONTINUOUS SEQUENCE
+         ======================================================================== */}
+      <SubexpMasterSequence secretD={secretD} onSecretDChange={setSecretD} />
+
+      {/* ========================================================================
           PLATE I: BINARY SEARCH ("20 QUESTIONS") & ZERO TEST
          ======================================================================== */}
       <section
@@ -291,13 +309,15 @@ export function SubexponentialPage() {
         className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start pt-6 border-t border-ink/12 scroll-mt-20"
       >
         <div className="lg:col-span-7">
-          <SubexpInteractivePlate
+          <SubexpStagePlate
             kind="halve"
             numeral="I"
-            caption="Binary search on E/𝔽_17 (order N = 19)"
-            ariaLabel="Animated binary search halving the range 0 to 18 on a 19-point elliptic curve to pinpoint d = 13"
-            initialProgress={0.78}
+            caption="3D base-4 digit cube & balance on E/𝔽_17 (order N = 19)"
+            ariaLabel="Interactive 3D base-4 digit cube and brass balance halving the range 0 to 18 on a 19-point elliptic curve to pinpoint the secret multiplier"
+            initialProgress={0.86}
             onProgressChange={setP1}
+            secretD={secretD}
+            onSecretDChange={setSecretD}
           />
         </div>
 
@@ -326,12 +346,12 @@ export function SubexponentialPage() {
           <div className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-[11px] space-y-1 tabular">
             <div className="text-ink">
               Toy curve: y<Sup>2</Sup> = x<Sup>3</Sup> + 2x + 2 over 𝔽<Sub>17</Sub> · G = (5, 1), Q
-              = (16, 4)
+              = {formatToyPoint(p1Trace.targetPoint)}
             </div>
             <div className="text-ink-subtle">
               {p1Done
-                ? "Result: [13, 14) -> d = 13 verified ([13]G = Q)"
-                : `Round ${p1RoundIdx + 1}/5: test [${p1Row.testedHalf[0]}, ${p1Row.testedHalf[1]}) -> count ${p1Row.count}, keep [${p1Row.retained[0]}, ${p1Row.retained[1]})`}
+                ? `Result: [${secretD}, ${secretD + 1}) -> d = ${secretD} verified ([${secretD}]G = Q)`
+                : `Round ${p1RoundIdx + 1}/${p1Trace.steps.length}: test [${p1Row.testedHalf[0]}, ${p1Row.testedHalf[1]}) -> count ${p1Row.count}, keep [${p1Row.retained[0]}, ${p1Row.retained[1]})`}
             </div>
           </div>
         </div>
@@ -345,12 +365,12 @@ export function SubexponentialPage() {
         className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start pt-6 border-t border-ink/12 scroll-mt-20"
       >
         <div className="lg:col-span-7">
-          <SubexpInteractivePlate
+          <SubexpStagePlate
             kind="pinch"
             numeral="II"
-            caption="Deforming smooth E_1 (S = 1) to crossed loop E_0 (S = 0)"
-            ariaLabel="Animated deformation pinching a smooth elliptic curve into a self-crossing nodal loop where point addition matches multiplication modulo 17"
-            initialProgress={0.85}
+            caption="Pinching 3D torus E_1 (S = 1) to crossed node E_0 (S = 0)"
+            ariaLabel="Interactive 3D torus pinching into a self-crossing nodal curve where point addition turns into equal mod-17 clockwork arcs, then lifting back in k[[S]]"
+            initialProgress={0.72}
             onProgressChange={setP2}
           />
         </div>
@@ -381,8 +401,9 @@ export function SubexponentialPage() {
           </p>
           <div className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-[11px] space-y-1 tabular">
             <div className="text-ink">
-              Deformation variable S = {p2S.toFixed(2)}{" "}
-              {p2S < 0.05 ? "(crossed node)" : "(smooth curve)"}
+              {p2State.returnT > 0.1
+                ? `k[[S]] return lift S = ${p2State.returnT.toFixed(2)} (evaluating cleared polynomial)`
+                : `Deformation variable S = ${p2State.sCurve.toFixed(2)} ${p2State.pinched ? "(crossed node)" : "(smooth torus)"}`}
             </div>
             <div className="text-ink-subtle">
               On node: T = (12, 9) ↦ u = 8 · 2T ↦ 8 × 8 ≡ 13 · 3T ↦ 8 × 13 ≡ 2 (mod 17)
@@ -399,12 +420,12 @@ export function SubexponentialPage() {
         className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start pt-6 border-t border-ink/12 scroll-mt-20"
       >
         <div className="lg:col-span-7">
-          <SubexpInteractivePlate
+          <SubexpStagePlate
             kind="arrows"
             numeral="III"
-            caption="Bell-weighted arrows & tip-to-tail cancellation (mod 29)"
-            ariaLabel="Animated spinning bell-weighted complex arrows adding tip-to-tail across frequencies to isolate exact remainders"
-            initialProgress={0.8}
+            caption="3D Gaussian phase corkscrew & watchspring sum (mod 29)"
+            ariaLabel="Interactive 3D Gaussian phase corkscrew unwinding across harmonics into a flat aligned watchspring beam"
+            initialProgress={0.9}
             onProgressChange={setP3}
           />
         </div>
@@ -433,7 +454,9 @@ export function SubexponentialPage() {
           </p>
           <div className="border-l-2 border-oxblood/45 pl-3.5 py-0.5 font-mono text-[11px] space-y-1 tabular">
             <div className="text-ink">
-              Active frequency h = {p3Freq} · helper prime ℓ = 29 (28 angle steps)
+              Active frequency h ={" "}
+              {Math.abs(p3Freq - Math.round(p3Freq)) < 0.05 ? Math.round(p3Freq) : p3Freq.toFixed(2)}{" "}
+              · helper prime ℓ = 29 (28 angle steps)
             </div>
             <div className="text-ink-subtle">
               Bell width σ = 2.4 · outer tails |z| &gt; 4 drop below 10<Sup>−3.8</Sup>
@@ -450,12 +473,12 @@ export function SubexponentialPage() {
         className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start pt-6 border-t border-ink/12 scroll-mt-20"
       >
         <div className="lg:col-span-7">
-          <SubexpInteractivePlate
+          <SubexpStagePlate
             kind="collapse"
             numeral="IV"
-            caption="Naive 8^k tree vs. single-child Gram halving (s = 3)"
-            ariaLabel="Side-by-side animation contrasting an exponential 8-way branching tree against Gram halving following only the strongest branch 011"
-            initialProgress={0.88}
+            caption="512-twig root choke vs. rigid Gram astrolabe (s = 3)"
+            ariaLabel="Side-by-side animation contrasting a 512-twig branching explosion against a rigid 8-arm Gram astrolabe locked by one 3D bell-halving plumb-line"
+            initialProgress={0.86}
             onProgressChange={setP4}
           />
         </div>
