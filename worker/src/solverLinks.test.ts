@@ -65,18 +65,24 @@ describe("solverLinks.json (live registry, parsed from the raw file)", () => {
         expect(ALLOWED_KEYS.has(key), `${handle}.${key}`).toBe(true);
         expect(typeof value, `${handle}.${key}`).toBe("string");
         expect(X_USERNAME_REGEX.test(value as string), `${handle}.${key}`).toBe(true);
+        expect(isBlockedHandle(value as string), `${handle}.${key}`).toBe(false);
       }
     }
   });
 
-  it("writes exactly one entry per line", () => {
+  it("writes exactly one canonical entry per line", () => {
     const body = text.trim().split("\n").slice(1, -1);
     expect(text.trim().startsWith("{")).toBe(true);
     expect(text.trim().endsWith("}")).toBe(true);
-    for (const line of body) {
-      expect(ENTRY_LINE.test(line), line).toBe(true);
-    }
     expect(body).toHaveLength(entries.length);
+    for (let i = 0; i < body.length; i++) {
+      const line = body[i];
+      expect(ENTRY_LINE.test(line), line).toBe(true);
+      const handle = ENTRY_LINE.exec(line)![1];
+      const entry = raw[handle] as { x: string };
+      const comma = i < body.length - 1 ? "," : "";
+      expect(line, handle).toBe(`  ${JSON.stringify(handle)}: { "x": ${JSON.stringify(entry.x)} }${comma}`);
+    }
   });
 
   it("lists handles in case-insensitive ASCII order", () => {
@@ -124,6 +130,7 @@ describe("lookupSolverLinks (fixture registry)", () => {
     constructor: { x: "ctor_x" },
     at_prefixed: { x: "@alice_x" },
     path_injected: { x: "alice/status/1" },
+    blocked_x: { x: "hitler123" },
     empty_x: { x: "" },
     no_x: {},
   };
@@ -145,9 +152,10 @@ describe("lookupSolverLinks (fixture registry)", () => {
     expect(lookupSolverLinks({}, "constructor")).toBeNull();
   });
 
-  it("drops malformed X usernames at runtime", () => {
+  it("drops malformed or blocked X usernames at runtime", () => {
     expect(lookupSolverLinks(fixture, "at_prefixed")).toBeNull();
     expect(lookupSolverLinks(fixture, "path_injected")).toBeNull();
+    expect(lookupSolverLinks(fixture, "blocked_x")).toBeNull();
     expect(lookupSolverLinks(fixture, "empty_x")).toBeNull();
     expect(lookupSolverLinks(fixture, "no_x")).toBeNull();
   });

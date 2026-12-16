@@ -1,3 +1,4 @@
+import { isBlockedHandle } from "./curves";
 import solverLinksJson from "./solverLinks.json";
 
 /**
@@ -34,7 +35,7 @@ export function lookupSolverLinks(
   const entry: unknown = registry[handle];
   if (typeof entry !== "object" || entry === null) return null;
   const x = (entry as { x?: unknown }).x;
-  if (typeof x !== "string" || !X_USERNAME_REGEX.test(x)) return null;
+  if (typeof x !== "string" || !X_USERNAME_REGEX.test(x) || isBlockedHandle(x)) return null;
   return { x };
 }
 

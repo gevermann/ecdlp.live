@@ -882,6 +882,15 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
     }
 
     // Worst-case long handle + compute note + historical benchmark curve (ECCp-109, secp112r1, BLS12-381)
+    const testSolverLinks = {
+      cryptographic_marathoner: { x: "crypto_mar_1234" },
+      quantum_canary_tester: { x: "q_canary_tester" },
+      vault_breaker: { x: "vault_breaker_x" },
+      cluster_alice: { x: "cluster_alice_x" },
+      gunnar: { x: "dadstrengthday" },
+      grittygrease: { x: "grittygrease" },
+    };
+
     const historicVars = buildSubmissionTemplateVars({
       curveId: "secp112r1",
       handle: "cryptographic_marathoner",
@@ -893,11 +902,20 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       challengeLabel: "Challenge #3",
       round: 34628212,
       proofUrl: "https://ecdlp.live/proof/999999",
+      solverLinks: testSolverLinks,
     });
 
-    expect(formatXHandleMention("Hatted_Magi")).toBe("@Hatted_Magi");
-    expect(formatXHandleMention("@Hatted_Magi")).toBe("@Hatted_Magi");
-    expect(formatXHandleMention("@@Hatted_Magi")).toBe("@Hatted_Magi");
+    // Only handles with a reviewed mapping get @mentioned; unmapped handles stay plain text.
+    expect(formatXHandleMention("grittygrease", testSolverLinks)).toBe("@grittygrease");
+    expect(formatXHandleMention("@grittygrease", testSolverLinks)).toBe("@grittygrease");
+    expect(formatXHandleMention("@@grittygrease", testSolverLinks)).toBe("@grittygrease");
+    expect(formatXHandleMention("gunnar", testSolverLinks)).toBe("@dadstrengthday");
+    expect(formatXHandleMention("Gunnar", testSolverLinks)).toBe("Gunnar");
+    expect(formatXHandleMention("Hatted_Magi", testSolverLinks)).toBe("Hatted_Magi");
+    expect(formatXHandleMention("@Hatted_Magi", testSolverLinks)).toBe("Hatted_Magi");
+    expect(formatXHandleMention("@@Hatted_Magi", testSolverLinks)).toBe("Hatted_Magi");
+    expect(formatXHandleMention("toString", testSolverLinks)).toBe("toString");
+    expect(formatXHandleMention("@@@", testSolverLinks)).toBe("");
 
     for (const b of [
       ...FIRST_EVER_BENCHMARK_TEMPLATES,
@@ -913,7 +931,7 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       const cands = b(historicVars);
       checkCandidates(cands);
       for (const c of cands) {
-        expect(c).toContain("@cryptographic_marathoner");
+        expect(c).toContain("@crypto_mar_1234");
         expect(c).not.toContain("@@");
         expect(c.startsWith("@"), `tweet must not start with @ (X reply suppression): ${c}`).toBe(false);
       }
@@ -930,12 +948,13 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       challengeLabel: "Challenge #3",
       round: 34628212,
       proofUrl: "https://ecdlp.live/proof/1000000",
+      solverLinks: testSolverLinks,
     });
     for (const b of CANARY_BREACH_TEMPLATES) {
       const cands = b(breachVars);
       checkCandidates(cands);
       for (const c of cands) {
-        expect(c).toContain("@quantum_canary_tester");
+        expect(c).toContain("@q_canary_tester");
         expect(c).not.toContain("@@");
         expect(c.startsWith("@")).toBe(false);
       }
@@ -943,11 +962,20 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
 
     const specialTweet = composeSpecialKeyBreachTweet(
       { slug: "satoshi-genesis", handle: "vault_breaker", proofId: 7 },
-      "https://ecdlp.live"
+      "https://ecdlp.live",
+      testSolverLinks
     );
-    expect(specialTweet).toContain("@vault_breaker");
+    expect(specialTweet).toContain("@vault_breaker_x");
     expect(specialTweet).not.toContain("@@");
     expect(specialTweet.startsWith("@")).toBe(false);
+
+    const unmappedSpecialTweet = composeSpecialKeyBreachTweet(
+      { slug: "satoshi-genesis", handle: "anon_breaker", proofId: 8 },
+      "https://ecdlp.live",
+      testSolverLinks
+    );
+    expect(unmappedSpecialTweet).toContain("anon_breaker");
+    expect(unmappedSpecialTweet).not.toContain("@anon_breaker");
 
     // Verify historical comparison appears automatically for ECCp-109, secp112r1, and massive speedup on SS-256
     const eccp109First = composeSubmissionTweet(
@@ -968,9 +996,9 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
         isProductionBreach: false,
       },
       "https://ecdlp.live",
-      { currentUtcDate: "2026-12-08" }
+      { currentUtcDate: "2026-12-08", solverLinks: testSolverLinks }
     );
-    expect(eccp109First).toContain("@cluster_alice");
+    expect(eccp109First).toContain("@cluster_alice_x");
     expect(eccp109First.startsWith("@")).toBe(false);
     expect(eccp109First).toMatch(/549 days|10,000 PCs/);
 
@@ -1016,7 +1044,8 @@ describe("X (Twitter) OAuth 1.0a signing, composition & posting pipeline", () =>
       "https://ecdlp.live",
       { currentUtcDate: "2026-12-08" }
     );
-    expect(ss256Leap).toContain("@Hatted_Magi");
+    expect(ss256Leap).toContain("Hatted_Magi");
+    expect(ss256Leap).not.toContain("@Hatted_Magi");
     expect(ss256Leap.startsWith("@")).toBe(false);
     expect(ss256Leap).toContain("189x");
 

@@ -23,6 +23,7 @@ import {
   UPCOMING_DROP_TEMPLATES,
 } from "./socialTemplates";
 import type { DbClient } from "./db/types";
+import type { SolverLinkRegistry } from "./solverLinks";
 
 export type XPostKind =
   | "daily_drop"
@@ -421,7 +422,7 @@ export function composeSubmissionTweet(
   kind: Exclude<XPostKind, "daily_drop" | "upcoming">,
   input: XSubmissionNotificationInput,
   publicOrigin: string,
-  opts?: { currentUtcDate?: string; recentTexts?: string[] }
+  opts?: { currentUtcDate?: string; recentTexts?: string[]; solverLinks?: SolverLinkRegistry }
 ): string {
   const origin = publicOrigin.replace(/\/+$/, "");
   const proofUrl = `${origin}/proof/${input.submissionId}`;
@@ -439,6 +440,7 @@ export function composeSubmissionTweet(
     challengeLabel,
     round: input.round,
     proofUrl,
+    solverLinks: opts?.solverLinks,
   });
 
   const pool = selectSubmissionTemplatePool(kind, vars);
@@ -1179,13 +1181,14 @@ export function composeSpecialKeyBreachTweet(
     handle: string;
     proofId: number;
   },
-  publicOrigin: string
+  publicOrigin: string,
+  solverLinks?: SolverLinkRegistry
 ): string {
   const spec = getSpecialKeySpec(input.slug);
   const meta = getCurveMeta(spec.curveId);
   const origin = publicOrigin.replace(/\/+$/, "");
   const keyUrl = `${origin}/vault/${spec.slug}`;
-  const mention = formatXHandleMention(input.handle);
+  const mention = formatXHandleMention(input.handle, solverLinks);
   const candidates = [
     `Canary alert: ${mention} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. ${spec.breachInterpretation} Verify offline: ${keyUrl}`,
     `Canary alert: ${mention} submitted a validated ${meta.displayName} signature for ${spec.name} on ecdlp.live. Proof #${input.proofId}: ${keyUrl}`,
