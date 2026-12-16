@@ -85,7 +85,7 @@ export const CURVE_DOSSIER: Record<CurveId, CurveDossier> = {
   secp256k1: {
     category: "Prime-field · Koblitz (a = 0, b = 7, h = 1)",
     whereUsed: "Bitcoin, Ethereum transaction signing, Nostr, and most cryptocurrency wallets and hardware signers.",
-    weaknesses: "Order-3 GLV endomorphism gives a ~1.3-bit rho speedup (2^127 ops vs. 2^128 generic); no subexponential classical attack is known. Real-world failures stem from biased or reused ECDSA nonces and future fault-tolerant quantum computers (Shor).",
+    weaknesses: "Order-3 GLV endomorphism gives a ~1.3-bit rho speedup (2^127 ops vs. 2^128 generic); Zhang's Dec 2026 deterministic L_q[1/2] preprint (under review) breaks the exponential barrier asymptotically, but its lower-order overhead leaves 256-bit curves far below crossover. Real-world failures stem from biased or reused ECDSA nonces and future fault-tolerant quantum computers (Shor).",
   },
   p256: {
     category: "Prime-field · NIST P-curve (secp256r1 / prime256v1, h = 1)",

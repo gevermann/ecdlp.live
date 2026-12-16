@@ -29,6 +29,7 @@ const PUBLIC_DIR = path.join(ROOT, "web/public");
 const MANIFEST_PATH = path.join(PUBLIC_DIR, "og-manifest.json");
 const PRIME_PNG = path.join(PUBLIC_DIR, "og-image.png");
 const PAIRING_PNG = path.join(PUBLIC_DIR, "og-pairings.png");
+const SUBEXP_PNG = path.join(PUBLIC_DIR, "og-subexponential.png");
 const OG_META_PATH = path.join(ROOT, "worker/src/ogMeta.ts");
 const INDEX_HTML_PATH = path.join(ROOT, "web/index.html");
 const LLMS_FULL_PATH = path.join(PUBLIC_DIR, "llms-full.txt");
@@ -114,7 +115,7 @@ export function checkOgFreshness(pkgVersion) {
     );
   }
 
-  for (const pngPath of [PRIME_PNG, PAIRING_PNG]) {
+  for (const pngPath of [PRIME_PNG, PAIRING_PNG, SUBEXP_PNG]) {
     const rel = path.relative(ROOT, pngPath);
     if (!fs.existsSync(pngPath)) {
       issues.push(`Missing ${rel}`);
@@ -136,6 +137,7 @@ export function checkOgFreshness(pkgVersion) {
 
   const expectedPrime = `/og-image.png?v=${full}`;
   const expectedPairing = `/og-pairings.png?v=${full}`;
+  const expectedSubexp = `/og-subexponential.png?v=${full}`;
 
   const ogMeta = fs.readFileSync(OG_META_PATH, "utf8");
   if (!ogMeta.includes(`OG_PRIME_IMAGE_PATH = "${expectedPrime}"`)) {
@@ -143,6 +145,11 @@ export function checkOgFreshness(pkgVersion) {
   }
   if (!ogMeta.includes(`OG_PAIRING_IMAGE_PATH = "${expectedPairing}"`)) {
     issues.push(`worker/src/ogMeta.ts OG_PAIRING_IMAGE_PATH does not match "${expectedPairing}"`);
+  }
+  if (!ogMeta.includes(`OG_SUBEXPONENTIAL_IMAGE_PATH = "${expectedSubexp}"`)) {
+    issues.push(
+      `worker/src/ogMeta.ts OG_SUBEXPONENTIAL_IMAGE_PATH does not match "${expectedSubexp}"`
+    );
   }
 
   const indexHtml = fs.readFileSync(INDEX_HTML_PATH, "utf8");
@@ -404,6 +411,85 @@ function buildOgCaptureCss(track, rowCount = 12) {
   `;
 }
 
+function buildSubexpOgCaptureCss() {
+  return `
+    html, body {
+      overflow: hidden !important;
+      width: ${OG_WIDTH}px !important;
+      height: ${OG_HEIGHT}px !important;
+      margin: 0 !important;
+    }
+    header > div, main {
+      max-width: 1120px !important;
+      padding-left: 36px !important;
+      padding-right: 36px !important;
+    }
+    header > div {
+      height: 44px !important;
+    }
+    main {
+      padding-top: 18px !important;
+      padding-bottom: 18px !important;
+      display: grid !important;
+      grid-template-columns: 1fr 1fr !important;
+      column-gap: 28px !important;
+      row-gap: 16px !important;
+    }
+    main > * {
+      margin-top: 0 !important;
+    }
+    main > section:first-of-type {
+      grid-column: 1 / -1 !important;
+      display: block !important;
+      padding: 0 !important;
+    }
+    main > section:first-of-type > div {
+      max-width: none !important;
+    }
+    main > section:first-of-type > div:first-of-type,
+    main > section:first-of-type > nav,
+    main > section:first-of-type p:nth-of-type(2),
+    main > section:first-of-type p:nth-of-type(3),
+    #plate-halve,
+    #plate-arrows,
+    #scaling,
+    footer {
+      display: none !important;
+    }
+    main > section:first-of-type h1 {
+      font-size: 32px !important;
+      line-height: 1.08 !important;
+      max-width: none !important;
+    }
+    main > section:first-of-type p:first-of-type {
+      font-size: 13px !important;
+      line-height: 1.4 !important;
+      margin-top: 6px !important;
+      max-width: 96ch !important;
+    }
+    #plate-pinch, #plate-collapse {
+      display: block !important;
+      padding-top: 10px !important;
+      margin-top: 0 !important;
+      border-top: 1px solid rgba(27, 20, 20, 0.16) !important;
+    }
+    #plate-pinch > div:last-child,
+    #plate-collapse > div:last-child,
+    #plate-pinch button,
+    #plate-collapse button,
+    #plate-pinch input[type="range"],
+    #plate-collapse input[type="range"],
+    #plate-pinch label,
+    #plate-collapse label {
+      display: none !important;
+    }
+    #plate-pinch canvas,
+    #plate-collapse canvas {
+      height: 296px !important;
+    }
+  `;
+}
+
 async function startLocalServer(overviewPayload) {
   const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -517,31 +603,50 @@ async function capturePreviews(baseUrl) {
     const targets = [
       { route: "/?theme=light", track: "prime", outPath: PRIME_PNG },
       { route: "/pairings?theme=light", track: "pairing", outPath: PAIRING_PNG },
+      { route: "/subexponential?theme=light", track: "subexponential", outPath: SUBEXP_PNG },
     ];
 
     for (const target of targets) {
       await cdp("Page.navigate", { url: `${baseUrl}${target.route}` });
       await sleep(900);
-      const evalRes = await cdp("Runtime.evaluate", {
-        expression: `(() => {
-          return new Promise((resolve) => {
+
+      let css;
+      if (target.track === "subexponential") {
+        await cdp("Runtime.evaluate", {
+          expression: `(() => new Promise((resolve) => {
             const check = () => {
-              const rows = document.querySelectorAll('section[data-ladder-track] a.ledger-specimen-row');
-              if (rows.length > 0) {
-                resolve(rows.length);
+              if (document.querySelector('#plate-pinch canvas') && document.querySelector('#plate-collapse canvas')) {
+                resolve(true);
               } else {
                 setTimeout(check, 80);
               }
             };
             check();
-          });
-        })()`,
-        awaitPromise: true,
-        returnByValue: true,
-      });
-      const rowCount = Number(evalRes?.result?.value) || 12;
-
-      const css = buildOgCaptureCss(target.track, rowCount);
+          }))()`,
+          awaitPromise: true,
+        });
+        css = buildSubexpOgCaptureCss();
+      } else {
+        const evalRes = await cdp("Runtime.evaluate", {
+          expression: `(() => {
+            return new Promise((resolve) => {
+              const check = () => {
+                const rows = document.querySelectorAll('section[data-ladder-track] a.ledger-specimen-row');
+                if (rows.length > 0) {
+                  resolve(rows.length);
+                } else {
+                  setTimeout(check, 80);
+                }
+              };
+              check();
+            });
+          })()`,
+          awaitPromise: true,
+          returnByValue: true,
+        });
+        const rowCount = Number(evalRes?.result?.value) || 12;
+        css = buildOgCaptureCss(target.track, rowCount);
+      }
       await cdp("Runtime.evaluate", {
         expression: `(() => {
           const prev = document.getElementById('__ecdlp_og_capture_css');
@@ -605,6 +710,10 @@ function updateCacheBusters(versionTag) {
     .replace(
       /export const OG_PAIRING_IMAGE_PATH = "\/og-pairings\.png\?v=[^"]+";/,
       `export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=${versionTag}";`
+    )
+    .replace(
+      /export const OG_SUBEXPONENTIAL_IMAGE_PATH = "\/og-subexponential\.png\?v=[^"]+";/,
+      `export const OG_SUBEXPONENTIAL_IMAGE_PATH = "/og-subexponential.png?v=${versionTag}";`
     );
   fs.writeFileSync(OG_META_PATH, ogMeta);
 
@@ -679,6 +788,7 @@ async function main() {
 
   const primeInfo = readPngDimensions(PRIME_PNG);
   const pairingInfo = readPngDimensions(PAIRING_PNG);
+  const subexpInfo = readPngDimensions(SUBEXP_PNG);
   const manifest = {
     majorMinor: ver.majorMinor,
     version: ver.full,
@@ -696,13 +806,19 @@ async function main() {
         bytes: pairingInfo.bytes,
         sha256: pairingInfo.sha256,
       },
+      "og-subexponential.png": {
+        width: subexpInfo.width,
+        height: subexpInfo.height,
+        bytes: subexpInfo.bytes,
+        sha256: subexpInfo.sha256,
+      },
     },
   };
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n");
 
   // Mirror newly generated OG previews + manifest + llms*.txt straight into dist/ so releases never need a second build:web
   if (fs.existsSync(DIST_DIR)) {
-    for (const fileName of ["og-image.png", "og-pairings.png", "og-manifest.json", "llms.txt", "llms-full.txt"]) {
+    for (const fileName of ["og-image.png", "og-pairings.png", "og-subexponential.png", "og-manifest.json", "llms.txt", "llms-full.txt"]) {
       const src = path.join(PUBLIC_DIR, fileName);
       if (fs.existsSync(src)) {
         fs.copyFileSync(src, path.join(DIST_DIR, fileName));

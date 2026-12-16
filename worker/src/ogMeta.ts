@@ -23,6 +23,7 @@ import type { SolarThemeResolution } from "./solar";
 
 export const OG_PRIME_IMAGE_PATH = "/og-image.png?v=5.0.0";
 export const OG_PAIRING_IMAGE_PATH = "/og-pairings.png?v=5.0.0";
+export const OG_SUBEXPONENTIAL_IMAGE_PATH = "/og-subexponential.png?v=5.0.0";
 export const PROOF_OG_IMAGE_VERSION = packageJson.version;
 export const SOLVER_OG_IMAGE_VERSION = packageJson.version;
 
@@ -476,6 +477,21 @@ export async function resolveRouteMetaTags(
         heading: "ECDLP Algorithms & Pollard's Rho Explorer",
         imageUrl: `${origin}${OG_PRIME_IMAGE_PATH}`,
         imageAlt: "Interactive elliptic curve group law, Pollard's rho, and pairing attack walkthrough on ecdlp.live.",
+      },
+      opts
+    );
+  }
+
+  if (pathname === "/subexponential" || pathname === "/subexp") {
+    return applyEnvironmentMeta(
+      {
+        title: "How the Dec 2026 Subexponential Elliptic Curve Attack Runs | ecdlp.live",
+        description:
+          "Four interactive visual plates explaining Kaiyi Zhang's December 2026 L_q[1/2, sqrt(12)] elliptic curve discrete log preprint on a 19-point curve, plus far-horizon scaling in context.",
+        canonicalUrl: `${origin}/subexponential`,
+        heading: "How the Dec 2026 Subexponential Elliptic Curve Attack Runs",
+        imageUrl: `${origin}${OG_SUBEXPONENTIAL_IMAGE_PATH}`,
+        imageAlt: "Interactive visual plates illustrating nodal curve pinching and single-child Gram halving on ecdlp.live.",
       },
       opts
     );

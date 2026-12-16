@@ -27,6 +27,9 @@ const HowItWorksPage = lazyWithRetry(() =>
 const AlgorithmsPage = lazyWithRetry(() =>
   import("@/components/AlgorithmsPage").then((m) => ({ default: m.AlgorithmsPage }))
 );
+const SubexponentialPage = lazyWithRetry(() =>
+  import("@/components/SubexponentialPage").then((m) => ({ default: m.SubexponentialPage }))
+);
 const HallOfFamePage = lazyWithRetry(() =>
   import("@/components/HallOfFamePage").then((m) => ({ default: m.HallOfFamePage }))
 );
@@ -134,7 +137,7 @@ export function App() {
       p === "/how-it-works" || p === "/protocol" || p === "/spec";
     const isHowTabToggle = isHowPath(prevPath) && isHowPath(pathname);
 
-    if (!((isTrackToggle || isHowTabToggle) && window.scrollY < 180)) {
+    if (!location.hash && !((isTrackToggle || isHowTabToggle) && window.scrollY < 180)) {
       window.scrollTo({ top: 0 });
     }
 
@@ -150,6 +153,8 @@ export function App() {
       document.title = `${prefix}How ecdlp.live works | ecdlp.live`;
     } else if (pathname === "/algorithms" || pathname === "/algo") {
       document.title = `${prefix}ECDLP Algorithms & Visual Deep Dive | ecdlp.live`;
+    } else if (pathname === "/subexponential" || pathname === "/subexp") {
+      document.title = `${prefix}How the Dec 2026 Subexponential Elliptic Curve Attack Runs | ecdlp.live`;
     } else if (pathname === "/pairings" || pathname === "/pairing-friendly" || pathname === "/bls12-381") {
       document.title = `${prefix}Pairing-Friendly Curves | ecdlp.live`;
     } else if (pathname === "/history" || pathname === "/drand" || pathname === "/drand-history") {
@@ -227,7 +232,42 @@ export function App() {
     } else {
       document.title = `${prefix}ecdlp.live | Daily Elliptic Curve Key Recovery Challenges`;
     }
-  }, [pathname, location.search, isStaging]);
+  }, [pathname, location.search, location.hash, isStaging]);
+
+  // Honor #hash anchors cleanly even when the target route is React.lazy()-loaded
+  useEffect(() => {
+    const rawHash = location.hash?.replace(/^#/, "").trim();
+    if (!rawHash) return;
+    let id = rawHash;
+    try {
+      id = decodeURIComponent(rawHash);
+    } catch {}
+
+    let cancelled = false;
+    let attempts = 0;
+    let timerId: number | null = null;
+
+    const tryScroll = () => {
+      if (cancelled) return;
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: "auto", block: "start" });
+        return;
+      }
+      attempts += 1;
+      if (attempts < 40) {
+        timerId = window.setTimeout(tryScroll, 50);
+      }
+    };
+
+    // Wait one frame for Suspense/layout settle, then retry briefly if lazy chunk is loading
+    const rafId = window.requestAnimationFrame(tryScroll);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [pathname, location.hash]);
 
   function openCurveFromBanner(curveId: CurveId, targetDate?: string) {
     const today = todayUtcDate();
@@ -332,6 +372,8 @@ export function App() {
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
             <Route path="/algo" element={<Navigate to="/algorithms" replace />} />
+            <Route path="/subexponential" element={<SubexponentialPage />} />
+            <Route path="/subexp" element={<Navigate to="/subexponential" replace />} />
             <Route
               path="/pairings"
               element={

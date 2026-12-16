@@ -154,6 +154,41 @@ function buildAlgorithms(today: string, includeScheduled: boolean): AlgoEntry[] 
       ),
     },
     {
+      name: "Tate-degeneration counting (Zhang, Dec 2026)",
+      time: (
+        <>
+          L<Sub>q</Sub>[1/2, √12]
+        </>
+      ),
+      memory: (
+        <>
+          2<Sup>O(√b)</Sup> working bits
+        </>
+      ),
+      model: "Any curve (deterministic)",
+      notes: (
+        <>
+          Preprint under independent review (
+          <a
+            href="https://github.com/kzoacn/math"
+            target="_blank"
+            rel="noreferrer"
+            className="text-oxblood hover:underline"
+          >
+            ec-dlog
+          </a>
+          ): deforms E over k[[S]] to a split nodal cubic, converts interval counting to an
+          elliptic-net zero test, and evaluates the quadratic phase sum via single-child Gram
+          halving (where b = ⌈log<Sub>2</Sub> n⌉; √6 on restricted endomorphism/subfield families).
+          Concrete lower-order overhead leaves 64–521-bit curves far below crossover (
+          <Link to="/subexponential" className="editorial-link text-oxblood">
+            interactive visual demo →
+          </Link>
+          ).
+        </>
+      ),
+    },
+    {
       name: "MOV / Frey–Rück pairing transfer",
       time: "L[1/3, c]",
       memory: "Sub-exponential",
@@ -399,8 +434,9 @@ export function AlgorithmsPage() {
             ECDLP algorithms &amp; mathematical notes
           </h1>
           <p className="max-w-[66ch] text-sm leading-relaxed text-ink-body">
-            Interactive group-law plates, classical, pairing, and quantum attack survey, unbroken
-            frontier audit, and the {activeCurves.length}-curve domain parameter ledger.
+            Interactive 4-plate group-law walkthrough, classical, pairing, and quantum attack
+            survey, unbroken frontier audit, and the {activeCurves.length}-curve domain parameter
+            ledger.
           </p>
         </div>
 
@@ -409,11 +445,14 @@ export function AlgorithmsPage() {
           className="order-3 sm:order-2 sm:justify-self-end flex flex-nowrap sm:flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1 overflow-x-auto max-w-full pt-0.5 sm:pt-0 text-xs text-ink-secondary [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <a href="#ecdlp-tutorial" className="hover:text-oxblood transition-colors whitespace-nowrap shrink-0">
-            Group law &amp; rho
+            Visual plates
           </a>
           <a href="#algorithms" className="hover:text-oxblood transition-colors whitespace-nowrap shrink-0">
             Algorithms
           </a>
+          <Link to="/subexponential" className="text-oxblood hover:underline transition-colors whitespace-nowrap shrink-0">
+            Subexponential demo →
+          </Link>
           <a href="#pairings" className="hover:text-oxblood transition-colors whitespace-nowrap shrink-0">
             Pairing attacks
           </a>
@@ -442,15 +481,19 @@ export function AlgorithmsPage() {
               Classical, pairing &amp; quantum algorithms
             </h2>
             <p className="text-sm leading-relaxed text-ink-body">
-              Ordinary prime-order curves have no known classical sub-exponential shortcut:
-              attackers rely on square-root collision search plus constant-factor symmetries
-              (negation and, on{" "}
+              For deployed 64–521-bit prime-order curves, practical classical attacks still rely on
+              square-root collision search plus constant-factor symmetries (negation and, on{" "}
               <code className="font-mono text-xs text-ink">
                 y<Sup>2</Sup> = x<Sup>3</Sup> + b
               </code>
-              , the GLV endomorphism). Small embedding degree{" "}
-              <code className="font-mono text-xs text-ink">k</code> opens a sub-exponential
-              finite-field front in{" "}
+              , the GLV endomorphism). Zhang’s December 2026 preprint proposes a deterministic{" "}
+              <code className="font-mono text-xs text-oxblood">
+                L<Sub>q</Sub>[1/2, √12]
+              </code>{" "}
+              subexponential bound asymptotically across all curves (under review), while small
+              embedding degree <code className="font-mono text-xs text-ink">k</code> opens a
+              concrete{" "}
+              <code className="font-mono text-xs text-ink">L[1/3]</code> finite-field front in{" "}
               <code className="font-mono text-xs text-ink">
                 <FieldStar exp="k" />
               </code>{" "}
@@ -600,8 +643,48 @@ export function AlgorithmsPage() {
                 <span>Dallaire-Demers, Doyle &amp; Foo, Quantum ECDLP ladder (arXiv:2508.14011)</span>
                 <ExternalLink className="inline-block align-baseline ml-1 h-2.5 w-2.5 shrink-0" />
               </a>
+              <a
+                href="https://github.com/kzoacn/math"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-ink-secondary hover:text-oxblood hover:underline"
+              >
+                <span>Zhang, Deterministic subexponential ECDLP preprint (Dec 2026)</span>
+                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+              </a>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Compact Dec 2026 Subexponential Teaser linking to dedicated /subexponential visual plates */}
+      <section
+        id="subexponential"
+        className="mx-auto w-full max-w-[920px] px-5 sm:px-8 scroll-mt-20"
+      >
+        <div className="border-t border-t-ink/24 border-b border-b-ink/12 py-5 space-y-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="font-editorial text-[22px] font-medium tracking-[-0.015em] text-ink leading-tight">
+              Dec 2026 subexponential preprint (L<Sub>q</Sub>[1/2])
+            </h2>
+            <Link
+              to="/subexponential"
+              className="editorial-link text-xs text-oxblood whitespace-nowrap"
+            >
+              Open the 4-plate visual walkthrough →
+            </Link>
+          </div>
+          <p className="max-w-[68ch] text-sm leading-relaxed text-ink-body">
+            Kaiyi Zhang’s December 2026 preprint (currently under independent mathematical review)
+            replaces Pollard’s random walk with binary search over elliptic-net zero tests, claiming
+            leading asymptotic time{" "}
+            <code className="font-mono text-xs text-oxblood">
+              L<Sub>q</Sub>[1/2, √12]
+            </code>{" "}
+            on arbitrary curves (and <code className="font-mono text-xs text-ink">√6</code> on
+            restricted families). Omitted lower-order overhead keeps Pollard’s rho faster on every
+            deployed 64–521-bit curve.
+          </p>
         </div>
       </section>
 

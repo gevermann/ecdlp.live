@@ -56,6 +56,7 @@ export function buildSitemapXml(
     { path: "/how-it-works", lastmod: "2026-12-08", changefreq: "monthly", priority: "0.8" },
     { path: "/protocol", lastmod: "2026-12-08", changefreq: "monthly", priority: "0.8" },
     { path: "/algorithms", lastmod: "2026-12-06", changefreq: "monthly", priority: "0.7" },
+    { path: "/subexponential", lastmod: "2026-12-16", changefreq: "monthly", priority: "0.7" },
     { path: "/pairings", lastmod: utcDate, changefreq: "daily", priority: "0.9" },
   ];
 

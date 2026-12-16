@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router";
 import { Play, RotateCcw, Shuffle, Square, StepForward } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Pow2, Sub, Sup } from "@/components/MathText";
@@ -994,20 +995,25 @@ export function EcdlpTutorial() {
             The elliptic curve group law &amp; discrete logarithm
           </h2>
           <p className="text-sm leading-relaxed text-ink-body">
-            In a prime-order elliptic curve subgroup, scalar multiplication{" "}
+            In a prime-order elliptic curve subgroup of order{" "}
+            <code className="font-mono text-xs text-ink">N</code>, scalar multiplication{" "}
             <code className="font-mono text-xs text-ink">d ↦ [d]G</code> acts as a candidate
             one-way function: computing{" "}
             <code className="font-mono text-xs text-ink">Q = [d]G</code> takes at most{" "}
             <code className="font-mono text-xs text-ink">
-              2⌊log<Sub>2</Sub> n⌋
+              2⌊log<Sub>2</Sub> N⌋
             </code>{" "}
-            group operations by double-and-add, while going backward to recover the discrete
-            logarithm <code className="font-mono text-xs text-ink">d</code> from{" "}
+            group operations by double-and-add, while recovering{" "}
+            <code className="font-mono text-xs text-ink">d</code> from{" "}
             <code className="font-mono text-xs text-ink">G</code> and{" "}
-            <code className="font-mono text-xs text-ink">Q</code> has no known classical
-            algorithm faster than{" "}
-            <code className="font-mono text-xs text-oxblood">O(√n)</code> collision search in
-            generic groups.
+            <code className="font-mono text-xs text-ink">Q</code> requires{" "}
+            <code className="font-mono text-xs text-oxblood">O(√N)</code> operations in generic
+            groups (remaining the fastest practical classical attack on 64–521-bit curves; for Dec
+            2026’s non-generic{" "}
+            <Link to="/subexponential" className="editorial-link text-oxblood">
+              L<Sub>q</Sub>[1/2] visual demo →
+            </Link>
+            ).
           </p>
         </div>
 

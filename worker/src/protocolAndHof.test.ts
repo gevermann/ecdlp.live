@@ -42,6 +42,7 @@ import {
 import { DrandHistoryPage } from "../../web/src/components/DrandHistoryPage";
 import { HallOfFameScalingChart } from "../../web/src/components/HallOfFameScalingChart";
 import { AlgorithmsPage } from "../../web/src/components/AlgorithmsPage";
+import { SubexponentialPage } from "../../web/src/components/SubexponentialPage";
 import { UNBROKEN_FRONTIER_MATRIX } from "../../web/src/components/UnbrokenFrontierSection";
 import type { HallOfFameCurveRecord, HallOfFameResponse } from "../../web/src/lib/api";
 
@@ -513,13 +514,43 @@ describe("Algorithms unbroken frontier & open-problem matrix", () => {
     }
     expect(html).not.toContain("—");
 
-    // Zero raw Unicode superscripts/subscripts in UnbrokenFrontierSection JSX
-    const src = fs.readFileSync(
-      path.resolve(process.cwd(), "web/src/components/UnbrokenFrontierSection.tsx"),
-      "utf8"
+    // Zero raw Unicode superscripts/subscripts, em-dashes, or AI tells in frontier & subexponential source
+    for (const relPath of [
+      "web/src/components/UnbrokenFrontierSection.tsx",
+      "web/src/components/SubexponentialPage.tsx",
+      "web/src/components/SubexpInteractivePlate.tsx",
+      "web/src/lib/subexpTrace.ts",
+    ]) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), relPath), "utf8");
+      expect(src).not.toMatch(/[\u2070-\u209F\u00B2\u00B3\u00B9\u02E0-\u02E4\u1D2C-\u1D6A]/);
+      expect(src).not.toContain("—");
+    }
+
+    // /algorithms stays compact and links cleanly to the dedicated /subexponential walkthrough
+    expect(html).toContain('id="subexponential"');
+    expect(html).toContain('href="/subexponential"');
+    expect(html).toContain("Tate-degeneration counting (Zhang, Dec 2026)");
+
+    // Dedicated /subexponential 4-plate Play walkthrough + strictly public scaling context
+    const subexpHtml = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ["/subexponential"] },
+        React.createElement(SubexponentialPage)
+      )
     );
-    expect(src).not.toMatch(/[\u2070-\u2089\u00B2\u00B3\u00B9]/);
-    expect(src).not.toContain("—");
+    expect(subexpHtml).not.toContain("—");
+    expect(subexpHtml.toLowerCase()).not.toContain("worked");
+    expect(subexpHtml).not.toContain("936");
+    expect(subexpHtml).not.toContain("6,361");
+    expect(subexpHtml).not.toContain("Small-k pairing NFS");
+    expect(subexpHtml).toContain("How the Dec 2026 subexponential elliptic curve attack runs");
+    expect(subexpHtml).toContain("Play 20 Questions instead of walking randomly");
+    expect(subexpHtml).toContain("Pinch the smooth curve until adding turns into multiplying");
+    expect(subexpHtml).toContain("Turn products into spinning arrows that cancel noise");
+    expect(subexpHtml).toContain("Shrink the bell curve down one line instead of a branching tree");
+    expect(subexpHtml).toContain("Does this threaten deployed 256-bit curves?");
+    expect(subexpHtml).toContain("bare √12 (~418b)");
   });
 });
 
